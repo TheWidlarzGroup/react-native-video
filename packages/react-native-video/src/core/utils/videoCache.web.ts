@@ -1,0 +1,20 @@
+import type { VideoConfig, VideoSource } from '../types/VideoConfig';
+
+// The web player has no cache of its own (`shouldCache` is ignored, the browser's HTTP cache
+// applies), so there is nothing to size, clear or remove.
+
+/** No-op on web. */
+export const setVideoCacheSizeAsync = async (
+  _bytes: number
+): Promise<void> => {};
+
+/** Always `0` on web. */
+export const getVideoCacheSizeAsync = async (): Promise<number> => 0;
+
+/** No-op on web. */
+export const clearVideoCacheAsync = async (): Promise<void> => {};
+
+/** Always `false` on web. */
+export const removeFromVideoCacheAsync = async (
+  _source: VideoConfig | VideoSource
+): Promise<boolean> => false;

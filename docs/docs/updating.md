@@ -166,7 +166,8 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names. Android. |
 | `live` | `livePlayback`, with the same five fields. |
 | `bufferingStrategy`, `maxHeapAllocationPercent`, `minBufferMemoryReservePercent` | Same names, from the release after `7.0.0-beta.15`. Android. |
-| `minBackBufferMemoryReservePercent`, `initialBitrate`, `cacheSizeMB` | Not available. |
+| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)` | A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts. See [Caching](./player/use-video-player.md#managing-the-cache). |
+| `minBackBufferMemoryReservePercent`, `initialBitrate` | Not available. |
 
 #### View props are on `VideoView`
 

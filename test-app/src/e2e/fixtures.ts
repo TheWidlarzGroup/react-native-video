@@ -66,6 +66,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture(`short.mp4?token=${CACHE_TOKEN}`),
     shouldCache: true,
   },
+  // A token per launch too: its own cache key, never the one smoke-cache.yaml fills.
+  'mp4-cache-manage': {
+    ...fixture(`short.mp4?token=cache-manage-${CACHE_TOKEN}`),
+    shouldCache: true,
+  },
   'mp4-fullscreen-rotate': fixture('short.mp4'),
   'mp4-controls': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
@@ -98,6 +103,9 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
 export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
 );
+
+// mp4-cache-manage loads this (not cached) to free its cached file before managing it.
+export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
 
 /**
  * The port from the scenario link (`?fixturePort=`). App.tsx calls this before the scenario

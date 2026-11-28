@@ -23,6 +23,10 @@
     "VideoViewViewManagerFactory": {
       "swift": "HybridVideoViewViewManagerFactory",
       "kotlin": "HybridVideoViewViewManagerFactory"
+    },
+    "VideoCacheManager": {
+      "swift": "HybridVideoCacheManager",
+      "kotlin": "HybridVideoCacheManager"
     }
   }
 }

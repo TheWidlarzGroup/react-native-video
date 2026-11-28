@@ -8,6 +8,10 @@ import {
 } from 'react-native';
 // v7 API only — never <Video>, never v6 props (see e2e/CONTEXT.md)
 import {
+  clearVideoCacheAsync,
+  getVideoCacheSizeAsync,
+  removeFromVideoCacheAsync,
+  setVideoCacheSizeAsync,
   useVideoPlayer,
   VideoView,
   type ControlsStyles,
@@ -17,6 +21,7 @@ import {
 } from 'react-native-video';
 import {
   eventLog,
+  type PlayerEvent,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
 } from './eventLog';
@@ -24,6 +29,7 @@ import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
+  CACHE_FREE_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
   RETRY_TOKEN,
@@ -169,6 +175,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-cache-manage') {
+    runCacheManagement(player, eventLog.forSession());
+  }
+
   if (scenario === 'audio-tracks-replace') {
     // Replace only once the first source has loaded and listed its two tracks, and a
     // second later, so no event of the first source can arrive after the request.
@@ -199,6 +209,89 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   load.catch(() => {
     // Surfaced by the onError listener.
   });
+}
+
+// How long mp4-cache-manage waits after the replacement that frees the cached file: the
+// previous source's asset (iOS) or data source (Android) goes away just after it.
+const CACHE_FREE_SETTLE_MS = 1500;
+
+/**
+ * mp4-cache-manage: the cache functions, called from JS in a fixed order with no taps. Each
+ * step starts once the clip has played to its end with shouldCache (so the whole file is on
+ * disk), and once a source without the cache has replaced it, so no player holds the file:
+ * files in use are kept by design. Steps: the size is above 0; removeFromVideoCacheAsync()
+ * removes the file; after another play clearVideoCacheAsync() empties the cache; after a
+ * third play a limit of half the size trims it below that limit. Every result goes to the
+ * log as a 'cache' event, and eventLog derives the markers.
+ */
+function runCacheManagement(
+  player: VideoPlayer,
+  handle: (event: PlayerEvent) => void
+) {
+  const cached = SCENARIO_SOURCES['mp4-cache-manage'];
+  let onEnd: (() => void) | null = null;
+  player.addEventListener('onEnd', () => onEnd?.());
+  const ended = () =>
+    new Promise<void>((resolve) => {
+      onEnd = () => {
+        onEnd = null;
+        resolve();
+      };
+    });
+  const playAgain = async () => {
+    const end = ended();
+    await player.replaceSourceAsync(cached);
+    player.play();
+    await end;
+  };
+  const free = async () => {
+    await player.replaceSourceAsync(CACHE_FREE_SOURCE);
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, CACHE_FREE_SETTLE_MS)
+    );
+  };
+
+  (async () => {
+    await ended();
+    handle({
+      type: 'cache',
+      step: 'filled',
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await free();
+    const removed = await removeFromVideoCacheAsync(cached);
+    handle({
+      type: 'cache',
+      step: 'removed',
+      removed,
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await playAgain();
+    await free();
+    await clearVideoCacheAsync();
+    handle({
+      type: 'cache',
+      step: 'cleared',
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await playAgain();
+    await free();
+    const sizeBefore = await getVideoCacheSizeAsync();
+    const bytes = Math.floor(sizeBefore / 2);
+    await setVideoCacheSizeAsync(bytes);
+    handle({
+      type: 'cache',
+      step: 'limited',
+      sizeBefore,
+      bytes,
+      size: await getVideoCacheSizeAsync(),
+    });
+  })().catch((error) =>
+    handle({ type: 'cacheFailed', message: String(error) })
+  );
 }
 
 /**
