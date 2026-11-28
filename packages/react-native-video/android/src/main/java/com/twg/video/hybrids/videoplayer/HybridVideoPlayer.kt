@@ -832,7 +832,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val wasError = status == VideoPlayerStatus.ERROR
       status = VideoPlayerStatus.ERROR
       if (!wasError) {
-        eventEmitter.onError(PlayerError.PlaybackFailed(error.errorCodeName, error.message).message!!)
+        val failure = PlayerError.PlaybackFailed(error.errorCodeName, error.message)
+        eventEmitter.onError(PlayerErrorEvent(failure.code, failure.detail))
       }
       stopProgressUpdates()
     }
