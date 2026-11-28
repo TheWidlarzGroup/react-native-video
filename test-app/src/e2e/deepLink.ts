@@ -36,6 +36,7 @@ export const SCENARIO_NAMES = [
   'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
   'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
   'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
+  'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

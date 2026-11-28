@@ -223,6 +223,22 @@ describe('handle', () => {
     expect(markers()).toContain('evt-onLoad-repeated');
   });
 
+  test('onBuffer(false) twice in a row marks evt-onBuffer-false-repeated', () => {
+    feed(
+      { type: 'onBuffer', buffering: true },
+      { type: 'onBuffer', buffering: false }
+    );
+    expect(markers()).not.toContain('evt-onBuffer-false-repeated');
+    feed({ type: 'onBuffer', buffering: false });
+    expect(markers()).toContain('evt-onBuffer-false-repeated');
+    expect(markers()).not.toContain('evt-onBuffer-true-repeated');
+  });
+
+  test('the first onBuffer(false) is not a repeat', () => {
+    feed({ type: 'onBuffer', buffering: false });
+    expect(markers()).not.toContain('evt-onBuffer-false-repeated');
+  });
+
   test('onProgress marks progress past the threshold, exclusive', () => {
     feed({ type: 'onProgress', currentTime: PROGRESS_MARKER_SECONDS });
     expect(markers()).toEqual(['evt-onProgress']);
@@ -1045,6 +1061,25 @@ describe('crop', () => {
   });
 });
 
+describe('audio focus', () => {
+  test('a loss marks evt-audio-focus-lost, the focus coming back evt-audio-focus-regained', () => {
+    feed({ type: 'onAudioFocusChange', hasAudioFocus: false });
+    expect(markers()).toContain('evt-audio-focus-lost');
+    expect(markers()).not.toContain('evt-audio-focus-regained');
+    feed({ type: 'onAudioFocusChange', hasAudioFocus: true });
+    expect(markers()).toContain('evt-audio-focus-regained');
+    expect(lines()).toEqual([
+      'onAudioFocusChange false',
+      'onAudioFocusChange true',
+    ]);
+  });
+
+  test('focus that was never lost is not regained', () => {
+    feed({ type: 'onAudioFocusChange', hasAudioFocus: true });
+    expect(markers()).not.toContain('evt-audio-focus-regained');
+  });
+});
+
 describe('request count', () => {
   test('the first request and one retry mark evt-retried-once', () => {
     feed({ type: 'requestCount', count: RETRIED_ONCE_REQUESTS });
@@ -1106,6 +1141,57 @@ describe('text tracks', () => {
     expect(markers()).not.toContain('evt-text-track-data-first-cue');
     feed({ type: 'onTextTrackDataChanged', texts: [FIRST_CUE_TEXT] });
     expect(markers()).toContain('evt-text-track-data-first-cue');
-    expect(lines()).toContain(`onTextTrackDataChanged [${FIRST_CUE_TEXT}]`);
+    expect(lines()).toContain(
+      `onTextTrackDataChanged ${JSON.stringify([FIRST_CUE_TEXT])}`
+    );
+  });
+});
+
+describe('onTextTrackDataChanged', () => {
+  const text = (...texts: string[]): PlayerEvent => ({
+    type: 'onTextTrackDataChanged',
+    texts,
+  });
+
+  test('a cue that appears and ends marks shown, then cleared', () => {
+    // evt-text-track-data is hls-subtitles-text's reading of the same event.
+    feed(text('Cue A'));
+    expect(markers()).toEqual(['evt-text-shown', 'evt-text-track-data']);
+    feed(text());
+    expect(markers()).toEqual([
+      'evt-text-cleared',
+      'evt-text-shown',
+      'evt-text-track-data',
+    ]);
+  });
+
+  test('a [] after the track was turned off is marked apart from a cue end', () => {
+    feed(text('Cue A'), text(), text('Cue B'), { type: 'textTrackOff' });
+    expect(markers()).not.toContain('evt-text-cleared-after-off');
+    feed(text());
+    expect(markers()).toEqual([
+      'evt-text-cleared',
+      'evt-text-cleared-after-off',
+      'evt-text-shown',
+      'evt-text-track-data',
+    ]);
+  });
+
+  test('a [] that follows no text is unpaired: first event or a repeat', () => {
+    feed(text());
+    expect(markers()).toEqual(['evt-text-cleared-unpaired']);
+    eventLog.reset();
+    feed(text('Cue A'), text(), text());
+    expect(markers()).toContain('evt-text-cleared-unpaired');
+  });
+
+  test('turning off with no cue shown clears nothing', () => {
+    feed(text('Cue A'), text(), { type: 'textTrackOff' });
+    expect(markers()).not.toContain('evt-text-cleared-after-off');
+    expect(lines()).toEqual([
+      'onTextTrackDataChanged ["Cue A"]',
+      'onTextTrackDataChanged []',
+      'textTrackOff',
+    ]);
   });
 });
