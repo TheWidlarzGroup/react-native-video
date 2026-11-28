@@ -233,20 +233,32 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var currentTime: Double {
     set {
       // Time is counted from `cropStart` when the source is cropped, and a seek past the
-      // end (or past `cropEnd`) stops there, so `onSeek` reports the position the player
-      // lands on, as on Android. The duration is NaN while unknown and for live streams:
-      // no upper bound then.
+      // end (or past `cropEnd`) stops there. The duration is NaN while unknown and for
+      // live streams: no upper bound then.
       var target = max(0, newValue)
       if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
         target = min(target, croppedDuration)
       }
-      _eventEmitter?.onSeek(target)
+      // +Infinity with no known end (a live stream, a source that has not loaded yet) is
+      // no position: AVPlayer would not seek at all.
+      guard target.isFinite else { return }
       let cropStart = player.currentItem?.cropStartSeconds ?? 0
+      // `onSeek` comes once the seek is done, with the position the player is at then, as
+      // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
+      // the target alone cannot say where the player stops. A seek that a newer one
+      // interrupted reports nothing; the newer one reports where the player lands.
       player.seek(
         to: CMTime(seconds: target + cropStart, preferredTimescale: 1000),
         toleranceBefore: .zero,
         toleranceAfter: .zero
-      )
+      ) { [weak self] finished in
+        guard finished, let self else { return }
+        guard self.player.currentItem?.status == .readyToPlay else {
+          self.seekReportPendingUntilReady = true
+          return
+        }
+        self.reportSeekPosition()
+      }
     }
     get {
       player.currentItem?.croppedCurrentTime ?? player.currentTime().seconds
@@ -330,6 +342,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   var wasAutoPaused: Bool = false
+
+  /// A seek finished before the item was ready to play. AVPlayer then reports it done at
+  /// the target at once, also past the end, so `onSeek` waits for `.readyToPlay`.
+  var seekReportPendingUntilReady = false
 
   var wasInterruptedWhilePlaying: Bool = false
 
@@ -649,12 +665,24 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     currentTime = time
   }
 
+  /// Emits `onSeek` with the position the player is at, kept within the duration once it
+  /// is known.
+  func reportSeekPosition() {
+    var position = currentTime
+    if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
+      position = min(position, croppedDuration)
+    }
+    _eventEmitter?.onSeek(position)
+  }
+
   func replaceSourceAsync(
     source: Variant_NullType__any_HybridVideoPlayerSourceSpec_?
   ) throws
     -> Promise<Void>
   {
     let promise = Promise<Void>()
+    // A seek made before the old source was ready reports nothing for the new one.
+    seekReportPendingUntilReady = false
 
     /**
      @frozen
