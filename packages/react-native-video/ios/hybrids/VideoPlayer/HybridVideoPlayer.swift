@@ -279,14 +279,98 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var rate: Double {
     set {
-      if #available(iOS 16.0, tvOS 16.0, *) {
-        player.defaultRate = Float(newValue)
-      }
-
-      player.rate = Float(newValue)
+      let value = Float(newValue)
+      sendPlaybackWrite(
+        expect: { state in
+          state.rate = value
+          state.requestedRate = value
+        },
+        { hybridPlayer in
+          if #available(iOS 16.0, tvOS 16.0, *) {
+            hybridPlayer.player.defaultRate = value
+          }
+          hybridPlayer.player.rate = value
+        }
+      )
     }
     get {
-      return Double(player.rate)
+      return Double(withPublishedPlayback { $0.rate })
+    }
+  }
+
+  // MARK: - Playback control on the main thread
+  //
+  // Before iOS 16 AVPlayer's play(), pause() and rate belong to the main thread (AVPlayer.h marks
+  // them NS_SWIFT_NONISOLATED only when deploying to iOS 16 or later), and v7 supports iOS 15.1.
+  // JS calls them on its own thread, so they are sent to the main thread in the order JS made
+  // them. JS reads `rate` and `isPlaying` from a copy: a write updates it at once, so a read right
+  // after a write gives what was written, and the main thread puts AVPlayer's own rate there once
+  // no write is waiting. volume, muted and seeking are NS_SWIFT_NONISOLATED in the SDK and stay on
+  // the calling thread.
+
+  private struct PublishedPlayback {
+    /// AVPlayer's rate as JS sees it: 0 while paused.
+    var rate: Float = 0
+    /// What `rate` was last set to. play() starts at it on iOS 16 and later (`defaultRate`).
+    var requestedRate: Float = 1
+    /// Writes sent to the main thread and not applied yet. While there are any, `rate` is what
+    /// the last of them will leave, not what AVPlayer reports now.
+    var pendingWrites = 0
+  }
+
+  private let publishedPlaybackLock = NSLock()
+  private var publishedPlayback = PublishedPlayback()
+
+  private func withPublishedPlayback<T>(_ body: (inout PublishedPlayback) -> T) -> T {
+    publishedPlaybackLock.lock()
+    defer { publishedPlaybackLock.unlock() }
+    return body(&publishedPlayback)
+  }
+
+  /// Applies `write` on the main thread after every write sent before it, and sets the copy JS
+  /// reads to the state the write will leave (`expect`). On the main thread with no write
+  /// waiting, `write` runs at once, as before.
+  private func sendPlaybackWrite(
+    expect: (inout PublishedPlayback) -> Void,
+    _ write: @escaping @MainActor (HybridVideoPlayer) -> Void
+  ) {
+    let runNow = withPublishedPlayback { state -> Bool in
+      expect(&state)
+      let runNow = Thread.isMainThread && state.pendingWrites == 0
+      if !runNow {
+        state.pendingWrites += 1
+      }
+      return runNow
+    }
+
+    if runNow {
+      MainActor.assumeIsolated {
+        write(self)
+        publishRate(player.rate)
+      }
+      return
+    }
+
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      MainActor.assumeIsolated {
+        // A write JS sent before release() has nothing left to act on.
+        if !self.isReleased {
+          write(self)
+        }
+        self.withPublishedPlayback { $0.pendingWrites -= 1 }
+        self.publishRate(self.player.rate)
+      }
+    }
+  }
+
+  /// Puts AVPlayer's rate into the copy JS reads, unless a write from JS is still waiting.
+  /// Called on the main thread after each write and when AVPlayer reports a rate change.
+  func publishRate(_ rate: Float) {
+    withPublishedPlayback { state in
+      if state.pendingWrites == 0 {
+        state.rate = rate
+      }
     }
   }
 
@@ -473,7 +557,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var lastReportedBuffering: Bool?
 
   var isPlaying: Bool {
-    return player.rate != 0
+    return withPublishedPlayback { $0.rate } != 0
   }
 
   var showNotificationControls: Bool = false {
@@ -647,12 +731,27 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   func play() throws {
-    player.play()
+    sendPlaybackWrite(
+      expect: { state in
+        // play() starts at defaultRate on iOS 16 and later, at 1.0 before (AVPlayer.h)
+        if #available(iOS 16.0, tvOS 16.0, *) {
+          state.rate = state.requestedRate
+        } else {
+          state.rate = 1
+        }
+      },
+      { hybridPlayer in hybridPlayer.player.play() }
+    )
   }
 
   func pause() throws {
-    wasPlayingInBackground = false
-    player.pause()
+    sendPlaybackWrite(
+      expect: { state in state.rate = 0 },
+      { hybridPlayer in
+        hybridPlayer.wasPlayingInBackground = false
+        hybridPlayer.player.pause()
+      }
+    )
   }
 
   func seekBy(time: Double) throws {
