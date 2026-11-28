@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
-import './helpers/nativeMocks';
+import { player as native, resetNativeMocks } from './helpers/nativeMocks';
 import type { AllPlayerEvents } from '../src/core/types/Events';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -10,9 +10,10 @@ import type { AllPlayerEvents } from '../src/core/types/Events';
 const { VideoViewOverlay, VideoViewOverlayHost, hasVideoViewOverlay } =
   await import('../src/core/video-view/VideoViewOverlay');
 
-function fakePlayer() {
+function fakePlayer(status = 'idle') {
   const listeners = new Map<string, Set<(...a: any[]) => void>>();
   return {
+    status,
     addEventListener<T extends keyof AllPlayerEvents>(
       event: T,
       cb: AllPlayerEvents[T]
@@ -49,6 +50,7 @@ const images = (r: TestRenderer.ReactTestRenderer) =>
 
 beforeEach(() => {
   ready = false;
+  resetNativeMocks();
 });
 
 test('hasVideoViewOverlay is true only when something would be drawn', () => {
@@ -160,10 +162,11 @@ test('renderLoader replaces the poster and gets the fill style', () => {
   ).toHaveLength(1);
 });
 
-test('the loader goes away on an error and comes back with the next load', () => {
+const spinners = (r: TestRenderer.ReactTestRenderer) =>
+  r.root.findAll((n) => (n.type as unknown) === 'Spinner');
+
+test('the loader goes away when the load fails and comes back with the next load', () => {
   const player = fakePlayer();
-  const spinners = (r: TestRenderer.ReactTestRenderer) =>
-    r.root.findAll((n) => (n.type as unknown) === 'Spinner');
   const r = render({
     player,
     renderLoader: React.createElement('Spinner'),
@@ -171,19 +174,50 @@ test('the loader goes away on an error and comes back with the next load', () =>
   });
   expect(spinners(r)).toHaveLength(1);
 
-  act(() => player.emit('onError', new Error('404')));
+  act(() => player.emit('onStatusChange', 'error'));
   expect(spinners(r)).toHaveLength(0);
   // The shutter still covers the failed video.
   expect(r.toJSON()).not.toBeNull();
 
   act(() => player.emit('onLoadStart'));
   expect(spinners(r)).toHaveLength(1);
+  act(() => player.emit('onStatusChange', 'error'));
+  act(() => player.emit('onStatusChange', 'loading'));
+  expect(spinners(r)).toHaveLength(1);
+});
+
+test('a method that fails while the source loads leaves the loader up', () => {
+  const player = fakePlayer('loading');
+  const r = render({ player, renderLoader: React.createElement('Spinner') });
+  // seekTo() or selectAudioTrack() failing reports onError, the load goes on.
+  act(() => player.emit('onError', new Error('player/not-initialized')));
+  expect(spinners(r)).toHaveLength(1);
+});
+
+test('a view mounted after the load failed shows no loader', () => {
+  const r = render({
+    player: fakePlayer('error'),
+    renderLoader: React.createElement('Spinner'),
+  });
+  expect(spinners(r)).toHaveLength(0);
+
+  // Another player that is still loading gets its loader.
+  act(() => {
+    r.update(
+      React.createElement(VideoViewOverlay, {
+        isReadyToDisplay,
+        player: fakePlayer('loading'),
+        renderLoader: React.createElement('Spinner'),
+      } as any)
+    );
+  });
+  expect(spinners(r)).toHaveLength(1);
 });
 
 test('a poster stays after an error', () => {
   const player = fakePlayer();
   const r = render({ player, poster: 'https://x/p.png' });
-  act(() => player.emit('onError', new Error('404')));
+  act(() => player.emit('onStatusChange', 'error'));
   expect(images(r)).toHaveLength(1);
 });
 
@@ -517,4 +551,25 @@ test('the overlay is told whether the video view was already on screen', () => {
   );
   act(() => alone.update(host({ hasOverlay: true })));
   expect(flag(alone)).toBe(true);
+});
+
+// --- Errors: the overlay must not change how the player reports them ---
+
+const encoded = (code: string, message: string) => `{%@${code}::${message}@%}`;
+
+test('an overlay does not swallow the errors a method throws for an app without onError', async () => {
+  const { VideoPlayer } = await import('../src/core/VideoPlayer');
+  const player = new VideoPlayer('https://x/a.mp4');
+  for (const props of [
+    { renderLoader: React.createElement('Spinner') },
+    { poster: 'https://x/p.png' },
+    { shutterColor: 'black' },
+  ]) {
+    const r = render({ player, ...props });
+    native.playThrows = new Error(
+      encoded('player/not-initialized', 'init first')
+    );
+    expect(() => player.play()).toThrow();
+    act(() => r.unmount());
+  }
 });
