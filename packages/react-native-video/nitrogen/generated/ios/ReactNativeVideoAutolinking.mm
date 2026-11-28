@@ -12,7 +12,7 @@
 
 #include "HybridVideoPlayerFactorySpecSwift.hpp"
 #include "HybridVideoPlayerSourceFactorySpecSwift.hpp"
-#include "HybridVideoViewViewManagerFactorySpecSwift.hpp"
+#include "HybridReactNativeVideoViewSpecSwift.hpp"
 
 @interface ReactNativeVideoAutolinking : NSObject
 @end
@@ -38,9 +38,9 @@
     }
   );
   HybridObjectRegistry::registerHybridObjectConstructor(
-    "VideoViewViewManagerFactory",
+    "ReactNativeVideoView",
     []() -> std::shared_ptr<HybridObject> {
-      std::shared_ptr<HybridVideoViewViewManagerFactorySpec> hybridObject = ReactNativeVideo::ReactNativeVideoAutolinking::createVideoViewViewManagerFactory();
+      std::shared_ptr<HybridReactNativeVideoViewSpec> hybridObject = ReactNativeVideo::ReactNativeVideoAutolinking::createReactNativeVideoView();
       return hybridObject;
     }
   );

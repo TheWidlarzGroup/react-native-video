@@ -12,7 +12,6 @@ module.exports = {
        */
       android: {
         packageImportPath: "import com.twg.video.react.VideoPackage;",
-        componentDescriptors: ["RNCVideoViewComponentDescriptor"],
       },
     },
   },

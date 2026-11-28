@@ -64,11 +64,11 @@ class VideoView @JvmOverloads constructor(
       field?.movePlayerToVideoView(this)
     }
 
+  // Set once by HybridReactNativeVideoView from nextNitroId(); VideoManager keys views by it.
   var nitroId: Int = -1
     set(value) {
       if (field == -1) {
         post {
-          onNitroIdChange?.let { it(value) }
           VideoManager.registerView(this)
         }
       }
@@ -146,7 +146,6 @@ class VideoView @JvmOverloads constructor(
 
   var eventsEmitter: VideoViewEventsEmitter? = null
 
-  var onNitroIdChange: ((Int?) -> Unit)? = null
   var playerView = createPlayerView()
   var isInFullscreen: Boolean = false
     set(value) {
@@ -637,5 +636,12 @@ class VideoView @JvmOverloads constructor(
         SmallVideoPlayerOptimizer.applyOptimizations(this, context, isFullscreen = false)
       }
     }
+  }
+
+  companion object {
+    private val nitroIdCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** A new id for VideoManager, unique for the process. */
+    fun nextNitroId(): Int = nitroIdCounter.incrementAndGet()
   }
 }

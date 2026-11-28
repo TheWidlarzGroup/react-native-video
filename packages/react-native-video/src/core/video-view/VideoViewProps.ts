@@ -10,7 +10,7 @@ import type {
   ViewProps,
   ViewStyle,
 } from 'react-native';
-import type { SurfaceType } from '../../spec/nitro/VideoViewViewManager.nitro';
+import type { SurfaceType } from '../../spec/nitro/ReactNativeVideoView.nitro';
 import type { ControlsStyles } from '../types/ControlsStyles';
 import type { ListenerSubscription } from '../types/EventEmitter';
 import type { VideoViewEvents } from '../types/Events';

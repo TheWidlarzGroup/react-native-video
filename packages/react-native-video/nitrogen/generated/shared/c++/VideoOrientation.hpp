@@ -29,8 +29,8 @@ namespace margelo::nitro::video {
    * An enum which can be represented as a JavaScript union (VideoOrientation).
    */
   enum class VideoOrientation {
-    PORTRAIT      SWIFT_NAME(portrait) = 0,
-    LANDSCAPE      SWIFT_NAME(landscape) = 1,
+    LANDSCAPE      SWIFT_NAME(landscape) = 0,
+    PORTRAIT      SWIFT_NAME(portrait) = 1,
     PORTRAIT_UPSIDE_DOWN      SWIFT_NAME(portraitUpsideDown) = 2,
     LANDSCAPE_LEFT      SWIFT_NAME(landscapeLeft) = 3,
     LANDSCAPE_RIGHT      SWIFT_NAME(landscapeRight) = 4,
@@ -48,8 +48,8 @@ namespace margelo::nitro {
     static inline margelo::nitro::video::VideoOrientation fromJSI(jsi::Runtime& runtime, const jsi::Value& arg) {
       std::string unionValue = JSIConverter<std::string>::fromJSI(runtime, arg);
       switch (hashString(unionValue.c_str(), unionValue.size())) {
-        case hashString("portrait"): return margelo::nitro::video::VideoOrientation::PORTRAIT;
         case hashString("landscape"): return margelo::nitro::video::VideoOrientation::LANDSCAPE;
+        case hashString("portrait"): return margelo::nitro::video::VideoOrientation::PORTRAIT;
         case hashString("portrait-upside-down"): return margelo::nitro::video::VideoOrientation::PORTRAIT_UPSIDE_DOWN;
         case hashString("landscape-left"): return margelo::nitro::video::VideoOrientation::LANDSCAPE_LEFT;
         case hashString("landscape-right"): return margelo::nitro::video::VideoOrientation::LANDSCAPE_RIGHT;
@@ -61,8 +61,8 @@ namespace margelo::nitro {
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, margelo::nitro::video::VideoOrientation arg) {
       switch (arg) {
-        case margelo::nitro::video::VideoOrientation::PORTRAIT: return JSIConverter<std::string>::toJSI(runtime, "portrait");
         case margelo::nitro::video::VideoOrientation::LANDSCAPE: return JSIConverter<std::string>::toJSI(runtime, "landscape");
+        case margelo::nitro::video::VideoOrientation::PORTRAIT: return JSIConverter<std::string>::toJSI(runtime, "portrait");
         case margelo::nitro::video::VideoOrientation::PORTRAIT_UPSIDE_DOWN: return JSIConverter<std::string>::toJSI(runtime, "portrait-upside-down");
         case margelo::nitro::video::VideoOrientation::LANDSCAPE_LEFT: return JSIConverter<std::string>::toJSI(runtime, "landscape-left");
         case margelo::nitro::video::VideoOrientation::LANDSCAPE_RIGHT: return JSIConverter<std::string>::toJSI(runtime, "landscape-right");
@@ -79,8 +79,8 @@ namespace margelo::nitro {
       }
       std::string unionValue = JSIConverter<std::string>::fromJSI(runtime, value);
       switch (hashString(unionValue.c_str(), unionValue.size())) {
-        case hashString("portrait"):
         case hashString("landscape"):
+        case hashString("portrait"):
         case hashString("portrait-upside-down"):
         case hashString("landscape-left"):
         case hashString("landscape-right"):

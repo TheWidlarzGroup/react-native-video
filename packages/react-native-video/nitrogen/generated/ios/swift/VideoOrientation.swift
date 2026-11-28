@@ -17,10 +17,10 @@ public extension VideoOrientation {
    */
   init?(fromString string: String) {
     switch string {
-      case "portrait":
-        self = .portrait
       case "landscape":
         self = .landscape
+      case "portrait":
+        self = .portrait
       case "portrait-upside-down":
         self = .portraitUpsideDown
       case "landscape-left":
@@ -41,10 +41,10 @@ public extension VideoOrientation {
    */
   var stringValue: String {
     switch self {
-      case .portrait:
-        return "portrait"
       case .landscape:
         return "landscape"
+      case .portrait:
+        return "portrait"
       case .portraitUpsideDown:
         return "portrait-upside-down"
       case .landscapeLeft:

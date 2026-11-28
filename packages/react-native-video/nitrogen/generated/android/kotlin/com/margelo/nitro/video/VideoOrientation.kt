@@ -16,8 +16,8 @@ import com.facebook.proguard.annotations.DoNotStrip
 @DoNotStrip
 @Keep
 enum class VideoOrientation(@DoNotStrip @Keep val value: Int) {
-  PORTRAIT(0),
-  LANDSCAPE(1),
+  LANDSCAPE(0),
+  PORTRAIT(1),
   PORTRAIT_UPSIDE_DOWN(2),
   LANDSCAPE_LEFT(3),
   LANDSCAPE_RIGHT(4),

@@ -19,6 +19,7 @@
       }
     },
     "./package.json": "./package.json",
+    "./nitrogen/generated/shared/json/*.json": "./nitrogen/generated/shared/json/*.json",
     "./app.plugin.js": "./app.plugin.js"
   },
   "files": [
@@ -144,19 +145,6 @@
         }
       ]
     ]
-  },
-  "codegenConfig": {
-    "name": "RNCVideoViewSpec",
-    "type": "components",
-    "jsSrcsDir": "src/spec/fabric",
-    "android": {
-      "javaPackageName": "com.twg.video.react"
-    },
-    "ios": {
-      "componentProvider": {
-        "RNCVideoView": "RCTVideoViewComponentView"
-      }
-    }
   },
   "create-react-native-library": {
     "type": "view-legacy",

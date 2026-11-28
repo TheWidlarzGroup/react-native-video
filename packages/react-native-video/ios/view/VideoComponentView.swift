@@ -110,15 +110,6 @@ import UIKit
     }
   }
 
-  @objc public var nitroId: NSNumber = -1 {
-    didSet {
-      VideoComponentView.globalViewsMap.setObject(self, forKey: nitroId)
-    }
-  }
-
-  @objc public static var globalViewsMap: NSMapTable<NSNumber, VideoComponentView> =
-    .strongToWeakObjects()
-
   @objc public override init(frame: CGRect) {
     super.init(frame: frame)
     VideoManager.shared.register(view: self)
@@ -159,10 +150,6 @@ import UIKit
   @objc public required init?(coder: NSCoder) {
     super.init(coder: coder)
     setupPlayerView()
-  }
-
-  func setNitroId(nitroId: NSNumber) {
-    self.nitroId = nitroId
   }
 
   private func setupPlayerView() {

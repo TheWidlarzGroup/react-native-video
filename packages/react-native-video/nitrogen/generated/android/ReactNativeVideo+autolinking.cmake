@@ -33,14 +33,16 @@ target_sources(
   # Autolinking Setup
   ../nitrogen/generated/android/ReactNativeVideoOnLoad.cpp
   # Shared Nitrogen C++ sources
+  ../nitrogen/generated/shared/c++/HybridReactNativeVideoViewSpec.cpp
+  ../nitrogen/generated/shared/c++/views/HybridReactNativeVideoViewComponent.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerFactorySpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerEventEmitterSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerSourceSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerSourceFactorySpec.cpp
-  ../nitrogen/generated/shared/c++/HybridVideoViewViewManagerSpec.cpp
-  ../nitrogen/generated/shared/c++/HybridVideoViewViewManagerFactorySpec.cpp
   # Android-specific Nitrogen C++ sources
+  ../nitrogen/generated/android/c++/JHybridReactNativeVideoViewSpec.cpp
+  ../nitrogen/generated/android/c++/views/JHybridReactNativeVideoViewStateUpdater.cpp
   ../nitrogen/generated/android/c++/JHybridVideoPlayerSpec.cpp
   ../nitrogen/generated/android/c++/JVariant_HybridVideoPlayerSourceSpec_NullType.cpp
   ../nitrogen/generated/android/c++/JVariant_NullType_TextTrack.cpp
@@ -48,8 +50,6 @@ target_sources(
   ../nitrogen/generated/android/c++/JHybridVideoPlayerEventEmitterSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoPlayerSourceSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoPlayerSourceFactorySpec.cpp
-  ../nitrogen/generated/android/c++/JHybridVideoViewViewManagerSpec.cpp
-  ../nitrogen/generated/android/c++/JHybridVideoViewViewManagerFactorySpec.cpp
 )
 
 # From node_modules/react-native/ReactAndroid/cmake-utils/folly-flags.cmake

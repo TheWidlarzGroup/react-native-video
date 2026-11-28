@@ -1,11 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
-import {
-  platform,
-  resetNativeMocks,
-  viewManagers,
-} from './helpers/nativeMocks';
+import { platform, resetNativeMocks } from './helpers/nativeMocks';
 import type { AllPlayerEvents } from '../src/core/types/Events';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +49,7 @@ function mount(props: Record<string, unknown>) {
 const all = (r: TestRenderer.ReactTestRenderer, type: string) =>
   r.root.findAll((node) => (node.type as unknown) === type);
 const nativeView = (r: TestRenderer.ReactTestRenderer) =>
-  all(r, 'RNCVideoView')[0]!;
+  all(r, 'ReactNativeVideoView')[0]!;
 const posters = (r: TestRenderer.ReactTestRenderer) => all(r, 'Image');
 const layout = (x: number, y: number, width: number, height: number) => ({
   nativeEvent: { layout: { x, y, width, height } },
@@ -64,7 +60,7 @@ test('a view without the new props renders the native view alone, as before', ()
   const r = mount({ player: fakePlayer(), style });
 
   const tree = r.toJSON() as TestRenderer.ReactTestRendererJSON;
-  expect(tree.type).toBe('RNCVideoView');
+  expect(tree.type).toBe('ReactNativeVideoView');
   expect(tree.props.style).toBe(style);
   expect(all(r, 'View')).toHaveLength(0);
   expect(posters(r)).toHaveLength(0);
@@ -104,7 +100,7 @@ test('the poster covers the view until it is ready to display and returns for th
   act(() => player.emit('onReadyToDisplay'));
   expect(posters(r)).toHaveLength(0);
   // The native view is still there, inside the wrapper that took the app's style.
-  expect(all(r, 'RNCVideoView')).toHaveLength(1);
+  expect(all(r, 'ReactNativeVideoView')).toHaveLength(1);
 
   act(() => player.emit('onLoadStart', { sourceType: 'network' }));
   expect(posters(r)).toHaveLength(1);
@@ -146,19 +142,13 @@ test('a poster set after mount covers a view that has not drawn a frame, without
   const style = { width: 320, height: 180 };
   const r = mount({ player, style });
   const before = nativeView(r);
-  act(() =>
-    before.props.onNitroIdChange({
-      nativeEvent: { nitroId: before.props.nitroId },
-    })
-  );
   act(() => before.props.onLayout(layout(10, 20, 320, 180)));
 
   act(() => r.update(view({ player, style, poster: POSTER })));
 
   expect(posters(r)).toHaveLength(1);
-  // Same native view and the same view manager: nothing was torn down.
-  expect(nativeView(r).props.nitroId).toBe(before.props.nitroId);
-  expect(viewManagers.created).toHaveLength(1);
+  // The same native view, with the same ref callback: nothing was torn down.
+  expect(nativeView(r).props.hybridRef).toBe(before.props.hybridRef);
   expect(nativeView(r).props.style).toBe(style);
 
   act(() => player.emit('onReadyToDisplay'));

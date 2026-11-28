@@ -3,8 +3,6 @@ require "json"
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 folly_compiler_flags = '-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -Wno-comma -Wno-shorten-64-to-32'
 
-fabric_enabled = ENV['RCT_NEW_ARCH_ENABLED'] == '1'
-
 Pod::Spec.new do |s|
   s.name         = "ReactNativeVideo"
   s.version      = package["version"]
@@ -22,12 +20,6 @@ Pod::Spec.new do |s|
     "ios/Hybrids/**/*.{h,m,mm,swift}", # Nitro Hybrid files
     "ios/View/**/*.{h,m,mm,swift}"  # Video View files
   ]
-
-  if fabric_enabled
-    s.exclude_files = ["ios/view/paper/**/*.{h,m,mm,swift}"]
-  else
-    s.exclude_files = ["ios/view/fabric/**/*.{h,m,mm,swift}"]
-  end
 
   s.pod_target_xcconfig = {
     "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) FOLLY_NO_CONFIG FOLLY_CFG_NO_COROUTINES FOLLY_MOBILE"

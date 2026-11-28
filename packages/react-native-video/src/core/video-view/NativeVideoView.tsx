@@ -1,18 +1,21 @@
-import { Platform, UIManager } from 'react-native';
+import { getHostComponent } from 'react-native-nitro-modules';
+import type {
+  ReactNativeVideoViewMethods,
+  ReactNativeVideoViewProps,
+} from '../../spec/nitro/ReactNativeVideoView.nitro';
 
-import VideoViewNativeComponent from '../../spec/fabric/VideoViewNativeComponent';
+/**
+ * The native video view: a Nitro Hybrid View (new architecture only). The view config comes from
+ * nitrogen, read lazily on the first render. It is required by the package name (exported in
+ * package.json), not by a relative path: Metro with package exports (RN 0.79+) loads this file
+ * from `lib/module`, one directory deeper than `src`, so a relative path fits only one of them.
+ */
+export const NativeVideoView = getHostComponent<
+  ReactNativeVideoViewProps,
+  ReactNativeVideoViewMethods
+>(
+  'ReactNativeVideoView',
 
-const LINKING_ERROR =
-  `The package 'react-native-video' doesn't seem to be linked. Make sure: \n\n` +
-  Platform.select({ ios: "- You have run 'pod install'\n", default: '' }) +
-  '- You rebuilt the app after installing the package\n' +
-  '- You are not using Expo Go\n';
-
-const ComponentName = 'VideoView';
-
-export const NativeVideoView =
-  UIManager.hasViewManagerConfig(ComponentName) != null
-    ? VideoViewNativeComponent
-    : () => {
-        throw new Error(LINKING_ERROR);
-      };
+  () =>
+    require('react-native-video/nitrogen/generated/shared/json/ReactNativeVideoViewConfig.json')
+);
