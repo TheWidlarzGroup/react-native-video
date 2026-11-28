@@ -253,10 +253,18 @@ enum RCTVideoUtils {
         return mixComposition
     }
 
+    /// A side-loaded text track whose asset has text tracks, kept together with the track it came
+    /// from, so the valid list holds each asset's own `TextTrack`.
+    private struct LoadedTextTrack {
+        let tracks: [AVAssetTrack]
+        let asset: AVURLAsset
+        let textTrack: TextTrack
+    }
+
     static func getValidTextTracks(asset: AVAsset, assetOptions: NSDictionary?, mixComposition: AVMutableComposition,
                                    textTracks: [TextTrack]?) async -> [TextTrack] {
         var validTextTracks: [TextTrack] = []
-        var tracks: [([AVAssetTrack], AVURLAsset, TextTrack)] = []
+        var tracks: [LoadedTextTrack] = []
 
         let videoTracks = await RCTVideoAssetsUtils.getTracks(asset: asset, withMediaType: .video)
         guard videoTracks?.first != nil else { return validTextTracks }
@@ -279,13 +287,12 @@ enum RCTVideoUtils {
                 }
 
                 if let track = await RCTVideoAssetsUtils.getTracks(asset: textURLAsset, withMediaType: .text) {
-                    tracks.append((track, textURLAsset, textTrack))
+                    tracks.append(LoadedTextTrack(tracks: track, asset: textURLAsset, textTrack: textTrack))
                 }
             }
 
-            for tracksPair in tracks {
-                let (tracks, trackAsset, textTrack) = tracksPair
-                guard let track = tracks.first else { continue } // fix when there's no textTrackAsset
+            for loaded in tracks {
+                guard let track = loaded.tracks.first else { continue } // fix when there's no textTrackAsset
 
                 guard let textCompTrack = mixComposition.addMutableTrack(
                     withMediaType: AVMediaType.text,
@@ -293,8 +300,8 @@ enum RCTVideoUtils {
                 ) else { continue }
 
                 do {
-                    try textCompTrack.insertTimeRange(CMTimeRangeMake(start: .zero, duration: trackAsset.duration), of: track, at: .zero)
-                    validTextTracks.append(textTrack)
+                    try textCompTrack.insertTimeRange(CMTimeRangeMake(start: .zero, duration: loaded.asset.duration), of: track, at: .zero)
+                    validTextTracks.append(loaded.textTrack)
                 } catch {
                     // TODO: upgrade error by call some props callback to better inform user
                     print("Error occurred on textTrack insert attempt: \(error.localizedDescription)")
