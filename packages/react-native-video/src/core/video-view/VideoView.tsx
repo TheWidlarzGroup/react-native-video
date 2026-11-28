@@ -56,6 +56,7 @@ const updateProps = (manager: VideoViewViewManager, props: VideoViewProps) => {
   manager.controlsStyles = resolveControlsStyles(props.controlsStyles);
   manager.fullscreenOrientation = props.fullscreenOrientation ?? 'all';
   manager.fullscreenAutorotate = props.fullscreenAutorotate ?? true;
+  manager.requiresLinearPlayback = props.requiresLinearPlayback ?? false;
   manager.subtitleStyle = resolveSubtitleStyle(props.subtitleStyle);
 };
 

@@ -90,6 +90,12 @@ abstract class HybridVideoViewViewManagerSpec: HybridObject() {
   @get:Keep
   @set:DoNotStrip
   @set:Keep
+  abstract var requiresLinearPlayback: Boolean
+  
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
   abstract var subtitleStyle: SubtitleStyle
 
   // Methods

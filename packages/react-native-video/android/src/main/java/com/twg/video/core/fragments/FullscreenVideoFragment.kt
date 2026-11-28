@@ -166,7 +166,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
     setupFullscreenButton()
     videoView.playerView.setShowSubtitleButton(true)
-    ControlsStylesUtils.apply(videoView.playerView, videoView.controlsStyles)
+    ControlsStylesUtils.apply(videoView.playerView, videoView.controlsStyles, videoView.requiresLinearPlayback)
     
     // Apply optimizations based on video player size in fullscreen mode
     SmallVideoPlayerOptimizer.applyOptimizations(videoView.playerView, requireContext(), isFullscreen = true)

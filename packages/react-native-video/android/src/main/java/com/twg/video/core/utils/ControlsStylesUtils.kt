@@ -1,5 +1,6 @@
 package com.twg.video.core.utils
 
+import android.annotation.SuppressLint
 import android.view.View
 import android.view.WindowInsets
 import androidx.annotation.OptIn
@@ -29,10 +30,10 @@ object ControlsStylesUtils {
    * Shows or hides single elements of the media3 controller.
    * The fullscreen button is handled by the view, because it depends on the click listener.
    */
-  fun apply(playerView: PlayerView, styles: NativeControlsStyles) {
+  fun apply(playerView: PlayerView, styles: NativeControlsStyles, requiresLinearPlayback: Boolean = false) {
     // These four have a public API, and the controller keeps them in sync with the player's commands.
-    playerView.setShowFastForwardButton(!styles.hideForward)
-    playerView.setShowRewindButton(!styles.hideRewind)
+    playerView.setShowFastForwardButton(!styles.hideForward && !requiresLinearPlayback)
+    playerView.setShowRewindButton(!styles.hideRewind && !requiresLinearPlayback)
     playerView.setShowNextButton(!styles.hideNext)
     playerView.setShowPreviousButton(!styles.hidePrevious)
 
@@ -44,7 +45,16 @@ object ControlsStylesUtils {
     setHidden(playerView, androidx.media3.ui.R.id.exo_time, styles.hidePosition && styles.hideDuration)
     setHidden(playerView, androidx.media3.ui.R.id.exo_play_pause, styles.hidePlayPause)
     setHidden(playerView, androidx.media3.ui.R.id.exo_settings, styles.hideSettingButton)
+    // Linear playback: the time bar still shows the position but does not scrub. Its enabled
+    // state is reset by the controller on every update, so touches and focus are taken away instead.
+    playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
+      bar.setOnTouchListener(if (requiresLinearPlayback) BLOCK_TOUCHES else null)
+      bar.isFocusable = !requiresLinearPlayback
+    }
   }
+
+  @SuppressLint("ClickableViewAccessibility")
+  private val BLOCK_TOUCHES = View.OnTouchListener { _, _ -> true }
 
   private fun setHidden(playerView: PlayerView, id: Int, hidden: Boolean) {
     playerView.findViewById<View>(id)?.visibility = if (hidden) View.GONE else View.VISIBLE

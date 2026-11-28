@@ -101,6 +101,16 @@ import UIKit
     }
   }
 
+  // Native controls that show the position but do not let the user seek.
+  public var requiresLinearPlayback: Bool = false {
+    didSet {
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
+        self.playerViewController?.requiresLinearPlayback = self.requiresLinearPlayback
+      }
+    }
+  }
+
   public var fullscreenAutorotate: Bool = true {
     didSet {
       DispatchQueue.main.async { [weak self] in
@@ -249,6 +259,7 @@ import UIKit
       let controller = VideoPlayerViewController()
       controller.fullscreenOrientation = self.fullscreenOrientation
       controller.fullscreenAutorotate = self.fullscreenAutorotate
+      controller.requiresLinearPlayback = self.requiresLinearPlayback
       controller.player = player
       controller.showsPlaybackControls = controls
       controller.videoGravity = self.resizeMode.toVideoGravity()
