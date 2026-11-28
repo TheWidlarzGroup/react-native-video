@@ -92,6 +92,9 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'mp4-fullscreen-landscape': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
+  'mp4-seek-edges': fixture('short.mp4'),
+  'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
+  'mp4-seek-before-load': fixture('short.mp4'),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)

@@ -192,7 +192,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
-  if (scenario === 'mp4-seek-events') runSeekSteps(player);
+  if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
+  if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
+  if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
+  if (scenario === 'mp4-seek-before-load') runSeekBeforeLoad(player);
 
   const load =
     scenario === 'mp4-preload'
@@ -212,7 +215,70 @@ const SEEK_READ_AFTER_MS = 700;
  * the position SEEK_READ_AFTER_MS later. Past the end and before the start the expected time
  * is the clip's end and 0.
  */
-function runSeekSteps(player: VideoPlayer) {
+type SeekStep = [
+  string,
+  (player: VideoPlayer) => void,
+  (player: VideoPlayer) => number,
+];
+
+// mp4-seek-events: inside the clip, then past the end and before the start.
+const SEEK_EVENTS_STEPS: SeekStep[] = [
+  ['seekTo(3)', (p) => p.seekTo(3), () => 3],
+  ['seekBy(2)', (p) => p.seekBy(2), () => 5],
+  ['seekBy(-1)', (p) => p.seekBy(-1), () => 4],
+  ['seekTo(100)', (p) => p.seekTo(100), (p) => p.duration],
+  ['seekTo(-5)', (p) => p.seekTo(-5), () => 0],
+];
+
+// mp4-seek-edges: the limits reached by other routes: Infinity, a seekBy far past either end,
+// and the currentTime setter, which seekTo goes through on iOS but not on Android.
+const SEEK_EDGES_STEPS: SeekStep[] = [
+  ['seekTo(Infinity)', (p) => p.seekTo(Infinity), (p) => p.duration],
+  ['seekTo(2)', (p) => p.seekTo(2), () => 2],
+  ['seekBy(1000)', (p) => p.seekBy(1000), (p) => p.duration],
+  ['seekBy(-1000)', (p) => p.seekBy(-1000), () => 0],
+  ['currentTime = 100', (p) => (p.currentTime = 100), (p) => p.duration],
+  ['currentTime = -5', (p) => (p.currentTime = -5), () => 0],
+];
+
+// mp4-seek-crop: cropStart 2000, cropEnd 5000, so the clip is 3 s long and time counts from
+// cropStart: past the end stops at cropEnd (3), before the start at cropStart (0).
+const SEEK_CROP_STEPS: SeekStep[] = [
+  ['seekTo(1)', (p) => p.seekTo(1), () => 1],
+  ['seekTo(100)', (p) => p.seekTo(100), () => 3],
+  ['seekBy(-10)', (p) => p.seekBy(-10), () => 0],
+  ['seekTo(Infinity)', (p) => p.seekTo(Infinity), () => 3],
+];
+
+/**
+ * mp4-seek-before-load: seekTo(3) right after the load starts, before onLoad. Judged after
+ * onLoad: the position and the last onSeek must be 3.
+ */
+function runSeekBeforeLoad(player: VideoPlayer) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  setTimeout(() => player.seekTo(3), 0);
+  let checked = false;
+  player.addEventListener('onLoad', () => {
+    if (checked) return;
+    checked = true;
+    setTimeout(() => {
+      player.pause();
+      eventLog.handle({
+        type: 'seekCheck',
+        label: 'seekTo(3) before onLoad',
+        eventTime: lastSeek,
+        position: player.currentTime,
+        expected: 3,
+      });
+      eventLog.handle({ type: 'seekChecksDone' });
+    }, SEEK_READ_AFTER_MS);
+  });
+}
+
+function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
   let lastSeek: number | null = null;
   player.addEventListener('onSeek', (time) => {
     lastSeek = time;
@@ -221,19 +287,12 @@ function runSeekSteps(player: VideoPlayer) {
   player.addEventListener('onLoad', () => {
     if (started) return;
     started = true;
-    const steps: [string, () => void, () => number][] = [
-      ['seekTo(3)', () => player.seekTo(3), () => 3],
-      ['seekBy(2)', () => player.seekBy(2), () => 5],
-      ['seekBy(-1)', () => player.seekBy(-1), () => 4],
-      ['seekTo(100)', () => player.seekTo(100), () => player.duration],
-      ['seekTo(-5)', () => player.seekTo(-5), () => 0],
-    ];
     setTimeout(() => player.pause(), 1000);
     steps.forEach(([label, run, expected], index) => {
       const at = 1500 + index * SEEK_STEP_MS;
       setTimeout(() => {
         lastSeek = null;
-        run();
+        run(player);
       }, at);
       setTimeout(
         () =>
@@ -242,7 +301,7 @@ function runSeekSteps(player: VideoPlayer) {
             label,
             eventTime: lastSeek,
             position: player.currentTime,
-            expected: expected(),
+            expected: expected(player),
           }),
         at + SEEK_READ_AFTER_MS
       );
