@@ -1075,6 +1075,28 @@ describe('text tracks', () => {
     expect(markers()).toContain('evt-default-text-track-kept');
   });
 
+  test('a variant checks its own default language and logs the label', () => {
+    feed({
+      type: 'textTrackAfterPlay',
+      language: 'en',
+      expected: 'de',
+      label: 'English',
+    });
+    expect(markers()).toContain('evt-default-text-track-dropped');
+    expect(markers()).not.toContain('evt-default-text-track-kept');
+    feed({
+      type: 'textTrackAfterPlay',
+      language: 'de',
+      expected: 'de',
+      label: 'Deutsch',
+    });
+    expect(markers()).toContain('evt-default-text-track-kept');
+    expect(lines()).toEqual([
+      'textTrackAfterPlay en (English)',
+      'textTrackAfterPlay de (Deutsch)',
+    ]);
+  });
+
   test('subtitle text marks evt-text-track-data, the first cue its own marker', () => {
     feed({ type: 'onTextTrackDataChanged', texts: [] });
     feed({ type: 'onTextTrackDataChanged', texts: ['', '  '] });

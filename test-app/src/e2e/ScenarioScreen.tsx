@@ -197,7 +197,15 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   // hls-subtitles (#5302): play() right at the first readyToPlay, the moment at which
   // AVFoundation used to drop the manifest's default subtitle; selectedTrack is read
   // TEXT_TRACK_CHECK_MS later.
-  if (scenario === 'hls-subtitles') {
+  const defaultSubtitleExpected = DEFAULT_SUBTITLE_SCENARIOS[scenario];
+  if (defaultSubtitleExpected) {
+    if (
+      scenario === 'hls-subtitles-bg' ||
+      scenario === 'hls-subtitles-example'
+    ) {
+      player.playInBackground = true;
+      player.showNotificationControls = true;
+    }
     let played = false;
     player.addEventListener('onStatusChange', (status) => {
       if (played || status !== 'readyToPlay') return;
@@ -208,6 +216,8 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
           eventLog.handle({
             type: 'textTrackAfterPlay',
             language: player.selectedTrack?.language ?? null,
+            expected: defaultSubtitleExpected,
+            label: player.selectedTrack?.label ?? null,
           }),
         TEXT_TRACK_CHECK_MS
       );
@@ -234,7 +244,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   const load =
     scenario === 'mp4-preload'
       ? player.preload()
-      : scenario === 'hls-subtitles' || scenario === 'hls-subtitles-text'
+      : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
         ? player.initialize()
         : player.initialize().then(() => player.play());
   load.catch(() => {
@@ -575,6 +585,20 @@ function logPlayerEvents(player: VideoPlayer) {
   );
 }
 
+// #5302 review: scenarios that play() at the first readyToPlay and read selectedTrack
+// TEXT_TRACK_CHECK_MS later, with the language their manifest marks DEFAULT=YES.
+const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
+  'hls-subtitles': SUBTITLE_LANGUAGE,
+  'hls-subtitles-late-view': SUBTITLE_LANGUAGE,
+  'hls-subtitles-bg': SUBTITLE_LANGUAGE,
+  'hls-subtitles-controls': SUBTITLE_LANGUAGE,
+  'hls-subtitles-example': SUBTITLE_LANGUAGE,
+  'hls-subtitles-de': 'de',
+  'hls-subtitles-forced': SUBTITLE_LANGUAGE,
+};
+// hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
+const LATE_VIEW_MS = 8000;
+
 /**
  * One screen per scenario; App.tsx keys it on the scenario, so each one gets a fresh
  * player. Sources set `initializeOnCreation: false`, which makes useVideoPlayer run the
@@ -584,6 +608,19 @@ function logPlayerEvents(player: VideoPlayer) {
  */
 export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const viewRef = useRef<VideoViewRef>(null);
+  const lateView =
+    scenario === 'hls-subtitles-late-view' ||
+    scenario === 'hls-subtitles-example';
+  const [viewShown, setViewShown] = useState(!lateView);
+  useEffect(() => {
+    if (!lateView) return;
+    // Past TEXT_TRACK_CHECK_MS after play(), so the selection is read before there is a view.
+    const timer = setTimeout(() => {
+      eventLog.log('VideoView mounted');
+      setViewShown(true);
+    }, LATE_VIEW_MS);
+    return () => clearTimeout(timer);
+  }, [lateView]);
   const player = useVideoPlayer(scenarioSource(scenario), (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
@@ -606,23 +643,31 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      <VideoView
-        ref={viewRef}
-        player={player}
-        style={styles.video}
-        resizeMode="contain"
-        // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
-        // icon, and only a shown controller makes that touch the view hierarchy.
-        controls={
-          scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
-        }
-        // Android only (#5272): the smoke-controls-* flows check the native controls.
-        controlsStyles={CONTROLS_STYLES[scenario]}
-        onFullscreenChange={onFullscreenChange}
-        renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
-        fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
-        fullscreenAutorotate={landscapeLocked ? false : undefined}
-      />
+      {viewShown ? (
+        <VideoView
+          ref={viewRef}
+          player={player}
+          style={styles.video}
+          resizeMode="contain"
+          // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
+          // icon, and only a shown controller makes that touch the view hierarchy.
+          controls={
+            scenario === 'mp4-fullscreen-rotate' ||
+            scenario === 'hls-subtitles-controls' ||
+            scenario in CONTROLS_STYLES
+          }
+          // Android only (#5272): the smoke-controls-* flows check the native controls.
+          controlsStyles={CONTROLS_STYLES[scenario]}
+          onFullscreenChange={onFullscreenChange}
+          renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
+          fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
+          fullscreenAutorotate={landscapeLocked ? false : undefined}
+          pictureInPicture={scenario === 'hls-subtitles-example'}
+          autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
+        />
+      ) : (
+        <View style={styles.video} />
+      )}
       <View style={styles.controls}>
         {CONTROLS.map(({ id, title, press }) => (
           <Button

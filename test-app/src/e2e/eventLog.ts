@@ -103,6 +103,7 @@ export const MARKER_IDS = [
   // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
+  'evt-default-text-track-dropped', // ...or no longer the default's language then
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
 ] as const;
@@ -170,7 +171,14 @@ export type PlayerEvent =
   | { type: 'onTrackChange'; language: string | null }
   // hls-subtitles: player.selectedTrack read TEXT_TRACK_CHECK_MS after play() (the drop
   // #5302 fixes came without an onTrackChange, so it is read, not listened for).
-  | { type: 'textTrackAfterPlay'; language: string | null }
+  // `expected`: the language the scenario's manifest marks DEFAULT=YES (SUBTITLE_LANGUAGE
+  // when absent); `label`: the selected track's label, logged to tell renditions apart.
+  | {
+      type: 'textTrackAfterPlay';
+      language: string | null;
+      expected?: string;
+      label?: string | null;
+    }
   | { type: 'onTextTrackDataChanged'; texts: readonly string[] };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
@@ -674,10 +682,14 @@ function apply(event: PlayerEvent) {
       return;
 
     case 'textTrackAfterPlay':
-      if (event.language?.startsWith(SUBTITLE_LANGUAGE)) {
+      if (event.language?.startsWith(event.expected ?? SUBTITLE_LANGUAGE)) {
         mark('evt-default-text-track-kept');
+      } else {
+        mark('evt-default-text-track-dropped');
       }
-      append(`textTrackAfterPlay ${event.language ?? 'none'}`);
+      append(
+        `textTrackAfterPlay ${event.language ?? 'none'}${event.label ? ` (${event.label})` : ''}`
+      );
       return;
 
     case 'onTextTrackDataChanged': {

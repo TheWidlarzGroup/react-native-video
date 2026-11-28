@@ -105,6 +105,25 @@ Subtitle cue three
 Subtitle cue four
 EOF
 
+# #5302 review: the same subtitle as a German rendition (not the device language), and an
+# English DEFAULT=YES rendition next to an English FORCED=YES one. Both reuse the files above.
+mkdir -p media/hls-subtitles-de media/hls-subtitles-forced
+cat > media/hls-subtitles-de/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Deutsch",LANGUAGE="de",DEFAULT=YES,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",SUBTITLES="subs"
+../hls/index.m3u8
+EOF
+cat > media/hls-subtitles-forced/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English (forced)",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,FORCED=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",SUBTITLES="subs"
+../hls/index.m3u8
+EOF
+
 # The same HLS VOD behind a uri without an extension (source `type`, #5275). The server sends
 # it as a playlist because of its first bytes, as a CDN would; the player cannot tell from
 # the uri.

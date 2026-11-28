@@ -92,6 +92,12 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'mp4-fullscreen-landscape': fixture('short.mp4'),
   'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
+  'hls-subtitles-late-view': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-bg': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-controls': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-example': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-de': fixture('hls-subtitles-de/index.m3u8'), // German WebVTT, DEFAULT=YES
+  'hls-subtitles-forced': fixture('hls-subtitles-forced/index.m3u8'), // + a FORCED=YES rendition
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
 };
 
