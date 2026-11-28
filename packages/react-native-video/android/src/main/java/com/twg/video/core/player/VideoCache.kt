@@ -35,7 +35,7 @@ object VideoCache {
   private const val DIRECTORY = "RNVCache"
 
   /** Least recently used files are evicted above this size, unless the app sets another one. */
-  const val DEFAULT_MAX_BYTES = 100L * 1024 * 1024
+  const val DEFAULT_MAX_BYTES = 500L * 1024 * 1024
 
   private var cache: SimpleCache? = null
   private val evictor = ResizableLruEvictor(DEFAULT_MAX_BYTES)

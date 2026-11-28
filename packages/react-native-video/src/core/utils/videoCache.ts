@@ -14,7 +14,7 @@ const getManager = () =>
  * the least recently used files above it right away. Files that a player is reading or
  * downloading at that moment stay until they are free and are evicted on a later trim.
  *
- * The limit is not stored: call this when the app starts. Until then the limit is 100 MB.
+ * The limit is not stored: call this when the app starts. Until then the limit is 500 MB.
  * `0` keeps nothing on disk. Calling it while players exist is fine.
  *
  * @param bytes - The new limit in bytes, a finite number of at least 0.
