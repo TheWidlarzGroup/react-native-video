@@ -476,15 +476,23 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     seekTolerance == .keyframe ? .positiveInfinity : .zero
   }
 
-  var preservesPitch: Bool = true {
-    didSet {
+  private var requestedPreservesPitch = true
+
+  // Read from the current item when there is one, so the value reports what AVPlayer uses.
+  var preservesPitch: Bool {
+    get {
+      guard let item = player.currentItem else { return requestedPreservesPitch }
+      return item.audioTimePitchAlgorithm != .varispeed
+    }
+    set {
+      requestedPreservesPitch = newValue
       applyPitchAlgorithm(to: player.currentItem)
     }
   }
 
   // `timeDomain` is the AVPlayerItem default on iOS, so `true` keeps today's sound.
   func applyPitchAlgorithm(to item: AVPlayerItem?) {
-    item?.audioTimePitchAlgorithm = preservesPitch ? .timeDomain : .varispeed
+    item?.audioTimePitchAlgorithm = requestedPreservesPitch ? .timeDomain : .varispeed
   }
 
   var loop: Bool = false {
