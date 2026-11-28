@@ -97,7 +97,7 @@ describe('store', () => {
       { type: 'onError', code: 'boom' },
       { type: 'onEnd' },
       { type: 'onEnd' },
-      { type: 'onPlaybackStateChange', isPlaying: true },
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
       { type: 'onVolumeChange', muted: true, volume: 1 },
       { type: 'onProgress', currentTime: 7.5 },
       { type: 'onSeek', seekTime: 1 }
@@ -113,7 +113,7 @@ describe('store', () => {
     feed(
       { type: 'onEnd' }, // endCount restarted: no loop verification
       { type: 'onProgress', currentTime: 0.1 }, // no pending seek, loop off, no last progress
-      { type: 'onPlaybackStateChange', isPlaying: false }, // never seen playing
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false }, // never seen playing
       { type: 'onVolumeChange', muted: false, volume: 1 } // never seen muted
     );
     expect(markers()).toEqual([
@@ -294,20 +294,36 @@ describe('handle', () => {
 
   describe('playback state', () => {
     test('paused and resumed are only derived after real playback', () => {
-      feed({ type: 'onPlaybackStateChange', isPlaying: false }); // initial state
+      feed({
+        type: 'onPlaybackStateChange',
+        isPlaying: false,
+        isBuffering: false,
+      }); // initial state
       expect(markers()).toEqual(['evt-onPlaybackStateChanged']);
-      feed({ type: 'onPlaybackStateChange', isPlaying: true });
+      feed({
+        type: 'onPlaybackStateChange',
+        isPlaying: true,
+        isBuffering: false,
+      });
       expect(markers()).toContain('evt-playing');
       expect(markers()).not.toContain('evt-resumed');
-      feed({ type: 'onPlaybackStateChange', isPlaying: false });
+      feed({
+        type: 'onPlaybackStateChange',
+        isPlaying: false,
+        isBuffering: false,
+      });
       expect(markers()).toContain('evt-paused');
-      feed({ type: 'onPlaybackStateChange', isPlaying: true });
+      feed({
+        type: 'onPlaybackStateChange',
+        isPlaying: true,
+        isBuffering: false,
+      });
       expect(markers()).toContain('evt-resumed');
       expect(lines()).toEqual([
-        'playbackState isPlaying=false',
-        'playbackState isPlaying=true',
-        'playbackState isPlaying=false',
-        'playbackState isPlaying=true',
+        'playbackState isPlaying=false isBuffering=false',
+        'playbackState isPlaying=true isBuffering=false',
+        'playbackState isPlaying=false isBuffering=false',
+        'playbackState isPlaying=true isBuffering=false',
       ]);
     });
   });
@@ -1089,5 +1105,34 @@ describe('request count', () => {
   test('the default retry count does not', () => {
     feed({ type: 'requestCount', count: 4 });
     expect(markers()).not.toContain('evt-retried-once');
+  });
+});
+
+describe('onPlaybackStateChange repeats', () => {
+  test('alternating states are not a repeat', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: true },
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false },
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false }
+    );
+    expect(markers()).not.toContain('evt-playback-state-repeated');
+  });
+
+  test('the same isPlaying with another isBuffering is not a repeat', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: true },
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false }
+    );
+    expect(markers()).not.toContain('evt-playback-state-repeated');
+  });
+
+  test('the same state twice in a row is a repeat', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'onBuffer', buffering: false },
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false }
+    );
+    expect(markers()).toContain('evt-playback-state-repeated');
   });
 });
