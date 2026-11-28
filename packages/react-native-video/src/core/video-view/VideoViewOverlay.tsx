@@ -118,6 +118,12 @@ export const VideoViewOverlay = ({
   useEvent(player, 'onStatusChange', (value) => {
     setStatus({ player, value });
   });
+  // The listeners above are attached in an effect, after the render that read the status.
+  // A load that fails in between (a 404 answered in a few milliseconds) is never told to
+  // this view, and the loader would stay up for good. Read the status again once they are on.
+  React.useEffect(() => {
+    setStatus({ player, value: player.status });
+  }, [player]);
 
   if (isHidden) {
     return null;

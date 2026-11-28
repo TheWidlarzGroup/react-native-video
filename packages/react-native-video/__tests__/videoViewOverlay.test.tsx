@@ -214,6 +214,18 @@ test('a view mounted after the load failed shows no loader', () => {
   expect(spinners(r)).toHaveLength(1);
 });
 
+test('a load that fails between the first render and the listeners takes the loader down', () => {
+  // The render reads 'loading'; the failure comes before the effects attach the listeners,
+  // so no onStatusChange reaches the view. Seen on iOS with a 404 answered in 3 ms.
+  const player = fakePlayer('loading');
+  let reads = 0;
+  Object.defineProperty(player, 'status', {
+    get: () => (reads++ === 0 ? 'loading' : 'error'),
+  });
+  const r = render({ player, renderLoader: React.createElement('Spinner') });
+  expect(spinners(r)).toHaveLength(0);
+});
+
 test('a poster stays after an error', () => {
   const player = fakePlayer();
   const r = render({ player, poster: 'https://x/p.png' });
