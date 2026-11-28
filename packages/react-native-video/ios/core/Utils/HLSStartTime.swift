@@ -1,0 +1,224 @@
+import Foundation
+
+/// Reads the presentation time at which an HLS stream starts.
+///
+/// AVPlayer shows a VOD stream from position 0 whatever timestamps its segments carry, while a
+/// WebVTT segment without `X-TIMESTAMP-MAP` is placed at MPEG-TS time 0. Segments written by
+/// ffmpeg start at 1.4 s, and streams cut from a live encoder can start anywhere, so an external
+/// subtitle file would be shown that much too early. The start read here is what
+/// `X-TIMESTAMP-MAP` needs to put cue time 0 at playback position 0.
+///
+/// Only the first segment of the first variant is read (its first 256 KB). Supports MPEG-TS
+/// segments and fragmented MP4 (`#EXT-X-MAP`). Anything it cannot read gives `nil`, and the
+/// caller keeps the previous behaviour.
+enum HLSStartTime {
+  private static let tsPacketSize = 188
+  private static let readLimit = 256 * 1024
+
+  static func firstPresentationTime(
+    manifestURL: URL,
+    manifestContent: String,
+    headers: [String: String]
+  ) async -> Double? {
+    do {
+      let (playlistURL, playlist) = try await mediaPlaylist(
+        manifestURL: manifestURL, manifestContent: manifestContent, headers: headers)
+      guard let segmentURL = firstSegmentURL(in: playlist, relativeTo: playlistURL) else {
+        return nil
+      }
+      let segment = try await download(segmentURL, headers: headers, limit: readLimit)
+
+      if segment.first == 0x47 {
+        return firstPTSInTransportStream(segment)
+      }
+      guard let mapURL = initSegmentURL(in: playlist, relativeTo: playlistURL) else {
+        return nil
+      }
+      let initSegment = try await download(mapURL, headers: headers, limit: readLimit)
+      return firstTimeInFragmentedMP4(initSegment: initSegment, segment: segment)
+    } catch {
+      return nil
+    }
+  }
+
+  // MARK: - Playlists
+
+  private static func mediaPlaylist(
+    manifestURL: URL, manifestContent: String, headers: [String: String]
+  ) async throws -> (URL, String) {
+    guard manifestContent.contains("#EXT-X-STREAM-INF") else {
+      return (manifestURL, manifestContent)
+    }
+    let info = try HLSManifestParser.parseM3U8Manifest(manifestContent, baseURL: manifestURL)
+    guard let variantURL = info.streams.compactMap({ $0.uri }).first else {
+      throw CancellationError()
+    }
+    let content = try await HLSManifestParser.downloadManifest(from: variantURL, headers: headers)
+    return (variantURL, content)
+  }
+
+  private static func firstSegmentURL(in playlist: String, relativeTo base: URL) -> URL? {
+    for line in playlist.components(separatedBy: .newlines) {
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      if !trimmed.isEmpty && !trimmed.hasPrefix("#") {
+        return URL(string: trimmed, relativeTo: base)?.absoluteURL
+      }
+    }
+    return nil
+  }
+
+  private static func initSegmentURL(in playlist: String, relativeTo base: URL) -> URL? {
+    for line in playlist.components(separatedBy: .newlines)
+    where line.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-MAP:") {
+      guard let start = line.range(of: "URI=\"") else { return nil }
+      let rest = line[start.upperBound...]
+      guard let end = rest.firstIndex(of: "\"") else { return nil }
+      return URL(string: String(rest[..<end]), relativeTo: base)?.absoluteURL
+    }
+    return nil
+  }
+
+  private static func download(_ url: URL, headers: [String: String], limit: Int) async throws
+    -> Data
+  {
+    var request = URLRequest(url: url, headers: headers)
+    request.setValue("bytes=0-\(limit - 1)", forHTTPHeaderField: "Range")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard let http = response as? HTTPURLResponse, 200...299 ~= http.statusCode else {
+      throw CancellationError()
+    }
+    return data.prefix(limit)
+  }
+
+  // MARK: - MPEG-TS
+
+  /// The smallest PTS of the first PES packet of every elementary stream in the data, in seconds.
+  static func firstPTSInTransportStream(_ data: Data) -> Double? {
+    let bytes = [UInt8](data)
+    var firstByPID: [Int: UInt64] = [:]
+    var offset = 0
+    while offset + tsPacketSize <= bytes.count {
+      defer { offset += tsPacketSize }
+      guard bytes[offset] == 0x47 else { continue }
+      let payloadStart = bytes[offset + 1] & 0x40 != 0
+      let pid = Int(bytes[offset + 1] & 0x1F) << 8 | Int(bytes[offset + 2])
+      let adaptation = (bytes[offset + 3] >> 4) & 0x3
+      guard payloadStart, adaptation & 0x1 != 0, firstByPID[pid] == nil else { continue }
+
+      var payload = offset + 4
+      if adaptation & 0x2 != 0 {
+        payload += 1 + Int(bytes[offset + 4])
+      }
+      // PES header: start code, stream id, length, flags, header length, then the PTS
+      guard payload + 14 <= offset + tsPacketSize,
+        bytes[payload] == 0, bytes[payload + 1] == 0, bytes[payload + 2] == 1,
+        bytes[payload + 7] & 0x80 != 0
+      else { continue }
+      let p = payload + 9
+      let pts =
+        UInt64(bytes[p] & 0x0E) << 29 | UInt64(bytes[p + 1]) << 22
+        | UInt64(bytes[p + 2] & 0xFE) << 14 | UInt64(bytes[p + 3]) << 7
+        | UInt64(bytes[p + 4]) >> 1
+      firstByPID[pid] = pts
+    }
+    guard let first = firstByPID.values.min() else { return nil }
+    return Double(first) / 90_000
+  }
+
+  // MARK: - Fragmented MP4
+
+  /// The smallest `tfdt` base media decode time of the first fragment, over its tracks, in
+  /// seconds (timescales from the init segment's `mdhd`).
+  static func firstTimeInFragmentedMP4(initSegment: Data, segment: Data) -> Double? {
+    let initBytes = [UInt8](initSegment)
+    var timescaleByTrack: [UInt32: UInt32] = [:]
+    for trak in boxes(named: "trak", in: initBytes, path: ["moov"]) {
+      guard let tkhd = boxes(named: "tkhd", in: initBytes, range: trak).first,
+        let mdhd = boxes(named: "mdhd", in: initBytes, path: ["mdia"], range: trak).first
+      else { continue }
+      let tkhdV1 = initBytes[tkhd.lowerBound] == 1
+      let trackID = readUInt32(initBytes, at: tkhd.lowerBound + (tkhdV1 ? 20 : 12))
+      let mdhdV1 = initBytes[mdhd.lowerBound] == 1
+      let timescale = readUInt32(initBytes, at: mdhd.lowerBound + (mdhdV1 ? 20 : 12))
+      if let trackID, let timescale, timescale > 0 { timescaleByTrack[trackID] = timescale }
+    }
+
+    let bytes = [UInt8](segment)
+    var times: [Double] = []
+    for traf in boxes(named: "traf", in: bytes, path: ["moof"]) {
+      guard let tfhd = boxes(named: "tfhd", in: bytes, range: traf).first,
+        let tfdt = boxes(named: "tfdt", in: bytes, range: traf).first,
+        let trackID = readUInt32(bytes, at: tfhd.lowerBound + 4),
+        let timescale = timescaleByTrack[trackID]
+      else { continue }
+      let v1 = bytes[tfdt.lowerBound] == 1
+      let time =
+        v1
+        ? readUInt64(bytes, at: tfdt.lowerBound + 4)
+        : readUInt32(bytes, at: tfdt.lowerBound + 4).map(UInt64.init)
+      if let time { times.append(Double(time) / Double(timescale)) }
+    }
+    return times.min()
+  }
+
+  /// Payload ranges (after the 8-byte header) of the boxes called `name`, found by descending
+  /// through `path` from `range` (the whole data by default).
+  private static func boxes(
+    named name: String, in bytes: [UInt8], path: [String] = [], range: Range<Int>? = nil
+  ) -> [Range<Int>] {
+    var ranges = [range ?? 0..<bytes.count]
+    for step in path + [name] {
+      ranges = ranges.flatMap { children(named: step, in: bytes, range: $0) }
+    }
+    return ranges
+  }
+
+  private static func children(named name: String, in bytes: [UInt8], range: Range<Int>)
+    -> [Range<Int>]
+  {
+    var found: [Range<Int>] = []
+    var offset = range.lowerBound
+    while offset + 8 <= range.upperBound {
+      guard let size32 = readUInt32(bytes, at: offset) else { break }
+      let type = String(bytes: bytes[offset + 4..<offset + 8], encoding: .ascii)
+      var header = 8
+      var size = Int(size32)
+      if size32 == 1, let large = readUInt64(bytes, at: offset + 8) {
+        size = Int(large)
+        header = 16
+      } else if size32 == 0 {
+        size = range.upperBound - offset
+      }
+      guard size >= header, offset + size <= range.upperBound else { break }
+      if type == name { found.append(offset + header..<offset + size) }
+      offset += size
+    }
+    return found
+  }
+
+  private static func readUInt32(_ bytes: [UInt8], at index: Int) -> UInt32? {
+    guard index >= 0, index + 4 <= bytes.count else { return nil }
+    return bytes[index..<index + 4].reduce(0) { $0 << 8 | UInt32($1) }
+  }
+
+  private static func readUInt64(_ bytes: [UInt8], at index: Int) -> UInt64? {
+    guard index >= 0, index + 8 <= bytes.count else { return nil }
+    return bytes[index..<index + 8].reduce(0) { $0 << 8 | UInt64($1) }
+  }
+
+  // MARK: - WebVTT
+
+  /// The WebVTT text with an `X-TIMESTAMP-MAP` header that puts cue time 0 at `start` seconds of
+  /// the stream. A file that already has one is returned unchanged.
+  static func webVTT(_ vtt: String, startingAt start: Double) -> String {
+    guard !vtt.contains("X-TIMESTAMP-MAP") else { return vtt }
+    // MPEG-TS timestamps are 33-bit values at 90 kHz
+    let mpegts = UInt64((start * 90_000).rounded()) % (UInt64(1) << 33)
+    let mapLine = "X-TIMESTAMP-MAP=MPEGTS:\(mpegts),LOCAL:00:00:00.000"
+    var lines = vtt.components(separatedBy: "\n")
+    guard let first = lines.first, first.hasPrefix("WEBVTT") || first.hasPrefix("\u{FEFF}WEBVTT")
+    else { return vtt }
+    lines.insert(mapLine, at: 1)
+    return lines.joined(separator: "\n")
+  }
+}
