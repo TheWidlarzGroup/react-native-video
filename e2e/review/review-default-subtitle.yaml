@@ -1,4 +1,5 @@
-# #5302 review (not for the suite): play() at the first readyToPlay in scenario ${SCENARIO} (one of
+# #5302 review (not for the suite: it lives outside e2e/flows/, so CI never runs it, and it needs
+# `-e SCENARIO=<name>`): play() at the first readyToPlay in scenario ${SCENARIO} (one of
 # the hls-subtitles variants), then selectedTrack read 3 s later must still be the manifest's
 # default (evt-default-text-track-kept) and not none or another track (-dropped).
 appId: ${APP_ID}
