@@ -87,6 +87,12 @@ abstract class HybridReactNativeVideoViewSpec: HybridView() {
   @set:Keep
   abstract var fullscreenAutorotate: Boolean
   
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var subtitleStyle: SubtitleStyle
+  
   abstract var onPictureInPictureChange: ((isInPictureInPicture: Boolean) -> Unit)?
   
   private var onPictureInPictureChange_cxx: Func_void_bool?

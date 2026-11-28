@@ -14,6 +14,7 @@
     "controlsStyles": true,
     "fullscreenOrientation": true,
     "fullscreenAutorotate": true,
+    "subtitleStyle": true,
     "onPictureInPictureChange": true,
     "onFullscreenChange": true,
     "willEnterFullscreen": true,

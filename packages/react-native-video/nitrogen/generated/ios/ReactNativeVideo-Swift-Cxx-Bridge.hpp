@@ -50,6 +50,8 @@ namespace margelo::nitro::video { struct OnGetLicensePayload; }
 namespace margelo::nitro::video { struct Resolution; }
 // Forward declaration of `SourceType` to properly resolve imports.
 namespace margelo::nitro::video { enum class SourceType; }
+// Forward declaration of `SubtitleEdgeType` to properly resolve imports.
+namespace margelo::nitro::video { enum class SubtitleEdgeType; }
 // Forward declaration of `SubtitleType` to properly resolve imports.
 namespace margelo::nitro::video { enum class SubtitleType; }
 // Forward declaration of `TextTrack` to properly resolve imports.
@@ -115,6 +117,7 @@ namespace ReactNativeVideo { class HybridVideoPlayerSpec_cxx; }
 #include "OnGetLicensePayload.hpp"
 #include "Resolution.hpp"
 #include "SourceType.hpp"
+#include "SubtitleEdgeType.hpp"
 #include "SubtitleType.hpp"
 #include "TextTrack.hpp"
 #include "TimedMetadata.hpp"
@@ -172,6 +175,51 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.has_value();
   }
   inline std::shared_ptr<HybridVideoPlayerSpec> get_std__optional_std__shared_ptr_HybridVideoPlayerSpec__(const std::optional<std::shared_ptr<HybridVideoPlayerSpec>>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<double>
+  /**
+   * Specialized version of `std::optional<double>`.
+   */
+  using std__optional_double_ = std::optional<double>;
+  inline std::optional<double> create_std__optional_double_(const double& value) noexcept {
+    return std::optional<double>(value);
+  }
+  inline bool has_value_std__optional_double_(const std::optional<double>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline double get_std__optional_double_(const std::optional<double>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<std::string>
+  /**
+   * Specialized version of `std::optional<std::string>`.
+   */
+  using std__optional_std__string_ = std::optional<std::string>;
+  inline std::optional<std::string> create_std__optional_std__string_(const std::string& value) noexcept {
+    return std::optional<std::string>(value);
+  }
+  inline bool has_value_std__optional_std__string_(const std::optional<std::string>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline std::string get_std__optional_std__string_(const std::optional<std::string>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<SubtitleEdgeType>
+  /**
+   * Specialized version of `std::optional<SubtitleEdgeType>`.
+   */
+  using std__optional_SubtitleEdgeType_ = std::optional<SubtitleEdgeType>;
+  inline std::optional<SubtitleEdgeType> create_std__optional_SubtitleEdgeType_(const SubtitleEdgeType& value) noexcept {
+    return std::optional<SubtitleEdgeType>(value);
+  }
+  inline bool has_value_std__optional_SubtitleEdgeType_(const std::optional<SubtitleEdgeType>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline SubtitleEdgeType get_std__optional_SubtitleEdgeType_(const std::optional<SubtitleEdgeType>& optional) noexcept {
     return optional.value();
   }
   
@@ -396,21 +444,6 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.value();
   }
   
-  // pragma MARK: std::optional<std::string>
-  /**
-   * Specialized version of `std::optional<std::string>`.
-   */
-  using std__optional_std__string_ = std::optional<std::string>;
-  inline std::optional<std::string> create_std__optional_std__string_(const std::string& value) noexcept {
-    return std::optional<std::string>(value);
-  }
-  inline bool has_value_std__optional_std__string_(const std::optional<std::string>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline std::string get_std__optional_std__string_(const std::optional<std::string>& optional) noexcept {
-    return optional.value();
-  }
-  
   // pragma MARK: std::vector<TextTrack>
   /**
    * Specialized version of `std::vector<TextTrack>`.
@@ -478,21 +511,6 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.has_value();
   }
   inline TextTrack get_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
-    return optional.value();
-  }
-  
-  // pragma MARK: std::optional<double>
-  /**
-   * Specialized version of `std::optional<double>`.
-   */
-  using std__optional_double_ = std::optional<double>;
-  inline std::optional<double> create_std__optional_double_(const double& value) noexcept {
-    return std::optional<double>(value);
-  }
-  inline bool has_value_std__optional_double_(const std::optional<double>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline double get_std__optional_double_(const std::optional<double>& optional) noexcept {
     return optional.value();
   }
   

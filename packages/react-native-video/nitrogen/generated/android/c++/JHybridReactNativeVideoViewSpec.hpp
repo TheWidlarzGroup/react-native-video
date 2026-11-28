@@ -70,6 +70,8 @@ namespace margelo::nitro::video {
     void setFullscreenOrientation(FullscreenOrientation fullscreenOrientation) override;
     bool getFullscreenAutorotate() override;
     void setFullscreenAutorotate(bool fullscreenAutorotate) override;
+    SubtitleStyle getSubtitleStyle() override;
+    void setSubtitleStyle(const SubtitleStyle& subtitleStyle) override;
     std::optional<std::function<void(bool /* isInPictureInPicture */)>> getOnPictureInPictureChange() override;
     void setOnPictureInPictureChange(const std::optional<std::function<void(bool /* isInPictureInPicture */)>>& onPictureInPictureChange) override;
     std::optional<std::function<void(bool /* fullscreen */)>> getOnFullscreenChange() override;

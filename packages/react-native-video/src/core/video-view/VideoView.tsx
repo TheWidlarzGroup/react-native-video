@@ -78,6 +78,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       controlsStyles,
       fullscreenOrientation = 'all',
       fullscreenAutorotate = true,
+      subtitleStyle,
       onPictureInPictureChange,
       onFullscreenChange,
       willEnterFullscreen,
@@ -224,6 +225,14 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       [controlsStylesKey]
     );
 
+    // Same for `subtitleStyle`: native re-applies the text style rules on every change.
+    const subtitleStyleKey = JSON.stringify(subtitleStyle ?? null);
+    const nativeSubtitleStyle = React.useMemo(
+      () => subtitleStyle ?? {},
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the content
+      [subtitleStyleKey]
+    );
+
     const nativePlayer = (player as VideoPlayer).__getNativePlayer();
 
     const overlayProps = {
@@ -253,6 +262,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
             controlsStyles={nativeControlsStyles}
             fullscreenOrientation={fullscreenOrientation}
             fullscreenAutorotate={fullscreenAutorotate}
+            subtitleStyle={nativeSubtitleStyle}
             {...nativeCallbacks}
           />
         )}

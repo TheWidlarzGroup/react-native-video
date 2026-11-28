@@ -158,6 +158,12 @@ using namespace margelo::nitro::video::views;
           : !newViewProps.fullscreenAutorotate.hasSameValue(oldViewProps->fullscreenAutorotate)) {
       swiftPart.setFullscreenAutorotate(newViewProps.fullscreenAutorotate.get());
     }
+    // subtitleStyle: struct
+    if (oldViewProps == nullptr
+          ? newViewProps.subtitleStyle.isProvided()
+          : !newViewProps.subtitleStyle.hasSameValue(oldViewProps->subtitleStyle)) {
+      swiftPart.setSubtitleStyle(newViewProps.subtitleStyle.get());
+    }
     // onPictureInPictureChange: optional
     if (oldViewProps == nullptr
           ? newViewProps.onPictureInPictureChange.isProvided()

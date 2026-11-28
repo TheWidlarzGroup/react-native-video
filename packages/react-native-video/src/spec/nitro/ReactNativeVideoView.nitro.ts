@@ -6,6 +6,7 @@ import type {
 import type { NativeControlsStyles } from '../../core/types/ControlsStyles';
 import type { FullscreenOrientation } from '../../core/types/FullscreenOrientation';
 import type { VideoResizeMode } from '../../core/types/ResizeMode';
+import type { SubtitleStyle } from '../../core/types/SubtitleStyle';
 import type { VideoPlayer } from './VideoPlayer.nitro';
 
 export type SurfaceType = 'surface' | 'texture' | 'secureSurface';
@@ -26,6 +27,7 @@ export interface ReactNativeVideoViewProps extends HybridViewProps {
   controlsStyles: NativeControlsStyles;
   fullscreenOrientation: FullscreenOrientation;
   fullscreenAutorotate: boolean;
+  subtitleStyle: SubtitleStyle;
 
   onPictureInPictureChange?: (isInPictureInPicture: boolean) => void;
   onFullscreenChange?: (fullscreen: boolean) => void;

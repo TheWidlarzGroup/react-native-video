@@ -17,6 +17,10 @@ namespace margelo::nitro::video { enum class SurfaceType; }
 namespace margelo::nitro::video { struct NativeControlsStyles; }
 // Forward declaration of `FullscreenOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class FullscreenOrientation; }
+// Forward declaration of `SubtitleStyle` to properly resolve imports.
+namespace margelo::nitro::video { struct SubtitleStyle; }
+// Forward declaration of `SubtitleEdgeType` to properly resolve imports.
+namespace margelo::nitro::video { enum class SubtitleEdgeType; }
 
 #include <memory>
 #include "HybridVideoPlayerSpec.hpp"
@@ -30,6 +34,11 @@ namespace margelo::nitro::video { enum class FullscreenOrientation; }
 #include "JNativeControlsStyles.hpp"
 #include "FullscreenOrientation.hpp"
 #include "JFullscreenOrientation.hpp"
+#include "SubtitleStyle.hpp"
+#include "JSubtitleStyle.hpp"
+#include <string>
+#include "SubtitleEdgeType.hpp"
+#include "JSubtitleEdgeType.hpp"
 #include <functional>
 #include "JFunc_void_bool.hpp"
 #include <NitroModules/JNICallable.hpp>
@@ -154,6 +163,15 @@ namespace margelo::nitro::video {
   void JHybridReactNativeVideoViewSpec::setFullscreenAutorotate(bool fullscreenAutorotate) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* fullscreenAutorotate */)>("setFullscreenAutorotate");
     method(_javaPart, fullscreenAutorotate);
+  }
+  SubtitleStyle JHybridReactNativeVideoViewSpec::getSubtitleStyle() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JSubtitleStyle>()>("getSubtitleStyle");
+    auto __result = method(_javaPart);
+    return __result->toCpp();
+  }
+  void JHybridReactNativeVideoViewSpec::setSubtitleStyle(const SubtitleStyle& subtitleStyle) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JSubtitleStyle> /* subtitleStyle */)>("setSubtitleStyle");
+    method(_javaPart, JSubtitleStyle::fromCpp(subtitleStyle));
   }
   std::optional<std::function<void(bool /* isInPictureInPicture */)>> JHybridReactNativeVideoViewSpec::getOnPictureInPictureChange() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JFunc_void_bool::javaobject>()>("getOnPictureInPictureChange_cxx");

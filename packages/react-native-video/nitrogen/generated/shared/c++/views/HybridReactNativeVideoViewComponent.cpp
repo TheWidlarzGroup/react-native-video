@@ -31,6 +31,7 @@ namespace margelo::nitro::video::views {
     controlsStyles(nitro::ReactProp<NativeControlsStyles>::fromRawValue("ReactNativeVideoView", "controlsStyles", rawProps, sourceProps.controlsStyles)),
     fullscreenOrientation(nitro::ReactProp<FullscreenOrientation>::fromRawValue("ReactNativeVideoView", "fullscreenOrientation", rawProps, sourceProps.fullscreenOrientation)),
     fullscreenAutorotate(nitro::ReactProp<bool>::fromRawValue("ReactNativeVideoView", "fullscreenAutorotate", rawProps, sourceProps.fullscreenAutorotate)),
+    subtitleStyle(nitro::ReactProp<SubtitleStyle>::fromRawValue("ReactNativeVideoView", "subtitleStyle", rawProps, sourceProps.subtitleStyle)),
     onPictureInPictureChange(nitro::ReactProp<std::optional<std::function<void(bool /* isInPictureInPicture */)>>>::fromRawValue("ReactNativeVideoView", "onPictureInPictureChange", rawProps, sourceProps.onPictureInPictureChange)),
     onFullscreenChange(nitro::ReactProp<std::optional<std::function<void(bool /* fullscreen */)>>>::fromRawValue("ReactNativeVideoView", "onFullscreenChange", rawProps, sourceProps.onFullscreenChange)),
     willEnterFullscreen(nitro::ReactProp<std::optional<std::function<void()>>>::fromRawValue("ReactNativeVideoView", "willEnterFullscreen", rawProps, sourceProps.willEnterFullscreen)),
@@ -55,6 +56,7 @@ namespace margelo::nitro::video::views {
       case hashString("controlsStyles"): return true;
       case hashString("fullscreenOrientation"): return true;
       case hashString("fullscreenAutorotate"): return true;
+      case hashString("subtitleStyle"): return true;
       case hashString("onPictureInPictureChange"): return true;
       case hashString("onFullscreenChange"): return true;
       case hashString("willEnterFullscreen"): return true;

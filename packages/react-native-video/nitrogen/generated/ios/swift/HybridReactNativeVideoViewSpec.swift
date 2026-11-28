@@ -20,6 +20,7 @@ public protocol HybridReactNativeVideoViewSpec_protocol: HybridObject, HybridVie
   var controlsStyles: NativeControlsStyles { get set }
   var fullscreenOrientation: FullscreenOrientation { get set }
   var fullscreenAutorotate: Bool { get set }
+  var subtitleStyle: SubtitleStyle { get set }
   var onPictureInPictureChange: ((_ isInPictureInPicture: Bool) -> Void)? { get set }
   var onFullscreenChange: ((_ fullscreen: Bool) -> Void)? { get set }
   var willEnterFullscreen: (() -> Void)? { get set }

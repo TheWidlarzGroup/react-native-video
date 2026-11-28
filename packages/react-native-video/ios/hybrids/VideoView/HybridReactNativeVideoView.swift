@@ -61,6 +61,11 @@ final class HybridReactNativeVideoView: HybridReactNativeVideoViewSpec {
     set { view.fullscreenAutorotate = newValue }
   }
 
+  var subtitleStyle: SubtitleStyle {
+    get { view.subtitleStyle }
+    set { view.subtitleStyle = newValue }
+  }
+
   // Android only
   var surfaceType: SurfaceType = .surface
 

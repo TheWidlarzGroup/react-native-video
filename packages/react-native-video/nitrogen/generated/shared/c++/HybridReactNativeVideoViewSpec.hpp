@@ -23,6 +23,8 @@ namespace margelo::nitro::video { enum class SurfaceType; }
 namespace margelo::nitro::video { struct NativeControlsStyles; }
 // Forward declaration of `FullscreenOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class FullscreenOrientation; }
+// Forward declaration of `SubtitleStyle` to properly resolve imports.
+namespace margelo::nitro::video { struct SubtitleStyle; }
 
 #include <memory>
 #include "HybridVideoPlayerSpec.hpp"
@@ -31,6 +33,7 @@ namespace margelo::nitro::video { enum class FullscreenOrientation; }
 #include "SurfaceType.hpp"
 #include "NativeControlsStyles.hpp"
 #include "FullscreenOrientation.hpp"
+#include "SubtitleStyle.hpp"
 #include <functional>
 
 namespace margelo::nitro::video {
@@ -80,6 +83,8 @@ namespace margelo::nitro::video {
       virtual void setFullscreenOrientation(FullscreenOrientation fullscreenOrientation) = 0;
       virtual bool getFullscreenAutorotate() = 0;
       virtual void setFullscreenAutorotate(bool fullscreenAutorotate) = 0;
+      virtual SubtitleStyle getSubtitleStyle() = 0;
+      virtual void setSubtitleStyle(const SubtitleStyle& subtitleStyle) = 0;
       virtual std::optional<std::function<void(bool /* isInPictureInPicture */)>> getOnPictureInPictureChange() = 0;
       virtual void setOnPictureInPictureChange(const std::optional<std::function<void(bool /* isInPictureInPicture */)>>& onPictureInPictureChange) = 0;
       virtual std::optional<std::function<void(bool /* fullscreen */)>> getOnFullscreenChange() = 0;

@@ -104,6 +104,11 @@ void JHybridReactNativeVideoViewStateUpdater::updateViewProps(jni::alias_ref<jni
     hybridView->setFullscreenAutorotate(newProps->fullscreenAutorotate.get());
   }
   if (oldProps == nullptr
+        ? newProps->subtitleStyle.isProvided()
+        : !newProps->subtitleStyle.hasSameValue(oldProps->subtitleStyle)) {
+    hybridView->setSubtitleStyle(newProps->subtitleStyle.get());
+  }
+  if (oldProps == nullptr
         ? newProps->onPictureInPictureChange.isProvided()
         : !newProps->onPictureInPictureChange.hasSameValue(oldProps->onPictureInPictureChange)) {
     hybridView->setOnPictureInPictureChange(newProps->onPictureInPictureChange.get());

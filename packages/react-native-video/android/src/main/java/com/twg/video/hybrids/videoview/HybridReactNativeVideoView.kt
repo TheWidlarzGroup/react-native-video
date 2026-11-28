@@ -116,6 +116,12 @@ class HybridReactNativeVideoView(context: Context) : HybridReactNativeVideoViewS
       videoView.fullscreenAutorotate = value
     }
 
+  override var subtitleStyle: SubtitleStyle
+    get() = videoView.subtitleStyle
+    set(value) {
+      videoView.subtitleStyle = value
+    }
+
   override var onPictureInPictureChange: ((isInPictureInPicture: Boolean) -> Unit)? = null
   override var onFullscreenChange: ((fullscreen: Boolean) -> Unit)? = null
   override var willEnterFullscreen: (() -> Unit)? = null

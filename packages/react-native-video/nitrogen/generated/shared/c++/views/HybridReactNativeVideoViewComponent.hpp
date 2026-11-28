@@ -24,6 +24,7 @@
 #include "SurfaceType.hpp"
 #include "NativeControlsStyles.hpp"
 #include "FullscreenOrientation.hpp"
+#include "SubtitleStyle.hpp"
 #include <functional>
 #include "HybridReactNativeVideoViewSpec.hpp"
 
@@ -57,6 +58,7 @@ namespace margelo::nitro::video::views {
     nitro::ReactProp<NativeControlsStyles> controlsStyles;
     nitro::ReactProp<FullscreenOrientation> fullscreenOrientation;
     nitro::ReactProp<bool> fullscreenAutorotate;
+    nitro::ReactProp<SubtitleStyle> subtitleStyle;
     nitro::ReactProp<std::optional<std::function<void(bool /* isInPictureInPicture */)>>> onPictureInPictureChange;
     nitro::ReactProp<std::optional<std::function<void(bool /* fullscreen */)>>> onFullscreenChange;
     nitro::ReactProp<std::optional<std::function<void()>>> willEnterFullscreen;
@@ -77,6 +79,7 @@ namespace margelo::nitro::video::views {
              controlsStyles.hasSameValue(other.controlsStyles) &&
              fullscreenOrientation.hasSameValue(other.fullscreenOrientation) &&
              fullscreenAutorotate.hasSameValue(other.fullscreenAutorotate) &&
+             subtitleStyle.hasSameValue(other.subtitleStyle) &&
              onPictureInPictureChange.hasSameValue(other.onPictureInPictureChange) &&
              onFullscreenChange.hasSameValue(other.onFullscreenChange) &&
              willEnterFullscreen.hasSameValue(other.willEnterFullscreen) &&
@@ -98,6 +101,7 @@ namespace margelo::nitro::video::views {
              controlsStyles.isProvided() ||
              fullscreenOrientation.isProvided() ||
              fullscreenAutorotate.isProvided() ||
+             subtitleStyle.isProvided() ||
              onPictureInPictureChange.isProvided() ||
              onFullscreenChange.isProvided() ||
              willEnterFullscreen.isProvided() ||

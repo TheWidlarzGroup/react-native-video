@@ -34,6 +34,8 @@ namespace margelo::nitro::video {
       prototype.registerHybridSetter("fullscreenOrientation", &HybridReactNativeVideoViewSpec::setFullscreenOrientation);
       prototype.registerHybridGetter("fullscreenAutorotate", &HybridReactNativeVideoViewSpec::getFullscreenAutorotate);
       prototype.registerHybridSetter("fullscreenAutorotate", &HybridReactNativeVideoViewSpec::setFullscreenAutorotate);
+      prototype.registerHybridGetter("subtitleStyle", &HybridReactNativeVideoViewSpec::getSubtitleStyle);
+      prototype.registerHybridSetter("subtitleStyle", &HybridReactNativeVideoViewSpec::setSubtitleStyle);
       prototype.registerHybridGetter("onPictureInPictureChange", &HybridReactNativeVideoViewSpec::getOnPictureInPictureChange);
       prototype.registerHybridSetter("onPictureInPictureChange", &HybridReactNativeVideoViewSpec::setOnPictureInPictureChange);
       prototype.registerHybridGetter("onFullscreenChange", &HybridReactNativeVideoViewSpec::getOnFullscreenChange);

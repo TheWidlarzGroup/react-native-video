@@ -22,6 +22,10 @@ namespace margelo::nitro::video { enum class SurfaceType; }
 namespace margelo::nitro::video { struct NativeControlsStyles; }
 // Forward declaration of `FullscreenOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class FullscreenOrientation; }
+// Forward declaration of `SubtitleStyle` to properly resolve imports.
+namespace margelo::nitro::video { struct SubtitleStyle; }
+// Forward declaration of `SubtitleEdgeType` to properly resolve imports.
+namespace margelo::nitro::video { enum class SubtitleEdgeType; }
 
 #include <memory>
 #include "HybridVideoPlayerSpec.hpp"
@@ -30,6 +34,9 @@ namespace margelo::nitro::video { enum class FullscreenOrientation; }
 #include "SurfaceType.hpp"
 #include "NativeControlsStyles.hpp"
 #include "FullscreenOrientation.hpp"
+#include "SubtitleStyle.hpp"
+#include <string>
+#include "SubtitleEdgeType.hpp"
 #include <functional>
 
 #include "ReactNativeVideo-Swift-Cxx-Umbrella.hpp"
@@ -141,6 +148,12 @@ namespace margelo::nitro::video {
     }
     inline void setFullscreenAutorotate(bool fullscreenAutorotate) noexcept override {
       _swiftPart.setFullscreenAutorotate(std::forward<decltype(fullscreenAutorotate)>(fullscreenAutorotate));
+    }
+    inline SubtitleStyle getSubtitleStyle() noexcept override {
+      return _swiftPart.getSubtitleStyle();
+    }
+    inline void setSubtitleStyle(const SubtitleStyle& subtitleStyle) noexcept override {
+      _swiftPart.setSubtitleStyle(std::forward<decltype(subtitleStyle)>(subtitleStyle));
     }
     inline std::optional<std::function<void(bool /* isInPictureInPicture */)>> getOnPictureInPictureChange() noexcept override {
       auto __result = _swiftPart.getOnPictureInPictureChange();

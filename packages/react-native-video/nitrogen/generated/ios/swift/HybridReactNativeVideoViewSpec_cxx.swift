@@ -251,6 +251,17 @@ open class HybridReactNativeVideoViewSpec_cxx {
     }
   }
   
+  public final var subtitleStyle: SubtitleStyle {
+    @inline(__always)
+    get {
+      return self.__implementation.subtitleStyle
+    }
+    @inline(__always)
+    set {
+      self.__implementation.subtitleStyle = newValue
+    }
+  }
+  
   public final var onPictureInPictureChange: bridge.std__optional_std__function_void_bool____isInPictureInPicture______ {
     @inline(__always)
     get {
