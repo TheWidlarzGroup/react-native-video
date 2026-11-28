@@ -41,6 +41,7 @@ import androidx.annotation.WorkerThread;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Metadata;
@@ -1837,10 +1838,24 @@ public class ReactExoplayerView extends FrameLayout implements
         return null;
     }
 
+    /**
+     * The type to report for a track. A text track parsed during extraction (side-loaded tracks, and
+     * in-stream ones since Media3 1.4) has the sample type application/x-media3-cues, and its original
+     * type (for example text/vtt) moves to codecs; report the original, the type the app passed in.
+     */
+    @Nullable
+    private static String reportedMimeType(Format format) {
+        if (MimeTypes.APPLICATION_MEDIA3_CUES.equals(format.sampleMimeType) && format.codecs != null) {
+            return format.codecs;
+        }
+        return format.sampleMimeType;
+    }
+
     private Track exoplayerTrackToGenericTrack(Format format, int trackIndex, TrackSelection selection, TrackGroup group) {
         Track track = new Track();
         track.setIndex(trackIndex);
-        if (format.sampleMimeType != null) track.setMimeType(format.sampleMimeType);
+        String mimeType = reportedMimeType(format);
+        if (mimeType != null) track.setMimeType(mimeType);
         if (format.language != null) track.setLanguage(format.language);
         if (format.label != null) track.setTitle(format.label);
         track.setSelected(isTrackSelected(selection, group, trackIndex));
@@ -1947,7 +1962,8 @@ public class ReactExoplayerView extends FrameLayout implements
 
                 Track textTrack = new Track();
                 textTrack.setIndex(textTracks.size());
-                if (format.sampleMimeType != null) textTrack.setMimeType(format.sampleMimeType);
+                String mimeType = reportedMimeType(format);
+                if (mimeType != null) textTrack.setMimeType(mimeType);
                 if (format.language != null) textTrack.setLanguage(format.language);
 
                 boolean isExternal = format.id != null && format.id.startsWith("external-subtitle-");
