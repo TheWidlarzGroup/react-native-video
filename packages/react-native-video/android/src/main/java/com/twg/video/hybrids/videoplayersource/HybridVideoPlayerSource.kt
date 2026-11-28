@@ -29,11 +29,15 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
 
   internal val sourceLoader = SourceLoader()
 
+  // External subtitle files that failed to load; the media source is rebuilt without them.
+  val skippedSubtitleUris: MutableSet<String> = mutableSetOf()
+  private lateinit var overriddenSource: HybridVideoPlayerSource
+
   constructor(config: NativeVideoConfig) : this() {
     this.uri = config.uri
     this.config = config
 
-    val overriddenSource = PluginsRegistry.shared.overrideSource(this)
+    overriddenSource = PluginsRegistry.shared.overrideSource(this)
 
     config.drm?.let {
       drmManager = PluginsRegistry.shared.getDRMManager(this)
@@ -44,6 +48,10 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
       overriddenSource
     )
 
+    rebuildMediaSource()
+  }
+
+  private fun rebuildMediaSource() {
     NitroModules.applicationContext?.let {
       this.mediaSource = clipMediaSource(
         buildMediaSource(
@@ -56,6 +64,19 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
     } ?: run {
       throw LibraryError.ApplicationContextNotFound
     }
+  }
+
+  /**
+   * Leaves out the external subtitle file at [uri] after it failed to load, and rebuilds the media
+   * source without it. Returns false when [uri] is not one of this source's subtitle files (or was
+   * already left out), so the failure is about the video itself.
+   */
+  fun skipExternalSubtitle(uri: String): Boolean {
+    val subtitles = config.externalSubtitles ?: return false
+    if (subtitles.none { it.uri == uri } || !skippedSubtitleUris.add(uri)) return false
+    overriddenSource.skippedSubtitleUris.add(uri)
+    rebuildMediaSource()
+    return true
   }
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {

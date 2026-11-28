@@ -15,6 +15,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -696,6 +697,31 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
+  /**
+   * An external subtitle file that cannot be loaded (404, unreachable host) fails the whole
+   * playback in Media3. Leave that file out and load the source again at the same position, so
+   * the video plays and only that track is missing (decision 6b, the same as iOS in #5330).
+   * Returns true when the error was about such a file and has been handled.
+   */
+  private fun skipFailedSubtitleFile(error: PlaybackException): Boolean {
+    val hybridSource = source as? HybridVideoPlayerSource ?: return false
+    if (hybridSource.config.externalSubtitles.isNullOrEmpty()) return false
+    val failedUri = generateSequence<Throwable>(error) { it.cause }
+      .filterIsInstance<HttpDataSource.HttpDataSourceException>()
+      .firstOrNull()
+      ?.dataSpec?.uri?.toString()
+      ?: return false
+    if (!hybridSource.skipExternalSubtitle(failedUri)) return false
+
+    Log.w(TAG, "External subtitle file could not be loaded, playing without it: $failedUri (${error.errorCodeName})")
+    val positionMs = player.currentPosition
+    val playWhenReady = player.playWhenReady
+    player.setMediaSource(hybridSource.mediaSource, positionMs)
+    player.prepare()
+    player.playWhenReady = playWhenReady
+    return true
+  }
+
   override fun seekBy(time: Double) {
     currentTime += time
   }
@@ -1039,6 +1065,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
     override fun onPlayerError(error: PlaybackException) {
+      if (skipFailedSubtitleFile(error)) return
       // Media3 reports the error before the state change that comes with it.
       state.publish(player)
       // Emit onError only on the transition into ERROR, so one failure is reported once.
