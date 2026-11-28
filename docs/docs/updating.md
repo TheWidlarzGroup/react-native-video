@@ -240,6 +240,8 @@ Fullscreen and Picture-in-Picture events are props of `VideoView`:
 
 See [Player events](./player/events.md) and [VideoView events](./video-view/events.md) for the full reference.
 
+Payload types are exported under PascalCase names, as in v6: `OnLoadData`, `OnLoadStartData`, `OnProgressData`, `OnVolumeChangeData` and `OnPlaybackStateChangeData` (v6: `OnPlaybackStateChangedData`). An import of a v6 name compiles, but the shape follows the table above, so TypeScript points at the fields that changed. Up to `7.0.0-beta.15` these types were named `onLoadData`, `onLoadStartData`, `onProgressData`, `onVolumeChangeData` and `onPlaybackStateChangeData`; those names still work and are marked deprecated.
+
 ### Ref methods
 
 The methods of `videoRef.current` are divided between the player and a ref to `VideoView`.
