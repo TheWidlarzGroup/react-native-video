@@ -25,6 +25,9 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
+  'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
+  'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

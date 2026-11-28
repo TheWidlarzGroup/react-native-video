@@ -19,6 +19,8 @@ import {
   eventLog,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  SUBTITLE_LANGUAGE,
+  TEXT_TRACK_CHECK_MS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
@@ -192,10 +194,49 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // hls-subtitles (#5302): play() right at the first readyToPlay, the moment at which
+  // AVFoundation used to drop the manifest's default subtitle; selectedTrack is read
+  // TEXT_TRACK_CHECK_MS later.
+  if (scenario === 'hls-subtitles') {
+    let played = false;
+    player.addEventListener('onStatusChange', (status) => {
+      if (played || status !== 'readyToPlay') return;
+      played = true;
+      player.play();
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'textTrackAfterPlay',
+            language: player.selectedTrack?.language ?? null,
+          }),
+        TEXT_TRACK_CHECK_MS
+      );
+    });
+  }
+
+  // hls-subtitles-text (#5303): the English subtitle selected explicitly once the source has
+  // loaded, and play() a second later, so the text events do not depend on the default
+  // selection surviving an immediate play() (#5302).
+  if (scenario === 'hls-subtitles-text') {
+    let started = false;
+    player.addEventListener('onLoad', () => {
+      if (started) return;
+      started = true;
+      const english = player
+        .getAvailableTextTracks()
+        .find((track) => track.language?.startsWith(SUBTITLE_LANGUAGE));
+      eventLog.log(`text tracks: ${english ? english.id : 'no English track'}`);
+      if (english) player.selectTextTrack(english);
+      setTimeout(() => player.play(), 1000);
+    });
+  }
+
   const load =
     scenario === 'mp4-preload'
       ? player.preload()
-      : player.initialize().then(() => player.play());
+      : scenario === 'hls-subtitles' || scenario === 'hls-subtitles-text'
+        ? player.initialize()
+        : player.initialize().then(() => player.play());
   load.catch(() => {
     // Surfaced by the onError listener.
   });
@@ -507,6 +548,12 @@ function logPlayerEvents(player: VideoPlayer) {
   );
   player.addEventListener('onSeek', (seekTime) =>
     handle({ type: 'onSeek', seekTime })
+  );
+  player.addEventListener('onTrackChange', (track) =>
+    handle({ type: 'onTrackChange', language: track?.language ?? null })
+  );
+  player.addEventListener('onTextTrackDataChanged', (texts) =>
+    handle({ type: 'onTextTrackDataChanged', texts })
   );
   player.addEventListener('onVolumeChange', ({ muted, volume }) =>
     handle({ type: 'onVolumeChange', muted, volume })

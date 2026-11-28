@@ -91,6 +91,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'mp4-fullscreen-landscape': fixture('short.mp4'),
+  'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
+  'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)

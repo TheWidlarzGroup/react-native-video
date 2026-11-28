@@ -100,6 +100,11 @@ export const MARKER_IDS = [
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
   'evt-fullscreen-turned-portrait', // ...and later portrait while still in fullscreen (lock lost)
   'evt-portrait-after-exit', // portrait again once fullscreen closed (the app's own setting back)
+  // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
+  'evt-text-track-en', // onTrackChange reported the English subtitle selected
+  'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
+  'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
+  'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -160,8 +165,20 @@ export type PlayerEvent =
   | {
       type: 'onAudioTrackChange';
       tracks: readonly { language?: string; selected: boolean }[];
-    };
+    }
+  // onTrackChange: the selected text track's language, null when none is selected.
+  | { type: 'onTrackChange'; language: string | null }
+  // hls-subtitles: player.selectedTrack read TEXT_TRACK_CHECK_MS after play() (the drop
+  // #5302 fixes came without an onTrackChange, so it is read, not listened for).
+  | { type: 'textTrackAfterPlay'; language: string | null }
+  | { type: 'onTextTrackDataChanged'; texts: readonly string[] };
 
+// The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
+export const SUBTITLE_LANGUAGE = 'en';
+export const FIRST_CUE_TEXT = 'Subtitle cue one';
+// How long after play() hls-subtitles reads selectedTrack: AVFoundation dropped the
+// default within about 0.5 s of playback starting (W121).
+export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
 export const PROGRESS_MARKER_SECONDS = 2;
@@ -647,6 +664,29 @@ function apply(event: PlayerEvent) {
         mark('evt-audio-default-restored');
       }
       append(`onAudioTrackChange selected=${selected ?? 'none'}`);
+      return;
+    }
+
+    case 'onTrackChange':
+      if (event.language?.startsWith(SUBTITLE_LANGUAGE))
+        mark('evt-text-track-en');
+      append(`onTrackChange ${event.language ?? 'none'}`);
+      return;
+
+    case 'textTrackAfterPlay':
+      if (event.language?.startsWith(SUBTITLE_LANGUAGE)) {
+        mark('evt-default-text-track-kept');
+      }
+      append(`textTrackAfterPlay ${event.language ?? 'none'}`);
+      return;
+
+    case 'onTextTrackDataChanged': {
+      const texts = event.texts.filter((text) => text.trim() !== '');
+      if (texts.length > 0) mark('evt-text-track-data');
+      if (texts.some((text) => text.includes(FIRST_CUE_TEXT))) {
+        mark('evt-text-track-data-first-cue');
+      }
+      append(`onTextTrackDataChanged [${event.texts.join(' | ')}]`);
       return;
     }
 
