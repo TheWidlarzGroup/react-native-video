@@ -53,15 +53,14 @@ RN 0.87 needed three changes, all in place:
    - `ios/view/fabric/RCTVideoViewViewManager.mm` — `<React/RCTBridge.h>`
    - `ios/view/paper/RCTVideoViewViewManager.m` — `<React/RCTEventDispatcher.h>`
    - `ios/view/fabric/RCTVideoViewComponentView.mm` — `<React/RCTFabricComponentsPlugins.h>`
-3. `react-native-nitro-modules` is `0.37.1` in the 0.82 and 0.87 overlays. With 0.35.0 the
-   app builds and launches, then red-screens with `Failed to install Nitro:
-   installJSIBindingsWithRuntime: was not called`.
+3. `react-native-nitro-modules` is `0.37.2` in the 0.82 and 0.87 overlays, the same version
+   as the library and the floor. With 0.35.0 the app builds and launches on RN 0.82+, then
+   red-screens with `Failed to install Nitro: installJSIBindingsWithRuntime: was not called`.
 
 Verified locally (Xcode 26.6): the full Maestro suite passes on RN 0.87.1 on an iOS 26.5
 simulator and an Android API 36 emulator, and on RN 0.77 on iOS with changes 1 and 2
-applied. The library's committed nitrogen-0.35 output runs against the Nitro 0.37.1
-runtime, so no regeneration is needed today; if that changes, the overlay would have to
-reach the root workspace and D12 must be revisited.
+applied. The library's generated files come from nitrogen 0.37.2, the version every
+variant runs, so the overlays only pin the runtime the root workspace already uses.
 
 RN 0.82 passes on Android in the PR gate; its iOS rows run in nightly only.
 

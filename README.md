@@ -51,11 +51,11 @@ The most battle-tested open-source video player component for React Native with 
 ### Requirements
 
 - React Native 0.75 or higher
-- `react-native-nitro-modules` (>=0.31.10) - Please see [nitro requirements](https://nitro.margelo.com/docs/minimum-requirements)
+- `react-native-nitro-modules` (>=0.37.2) - Please see [nitro requirements](https://nitro.margelo.com/docs/minimum-requirements)
 
 ### Install
 
-`react-native-video` requires `react-native-nitro-modules` (>=0.31.10) in your project.
+`react-native-video` requires `react-native-nitro-modules` (>=0.37.2) in your project.
 ```bash
 npm install react-native-nitro-modules
 ```

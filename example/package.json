@@ -19,7 +19,7 @@
     "react-dom": "18.3.1",
     "react-native": "^0.77.0",
     "react-native-web": "^0.19.13",
-    "react-native-nitro-modules": "0.35.0",
+    "react-native-nitro-modules": "0.37.2",
     "react-native-video": "*",
     "@react-native-video/drm": "*"
   },
