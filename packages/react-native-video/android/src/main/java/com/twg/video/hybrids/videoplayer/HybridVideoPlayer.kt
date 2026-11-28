@@ -302,14 +302,40 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     set(value) {
       if (value.isNaN()) return
       // The copy is clamped to the duration it knows, the seek itself on the main thread, to the
-      // source the player has then: replaceSourceAsync() may be on its way when JS seeks.
+      // source the player has then: replaceSourceAsync() may be on its way when JS seeks. Before
+      // the duration is known the seek waits for it (see seekToSeconds).
       writeOnMain(
         PlayerStateCache.Field.POSITION,
         { requestPosition(seekPositionMsFor(value, durationSeconds)) }
       ) {
-        seekPositionMsFor(value, duration)?.let { player.seekTo(it) }
+        seekToSeconds(value)
       }
     }
+
+  // A seek requested before the duration is known (before onLoad); the latest one wins. It runs
+  // as soon as the timeline gives the duration, clamped to it, as iOS does at readyToPlay.
+  private var pendingSeekSeconds: Double? = null
+
+  // Seeks to `seconds`, clamped to [0, duration]. Before the duration is known the seek waits.
+  private fun seekToSeconds(seconds: Double) {
+    if (seconds.isNaN()) return
+    val durationMs = player.duration
+    if (durationMs == C.TIME_UNSET) {
+      // Without a known end, an infinite target means nothing.
+      if (seconds.isInfinite() && seconds > 0) return
+      pendingSeekSeconds = seconds.coerceAtLeast(0.0)
+      return
+    }
+    pendingSeekSeconds = null
+    val targetMs = seekPositionMsFor(seconds, durationMs / 1000.0) ?: return
+    player.seekTo(targetMs)
+  }
+
+  private fun runPendingSeek() {
+    val pending = pendingSeekSeconds ?: return
+    if (player.duration == C.TIME_UNSET) return
+    seekToSeconds(pending)
+  }
 
   // volume defined by user. Written on the main thread, read from any thread.
   @Volatile
@@ -697,9 +723,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   override fun seekBy(time: Double) {
-    currentTime += time
+    if (time.isNaN()) return
+    // Before onLoad a seekBy counts from a seek that is still waiting, if there is one.
+    writeOnMain(
+      PlayerStateCache.Field.POSITION,
+      { requestPosition(seekPositionMsFor(currentTimeSeconds + time, durationSeconds)) }
+    ) {
+      seekToSeconds((pendingSeekSeconds ?: player.currentPosition / 1000.0) + time)
+    }
   }
 
+  // The setter clamps to [0, duration], and waits for the duration before onLoad.
   override fun seekTo(time: Double) {
     currentTime = time
   }
@@ -720,6 +754,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       if (loading) beginPendingLoad(promise)
       val oldSource = this.source as? HybridVideoPlayerSource
       oldSource?.sourceLoader?.cancel()
+      // A seek waiting for the old source's duration does not carry over to the new one.
+      pendingSeekSeconds = null
 
       this.source = newSource
       // Audio selection state describes the old source: its default track id and any switch
@@ -924,9 +960,12 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         readyToDisplayReportedForSource = false
         firstFrameRenderedForSource = false
       }
+      runPendingSeek()
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+      // Fallback for a source whose timeline gave no duration before it got ready.
+      if (playbackState == Player.STATE_READY) runPendingSeek()
       state.publish(player)
       val isPlayingUpdate = player.isPlaying
       val isBufferingUpdate = playbackState == Player.STATE_BUFFERING
@@ -1063,7 +1102,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ) {
       state.publish(player)
       if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-        eventEmitter.onSeek(newPosition.positionMs / 1000.0)
+        val durationMs = player.duration
+        val positionMs = if (durationMs == C.TIME_UNSET) newPosition.positionMs else minOf(newPosition.positionMs, durationMs)
+        eventEmitter.onSeek(positionMs / 1000.0)
       }
       // Update progress immediately after a discontinuity if needed by your logic
        val currentTimeSeconds = newPosition.positionMs / 1000.0

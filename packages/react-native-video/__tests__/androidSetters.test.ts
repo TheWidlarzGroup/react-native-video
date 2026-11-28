@@ -51,7 +51,11 @@ test('a seek is clamped on the main thread, to the source the player has then', 
   expect(setter).toContain(
     'requestPosition(seekPositionMsFor(value, durationSeconds))'
   );
-  expect(setter).toContain(
-    'seekPositionMsFor(value, duration)?.let { player.seekTo(it) }'
+  // On the main thread: clamped to the player's own duration, or waiting for it before onLoad.
+  expect(setter).toContain('seekToSeconds(value)');
+  const seekToSeconds = member('private fun seekToSeconds(');
+  expect(seekToSeconds).toContain('val durationMs = player.duration');
+  expect(seekToSeconds).toContain(
+    'seekPositionMsFor(seconds, durationMs / 1000.0)'
   );
 });
