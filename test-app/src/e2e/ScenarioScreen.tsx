@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Button,
   StyleSheet,
   Text,
@@ -21,6 +22,7 @@ import {
   eventLog,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
+  SETTINGS_FOR_REPLACE,
   STATUS_SETTLE_MS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
@@ -29,6 +31,7 @@ import {
   AUDIO_REPLACEMENT_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
+  HEADER_TOKEN,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
@@ -271,12 +274,130 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     return;
   }
 
-  const load =
+  // Set before initialize(), as an app does in the useVideoPlayer setup callback.
+  if (scenario === 'mp4-props-before-init') {
+    player.loop = true;
+    player.playInBackground = true;
+    player.showNotificationControls = true;
+    let read = false;
+    player.addEventListener('onLoad', () => {
+      if (read) return;
+      read = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'propsRead',
+            loop: player.loop,
+            playInBackground: player.playInBackground,
+            showNotificationControls: player.showNotificationControls,
+          }),
+        300
+      );
+    });
+  }
+
+  if (scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause') {
+    player.loop = true;
+    player.playInBackground = scenario === 'mp4-bg-play';
+  }
+
+  if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
+
+  const start = () =>
     scenario === 'mp4-preload'
       ? player.preload()
       : player.initialize().then(() => player.play());
-  load.catch(() => {
+
+  if (scenario === 'mp4-headers' || scenario === 'hls-headers') {
+    // The server starts counting this source's requests before the first one is sent.
+    const prefix = scenario === 'hls-headers' ? 'hls/' : 'short.mp4';
+    player.addEventListener('onEnd', () =>
+      setTimeout(() => reportHeaderStats(scenario === 'hls-headers'), 300)
+    );
+    fetch(
+      `${FIXTURE_BASE}/__header-watch?token=${HEADER_TOKEN}&prefix=${prefix}`
+    )
+      .catch((error) => eventLog.log(`header watch failed: ${String(error)}`))
+      .then(start)
+      .catch(() => {
+        // Surfaced by the onError listener.
+      });
+    return;
+  }
+
+  start().catch(() => {
     // Surfaced by the onError listener.
+  });
+}
+
+function reportHeaderStats(expectSegments: boolean) {
+  fetch(`${FIXTURE_BASE}/__header-stats?token=${HEADER_TOKEN}`)
+    .then((res) => res.json())
+    .then(
+      (stats: {
+        total: number;
+        withHeader: number;
+        segments: number;
+        segmentsWithHeader: number;
+      }) => eventLog.handle({ type: 'headerStats', ...stats, expectSegments })
+    )
+    .catch((error) => eventLog.log(`header stats failed: ${String(error)}`));
+}
+
+/**
+ * mp4-settings-replace: rate, muted, volume and loop are set once the first clip has loaded,
+ * then the source is replaced from JS. The settings are read once the replacement has loaded
+ * (or 5 s after the request, if it never does) and before anything calls play() again, so
+ * only the replacement can have changed them.
+ */
+function runSettingsReplace(player: VideoPlayer) {
+  let stage: 'first' | 'set' | 'replacing' | 'read' = 'first';
+  const read = () => {
+    if (stage !== 'replacing') return;
+    stage = 'read';
+    eventLog.handle({
+      type: 'settingsRead',
+      rate: player.rate,
+      muted: player.muted,
+      volume: player.volume,
+      loop: player.loop,
+    });
+    player.play();
+  };
+  player.addEventListener('onLoad', () => {
+    if (stage === 'first') {
+      stage = 'set';
+      player.rate = SETTINGS_FOR_REPLACE.rate;
+      player.muted = SETTINGS_FOR_REPLACE.muted;
+      player.volume = SETTINGS_FOR_REPLACE.volume;
+      player.loop = SETTINGS_FOR_REPLACE.loop;
+    } else if (stage === 'replacing') {
+      setTimeout(read, 300);
+    }
+  });
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (stage !== 'set' || currentTime < 1.5) return;
+    stage = 'replacing';
+    eventLog.handle({
+      type: 'replaceSource',
+      phase: 'requested',
+      source: 'hls',
+    });
+    player.replaceSourceAsync(scenarioSource('hls')).then(
+      () =>
+        eventLog.handle({
+          type: 'replaceSource',
+          phase: 'resolved',
+          source: 'hls',
+        }),
+      () =>
+        eventLog.handle({
+          type: 'replaceSource',
+          phase: 'rejected',
+          source: 'hls',
+        })
+    );
+    setTimeout(read, 5000);
   });
 }
 
@@ -533,6 +654,70 @@ function useReleaseAndReuse(enabled: boolean, first: VideoPlayer): VideoPlayer {
     };
   }, [enabled, first]);
   return second ?? first;
+}
+
+const REMOUNT_AFTER_MS = 1500;
+
+/**
+ * mp4-two-views and mp4-view-remount: a VideoView taken off the screen while its player
+ * plays. mp4-two-views shows the player in two views and unmounts the second once progress
+ * passes PROGRESS_MARKER_SECONDS; the player must keep playing in the first. mp4-view-remount
+ * unmounts the only view at the same moment and mounts it again REMOUNT_AFTER_MS later; the
+ * player must carry on from where it was, without loading again. Both from JS: no taps.
+ */
+function useViewSteps(scenario: ScenarioName, player: VideoPlayer) {
+  const [mainMounted, setMainMounted] = useState(true);
+  const [secondMounted, setSecondMounted] = useState(
+    scenario === 'mp4-two-views'
+  );
+  useEffect(() => {
+    if (scenario !== 'mp4-two-views' && scenario !== 'mp4-view-remount') return;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onProgress', ({ currentTime }) => {
+      if (done || currentTime <= PROGRESS_MARKER_SECONDS) return;
+      done = true;
+      eventLog.handle({ type: 'view', phase: 'unmounted', currentTime });
+      if (scenario === 'mp4-two-views') {
+        setSecondMounted(false);
+        return;
+      }
+      setMainMounted(false);
+      timer = setTimeout(() => {
+        setMainMounted(true);
+        eventLog.handle({
+          type: 'view',
+          phase: 'remounted',
+          currentTime: player.currentTime,
+        });
+      }, REMOUNT_AFTER_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [scenario, player]);
+  return { mainMounted, secondMounted };
+}
+
+/** mp4-bg-*: the player's position and state each time the app leaves or comes back. */
+function useAppStateLog(enabled: boolean, player: VideoPlayer) {
+  useEffect(() => {
+    if (!enabled) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'inactive' && next !== 'background' && next !== 'active') {
+        return;
+      }
+      eventLog.handle({
+        type: 'appState',
+        state: next,
+        at: Date.now(),
+        currentTime: player.currentTime,
+        isPlaying: player.isPlaying,
+      });
+    });
+    return () => sub.remove();
+  }, [enabled, player]);
 }
 
 type Control = {
@@ -831,6 +1016,11 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     scenario === 'mp4-release-reuse',
     player
   );
+  const { mainMounted, secondMounted } = useViewSteps(scenario, player);
+  useAppStateLog(
+    scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause',
+    player
+  );
 
   const [fullscreen, setFullscreen] = useState(false);
   const landscapeLocked = scenario === 'mp4-fullscreen-landscape';
@@ -844,23 +1034,34 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      <VideoView
-        ref={viewRef}
-        player={shownPlayer}
-        style={styles.video}
-        resizeMode={resizeMode}
-        // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
-        // icon, and only a shown controller makes that touch the view hierarchy.
-        controls={
-          scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
-        }
-        // Android only (#5272): the smoke-controls-* flows check the native controls.
-        controlsStyles={CONTROLS_STYLES[scenario]}
-        onFullscreenChange={onFullscreenChange}
-        renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
-        fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
-        fullscreenAutorotate={landscapeLocked ? false : undefined}
-      />
+      {mainMounted ? (
+        <VideoView
+          ref={viewRef}
+          player={shownPlayer}
+          style={styles.video}
+          resizeMode={resizeMode}
+          // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
+          // icon, and only a shown controller makes that touch the view hierarchy.
+          controls={
+            scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
+          }
+          // Android only (#5272): the smoke-controls-* flows check the native controls.
+          controlsStyles={CONTROLS_STYLES[scenario]}
+          onFullscreenChange={onFullscreenChange}
+          renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
+          fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
+          fullscreenAutorotate={landscapeLocked ? false : undefined}
+        />
+      ) : (
+        <View style={styles.video} />
+      )}
+      {secondMounted ? (
+        <VideoView
+          player={player}
+          style={styles.secondVideo}
+          resizeMode="contain"
+        />
+      ) : null}
       <View style={styles.controls}>
         {CONTROLS.filter(
           ({ when }) => when === undefined || when(scenario)
@@ -885,6 +1086,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   video: { width: '100%', aspectRatio: 16 / 9 },
+  secondVideo: { width: 160, height: 90 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   loader: {
     flex: 1,

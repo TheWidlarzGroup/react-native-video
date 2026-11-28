@@ -1,0 +1,30 @@
+# One player in two VideoViews (scenario mp4-two-views). Once progress passes 2 s the app
+# unmounts the second view from JS; the player must keep playing in the first, without a
+# pause (Discussions #4951 and #4317: in v7 the player outlives any one view).
+# - evt-view-unmounted: the second view was taken off;
+# - evt-played-on-after-unmount: progress went 1 s past the position at the unmount with no
+#   pause between, i.e. the remaining view still plays;
+# - evt-paused-after-unmount must not appear.
+#
+# Timeouts: Maestro measures an extendedWaitUntil timeout from the latest interaction, not
+# from the start of the step. Nothing here taps, so they are times since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-two-views
+- extendedWaitUntil:
+    visible:
+      id: "evt-view-unmounted"
+    timeout: 30000            # 2 s of playback after an emulator decoder's cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-played-on-after-unmount"
+    timeout: 40000
+- assertNotVisible:
+    id: "evt-paused-after-unmount"
+- assertNotVisible:
+    id: "evt-onError"

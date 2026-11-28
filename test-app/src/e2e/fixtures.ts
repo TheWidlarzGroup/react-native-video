@@ -34,6 +34,11 @@ export const CACHE_TOKEN = Math.random().toString(36).slice(2);
 // requests (`/__requests?token=`).
 export const RETRY_TOKEN = Math.random().toString(36).slice(2);
 
+// mp4-headers / hls-headers: a value per app launch for the request header, so the fixture
+// server counts only this source's requests (`/__header-watch`, `/__header-stats`).
+export const HEADER_NAME = 'X-RNV-Test';
+export const HEADER_TOKEN = Math.random().toString(36).slice(2);
+
 // Every scenario starts its own load after attaching listeners (see ScenarioScreen).
 const fixture = (path: string): VideoConfig => {
   const source: VideoConfig = {
@@ -113,6 +118,20 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'mp4-fullscreen-landscape': fixture('short.mp4'),
+  'mp4-two-views': fixture('short.mp4'),
+  'mp4-view-remount': fixture('short.mp4'),
+  'mp4-settings-replace': fixture('short.mp4'),
+  'mp4-headers': {
+    ...fixture('short.mp4'),
+    headers: { [HEADER_NAME]: HEADER_TOKEN },
+  },
+  'hls-headers': {
+    ...fixture('hls/index.m3u8'),
+    headers: { [HEADER_NAME]: HEADER_TOKEN },
+  },
+  'mp4-props-before-init': fixture('short.mp4'),
+  'mp4-bg-play': fixture('short.mp4'),
+  'mp4-bg-pause': fixture('short.mp4'),
   'mp4-external-subs': {
     ...fixture('short.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],

@@ -26,6 +26,10 @@ import {
   RESIZE_MODES,
   SEEK_BY_LANDING_SAMPLES,
   SEEK_BY_TOLERANCE_SECONDS,
+  PLAYED_ON_SECONDS,
+  REMOUNT_TOLERANCE_SECONDS,
+  SETTINGS_FOR_REPLACE,
+  RESTART_AFTER_END_SECONDS,
   type MarkerId,
   type PlayerEvent,
 } from './eventLog';
@@ -1733,5 +1737,303 @@ describe('release() and a new player', () => {
     eventLog.reset();
     feed({ type: 'releasedCall', code: 'unknown/unknown' });
     expect(markers()).toEqual(['evt-released-call-accepted']);
+  });
+});
+
+describe('views taken off the screen', () => {
+  test('playback that goes on past the unmount position without a pause is marked', () => {
+    feed(
+      { type: 'onProgress', currentTime: 2.1 },
+      { type: 'view', phase: 'unmounted', currentTime: 2.1 },
+      { type: 'onProgress', currentTime: 2.1 + PLAYED_ON_SECONDS - 0.1 }
+    );
+    expect(markers()).not.toContain('evt-played-on-after-unmount');
+    feed({ type: 'onProgress', currentTime: 2.1 + PLAYED_ON_SECONDS });
+    expect(markers()).toContain('evt-played-on-after-unmount');
+    expect(markers()).not.toContain('evt-paused-after-unmount');
+  });
+
+  test('the pause at the end of the clip, after playback went on, is not counted', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true },
+      { type: 'view', phase: 'unmounted', currentTime: 2 },
+      { type: 'onProgress', currentTime: 2 + PLAYED_ON_SECONDS },
+      { type: 'onPlaybackStateChange', isPlaying: false }
+    );
+    expect(markers()).toContain('evt-played-on-after-unmount');
+    expect(markers()).not.toContain('evt-paused-after-unmount');
+  });
+
+  test('a pause after the unmount is marked and stops the played-on marker', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true },
+      { type: 'view', phase: 'unmounted', currentTime: 2 },
+      { type: 'onPlaybackStateChange', isPlaying: false },
+      { type: 'onProgress', currentTime: 5 }
+    );
+    expect(markers()).toContain('evt-paused-after-unmount');
+    expect(markers()).not.toContain('evt-played-on-after-unmount');
+  });
+
+  test('a remount continues when its first progress is not before the unmount position', () => {
+    feed(
+      { type: 'view', phase: 'unmounted', currentTime: 2.5 },
+      { type: 'view', phase: 'remounted', currentTime: 4 },
+      { type: 'onProgress', currentTime: 2.5 - REMOUNT_TOLERANCE_SECONDS }
+    );
+    expect(markers()).toContain('evt-continued-after-remount');
+  });
+
+  test('a remount that starts over, or loads again, is not a continuation', () => {
+    feed(
+      { type: 'view', phase: 'unmounted', currentTime: 2.5 },
+      { type: 'view', phase: 'remounted', currentTime: 4 },
+      { type: 'onLoad', duration: 8 },
+      { type: 'onProgress', currentTime: 0.1 }
+    );
+    expect(markers()).not.toContain('evt-continued-after-remount');
+    expect(markers()).toContain('evt-onLoad-after-remount');
+  });
+});
+
+describe('settings after replaceSourceAsync', () => {
+  test('the settings set before the replacement are kept', () => {
+    feed({ type: 'settingsRead', ...SETTINGS_FOR_REPLACE });
+    expect(markers()).toEqual(['evt-settings-kept-after-replace']);
+  });
+
+  test('any setting back at its default is lost', () => {
+    feed({ type: 'settingsRead', ...SETTINGS_FOR_REPLACE, rate: 1 });
+    expect(markers()).toEqual(['evt-settings-lost-after-replace']);
+  });
+});
+
+describe('request headers', () => {
+  const stats = { total: 5, withHeader: 5, segments: 4, segmentsWithHeader: 4 };
+
+  test('every watched request with the header, segments included, is sent', () => {
+    feed({ type: 'headerStats', ...stats, expectSegments: true });
+    expect(markers()).toEqual(['evt-headers-sent']);
+  });
+
+  test('one request without it, or no segments where they are expected, is missing', () => {
+    feed({
+      type: 'headerStats',
+      ...stats,
+      segmentsWithHeader: 3,
+      withHeader: 4,
+      expectSegments: true,
+    });
+    expect(markers()).toEqual(['evt-headers-missing']);
+    eventLog.reset();
+    feed({
+      type: 'headerStats',
+      total: 1,
+      withHeader: 1,
+      segments: 0,
+      segmentsWithHeader: 0,
+      expectSegments: true,
+    });
+    expect(markers()).toEqual(['evt-headers-missing']);
+    eventLog.reset();
+    feed({
+      type: 'headerStats',
+      total: 0,
+      withHeader: 0,
+      segments: 0,
+      segmentsWithHeader: 0,
+      expectSegments: false,
+    });
+    expect(markers()).toEqual(['evt-headers-missing']);
+  });
+});
+
+describe('properties set before initialize()', () => {
+  test('all three kept', () => {
+    feed({
+      type: 'propsRead',
+      loop: true,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('one lost', () => {
+    feed({
+      type: 'propsRead',
+      loop: false,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+  });
+
+  test('progress near the start after an onEnd is a restart; before any end it is not', () => {
+    // Without propsRead (any other scenario) an end and a restart mean nothing here.
+    feed({ type: 'onEnd' }, { type: 'onProgress', currentTime: 0.5 });
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(
+      { type: 'onEnd' },
+      { type: 'onProgress', currentTime: RESTART_AFTER_END_SECONDS - 0.1 }
+    );
+    expect(markers()).toContain('evt-restarted-after-end');
+  });
+});
+
+describe('background and back', () => {
+  test('playback that advanced at least half the time away kept playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 10_000,
+        currentTime: 2,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 15_000,
+        currentTime: 6.5,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  test('a loop wrap while away still counts as playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 6,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_000,
+        currentTime: 3,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  test('a held position is paused, whether or not it plays again on return', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 2.2,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_000,
+        currentTime: 2.3,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-paused']);
+  });
+
+  test('the leave moment is the first non-active state: inactive, then background', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 2,
+        isPlaying: true,
+      },
+      // JS ran again only on return: background and active come together.
+      {
+        type: 'appState',
+        state: 'background',
+        at: 5_000,
+        currentTime: 6,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_010,
+        currentTime: 6,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  test('two loop wraps while away count as playing for the whole time', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7.7,
+        isPlaying: true,
+      },
+      { type: 'onEnd' },
+      { type: 'onEnd' },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 9_000,
+        currentTime: 0.36,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a leave just before the end that wraps on return is still held', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7.87,
+        isPlaying: false,
+      },
+      { type: 'onEnd' },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 9_000,
+        currentTime: 0,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('coming back without having left marks nothing', () => {
+    feed({
+      type: 'appState',
+      state: 'active',
+      at: 5_000,
+      currentTime: 3,
+      isPlaying: true,
+    });
+    expect(markers()).toEqual([]);
   });
 });

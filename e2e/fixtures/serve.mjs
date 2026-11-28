@@ -40,6 +40,29 @@ function sniffType(file) {
 // (`GET /__requests?token=<t>` answers `{ "count": n }`; smoke-retry-count.yaml).
 const requestCounts = new Map();
 
+// Request headers of a source (`headers` in the source config). `GET
+// /__header-watch?token=<t>&prefix=<path>` starts counting every later request whose path
+// starts with `/<prefix>`: how many there were, how many carried `X-RNV-Test: <t>`, and the
+// same for HLS segments (`.ts`). `GET /__header-stats?token=<t>` answers the counts as JSON.
+// Each watched request is logged with the header it carried (smoke-headers-*.yaml).
+const HEADER_NAME = 'x-rnv-test';
+const headerWatches = new Map();
+
+function countHeaders(req, path) {
+  for (const [token, watch] of headerWatches) {
+    if (!path.startsWith(`/${watch.prefix}`)) continue;
+    const carried = req.headers[HEADER_NAME] === token;
+    const segment = extname(path) === '.ts';
+    watch.total += 1;
+    if (carried) watch.withHeader += 1;
+    if (segment) {
+      watch.segments += 1;
+      if (carried) watch.segmentsWithHeader += 1;
+    }
+    console.log(`[fixtures] header ${path}: ${HEADER_NAME}=${req.headers[HEADER_NAME] ?? '(none)'}`);
+  }
+}
+
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // `?delay=<ms>` holds a response back, so a flow can act while a source is still loading
@@ -147,6 +170,25 @@ function respond(req, res) {
       req.socket.destroy();
       return;
     }
+
+    if (path === '/__header-watch') {
+      const prefix = url.searchParams.get('prefix');
+      if (!token || !prefix) {
+        res.writeHead(400).end('expected ?token=<t>&prefix=<path>');
+        return;
+      }
+      headerWatches.set(token, { prefix, total: 0, withHeader: 0, segments: 0, segmentsWithHeader: 0 });
+      res.writeHead(200).end('ok');
+      return;
+    }
+    if (path === '/__header-stats') {
+      const watch = token ? headerWatches.get(token) : undefined;
+      res
+        .writeHead(watch ? 200 : 404, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(watch ? { ...watch, prefix: undefined } : { error: 'no watch for this token' }));
+      return;
+    }
+    countHeaders(req, path);
 
     if (path === '/__requests') {
       res

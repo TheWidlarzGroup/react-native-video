@@ -164,6 +164,26 @@ export const MARKER_IDS = [
   // RELEASED_PLAYER_ERROR_CODE, not be accepted and not fail with something else.
   'evt-released-call-rejected',
   'evt-released-call-accepted',
+  // A VideoView taken off the screen while its player plays (mp4-two-views, mp4-view-remount):
+  'evt-view-unmounted',
+  'evt-played-on-after-unmount', // progress went PLAYED_ON_SECONDS past the position at unmount, no pause between
+  'evt-paused-after-unmount', // isPlaying went false after a view was unmounted, before playback went on
+  'evt-view-remounted',
+  'evt-continued-after-remount', // first progress after the remount is not before the position at unmount
+  'evt-onLoad-after-remount', // an onLoad after the remount: the source was loaded again
+  // Player settings read after replaceSourceAsync() (mp4-settings-replace):
+  'evt-settings-kept-after-replace',
+  'evt-settings-lost-after-replace',
+  // Request headers seen by the fixture server for the scenario's source (mp4/hls-headers):
+  'evt-headers-sent', // every watched request carried the header (and, for HLS, segments were watched)
+  'evt-headers-missing',
+  // Player properties set before initialize() (mp4-props-before-init):
+  'evt-props-kept-after-init',
+  'evt-props-lost-after-init',
+  'evt-restarted-after-end', // progress near the start after an onEnd (loop did its job)
+  // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
+  'evt-bg-kept-playing', // playback advanced at least half the time the app was away
+  'evt-bg-paused', // playback advanced less than BG_HELD_MAX_SECONDS while the app was away
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -201,6 +221,41 @@ export type PlayerEvent =
       type: 'fullscreenCallFailed';
       call: 'enterFullscreen' | 'exitFullscreen';
       message: string;
+    }
+  // A VideoView of the scenario was unmounted or mounted again; currentTime read then.
+  | { type: 'view'; phase: 'unmounted' | 'remounted'; currentTime: number }
+  // Player settings read by mp4-settings-replace once the replacement has loaded.
+  | {
+      type: 'settingsRead';
+      rate: number;
+      muted: boolean;
+      volume: number;
+      loop: boolean;
+    }
+  // What the fixture server saw for the scenario's watched requests (`/__header-stats`).
+  | {
+      type: 'headerStats';
+      total: number;
+      withHeader: number;
+      segments: number;
+      segmentsWithHeader: number;
+      expectSegments: boolean;
+    }
+  // Player properties read by mp4-props-before-init after initialize().
+  | {
+      type: 'propsRead';
+      loop: boolean;
+      playInBackground: boolean;
+      showNotificationControls: boolean;
+    }
+  // AppState left active (inactive or background) or came back to active; `at` is a
+  // millisecond clock reading.
+  | {
+      type: 'appState';
+      state: 'inactive' | 'background' | 'active';
+      at: number;
+      currentTime: number;
+      isPlaying: boolean;
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
@@ -328,6 +383,21 @@ export const LOOP_OFF_SETTLE_MS = 2000;
 export const RESIZE_MODES = ['contain', 'cover', 'stretch', 'none'] as const;
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
+// mp4-two-views: how far playback must go past the unmount for the marker.
+export const PLAYED_ON_SECONDS = 1;
+// mp4-view-remount: how far before the unmount position the first progress may land.
+export const REMOUNT_TOLERANCE_SECONDS = 0.25;
+// mp4-settings-replace: set before the replacement, expected after it.
+export const SETTINGS_FOR_REPLACE = {
+  rate: 0.5,
+  muted: true,
+  volume: 0.3,
+  loop: true,
+} as const;
+// mp4-props-before-init: progress at most this far into the clip after an onEnd.
+export const RESTART_AFTER_END_SECONDS = 2;
+// mp4-bg-*: playback that advanced less than this while away counts as held.
+export const BG_HELD_MAX_SECONDS = 0.5;
 
 const MAX_ENTRIES = 50;
 
@@ -375,6 +445,15 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // mp4-two-views / mp4-view-remount: position when a view was unmounted (null before),
+  // whether a pause came after it, and whether the next progress after a remount is due.
+  unmountedAt: number | null;
+  pausedSinceUnmount: boolean;
+  remountPending: boolean;
+  // mp4-bg-*: the moment and position when the app went to the background.
+  background: { at: number; currentTime: number; endCount: number } | null;
+  // mp4-props-before-init: set by propsRead, so a restart after the end counts as loop's.
+  restartWatch: boolean;
   // Text tracks: ids from the reported list, and the request a control made last. Only an
   // onTrackChange after a request is judged; one before it is the platform's default.
   listedTextTrackIds: ReadonlySet<string>;
@@ -422,6 +501,11 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  unmountedAt: null,
+  pausedSinceUnmount: false,
+  remountPending: false,
+  background: null,
+  restartWatch: false,
   listedTextTrackIds: new Set(),
   textTrackRequest: 'none',
   requestedTextTrackId: null,
@@ -510,6 +594,8 @@ function apply(event: PlayerEvent) {
       ) {
         mark('evt-duration-fixture');
       }
+      if (state.markers.has('evt-view-remounted'))
+        mark('evt-onLoad-after-remount');
       append(`onLoad duration=${event.duration} (#${state.loadCount})`);
       return;
 
@@ -616,6 +702,31 @@ function apply(event: PlayerEvent) {
         t < LOOP_WRAP_TO_SECONDS
       ) {
         mark('evt-loop-verified');
+      }
+      if (
+        state.unmountedAt !== null &&
+        !state.pausedSinceUnmount &&
+        t >= state.unmountedAt + PLAYED_ON_SECONDS
+      ) {
+        mark('evt-played-on-after-unmount');
+      }
+      if (state.remountPending) {
+        state.remountPending = false;
+        if (
+          state.unmountedAt !== null &&
+          t >= state.unmountedAt - REMOUNT_TOLERANCE_SECONDS
+        ) {
+          mark('evt-continued-after-remount');
+        }
+      }
+      // Only in a scenario that read its properties after initialize() (propsRead): there
+      // nothing taps, so a restart after the end can only be loop's.
+      if (
+        state.restartWatch &&
+        state.endCount > 0 &&
+        t < RESTART_AFTER_END_SECONDS
+      ) {
+        mark('evt-restarted-after-end');
       }
       state.lastProgress = t;
       return;
@@ -760,6 +871,15 @@ function apply(event: PlayerEvent) {
         if (state.markers.has('evt-paused')) mark('evt-resumed');
       } else if (state.markers.has('evt-playing')) {
         mark('evt-paused');
+      }
+      // Only a pause before playback went on counts: the clip's own end pauses it too.
+      if (
+        !event.isPlaying &&
+        state.unmountedAt !== null &&
+        !state.markers.has('evt-played-on-after-unmount')
+      ) {
+        state.pausedSinceUnmount = true;
+        mark('evt-paused-after-unmount');
       }
       append(`playbackState isPlaying=${event.isPlaying}`);
       return;
@@ -1043,6 +1163,89 @@ function apply(event: PlayerEvent) {
       ) {
         mark('evt-track-cleared');
       }
+      return;
+
+    case 'view':
+      if (event.phase === 'unmounted') {
+        state.unmountedAt = event.currentTime;
+        state.pausedSinceUnmount = false;
+        mark('evt-view-unmounted');
+      } else {
+        state.remountPending = true;
+        mark('evt-view-remounted');
+      }
+      append(`view ${event.phase} t=${event.currentTime.toFixed(2)}`);
+      return;
+
+    case 'settingsRead': {
+      const want = SETTINGS_FOR_REPLACE;
+      const kept =
+        event.rate === want.rate &&
+        event.muted === want.muted &&
+        Math.abs(event.volume - want.volume) < 0.01 &&
+        event.loop === want.loop;
+      mark(
+        kept
+          ? 'evt-settings-kept-after-replace'
+          : 'evt-settings-lost-after-replace'
+      );
+      append(
+        `settings after replace: rate=${event.rate} muted=${event.muted} volume=${event.volume} loop=${event.loop}`
+      );
+      return;
+    }
+
+    case 'headerStats': {
+      const all =
+        event.total > 0 &&
+        event.withHeader === event.total &&
+        event.segmentsWithHeader === event.segments &&
+        (!event.expectSegments || event.segments > 0);
+      mark(all ? 'evt-headers-sent' : 'evt-headers-missing');
+      append(
+        `headers: ${event.withHeader}/${event.total} requests, segments ${event.segmentsWithHeader}/${event.segments}`
+      );
+      return;
+    }
+
+    case 'propsRead': {
+      state.restartWatch = true;
+      const kept =
+        event.loop && event.playInBackground && event.showNotificationControls;
+      mark(kept ? 'evt-props-kept-after-init' : 'evt-props-lost-after-init');
+      append(
+        `props after init: loop=${event.loop} playInBackground=${event.playInBackground} showNotificationControls=${event.showNotificationControls}`
+      );
+      return;
+    }
+
+    case 'appState':
+      // The first state that leaves active is the moment the app left: iOS reports
+      // inactive before background, and JS may not run again until the app is back.
+      if (event.state !== 'active') {
+        if (state.background === null) {
+          state.background = {
+            at: event.at,
+            currentTime: event.currentTime,
+            endCount: state.endCount,
+          };
+        }
+      } else if (state.background !== null) {
+        const away = (event.at - state.background.at) / 1000;
+        const advanced = event.currentTime - state.background.currentTime;
+        // A looping clip may wrap several times while away: count each onEnd since
+        // the leave, or one wrap when the position went back before onEnd arrived.
+        const ends = state.endCount - state.background.endCount;
+        const wraps = Math.max(ends, advanced < 0 ? 1 : 0);
+        const played = advanced + wraps * FIXTURE_DURATION_SECONDS;
+        if (away > 0 && played >= away / 2) mark('evt-bg-kept-playing');
+        // Held while away; it may play again once back, so isPlaying is only logged.
+        if (Math.abs(played) < BG_HELD_MAX_SECONDS) mark('evt-bg-paused');
+        state.background = null;
+      }
+      append(
+        `app ${event.state} t=${event.currentTime.toFixed(2)} playing=${event.isPlaying}`
+      );
       return;
 
     default:
