@@ -105,11 +105,14 @@ class Source {
             isAsset,
             bufferConfig,
             textTracksAllowChunklessPreparation,
-            headers,
-            metadata
+            headers
         )
 
-    /** return true if this and src are equals  */
+    /**
+     * return true if this and src are equals
+     * `metadata` (what the notification shows) is left out: it does not change the media, and a
+     * source that differs only in it must not be reloaded from the start.
+     */
     override fun equals(other: Any?): Boolean {
         if (other == null || other !is Source) return false
         return (
@@ -128,8 +131,7 @@ class Source {
                 isAsset == other.isAsset &&
                 bufferConfig == other.bufferConfig &&
                 textTracksAllowChunklessPreparation == other.textTracksAllowChunklessPreparation &&
-                headers == other.headers &&
-                metadata == other.metadata
+                headers == other.headers
             )
     }
 
