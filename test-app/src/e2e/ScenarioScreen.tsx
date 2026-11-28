@@ -612,43 +612,49 @@ function useReleaseAndReuse(enabled: boolean, first: VideoPlayer): VideoPlayer {
     if (!enabled) return;
     let created: VideoPlayer | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    first.addEventListener('onProgress', ({ currentTime }) => {
-      if (created !== null || currentTime <= PROGRESS_MARKER_SECONDS) return;
-      first.release();
-      eventLog.log('release()');
-      timer = setTimeout(() => {
-        try {
-          first.play();
-          eventLog.handle({ type: 'releasedCall', code: null });
-        } catch (error) {
-          eventLog.handle({ type: 'releasedCall', code: errorCode(error) });
-        }
-      }, RELEASED_CALL_DELAY_MS);
+    const subscription = first.addEventListener(
+      'onProgress',
+      ({ currentTime }) => {
+        if (created !== null || currentTime <= PROGRESS_MARKER_SECONDS) return;
+        // Done with the first player: stop listening before releasing it.
+        subscription.remove();
+        first.release();
+        eventLog.log('release()');
+        timer = setTimeout(() => {
+          try {
+            first.play();
+            eventLog.handle({ type: 'releasedCall', code: null });
+          } catch (error) {
+            eventLog.handle({ type: 'releasedCall', code: errorCode(error) });
+          }
+        }, RELEASED_CALL_DELAY_MS);
 
-      const player = new VideoPlayerClass(SCENARIO_SOURCES.mp4);
-      created = player;
-      player.addEventListener('onLoad', () =>
-        eventLog.handle({ type: 'secondPlayer', event: 'onLoad' })
-      );
-      player.addEventListener('onProgress', (progress) =>
-        eventLog.handle({
-          type: 'secondPlayer',
-          event: 'onProgress',
-          currentTime: progress.currentTime,
-        })
-      );
-      player.addEventListener('onError', () =>
-        eventLog.handle({ type: 'secondPlayer', event: 'onError' })
-      );
-      setSecond(player);
-      player
-        .initialize()
-        .then(() => player.play())
-        .catch(() => {
-          // Surfaced by the onError listener.
-        });
-    });
+        const player = new VideoPlayerClass(SCENARIO_SOURCES.mp4);
+        created = player;
+        player.addEventListener('onLoad', () =>
+          eventLog.handle({ type: 'secondPlayer', event: 'onLoad' })
+        );
+        player.addEventListener('onProgress', (progress) =>
+          eventLog.handle({
+            type: 'secondPlayer',
+            event: 'onProgress',
+            currentTime: progress.currentTime,
+          })
+        );
+        player.addEventListener('onError', () =>
+          eventLog.handle({ type: 'secondPlayer', event: 'onError' })
+        );
+        setSecond(player);
+        player
+          .initialize()
+          .then(() => player.play())
+          .catch(() => {
+            // Surfaced by the onError listener.
+          });
+      }
+    );
     return () => {
+      subscription.remove();
       if (timer !== undefined) clearTimeout(timer);
       created?.release();
     };
