@@ -340,6 +340,64 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Text track selection state
   private var selectedExternalTrackIndex: Int? = nil
+
+  /// A subtitle choice from `selectTextTrack` on a media selection group (HLS, also with
+  /// external subtitles) that playback has not run with yet. When playback starts AVFoundation
+  /// applies its own selection criteria and can drop a choice made before that: nothing is
+  /// drawn and `selectedTrack` reads nil. The choice is made again once playback runs (see
+  /// `reapplyPendingTextTrackSelection`). `.some(nil)` is an explicit "no subtitles".
+  /// `selectTextTrack` runs on the JS thread and the re-apply on the main thread, hence the lock.
+  private struct PendingLegibleSelection {
+    let option: AVMediaSelectionOption?
+    weak var item: AVPlayerItem?
+  }
+  private var pendingLegibleSelection: PendingLegibleSelection?
+  private let pendingLegibleSelectionLock = NSLock()
+
+  private func selectLegibleOption(
+    _ option: AVMediaSelectionOption?,
+    in group: AVMediaSelectionGroup,
+    of item: AVPlayerItem
+  ) {
+    item.select(option, in: group)
+    pendingLegibleSelectionLock.lock()
+    pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
+    pendingLegibleSelectionLock.unlock()
+  }
+
+  /// Main thread. Makes a choice from `selectTextTrack` stick across the start of playback:
+  /// selects it again when AVFoundation has changed it, and forgets it once playback runs with
+  /// it, so a later choice in the native controls is not overridden.
+  func reapplyPendingTextTrackSelection() {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending else { return }
+
+    guard let item = player.currentItem, item === pending.item,
+      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    else {
+      clearPendingLegibleSelection(ifStill: pending)
+      return
+    }
+
+    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+      item.select(pending.option, in: group)
+    } else if player.timeControlStatus == .playing {
+      clearPendingLegibleSelection(ifStill: pending)
+    }
+  }
+
+  private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {
+    pendingLegibleSelectionLock.lock()
+    // A newer choice from JS may have arrived in the meantime; keep that one.
+    if pendingLegibleSelection?.item === pending.item,
+      pendingLegibleSelection?.option === pending.option
+    {
+      pendingLegibleSelection = nil
+    }
+    pendingLegibleSelectionLock.unlock()
+  }
   // The text track last reported by onTrackChange, nil for none.
   private var emittedTextTrackId: String? = nil
 
@@ -903,7 +961,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     // If textTrack is nil, deselect any selected track
     guard let textTrack = textTrack else {
-      currentItem.select(nil, in: mediaSelection)
+      selectLegibleOption(nil, in: mediaSelection, of: currentItem)
       selectedExternalTrackIndex = nil
       emitSelectedTextTrackIfChanged()
       return
@@ -911,14 +969,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     switch textTrack {
     case .first(_):
-      currentItem.select(nil, in: mediaSelection)
+      selectLegibleOption(nil, in: mediaSelection, of: currentItem)
       selectedExternalTrackIndex = nil
       emitSelectedTextTrackIfChanged()
       return
     case .second(let textTrack):
       // If textTrack id is empty, deselect any selected track
       if textTrack.id.isEmpty {
-        currentItem.select(nil, in: mediaSelection)
+        selectLegibleOption(nil, in: mediaSelection, of: currentItem)
         selectedExternalTrackIndex = nil
         emitSelectedTextTrackIfChanged()
         return
@@ -930,7 +988,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           trackIndex < mediaSelection.options.count
         {
           let option = mediaSelection.options[trackIndex]
-          currentItem.select(option, in: mediaSelection)
+          selectLegibleOption(option, in: mediaSelection, of: currentItem)
           selectedExternalTrackIndex = trackIndex
           emitSelectedTextTrackIfChanged()
         }
@@ -939,7 +997,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           let optionId =
             "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
           if optionId == textTrack.id {
-            currentItem.select(option, in: mediaSelection)
+            selectLegibleOption(option, in: mediaSelection, of: currentItem)
             selectedExternalTrackIndex = nil
             emitSelectedTextTrackIfChanged()
             return

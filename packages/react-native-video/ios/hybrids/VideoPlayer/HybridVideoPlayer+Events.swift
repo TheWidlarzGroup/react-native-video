@@ -82,6 +82,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // AVFoundation can change the subtitle selection after load (for example when playback
     // starts) without `mediaSelectionDidChangeNotification`. Check again, so `onTrackChange`
     // follows what is actually selected and drawn. Deduped: emits only on a change.
+    // A choice from `selectTextTrack` made before playback started is put back first.
+    reapplyPendingTextTrackSelection()
     emitSelectedTextTrackIfChanged()
   }
 
@@ -156,6 +158,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     updateAndEmitPlaybackState()
     // A paused player has no progress ticks, and starting playback is when the subtitle
     // selection can change, so check it here as well (see `onProgressUpdate`).
+    reapplyPendingTextTrackSelection()
     emitSelectedTextTrackIfChanged()
 
     // Keep the audio session in sync with playback: starting/stopping changes whether we hold
