@@ -971,6 +971,34 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-hidden');
     expect(markers()).not.toContain('evt-loader-held');
   });
+  test('a loader mounted after onError is back, and back-hidden once it goes', () => {
+    feed(
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'onError', code: 'source/missing-read-file-permission' },
+      { type: 'loader', shown: false, at: 2 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    feed({ type: 'loader', shown: true, at: 3 });
+    expect(markers()).toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+    feed({ type: 'loader', shown: false, at: 4 });
+    expect(markers()).toContain('evt-loader-back-hidden');
+  });
+
+  test('a loader that never went away is not back', () => {
+    feed(
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'onError', code: 'source/missing-read-file-permission' },
+      { type: 'loader', shown: false, at: 2000 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+  });
+
+  test('a view mounted after the failure is marked', () => {
+    feed({ type: 'lateViewMounted' });
+    expect(markers()).toEqual(['evt-late-view-mounted']);
+  });
 });
 
 describe('session', () => {

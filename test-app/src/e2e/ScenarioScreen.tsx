@@ -159,6 +159,23 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // #5321: after the failed load, load a source that works into the same player. The
+  // second wait lets the loader go away for the failure first.
+  if (scenario === 'error-404-loader-retry') {
+    let retried = false;
+    player.addEventListener('onError', () => {
+      if (retried) return;
+      retried = true;
+      setTimeout(() => {
+        eventLog.log('retry: replaceSourceAsync(mp4)');
+        player.replaceSourceAsync(scenarioSource('mp4')).then(
+          () => player.play(),
+          (error) => eventLog.log(`retry rejected: ${String(error)}`)
+        );
+      }, 1000);
+    });
+  }
+
   if (scenario === 'mp4-release-mid-playback') {
     let released = false;
     player.addEventListener('onProgress', ({ currentTime }) => {
@@ -540,12 +557,24 @@ function logPlayerEvents(player: VideoPlayer) {
  */
 export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const viewRef = useRef<VideoViewRef>(null);
+  // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
+  const lateView = scenario === 'error-404-loader-late';
+  const [viewMounted, setViewMounted] = useState(!lateView);
   const player = useVideoPlayer(scenarioSource(scenario), (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
     logPlayerEvents(p);
+    if (lateView) {
+      p.addEventListener('onError', () => {
+        setTimeout(() => setViewMounted(true), 500);
+      });
+    }
     startScenario(scenario, p);
   });
+  // A child's effects run first: a loader the new view mounts is logged before this.
+  useEffect(() => {
+    if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
+  }, [lateView, viewMounted]);
 
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
@@ -562,27 +591,31 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      <VideoView
-        ref={viewRef}
-        player={player}
-        style={styles.video}
-        resizeMode="contain"
-        // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
-        // icon, and only a shown controller makes that touch the view hierarchy.
-        controls={
-          scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
-        }
-        // Android only (#5272): the smoke-controls-* flows check the native controls.
-        controlsStyles={CONTROLS_STYLES[scenario]}
-        onFullscreenChange={onFullscreenChange}
-        renderLoader={
-          scenario === 'mp4-loader' || scenario === 'error-404-loader' ? (
-            <LoaderProbe />
-          ) : undefined
-        }
-        fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
-        fullscreenAutorotate={landscapeLocked ? false : undefined}
-      />
+      {viewMounted ? null : <View style={styles.video} />}
+      {viewMounted && (
+        <VideoView
+          ref={viewRef}
+          player={player}
+          style={styles.video}
+          resizeMode="contain"
+          // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
+          // icon, and only a shown controller makes that touch the view hierarchy.
+          controls={
+            scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
+          }
+          // Android only (#5272): the smoke-controls-* flows check the native controls.
+          controlsStyles={CONTROLS_STYLES[scenario]}
+          onFullscreenChange={onFullscreenChange}
+          renderLoader={
+            scenario === 'mp4-loader' ||
+            scenario.startsWith('error-404-loader') ? (
+              <LoaderProbe />
+            ) : undefined
+          }
+          fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
+          fullscreenAutorotate={landscapeLocked ? false : undefined}
+        />
+      )}
       <View style={styles.controls}>
         {CONTROLS.map(({ id, title, press }) => (
           <Button
