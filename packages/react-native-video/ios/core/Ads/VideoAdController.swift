@@ -87,6 +87,11 @@ protocol VideoAdControlling: AnyObject {
   func pauseAd()
   func resumeAd()
 
+  /// The content player's `muted` or `volume` changed. Ads play in the SDK's own player,
+  /// which does not follow the content player's audio, so the controller applies the same
+  /// level to the ad.
+  func contentAudioDidChange()
+
   /// Attach the ad UI container into AVKit's `contentOverlayView`. Called from
   /// the view layer whenever an `AVPlayerViewController` is (re)configured.
   func attach(to playerViewController: AVPlayerViewController)

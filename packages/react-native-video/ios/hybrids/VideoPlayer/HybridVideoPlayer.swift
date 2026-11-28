@@ -265,6 +265,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var volume: Double {
     set {
       player.volume = Float(newValue)
+      notifyAdOfContentAudio()
     }
     get {
       return Double(player.volume)
@@ -274,6 +275,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var muted: Bool {
     set {
       player.isMuted = newValue
+      notifyAdOfContentAudio()
       _eventEmitter?.onVolumeChange(
         onVolumeChangeData(
           volume: Double(player.volume),
@@ -580,6 +582,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard userWantsToPlay else { return }
     player.play()
     applyRequestedRateIfNeeded()
+  }
+
+  /// An ad plays in the ad SDK's own player: give it the content player's new audio level.
+  /// Ad state lives on the main thread; queued, never waited for from JS (#5296).
+  private func notifyAdOfContentAudio() {
+    runOnMainThread { [weak self] in
+      self?.adController?.contentAudioDidChange()
+    }
   }
 
   private func applyRequestedRateIfNeeded() {

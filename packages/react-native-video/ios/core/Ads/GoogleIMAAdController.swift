@@ -516,7 +516,22 @@
     private func startManagerIfNeeded() {
       guard !didStartManager, let adsManager else { return }
       didStartManager = true
+      applyContentAudio()
       adsManager.start()
+    }
+
+    func contentAudioDidChange() {
+      applyContentAudio()
+    }
+
+    /// IMA plays ads in its own player, whose volume starts at 1 whatever the content
+    /// player's is, so a muted player would play its ads with sound (`adWillPlayMuted` only
+    /// informs the ad request). The content player's `muted`/`volume` is applied to the ad
+    /// here: when the manager is set up, when it starts, at every ad start and on every
+    /// change from JS.
+    private func applyContentAudio() {
+      guard let adsManager, let player = delegate?.adControllerContentPlayer else { return }
+      adsManager.volume = player.isMuted ? 0 : player.volume
     }
 
     // MARK: - Resolution
@@ -640,6 +655,7 @@
       }
       renderingSettings.linkOpenerPresentingController = playerViewController
       manager.initialize(with: renderingSettings)
+      applyContentAudio()
 
       // Decide whether this response can even produce a pre-roll. For a plain
       // VAST response `adCuePoints` is empty and the single ad is a pre-roll;
@@ -681,6 +697,7 @@
 
       case .STARTED:
         currentAd = event.ad
+        applyContentAudio()
         if let ad = event.ad {
           emitter?.onAdStart(adInfo(from: ad))
         }
