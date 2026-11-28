@@ -235,6 +235,12 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // Time is counted from `cropStart` when the source is cropped, and a seek past the
       // end (or past `cropEnd`) stops there. The duration is NaN while unknown and for
       // live streams: no upper bound then.
+      // With no item yet (the source is still opening, e.g. a slow server) AVPlayer drops
+      // the seek. It waits for `.readyToPlay` instead, as in v6.
+      guard player.currentItem != nil else {
+        seekPendingUntilItem = newValue
+        return
+      }
       var target = max(0, newValue)
       if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
         target = min(target, croppedDuration)
@@ -346,6 +352,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// A seek finished before the item was ready to play. AVPlayer then reports it done at
   /// the target at once, also past the end, so `onSeek` waits for `.readyToPlay`.
   var seekReportPendingUntilReady = false
+
+  /// A seek asked for before the player had an item, made at `.readyToPlay`.
+  var seekPendingUntilItem: Double?
 
   var wasInterruptedWhilePlaying: Bool = false
 
@@ -681,8 +690,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     -> Promise<Void>
   {
     let promise = Promise<Void>()
-    // A seek made before the old source was ready reports nothing for the new one.
+    // A seek made before the old source was ready neither runs nor reports for the new one.
     seekReportPendingUntilReady = false
+    seekPendingUntilItem = nil
 
     /**
      @frozen
