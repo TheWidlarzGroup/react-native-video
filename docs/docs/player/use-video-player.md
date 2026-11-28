@@ -158,7 +158,14 @@ await removeFromVideoCacheAsync({
 | `clearVideoCacheAsync()` | Removes every file except those a player is reading or downloading right now. |
 | `removeFromVideoCacheAsync(source)` | Removes the file of one source. Pass the source as you gave it to the player: the file is found by `uri` and `headers`, as during playback. A string is a `uri` without headers. Resolves `true` when a file was removed. |
 
-All four work while players exist and never fail because of them. A file that a player is reading or downloading at that moment is kept, so `clearVideoCacheAsync` may leave a few bytes behind and `removeFromVideoCacheAsync` resolves `false` for a source that is playing. Such files are evicted later like any other. To empty the cache completely, release the players first (unmount them, or `replaceSourceAsync(null)`). On iOS a player keeps its file in use for as long as it holds the source; on Android only while the file is being read or downloaded.
+All four work while players exist and never fail because of them. Files in use are kept: `clearVideoCacheAsync` leaves them behind, `removeFromVideoCacheAsync` resolves `false` for them, and the limit evicts them only once they are free. To empty the cache completely, release the players first (unmount them, or `replaceSourceAsync(null)`).
+
+The platforms differ in what counts as "in use" and in when a download shows up in the size:
+
+| | iOS | Android |
+|---|---|---|
+| A file is in use | For as long as a player holds the source (until it is released or its source is replaced), playing or not. | Only while the file is being read or downloaded. A paused player that has buffered the whole file is not reading it, so `clearVideoCacheAsync` removes its file. Playback goes on from the buffer; a seek outside the buffer downloads the file again. |
+| A file that is downloading | Counts in `getVideoCacheSizeAsync` as the bytes arrive. It is not evicted until it is free, so the cache can be over the limit while it downloads. | Is written in parts of up to 5 MiB, and a part counts in `getVideoCacheSizeAsync` and against the limit only once it is written. During a download the size can read lower than what is on disk (a 6.7 MB file can read 0 for its first seconds), and the cache can be over the limit by up to 5 MiB per download. |
 
 The functions do their disk work off the JS thread. On web they do nothing: `getVideoCacheSizeAsync` resolves `0` and `removeFromVideoCacheAsync` resolves `false`, because the web player has no cache of its own (the browser's HTTP cache applies).
 

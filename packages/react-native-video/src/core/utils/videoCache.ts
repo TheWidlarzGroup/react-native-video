@@ -11,8 +11,13 @@ const getManager = () =>
 
 /**
  * Sets the size limit of the cache used by sources with `shouldCache`, in bytes, and evicts
- * the least recently used files above it right away. Files that a player is reading or
- * downloading at that moment stay until they are free and are evicted on a later trim.
+ * the least recently used files above it right away. Files in use stay until they are free
+ * and are evicted on a later trim (what "in use" means differs per platform, see
+ * {@link clearVideoCacheAsync}).
+ *
+ * The cache can go over the limit for a while during downloads. On Android the bytes being
+ * downloaded are counted only once a part of the file is written (up to 5 MiB per download);
+ * on iOS a file that is still downloading is not evicted until it is free.
  *
  * The limit is not stored: call this when the app starts. Until then the limit is 100 MB.
  * `0` keeps nothing on disk. Calling it while players exist is fine.
@@ -39,6 +44,10 @@ export const setVideoCacheSizeAsync = async (bytes: number): Promise<void> => {
  * The bytes the video cache holds on disk: finished files and parts of files that were
  * played only partly. The disk is read off the JS thread.
  *
+ * On Android a file that is downloading right now is counted in parts of up to 5 MiB, each
+ * once it is written, so during a download the size can be lower than what is on disk (a
+ * 6.7 MB file can read as 0 for the first seconds). On iOS the bytes count as they arrive.
+ *
  * @returns The size in bytes. Always `0` on web.
  * @platform android, ios
  *
@@ -52,9 +61,16 @@ export const getVideoCacheSizeAsync = (): Promise<number> =>
   getManager().getSize();
 
 /**
- * Removes every file from the video cache except those a player is reading or downloading
- * right now. It never fails because players exist: the files they use stay and are evicted
- * later like any other file. To empty the cache completely, release the players first.
+ * Removes every file from the video cache except the files in use. It never fails because
+ * players exist: files in use stay and are evicted later like any other file. To empty the
+ * cache completely, release the players first.
+ *
+ * In use means:
+ * - iOS: for as long as a player holds the source (until it is released or its source is
+ *   replaced), whether it plays or not.
+ * - Android: only while the file is being read or downloaded. A paused player that has
+ *   buffered the whole file is not reading it, so its file is removed; playback goes on from
+ *   the buffer, and a seek outside the buffer downloads the file again.
  *
  * @platform android, ios (a no-op on web)
  */
@@ -67,8 +83,8 @@ export const clearVideoCacheAsync = (): Promise<void> => getManager().clear();
  *
  * @param source - The source as it was given to the player (`VideoConfig`), or its `uri`.
  * @returns `true` when a file was removed. `false` when nothing was cached for the source, or
- * when a player is reading or downloading it right now (the file then stays). Always `false`
- * on web.
+ * when the file is in use (the file then stays; see {@link clearVideoCacheAsync} for what
+ * that means per platform). Always `false` on web.
  * @platform android, ios
  *
  * @example
