@@ -682,7 +682,11 @@ function apply(event: PlayerEvent) {
       return;
 
     case 'textTrackAfterPlay':
-      if (event.language?.startsWith(event.expected ?? SUBTITLE_LANGUAGE)) {
+      if (
+        event.expected === 'none'
+          ? event.language === null
+          : event.language?.startsWith(event.expected ?? SUBTITLE_LANGUAGE)
+      ) {
         mark('evt-default-text-track-kept');
       } else {
         mark('evt-default-text-track-dropped');

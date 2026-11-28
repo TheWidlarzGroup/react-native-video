@@ -34,6 +34,7 @@ export const SCENARIO_NAMES = [
   'hls-subtitles-example', // all of the above, plus picture in picture props, as in example
   'hls-subtitles-de', // the subtitle rendition in German, not the device language
   'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
+  'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
   'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
 ] as const;
 

@@ -98,6 +98,17 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-subtitles-example': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-de': fixture('hls-subtitles-de/index.m3u8'), // German WebVTT, DEFAULT=YES
   'hls-subtitles-forced': fixture('hls-subtitles-forced/index.m3u8'), // + a FORCED=YES rendition
+  'hls-external-subtitles-only': {
+    ...fixture('hls/index.m3u8'),
+    externalSubtitles: [
+      {
+        uri: `${FIXTURE_BASE}/hls-subtitles/sub_en.vtt`,
+        label: 'External',
+        language: 'en',
+        type: 'vtt',
+      },
+    ],
+  },
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
 };
 
@@ -119,6 +130,13 @@ export function setFixturePort(port: number) {
 
   rebaseFixtureSources(
     [...fixtureSources, ...Object.values(SCENARIO_SOURCES)],
+    FIXTURE_BASE,
+    base
+  );
+  rebaseFixtureSources(
+    Object.values(SCENARIO_SOURCES).flatMap(
+      (source) => source.externalSubtitles ?? []
+    ),
     FIXTURE_BASE,
     base
   );

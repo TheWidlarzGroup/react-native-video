@@ -595,6 +595,8 @@ const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
   'hls-subtitles-example': SUBTITLE_LANGUAGE,
   'hls-subtitles-de': 'de',
   'hls-subtitles-forced': SUBTITLE_LANGUAGE,
+  // External subtitles start off: nothing may be selected after play().
+  'hls-external-subtitles-only': 'none',
 };
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
