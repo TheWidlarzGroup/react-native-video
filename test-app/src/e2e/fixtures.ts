@@ -95,6 +95,9 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-seek-edges': fixture('short.mp4'),
   'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
   'mp4-seek-before-load': fixture('short.mp4'),
+  // Held, so the seek lands while the player cannot know the duration yet. A local file
+  // reports its duration before onLoad on iOS, and the seek is then clamped already.
+  'mp4-seek-before-load-held': heldFixture('short.mp4', 2000),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)

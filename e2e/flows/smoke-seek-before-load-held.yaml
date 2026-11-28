@@ -1,0 +1,22 @@
+# smoke-seek-before-load.yaml with the file held by the fixture server for 2 s (scenario
+# mp4-seek-before-load-held): seekTo(100) lands while the player does not know the duration
+# yet, so the target cannot be clamped and only the player can say where it stopped (#5315).
+# Judged like smoke-seek-events.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-seek-before-load-held
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-positions-ok"
+    timeout: 35000            # 2 s hold, load, then 0.7 s
+- assertNotVisible:
+    id: "evt-seek-position-mismatch"
+- assertVisible:
+    id: "evt-seek-events-ok"

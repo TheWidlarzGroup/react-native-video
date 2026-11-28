@@ -29,6 +29,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
   'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
   'mp4-seek-before-load', // seekTo(100) before onLoad
+  'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
