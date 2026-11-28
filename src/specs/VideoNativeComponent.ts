@@ -27,8 +27,16 @@ type VideoMetadata = Readonly<{
 }>;
 
 export type AdsConfig = Readonly<{
+  type?: string;
+  streamType?: string;
   adTagUrl?: string;
   adLanguage?: string;
+  contentSourceId?: string;
+  videoId?: string;
+  assetKey?: string;
+  format?: string;
+  adTagParameters?: Record<string, string>;
+  fallbackUri?: string;
 }>;
 
 export type VideoSrc = Readonly<{
@@ -191,13 +199,14 @@ export type OnProgressData = Readonly<{
   currentTime: Float;
   playableDuration: Float;
   seekableDuration: Float;
+  currentPlaybackTime?: Double;
 }>;
 
 export type OnBandwidthUpdateData = Readonly<{
   bitrate: Int32;
   width?: Float;
   height?: Float;
-  trackId?: Int32;
+  trackId?: string;
 }>;
 
 export type OnSeekData = Readonly<{
@@ -248,7 +257,7 @@ export type OnTextTrackDataChangedData = Readonly<{
 export type OnVideoTracksData = Readonly<{
   videoTracks: {
     index: Int32;
-    tracksId?: string;
+    trackId?: string;
     codecs?: string;
     width?: Float;
     height?: Float;
@@ -298,6 +307,7 @@ export type OnVideoErrorData = Readonly<{
     localizedRecoverySuggestion?: string; // ios
     domain?: string; // ios
   }>;
+  cause?: object; // React Native convertThrowableToJSError/convertNSExceptionToJSError
   target?: Int32; // ios
 }>;
 
@@ -320,6 +330,7 @@ type ControlsStyles = Readonly<{
   hideSettingButton?: WithDefault<boolean, true>;
   seekIncrementMS?: Int32;
   liveLabel?: string;
+  hideLiveBadge?: WithDefault<boolean, false>;
 }>;
 
 export type OnControlsVisibilityChange = Readonly<{
@@ -360,7 +371,6 @@ export interface VideoNativeProps extends ViewProps {
   restoreUserInterfaceForPIPStopCompletionHandler?: boolean;
   debug?: DebugConfig;
   showNotificationControls?: WithDefault<boolean, false>; // Android, iOS
-  currentPlaybackTime?: Double; // Android
   disableDisconnectError?: boolean; // Android
   focusable?: boolean; // Android
   hideShutterView?: boolean; //	Android

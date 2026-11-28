@@ -71,11 +71,11 @@ object PictureInPictureUtil {
     }
 
     @JvmStatic
-    fun enterPictureInPictureMode(context: ThemedReactContext, pictureInPictureParams: PictureInPictureParams?) {
-        if (!isSupportPictureInPicture(context)) return
+    fun enterPictureInPictureMode(context: ThemedReactContext, pictureInPictureParams: PictureInPictureParams?): Boolean {
+        if (!isSupportPictureInPicture(context)) return false
         if (isSupportPictureInPictureAction() && pictureInPictureParams != null) {
             try {
-                context.findActivity().enterPictureInPictureMode(pictureInPictureParams)
+                return context.findActivity().enterPictureInPictureMode(pictureInPictureParams)
             } catch (e: IllegalStateException) {
                 DebugLog.e(TAG, e.toString())
             }
@@ -83,10 +83,12 @@ object PictureInPictureUtil {
             try {
                 @Suppress("DEPRECATION")
                 context.findActivity().enterPictureInPictureMode()
+                return true
             } catch (e: IllegalStateException) {
                 DebugLog.e(TAG, e.toString())
             }
         }
+        return false
     }
 
     @JvmStatic
@@ -180,10 +182,14 @@ object PictureInPictureUtil {
     private fun checkIsSystemSupportPIP(context: ThemedReactContext): Boolean {
         val activity = context.findActivity() ?: return false
 
-        val activityInfo = activity.packageManager.getActivityInfo(activity.componentName, PackageManager.GET_META_DATA)
-        // detect current activity's android:supportsPictureInPicture value defined within AndroidManifest.xml
-        // https://cs.android.com/android/platform/superproject/+/master:frameworks/base/core/java/android/content/pm/ActivityInfo.java;l=1090-1093;drc=7651f0a4c059a98f32b0ba30cd64500bf135385f
-        val isActivitySupportPip = activityInfo.flags and FLAG_SUPPORTS_PICTURE_IN_PICTURE != 0
+        val isActivitySupportPip = try {
+            val activityInfo = activity.packageManager.getActivityInfo(activity.componentName, PackageManager.GET_META_DATA)
+            // detect current activity's android:supportsPictureInPicture value defined within AndroidManifest.xml
+            // https://cs.android.com/android/platform/superproject/+/master:frameworks/base/core/java/android/content/pm/ActivityInfo.java;l=1090-1093;drc=7651f0a4c059a98f32b0ba30cd64500bf135385f
+            activityInfo.flags and FLAG_SUPPORTS_PICTURE_IN_PICTURE != 0
+        } catch (e: kotlin.Exception) {
+            false
+        }
 
         // PIP might be disabled on devices that have low RAM.
         val isPipAvailable = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)

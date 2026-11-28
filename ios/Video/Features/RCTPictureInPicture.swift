@@ -6,7 +6,7 @@ import React
 
 #if os(iOS)
     class RCTPictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
-        public private(set) var _pipController: AVPictureInPictureController?
+        private(set) var _pipController: AVPictureInPictureController?
         private var _onPictureInPictureEnter: (() -> Void)?
         private var _onPictureInPictureExit: (() -> Void)?
         private var _onRestoreUserInterfaceForPictureInPictureStop: (() -> Void)?
@@ -56,7 +56,9 @@ import React
 
         func setupPipController(_ playerLayer: AVPlayerLayer?) {
             guard let playerLayer else { return }
-            if !AVPictureInPictureController.isPictureInPictureSupported() { return }
+            if !AVPictureInPictureController.isPictureInPictureSupported() {
+                return
+            }
             // Create new controller passing reference to the AVPlayerLayer
             _pipController = AVPictureInPictureController(playerLayer: playerLayer)
             if #available(iOS 14.2, *) {
@@ -91,8 +93,8 @@ import React
         }
     }
 #else
-    class RCTPictureInPicture: NSObject {
-        public let _pipController: NSObject? = nil
+    class RCTPictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
+        let _pipController: NSObject? = nil
 
         func setRestoreUserInterfaceForPIPStopCompletionHandler(_: Bool) {}
         func setupPipController(_: AVPlayerLayer?) {}
