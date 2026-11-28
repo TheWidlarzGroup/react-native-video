@@ -203,14 +203,11 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       )
 
       // A seek asked for before there was an item runs now, and reports when it is done.
-      if let target = seekPendingUntilItem {
-        seekPendingUntilItem = nil
-        seekReportPendingUntilReady = false
+      // Otherwise a seek made before the item was ready reports where it landed now.
+      let pendingSeek = takePendingSeek()
+      if let target = pendingSeek.target {
         currentTime = target
-      }
-      // A seek made before the item was ready reports where it landed now.
-      if seekReportPendingUntilReady {
-        seekReportPendingUntilReady = false
+      } else if pendingSeek.report {
         reportSeekPosition()
       }
 

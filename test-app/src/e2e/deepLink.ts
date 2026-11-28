@@ -30,6 +30,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
   'mp4-seek-before-load', // seekTo(100) before onLoad
   'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
+  'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
