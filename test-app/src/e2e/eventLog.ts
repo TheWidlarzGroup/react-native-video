@@ -104,6 +104,8 @@ export const MARKER_IDS = [
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
   'evt-default-text-track-dropped', // ...or no longer the default's language then
+  'evt-text-track-report-matches', // ...and the last onTrackChange said the same
+  'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
 ] as const;
@@ -254,6 +256,8 @@ type State = {
   // replacement loading/ending (before #5268, Android re-emitted onLoad on every re-buffer,
   // seek and replay).
   replaceRequested: boolean;
+  // The language of the last onTrackChange (null: none; undefined: no event yet).
+  lastTrackLanguage: string | null | undefined;
   // onLoadStart events since that request.
   replacementLoadStarts: number;
   // The next onProgress tells where the replacement source started (see onLoad).
@@ -287,6 +291,7 @@ const initialState = (): State => ({
   loadingSeen: false,
   readySeen: false,
   replaceRequested: false,
+  lastTrackLanguage: undefined,
   replacementLoadStarts: 0,
   reloadPending: false,
   lastBuffering: null,
@@ -676,12 +681,20 @@ function apply(event: PlayerEvent) {
     }
 
     case 'onTrackChange':
+      state.lastTrackLanguage = event.language;
       if (event.language?.startsWith(SUBTITLE_LANGUAGE))
         mark('evt-text-track-en');
       append(`onTrackChange ${event.language ?? 'none'}`);
       return;
 
     case 'textTrackAfterPlay':
+      // What onTrackChange last said against what is selected now: a selection AVFoundation
+      // dropped without telling (W121) shows up as a mismatch.
+      mark(
+        (state.lastTrackLanguage ?? null) === event.language
+          ? 'evt-text-track-report-matches'
+          : 'evt-text-track-report-mismatch'
+      );
       if (
         event.expected === 'none'
           ? event.language === null
