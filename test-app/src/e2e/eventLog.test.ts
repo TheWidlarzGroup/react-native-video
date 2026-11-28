@@ -41,6 +41,8 @@ import {
   SUBTITLE_PROBE_SECONDS,
   METADATA_EARLY_SECONDS,
   METADATA_LATE_SECONDS,
+  SEEK_TOLERANCE_TARGET_SECONDS,
+  SEEK_EXACT_TOLERANCE_SECONDS,
   type MarkerId,
   type MetadataPart,
   type PlayerEvent,
@@ -3505,5 +3507,64 @@ describe('rate 0, then play()', () => {
   test('a player that rate 0 did not pause fails', () => {
     feed(check(3, 4.5, 6));
     expect(markers()).toEqual(['evt-rate-zero-failed']);
+  });
+});
+
+describe('seekTolerance', () => {
+  const target = SEEK_TOLERANCE_TARGET_SECONDS;
+  const landed = (tolerance: 'exact' | 'keyframe', currentTime: number) =>
+    feed({ type: 'seekLanded', tolerance, target, currentTime });
+
+  test('an exact seek must land on the target', () => {
+    landed('exact', target + SEEK_EXACT_TOLERANCE_SECONDS / 2);
+    expect(markers()).toEqual(['evt-seek-exact-on-target']);
+    eventLog.reset();
+    landed('exact', 4);
+    expect(markers()).toEqual(['evt-seek-exact-off-target']);
+  });
+
+  test('a keyframe seek must land on a keyframe, either neighbour, not on the target', () => {
+    for (const t of [2, 4, 4.02]) {
+      eventLog.reset();
+      landed('keyframe', t);
+      expect(markers()).toEqual(['evt-seek-keyframe-on-keyframe']);
+    }
+    // A player that ignored the tolerance, one that did not move, and no reading at all.
+    for (const t of [target, 3, NaN]) {
+      eventLog.reset();
+      landed('keyframe', t);
+      expect(markers()).toEqual(['evt-seek-keyframe-off-keyframe']);
+    }
+    expect(lines()).toEqual([`seek keyframe to ${target} landed NaN`]);
+  });
+});
+
+describe('preservesPitch', () => {
+  test('true before anything set it', () => {
+    feed({ type: 'pitchRead', preservesPitch: true });
+    expect(markers()).toEqual(['evt-pitch-default-on']);
+  });
+
+  test('false read back after it was set off, and kept over a replaced source', () => {
+    feed(
+      { type: 'pitchSet', preservesPitch: false },
+      { type: 'pitchRead', preservesPitch: false }
+    );
+    expect(markers()).toEqual(['evt-pitch-off-read']);
+    feed(
+      { type: 'replaceSource', phase: 'requested', source: 'hls' },
+      { type: 'onLoad', duration: 8 },
+      { type: 'pitchRead', preservesPitch: false }
+    );
+    expect(markers()).toContain('evt-pitch-off-kept');
+    expect(markers()).not.toContain('evt-pitch-off-lost');
+  });
+
+  test('true after it was set off is a loss, and never the default', () => {
+    feed(
+      { type: 'pitchSet', preservesPitch: false },
+      { type: 'pitchRead', preservesPitch: true }
+    );
+    expect(markers()).toEqual(['evt-pitch-off-lost']);
   });
 });

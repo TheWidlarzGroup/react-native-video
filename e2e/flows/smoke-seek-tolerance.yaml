@@ -1,0 +1,39 @@
+# player.seekTolerance (parity++ PP1): a paused seek to 3.4 s of short.mp4, whose keyframes
+# are at 0, 2, 4 and 6 s. With 'keyframe' the player lands on a keyframe (2 or 4 s, either
+# neighbour), with 'exact' on 3.4 s. Markers are derived in eventLog.ts from
+# player.currentTime read SEEK_SETTLE_MS after the seek.
+# A tap is delivered only once the player is idle (smoke-rate.yaml), so the first one lands
+# around the natural end of the clip; each control pauses and sets absolute values.
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- tapOn:
+    id: "btn-seek-keyframe"
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-keyframe-on-keyframe"
+    timeout: 20000            # the tap lands around the end of the clip, then 1 s to settle
+- assertNotVisible:
+    id: "evt-seek-keyframe-off-keyframe"
+- tapOn:
+    id: "btn-seek-exact"
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-exact-on-target"
+    timeout: 10000
+- assertNotVisible:
+    id: "evt-seek-exact-off-target"
+- assertNotVisible:
+    id: "evt-onError"

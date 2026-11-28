@@ -99,6 +99,17 @@ export const MARKER_IDS = [
   'evt-controls-visible-repeated',
   'evt-rate-2x',
   'evt-rate-0-5x',
+  // seekTolerance (smoke-seek-tolerance): player.currentTime read SEEK_SETTLE_MS after a
+  // paused seek to SEEK_TOLERANCE_TARGET_SECONDS.
+  'evt-seek-exact-on-target', // 'exact' landed within SEEK_EXACT_TOLERANCE_SECONDS of it
+  'evt-seek-exact-off-target', // ...or did not
+  'evt-seek-keyframe-on-keyframe', // 'keyframe' landed on a keyframe of short.mp4, away from the target
+  'evt-seek-keyframe-off-keyframe', // ...or did not
+  // preservesPitch (smoke-preserves-pitch), read back from the player:
+  'evt-pitch-default-on', // true before anything set it
+  'evt-pitch-off-read', // false after btn-pitch-off set it
+  'evt-pitch-off-kept', // still false after a replaced source loaded
+  'evt-pitch-off-lost', // true again after it was set off
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
   'evt-video-track-pinned', // ...then reports the lowest rendition as the pinned selection
   'evt-video-track-auto', // ...then reports no pinned selection again (automatic)
@@ -376,6 +387,16 @@ export type PlayerEvent =
   // usesExternalPlaybackWhileExternalScreenIsActive read back from the player (#5299).
   // value is String(read value): 'false' before it is set, 'undefined' without the property.
   | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
+  // player.currentTime read SEEK_SETTLE_MS after a paused seek with the given tolerance.
+  | {
+      type: 'seekLanded';
+      tolerance: 'exact' | 'keyframe';
+      target: number;
+      currentTime: number;
+    }
+  // A control set player.preservesPitch (pitchSet), or read it back (pitchRead).
+  | { type: 'pitchSet'; preservesPitch: boolean }
+  | { type: 'pitchRead'; preservesPitch: boolean }
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
@@ -681,6 +702,15 @@ export const CROP_DURATION_TOLERANCE_SECONDS = 0.5;
 // Progress may run a little past the reported duration before onEnd; more is a bug.
 export const PAST_DURATION_TOLERANCE_SECONDS = 0.5;
 export const VOLUME_LOW_THRESHOLD = 0.35;
+// smoke-seek-tolerance: a target between two keyframes of short.mp4, which has one every
+// 2 s (sync samples at 0, 2, 4 and 6 s, read from its stss box). `exact` must land on the
+// target, `keyframe` on a keyframe.
+export const SEEK_TOLERANCE_TARGET_SECONDS = 3.4;
+export const FIXTURE_KEYFRAMES_SECONDS = [0, 2, 4, 6] as const;
+export const SEEK_EXACT_TOLERANCE_SECONDS = 0.1;
+export const KEYFRAME_MATCH_SECONDS = 0.05;
+// How long after a paused seek currentTime is read; the seek has completed by then.
+export const SEEK_SETTLE_MS = 1000;
 export const LOOP_VERIFIED_END_COUNT = 3;
 // A loop wrap-around: progress was near the end of the 8 s clip and is now near its
 // start, with loop enabled and no seek pending. A manual seek to 1 s (btn-seek-1) never
@@ -900,6 +930,8 @@ type State = {
   textShown: boolean | null;
   // selectTextTrack(null) was called: the next [] is the one turning it off caused.
   textOffRequested: boolean;
+  // A control set preservesPitch to false (smoke-preserves-pitch).
+  pitchSetOff: boolean;
 };
 
 type SeekByTarget = {
@@ -966,6 +998,7 @@ const initialState = (): State => ({
   loopToggle: 'unset',
   textShown: null,
   textOffRequested: false,
+  pitchSetOff: false,
 });
 
 let state = initialState();
@@ -1597,6 +1630,52 @@ function apply(event: PlayerEvent) {
         );
       }
       append(`onControlsVisibleChange ${event.visible}`);
+      return;
+
+    case 'seekLanded': {
+      const t = event.currentTime;
+      if (event.tolerance === 'exact') {
+        mark(
+          Math.abs(t - event.target) <= SEEK_EXACT_TOLERANCE_SECONDS
+            ? 'evt-seek-exact-on-target'
+            : 'evt-seek-exact-off-target'
+        );
+      } else {
+        // On a keyframe, and not merely on the target: 3.4 s is no keyframe, but a player
+        // that ignored the tolerance would land there.
+        const onKeyframe = FIXTURE_KEYFRAMES_SECONDS.some(
+          (k) => Math.abs(t - k) <= KEYFRAME_MATCH_SECONDS
+        );
+        const offTarget =
+          Math.abs(t - event.target) > SEEK_EXACT_TOLERANCE_SECONDS;
+        mark(
+          onKeyframe && offTarget
+            ? 'evt-seek-keyframe-on-keyframe'
+            : 'evt-seek-keyframe-off-keyframe'
+        );
+      }
+      append(
+        `seek ${event.tolerance} to ${event.target} landed ${Number.isFinite(t) ? t.toFixed(3) : String(t)}`
+      );
+      return;
+    }
+
+    case 'pitchSet':
+      if (!event.preservesPitch) state.pitchSetOff = true;
+      append(`preservesPitch set ${event.preservesPitch}`);
+      return;
+
+    case 'pitchRead':
+      if (!state.pitchSetOff) {
+        if (event.preservesPitch) mark('evt-pitch-default-on');
+      } else if (event.preservesPitch) {
+        mark('evt-pitch-off-lost');
+      } else {
+        mark('evt-pitch-off-read');
+        if (state.markers.has('evt-replacement-loaded'))
+          mark('evt-pitch-off-kept');
+      }
+      append(`preservesPitch read ${event.preservesPitch}`);
       return;
 
     case 'onPlaybackRateChange':

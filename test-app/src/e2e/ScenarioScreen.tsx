@@ -34,6 +34,8 @@ import {
   RATE_ZERO_BEFORE,
   RATE_ZERO_STEP_MS,
   SETTINGS_FOR_REPLACE,
+  SEEK_SETTLE_MS,
+  SEEK_TOLERANCE_TARGET_SECONDS,
   STATUS_SETTLE_MS,
   OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
@@ -1864,6 +1866,25 @@ function useAppStateLog(enabled: boolean, player: VideoPlayer) {
   }, [enabled, player]);
 }
 
+function seekWithTolerance(
+  player: VideoPlayer,
+  tolerance: 'exact' | 'keyframe'
+) {
+  player.pause();
+  player.seekTolerance = tolerance;
+  player.seekTo(SEEK_TOLERANCE_TARGET_SECONDS);
+  setTimeout(
+    () =>
+      eventLog.handle({
+        type: 'seekLanded',
+        tolerance,
+        target: SEEK_TOLERANCE_TARGET_SECONDS,
+        currentTime: player.currentTime,
+      }),
+    SEEK_SETTLE_MS
+  );
+}
+
 type Control = {
   id: string;
   title: string;
@@ -1933,6 +1954,34 @@ const CONTROLS: Control[] = [
     press: (p) => {
       p.rate = 0.5;
     },
+  },
+  {
+    // smoke-seek-tolerance: a paused seek with each tolerance, then where it landed.
+    id: 'btn-seek-keyframe',
+    title: 'seek kf',
+    press: (p) => seekWithTolerance(p, 'keyframe'),
+  },
+  {
+    id: 'btn-seek-exact',
+    title: 'seek exact',
+    press: (p) => seekWithTolerance(p, 'exact'),
+  },
+  {
+    // smoke-preserves-pitch: the pitch follows the rate, and the player reports it.
+    id: 'btn-pitch-off',
+    title: 'pitch off',
+    press: (p) => {
+      p.preservesPitch = false;
+      eventLog.handle({ type: 'pitchSet', preservesPitch: false });
+      p.rate = 2;
+      eventLog.handle({ type: 'pitchRead', preservesPitch: p.preservesPitch });
+    },
+  },
+  {
+    id: 'btn-pitch-read',
+    title: 'pitch?',
+    press: (p) =>
+      eventLog.handle({ type: 'pitchRead', preservesPitch: p.preservesPitch }),
   },
   {
     id: 'btn-mute',
