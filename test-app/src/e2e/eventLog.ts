@@ -49,6 +49,12 @@ export const MARKER_IDS = [
   'evt-loader-hidden',
   'evt-loader-before-load', // the loader was up before onLoad and before any progress
   'evt-loader-held', // it stayed up for at least LOADER_HELD_MIN_MS of the held load
+  // error-404-loader-retry (#5321): the loader went away after onError, mounted again for
+  // the next load, and went away again once that load showed its video.
+  'evt-loader-back',
+  'evt-loader-back-hidden',
+  // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
+  'evt-late-view-mounted',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -139,6 +145,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
@@ -237,6 +244,10 @@ type State = {
   loadCount: number;
   // When the loader element mounted, or null while it is not up.
   loaderShownAt: number | null;
+  // A loader went away after an onError: the next one to mount is back for a new load.
+  loaderGoneAfterError: boolean;
+  // The loader that is up is such a loader.
+  loaderBack: boolean;
   // Status order: only the first readyToPlay is judged against an earlier loading.
   loadingSeen: boolean;
   readySeen: boolean;
@@ -278,6 +289,8 @@ const initialState = (): State => ({
   lastProgress: null,
   loadCount: 0,
   loaderShownAt: null,
+  loaderGoneAfterError: false,
+  loaderBack: false,
   loadingSeen: false,
   readySeen: false,
   replaceRequested: false,
@@ -464,6 +477,10 @@ function apply(event: PlayerEvent) {
       if (event.shown) {
         mark('evt-loader-shown');
         state.loaderShownAt = event.at;
+        // Only after it went away: an onError that comes just before the first loader
+        // mounts says nothing about the loader coming back.
+        state.loaderBack = state.loaderGoneAfterError;
+        if (state.loaderBack) mark('evt-loader-back');
         // Android reports progress at 0 s while the source is still loading, so only
         // progress past the start says that playback began before the loader appeared.
         const playbackMoved =
@@ -482,10 +499,18 @@ function apply(event: PlayerEvent) {
       const shownMs = event.at - state.loaderShownAt;
       state.loaderShownAt = null;
       mark('evt-loader-hidden');
+      if (state.loaderBack) mark('evt-loader-back-hidden');
+      state.loaderBack = false;
+      if (state.errorCount > 0) state.loaderGoneAfterError = true;
       if (shownMs >= LOADER_HELD_MIN_MS) mark('evt-loader-held');
       append(`loader hidden after ${shownMs} ms`);
       return;
     }
+
+    case 'lateViewMounted':
+      mark('evt-late-view-mounted');
+      append('view mounted after the failure');
+      return;
 
     case 'windowOrientation':
       if (event.fullscreen && event.landscape) mark('evt-fullscreen-landscape');

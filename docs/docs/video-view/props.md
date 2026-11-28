@@ -29,7 +29,7 @@ keywords: [VideoView props, player, controls, resizeMode, surfaceType, picture-i
 
 ## Poster, loader and shutter
 
-`poster`, `renderLoader` and `shutterColor` cover the video from the moment a source starts loading until the player reports [`onReadyToDisplay`](../player/events.md). They come back when the player loads another source. For audio-only sources the cover stays on iOS and Android, so a poster works as artwork; on web it goes away once the audio has loaded. The cover follows the player, not the view: two views that show the same player uncover together, when the first frame appears in either of them.
+`poster`, `renderLoader` and `shutterColor` cover the video from the moment a source starts loading until the player reports [`onReadyToDisplay`](../player/events.md). They come back when the player loads another source. When the load fails (the player status is `error`), `renderLoader` goes away, since nothing loads any more; a poster and the shutter color stay, so the app can draw its own error state over them. For audio-only sources the cover stays on iOS and Android, so a poster works as artwork; on web it goes away once the audio has loaded. The cover follows the player, not the view: two views that show the same player uncover together, when the first frame appears in either of them.
 
 An image URL:
 
