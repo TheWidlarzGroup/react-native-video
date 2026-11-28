@@ -31,6 +31,10 @@ namespace margelo::nitro::video { struct TextTrack; }
 namespace margelo::nitro::video { struct VideoTrack; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct AudioTrack; }
+// Forward declaration of `VideoThumbnail` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoThumbnail; }
+// Forward declaration of `ThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct ThumbnailOptions; }
 
 #include <memory>
 #include "HybridVideoPlayerSourceSpec.hpp"
@@ -48,6 +52,8 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include <vector>
 #include "VideoTrack.hpp"
 #include "AudioTrack.hpp"
+#include "VideoThumbnail.hpp"
+#include "ThumbnailOptions.hpp"
 
 namespace margelo::nitro::video {
 
@@ -129,6 +135,7 @@ namespace margelo::nitro::video {
       virtual void selectVideoTrack(const std::optional<std::string>& trackId) = 0;
       virtual std::vector<AudioTrack> getAvailableAudioTracks() = 0;
       virtual void selectAudioTrack(const std::optional<std::string>& trackId) = 0;
+      virtual std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<ThumbnailOptions>& options) = 0;
 
     protected:
       // Hybrid Setup

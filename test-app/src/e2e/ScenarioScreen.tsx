@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Button,
+  Image,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -12,6 +13,7 @@ import {
   VideoView,
   type ControlsStyles,
   type VideoPlayer,
+  type VideoThumbnail,
   type VideoTrack,
   type VideoViewRef,
 } from 'react-native-video';
@@ -19,6 +21,8 @@ import {
   eventLog,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  THUMBNAIL_MAX_WIDTH,
+  THUMBNAIL_TIMES,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
@@ -531,6 +535,61 @@ function logPlayerEvents(player: VideoPlayer) {
   );
 }
 
+// How often ThumbnailStrip checks whether the player is ready.
+const THUMBNAIL_READY_POLL_MS = 100;
+
+/**
+ * mp4-thumbnails: once the player is ready, generateThumbnails() for THUMBNAIL_TIMES, and
+ * each returned file shown in an <Image>, so the flow also proves the files load. Polls the
+ * status instead of listening for onLoad, which may have fired before this effect ran.
+ */
+function ThumbnailStrip({ player }: { player: VideoPlayer }) {
+  const [thumbnails, setThumbnails] = useState<VideoThumbnail[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      while (!cancelled && player.status !== 'readyToPlay') {
+        await new Promise<void>((r) => setTimeout(r, THUMBNAIL_READY_POLL_MS));
+      }
+      if (cancelled) return;
+      try {
+        const results = await player.generateThumbnails(THUMBNAIL_TIMES, {
+          maxWidth: THUMBNAIL_MAX_WIDTH,
+        });
+        if (cancelled) return;
+        eventLog.handle({ type: 'thumbnails', results });
+        setThumbnails(results);
+      } catch (e) {
+        const error = e as { code?: string; message?: string };
+        eventLog.handle({
+          type: 'thumbnailsFailed',
+          code: error.code ?? 'unknown',
+          message: error.message ?? String(e),
+        });
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [player]);
+
+  return (
+    <View style={styles.thumbnails}>
+      {thumbnails.map((t, index) => (
+        <Image
+          key={t.uri}
+          source={{ uri: t.uri }}
+          style={{ width: t.width / 2, height: t.height / 2 }}
+          onLoad={() =>
+            eventLog.handle({ type: 'thumbnailImageLoaded', index })
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
 /**
  * One screen per scenario; App.tsx keys it on the scenario, so each one gets a fresh
  * player. Sources set `initializeOnCreation: false`, which makes useVideoPlayer run the
@@ -592,6 +651,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           />
         ))}
       </View>
+      {scenario === 'mp4-thumbnails' && <ThumbnailStrip player={player} />}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}
       <EventLogPanel />
     </View>
@@ -602,6 +662,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   video: { width: '100%', aspectRatio: 16 / 9 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  thumbnails: { flexDirection: 'row', gap: 4 },
   loader: {
     flex: 1,
     alignItems: 'center',

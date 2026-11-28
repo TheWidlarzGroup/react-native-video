@@ -5,6 +5,7 @@ import type { VideoPlayerSource } from '../spec/nitro/VideoPlayerSource.nitro';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { AudioTrack } from './types/AudioTrack';
+import type { ThumbnailOptions, VideoThumbnail } from './types/VideoThumbnail';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
 import type { VideoTrack } from './types/VideoTrack';
@@ -461,6 +462,22 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   // Selected Audio Track
   get selectedAudioTrackId(): string | undefined {
     return this.player.selectedAudioTrackId;
+  }
+
+  /**
+   * Takes frames from the current source and saves them as JPEG files. See
+   * {@link VideoPlayerBase.generateThumbnails}. A failure rejects the promise and is not
+   * reported to `onError`: playback is not affected.
+   */
+  async generateThumbnails(
+    times: number[],
+    options?: ThumbnailOptions
+  ): Promise<VideoThumbnail[]> {
+    try {
+      return await this.player.generateThumbnails(times, options);
+    } catch (error) {
+      throw tryParseNativeVideoError(error);
+    }
   }
 }
 

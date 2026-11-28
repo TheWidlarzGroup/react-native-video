@@ -73,6 +73,11 @@ export const MARKER_IDS = [
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
+  // generateThumbnails (mp4-thumbnails): THUMBNAIL_TIMES at THUMBNAIL_MAX_WIDTH.
+  'evt-thumbnails-ok', // one file:// JPEG per time, in order, within the size limit, 16:9
+  'evt-thumbnail-last-frame', // the time past the end gave a frame near the end
+  'evt-thumbnails-failed', // the promise rejected
+  'evt-thumbnail-images-loaded', // every returned uri loaded in an <Image>
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -128,6 +133,19 @@ export type PlayerEvent =
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
   | { type: 'onPlaybackRateChange'; rate: number }
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
+  | {
+      type: 'thumbnails';
+      results: readonly {
+        uri: string;
+        width: number;
+        height: number;
+        requestedTime: number;
+        actualTime: number;
+      }[];
+    }
+  | { type: 'thumbnailsFailed'; code: string; message: string }
+  // An <Image> showing a returned thumbnail fired onLoad.
+  | { type: 'thumbnailImageLoaded'; index: number }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
   // The renderLoader element mounted (shown) or unmounted (hidden) inside VideoView. `at`
@@ -205,6 +223,14 @@ export const STATUS_SETTLE_MS = 750;
 // after it mounted did not.
 export const LOADER_SOURCE_HOLD_MS = 4000;
 export const LOADER_HELD_MIN_MS = 2500;
+// mp4-thumbnails: the last time is past the end of the 8 s clip.
+export const THUMBNAIL_TIMES = [1, 4, 20];
+export const THUMBNAIL_MAX_WIDTH = 160;
+// The fixture is 640x360.
+const THUMBNAIL_ASPECT = 16 / 9;
+const THUMBNAIL_ASPECT_TOLERANCE = 0.05;
+// A frame taken for a time past the end comes from the last second of the clip.
+const THUMBNAIL_LAST_FRAME_FROM_SECONDS = FIXTURE_DURATION_SECONDS - 1.5;
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
 
@@ -252,6 +278,8 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // Thumbnail images that have not fired onLoad yet (mp4-thumbnails).
+  thumbnailsPending: number;
 };
 
 const initialState = (): State => ({
@@ -276,6 +304,7 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  thumbnailsPending: 0,
 });
 
 let state = initialState();
@@ -576,6 +605,50 @@ function apply(event: PlayerEvent) {
       if (event.rate === 2) mark('evt-rate-2x');
       if (event.rate === 0.5) mark('evt-rate-0-5x');
       append(`onPlaybackRateChange ${event.rate}`);
+      return;
+
+    case 'thumbnails': {
+      const { results } = event;
+      const ok =
+        results.length === THUMBNAIL_TIMES.length &&
+        results.every(
+          (t, i) =>
+            t.uri.startsWith('file://') &&
+            t.requestedTime === THUMBNAIL_TIMES[i] &&
+            t.width > 0 &&
+            t.width <= THUMBNAIL_MAX_WIDTH &&
+            t.height > 0 &&
+            Math.abs(t.width / t.height - THUMBNAIL_ASPECT) <=
+              THUMBNAIL_ASPECT_TOLERANCE
+        );
+      if (ok) mark('evt-thumbnails-ok');
+      const last = results[results.length - 1];
+      if (
+        last &&
+        last.actualTime >= THUMBNAIL_LAST_FRAME_FROM_SECONDS &&
+        last.actualTime <=
+          FIXTURE_DURATION_SECONDS + FIXTURE_DURATION_TOLERANCE_SECONDS
+      ) {
+        mark('evt-thumbnail-last-frame');
+      }
+      state.thumbnailsPending = results.length;
+      for (const t of results) {
+        append(
+          `thumbnail ${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s ${t.width}x${t.height}`
+        );
+      }
+      return;
+    }
+
+    case 'thumbnailsFailed':
+      mark('evt-thumbnails-failed');
+      append(`thumbnails failed: ${event.code} ${event.message}`);
+      return;
+
+    case 'thumbnailImageLoaded':
+      state.thumbnailsPending -= 1;
+      if (state.thumbnailsPending === 0) mark('evt-thumbnail-images-loaded');
+      append(`thumbnail image ${event.index} loaded`);
       return;
 
     case 'onAudioFocusChange':

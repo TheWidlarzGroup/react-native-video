@@ -139,6 +139,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   deinit {
     guard let releasedSource = close() else { return }
+    VideoThumbnailGenerator.removeDirectory(forPlayer: thumbnailsId)
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)
 
@@ -518,8 +519,49 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
   }
 
+  // MARK: - Thumbnails
+
+  /// Names this player's thumbnail folder; the folder is removed on release.
+  private let thumbnailsId = UUID().uuidString
+
+  func generateThumbnails(times: [Double], options: ThumbnailOptions?) throws
+    -> NitroModules.Promise<[VideoThumbnail]>
+  {
+    let promise = Promise<[VideoThumbnail]>()
+    guard !isReleased, let source = source as? NativeVideoPlayerSource else {
+      promise.reject(withError: PlayerError.notInitialized.error())
+      return promise
+    }
+    let directory = VideoThumbnailGenerator.directory(forPlayer: thumbnailsId)
+
+    Task.detached(priority: .utility) {
+      do {
+        let asset = try await source.getAsset()
+        let thumbnails = try await VideoThumbnailGenerator.generate(
+          asset: asset,
+          times: times,
+          options: options,
+          into: directory
+        )
+        promise.resolve(withResult: thumbnails)
+      } catch let error as RuntimeError {
+        promise.reject(withError: error)
+      } catch {
+        // AVFoundation errors (an asset that fails to load, for example) get the same code.
+        let nsError = error as NSError
+        promise.reject(
+          withError: PlayerError.thumbnailFailed(
+            reason: "\(nsError.domain) \(nsError.code): \(nsError.localizedDescription)"
+          ).error()
+        )
+      }
+    }
+    return promise
+  }
+
   func release() {
     guard let releasedSource = close() else { return }
+    VideoThumbnailGenerator.removeDirectory(forPlayer: thumbnailsId)
 
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)

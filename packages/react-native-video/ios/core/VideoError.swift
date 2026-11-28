@@ -40,6 +40,7 @@ enum PlayerError: VideoError {
   case invalidTrackUrl(url: String)
   case cancelled
   case playbackFailed(error: Error?)
+  case thumbnailFailed(reason: String)
   
   var code: String {
     switch self {
@@ -55,6 +56,8 @@ enum PlayerError: VideoError {
       return "player/cancelled"
     case .playbackFailed:
       return "player/playback-failed"
+    case .thumbnailFailed:
+      return "player/thumbnail-failed"
     }
   }
   
@@ -75,6 +78,8 @@ enum PlayerError: VideoError {
         return "Playback failed"
       }
       return "\(error.domain) \(error.code): \(error.localizedDescription)"
+    case let .thumbnailFailed(reason: reason):
+      return "Could not generate a thumbnail: \(reason)"
     }
   }
 }

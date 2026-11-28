@@ -152,3 +152,26 @@ test('replaceSourceAsync(null) resolves', async () => {
   const player = new VideoPlayer('https://x/a.mp4');
   await expect(player.replaceSourceAsync(null)).resolves.toBeUndefined();
 });
+
+test('generateThumbnails passes times and options through and resolves with the thumbnails', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const thumbnails = await player.generateThumbnails([1, 4], { maxWidth: 160 });
+  expect(native.thumbnailCalls).toEqual([
+    { times: [1, 4], options: { maxWidth: 160 } },
+  ]);
+  expect(thumbnails.map((t) => t.requestedTime)).toEqual([1, 4]);
+  expect([thumbnails[0]?.width, thumbnails[0]?.height]).toEqual([160, 90]);
+});
+
+test('a failed generateThumbnails rejects with the parsed error and is not delivered to onError', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const seen: string[] = [];
+  player.addEventListener('onError', (e) => seen.push(e.code));
+  native.thumbnailsRejects = new Error(
+    encoded('player/thumbnail-failed', 'HLS has no frames to read')
+  );
+  const err = await player.generateThumbnails([1]).catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(VideoRuntimeError);
+  expect((err as VideoRuntimeError).code).toBe('player/thumbnail-failed');
+  expect(seen).toEqual([]);
+});

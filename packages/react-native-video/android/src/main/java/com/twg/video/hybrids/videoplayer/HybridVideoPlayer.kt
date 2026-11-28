@@ -45,6 +45,7 @@ import com.twg.video.core.utils.Threading.mainThreadProperty
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.utils.Threading.runOnMainThreadSync
 import com.twg.video.core.utils.VideoOrientationUtils
+import com.twg.video.core.utils.VideoThumbnailGenerator
 import com.twg.video.core.utils.VideoTrackUtils
 import com.twg.video.view.VideoView
 import java.lang.ref.WeakReference
@@ -571,10 +572,38 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
+  // Names this player's thumbnail folder; the folder is removed on release.
+  private val thumbnailsId = java.util.UUID.randomUUID().toString()
+
+  override fun generateThumbnails(
+    times: DoubleArray,
+    options: ThumbnailOptions?
+  ): Promise<Array<VideoThumbnail>> {
+    return Promise.async {
+      ensureNotReleased()
+      val appContext = context ?: throw LibraryError.ApplicationContextNotFound
+      val hybridSource = source as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
+      try {
+        VideoThumbnailGenerator.generate(
+          appContext,
+          hybridSource.uri,
+          hybridSource.config.headers,
+          times,
+          options,
+          VideoThumbnailGenerator.directory(appContext, thumbnailsId)
+        )
+      } catch (e: Exception) {
+        // Retriever and IO exceptions get the same code; our own errors are not Exceptions.
+        throw PlayerError.ThumbnailFailed(e.message ?: e.javaClass.simpleName)
+      }
+    }
+  }
+
   override fun release() {
     if (!releaseStarted.compareAndSet(false, true)) {
       return
     }
+    context?.let { VideoThumbnailGenerator.removeDirectory(it, thumbnailsId) }
 
     // Defer teardown until the current main-thread callback chain has finished.
     progressHandler.post { completeRelease() }

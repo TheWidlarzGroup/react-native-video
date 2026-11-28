@@ -64,6 +64,7 @@ namespace margelo::nitro::video {
       prototype.registerHybridMethod("selectVideoTrack", &HybridVideoPlayerSpec::selectVideoTrack);
       prototype.registerHybridMethod("getAvailableAudioTracks", &HybridVideoPlayerSpec::getAvailableAudioTracks);
       prototype.registerHybridMethod("selectAudioTrack", &HybridVideoPlayerSpec::selectAudioTrack);
+      prototype.registerHybridMethod("generateThumbnails", &HybridVideoPlayerSpec::generateThumbnails);
     });
   }
 

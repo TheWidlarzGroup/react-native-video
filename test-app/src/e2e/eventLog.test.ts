@@ -1091,3 +1091,70 @@ describe('request count', () => {
     expect(markers()).not.toContain('evt-retried-once');
   });
 });
+
+describe('thumbnails', () => {
+  const thumb = (requestedTime: number, actualTime = requestedTime) => ({
+    uri: `file:///cache/rnv-thumbnails/${requestedTime}.jpg`,
+    width: 160,
+    height: 90,
+    requestedTime,
+    actualTime,
+  });
+
+  test('one file per time within the size limit marks ok, the time past the end the last frame', () => {
+    feed({
+      type: 'thumbnails',
+      results: [thumb(1), thumb(4), thumb(20, 7.97)],
+    });
+    expect(markers()).toEqual([
+      'evt-thumbnail-last-frame',
+      'evt-thumbnails-ok',
+    ]);
+  });
+
+  test('a thumbnail over the limit, a missing one or a wrong aspect is not ok', () => {
+    feed({
+      type: 'thumbnails',
+      results: [
+        thumb(1),
+        { ...thumb(4), width: 320, height: 180 },
+        thumb(20, 7.9),
+      ],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+    eventLog.reset();
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4)] });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+    eventLog.reset();
+    feed({
+      type: 'thumbnails',
+      results: [thumb(1), { ...thumb(4), height: 160 }, thumb(20, 7.9)],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+  });
+
+  test('a past-end time answered with an early frame is not the last frame', () => {
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 0)] });
+    expect(markers()).not.toContain('evt-thumbnail-last-frame');
+  });
+
+  test('images loaded is marked once every returned image has loaded', () => {
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 7.9)] });
+    feed(
+      { type: 'thumbnailImageLoaded', index: 0 },
+      { type: 'thumbnailImageLoaded', index: 1 }
+    );
+    expect(markers()).not.toContain('evt-thumbnail-images-loaded');
+    feed({ type: 'thumbnailImageLoaded', index: 2 });
+    expect(markers()).toContain('evt-thumbnail-images-loaded');
+  });
+
+  test('a rejection marks failed', () => {
+    feed({
+      type: 'thumbnailsFailed',
+      code: 'player/thumbnail-failed',
+      message: 'x',
+    });
+    expect(markers()).toEqual(['evt-thumbnails-failed']);
+  });
+});

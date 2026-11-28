@@ -30,6 +30,10 @@ namespace margelo::nitro::video { struct TextTrack; }
 namespace margelo::nitro::video { struct VideoTrack; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct AudioTrack; }
+// Forward declaration of `VideoThumbnail` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoThumbnail; }
+// Forward declaration of `ThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct ThumbnailOptions; }
 
 #include <memory>
 #include "HybridVideoPlayerSourceSpec.hpp"
@@ -47,6 +51,8 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include <vector>
 #include "VideoTrack.hpp"
 #include "AudioTrack.hpp"
+#include "VideoThumbnail.hpp"
+#include "ThumbnailOptions.hpp"
 
 #include "ReactNativeVideo-Swift-Cxx-Umbrella.hpp"
 
@@ -309,6 +315,14 @@ namespace margelo::nitro::video {
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }
+    }
+    inline std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<ThumbnailOptions>& options) override {
+      auto __result = _swiftPart.generateThumbnails(times, options);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
     }
 
   private:

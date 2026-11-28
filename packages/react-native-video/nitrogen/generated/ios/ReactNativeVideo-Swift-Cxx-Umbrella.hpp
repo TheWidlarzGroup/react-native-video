@@ -74,6 +74,8 @@ namespace margelo::nitro::video { enum class SubtitleType; }
 namespace margelo::nitro::video { enum class SurfaceType; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
+// Forward declaration of `ThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct ThumbnailOptions; }
 // Forward declaration of `TimedMetadataObject` to properly resolve imports.
 namespace margelo::nitro::video { struct TimedMetadataObject; }
 // Forward declaration of `TimedMetadata` to properly resolve imports.
@@ -86,6 +88,8 @@ namespace margelo::nitro::video { enum class VideoOrientation; }
 namespace margelo::nitro::video { enum class VideoPlayerStatus; }
 // Forward declaration of `VideoResizeMode` to properly resolve imports.
 namespace margelo::nitro::video { enum class VideoResizeMode; }
+// Forward declaration of `VideoThumbnail` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoThumbnail; }
 // Forward declaration of `VideoTrackChangeData` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoTrackChangeData; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
@@ -135,12 +139,14 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "SubtitleType.hpp"
 #include "SurfaceType.hpp"
 #include "TextTrack.hpp"
+#include "ThumbnailOptions.hpp"
 #include "TimedMetadata.hpp"
 #include "TimedMetadataObject.hpp"
 #include "VideoInformation.hpp"
 #include "VideoOrientation.hpp"
 #include "VideoPlayerStatus.hpp"
 #include "VideoResizeMode.hpp"
+#include "VideoThumbnail.hpp"
 #include "VideoTrack.hpp"
 #include "VideoTrackChangeData.hpp"
 #include "onLoadData.hpp"

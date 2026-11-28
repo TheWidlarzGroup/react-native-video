@@ -2,6 +2,7 @@ import type { AudioOutput } from './AudioOutput';
 import type { ListenerSubscription } from './EventEmitter';
 import type { AllPlayerEvents } from './Events';
 import type { AudioTrack } from './AudioTrack';
+import type { ThumbnailOptions, VideoThumbnail } from './VideoThumbnail';
 import type { IgnoreSilentSwitchMode } from './IgnoreSilentSwitchMode';
 import type { MixAudioMode } from './MixAudioMode';
 import type { TextTrack } from './TextTrack';
@@ -303,6 +304,24 @@ export interface VideoPlayerSpecBase {
    * source has loaded.
    */
   readonly selectedAudioTrackId?: string | undefined;
+
+  /**
+   * Takes frames from the current source and saves them as JPEG files, one per time in
+   * `times` (seconds), in the same order. Works without playing or initializing the
+   * player; the source's headers are used.
+   *
+   * @param times - Times in seconds. A time past the end gives the last frame.
+   * @param options - Largest width and height of a thumbnail.
+   * @returns One {@link VideoThumbnail} per time.
+   * @throws `player/thumbnail-failed` when a frame cannot be taken, for example from an
+   * HLS or DASH stream on Android, an HLS stream on iOS, or a DRM-protected source.
+   * Not reported to `onError`: playback is not affected.
+   * @note The files are deleted when the player is released.
+   */
+  generateThumbnails(
+    times: number[],
+    options?: ThumbnailOptions
+  ): Promise<VideoThumbnail[]>;
 
   /**
    * Whether to show notification controls (lock screen / control center).

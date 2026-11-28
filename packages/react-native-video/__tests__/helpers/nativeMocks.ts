@@ -30,6 +30,10 @@ export type FakePlayer = {
   play: () => void;
   initialize: () => Promise<void>;
   replaceSourceAsync: (source: unknown) => Promise<void>;
+  generateThumbnails: (
+    times: number[],
+    options?: unknown
+  ) => Promise<unknown[]>;
   release: () => void;
 };
 
@@ -39,6 +43,8 @@ export const player = {
   // When set, initialize() returns this instead of resolving/rejecting immediately.
   initializeImpl: null as (() => Promise<void>) | null,
   replaceSourceRejects: null as unknown,
+  thumbnailsRejects: null as unknown,
+  thumbnailCalls: [] as { times: number[]; options?: unknown }[],
   released: 0,
   // Every native player the fake factory handed out, oldest first.
   created: [] as FakePlayer[],
@@ -65,6 +71,8 @@ export function resetNativeMocks() {
   player.initializeRejects = null;
   player.initializeImpl = null;
   player.replaceSourceRejects = null;
+  player.thumbnailsRejects = null;
+  player.thumbnailCalls = [];
   player.released = 0;
   player.created = [];
   viewManagers.created = [];
@@ -183,6 +191,21 @@ mock.module('react-native-nitro-modules', () => ({
                 }
                 fake.source = nextSource;
                 return Promise.resolve();
+              },
+              generateThumbnails: (times: number[], options?: unknown) => {
+                player.thumbnailCalls.push({ times, options });
+                if (player.thumbnailsRejects) {
+                  return Promise.reject(player.thumbnailsRejects);
+                }
+                return Promise.resolve(
+                  times.map((time, i) => ({
+                    uri: `file:///cache/rnv-thumbnails/${i}.jpg`,
+                    width: 160,
+                    height: 90,
+                    requestedTime: time,
+                    actualTime: time,
+                  }))
+                );
               },
               release: () => {
                 fake.released++;

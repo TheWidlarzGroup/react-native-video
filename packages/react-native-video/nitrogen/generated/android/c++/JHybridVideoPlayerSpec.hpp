@@ -103,6 +103,7 @@ namespace margelo::nitro::video {
     void selectVideoTrack(const std::optional<std::string>& trackId) override;
     std::vector<AudioTrack> getAvailableAudioTracks() override;
     void selectAudioTrack(const std::optional<std::string>& trackId) override;
+    std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<ThumbnailOptions>& options) override;
 
   private:
     jni::global_ref<JHybridVideoPlayerSpec::JavaPart> _javaPart;

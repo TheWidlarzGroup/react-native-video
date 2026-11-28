@@ -102,6 +102,7 @@ export function PictureInPictureButton() {
 | `player/invalid-source` | iOS, Android | The source passed to the player is not valid. |
 | `player/invalid-track-url` | iOS | The `uri` of an entry in `externalSubtitles` is not a valid URL. |
 | `player/playback-failed` | iOS, Android | The native player failed after loading started (HTTP 404, network loss, decoder failure). `message` holds the ExoPlayer `errorCodeName` on Android, or the `NSError` domain, code and description on iOS. Delivered through `onError`, together with `onStatusChange('error')`. |
+| `player/thumbnail-failed` | iOS, Android, web | [`generateThumbnails`](./thumbnails.md) could not take a frame: an unsupported source (HLS or DASH on iOS and Android, DRM), an invalid time or size limit, or the image could not be saved. `message` holds the platform's reason. The promise rejects; not delivered to `onError`. |
 | `player/cancelled` | iOS, Android | A load did not finish: a newer `initialize()`, `preload()` or `replaceSourceAsync()` replaced it (not reported to `onError`), or the native player had been released (reported). |
 | `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. |
 | `source/photo-library-asset-not-found` | iOS | A photo library (`ph://`) asset does not exist. |

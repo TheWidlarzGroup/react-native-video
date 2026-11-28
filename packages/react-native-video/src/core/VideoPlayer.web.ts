@@ -1,4 +1,6 @@
 import type { AudioTrack } from './types/AudioTrack';
+import type { ThumbnailOptions, VideoThumbnail } from './types/VideoThumbnail';
+import { generateWebThumbnails } from './web/thumbnails';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { MixAudioMode } from './types/MixAudioMode';
@@ -404,6 +406,18 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
   get selectedVideoTrackId(): string | undefined {
     return this.getAvailableVideoTracks().find((x) => x.selected)?.id;
+  }
+
+  /**
+   * Takes frames with a hidden `<video>` and a canvas and returns them as `data:` URIs.
+   * The source must play in the browser and, from another origin, be served with CORS
+   * headers.
+   */
+  generateThumbnails(
+    times: number[],
+    options?: ThumbnailOptions
+  ): Promise<VideoThumbnail[]> {
+    return generateWebThumbnails(this._source?.uri ?? '', times, options);
   }
 }
 
