@@ -64,6 +64,8 @@ namespace margelo::nitro::video { struct OnGetLicensePayload; }
 namespace margelo::nitro::video { struct PlayerErrorEvent; }
 // Forward declaration of `Resolution` to properly resolve imports.
 namespace margelo::nitro::video { struct Resolution; }
+// Forward declaration of `SeekTolerance` to properly resolve imports.
+namespace margelo::nitro::video { enum class SeekTolerance; }
 // Forward declaration of `SourceType` to properly resolve imports.
 namespace margelo::nitro::video { enum class SourceType; }
 // Forward declaration of `SubtitleEdgeType` to properly resolve imports.
@@ -134,6 +136,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "OnGetLicensePayload.hpp"
 #include "PlayerErrorEvent.hpp"
 #include "Resolution.hpp"
+#include "SeekTolerance.hpp"
 #include "SourceType.hpp"
 #include "SubtitleEdgeType.hpp"
 #include "SubtitleStyle.hpp"

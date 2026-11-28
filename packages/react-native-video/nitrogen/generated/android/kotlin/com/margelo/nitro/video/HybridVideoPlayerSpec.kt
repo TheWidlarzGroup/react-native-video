@@ -84,6 +84,12 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   @get:Keep
   @set:DoNotStrip
   @set:Keep
+  abstract var preservesPitch: Boolean
+  
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
   abstract var mixAudioMode: MixAudioMode
   
   @get:DoNotStrip
@@ -137,6 +143,12 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   @get:DoNotStrip
   @get:Keep
   abstract val isPlaying: Boolean
+  
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var seekTolerance: SeekTolerance
   
   @get:DoNotStrip
   @get:Keep

@@ -491,6 +491,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // iOS only property - no-op on Android
   override var usesExternalPlaybackWhileExternalScreenIsActive: Boolean = false
 
+  // PP1/PP2 (air-m2, 28.11): stored only, so the module compiles with the new spec.
+  // The Android behaviour (SeekParameters EXACT / CLOSEST_SYNC, PlaybackParameters pitch)
+  // comes from M4 on this branch.
+  override var seekTolerance: SeekTolerance = SeekTolerance.EXACT
+
+  override var preservesPitch: Boolean = true
+
   override var allowsExternalPlayback: Boolean = true
 
   override var audioOutput: AudioOutput = AudioOutput.SPEAKER

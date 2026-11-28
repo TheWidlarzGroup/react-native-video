@@ -75,6 +75,8 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `muted` | Read/Write | `boolean` | Gets or sets whether the video is muted. |
 | `loop` | Read/Write | `boolean` | Gets or sets whether the video should loop. |
 | `rate` | Read/Write | `number` | Gets or sets the playback rate (e.g., 1.0 for normal speed, 0.5 for half speed, 2.0 for double speed). `0` pauses the video. `NaN` and `±Infinity` are ignored. |
+| `preservesPitch` | Read/Write | `boolean` | Whether voices keep their pitch when `rate` is not 1. With `false` the pitch follows the rate (higher when faster). Defaults to `true`. Not supported on Android yet (draft API). |
+| `seekTolerance` | Read/Write | `'exact' \| 'keyframe'` | How precisely `seekTo()`, `seekBy()` and setting `currentTime` land. `keyframe` lands on a keyframe near the requested time, which is faster, for example while the user drags a seek bar. `onSeek` reports the requested time; read `currentTime` for where the player landed. Defaults to `'exact'`. No effect on web. Not supported on Android yet (draft API). |
 | `mixAudioMode` | Read/Write | `MixAudioMode` | Controls how this player's audio mixes with other audio sources (see [MixAudioMode](../api-reference/type-aliases/MixAudioMode.md)). |
 | `ignoreSilentSwitchMode` | Read/Write | `IgnoreSilentSwitchMode` | iOS-only. Determines how audio should behave when the hardware mute (silent) switch is on. |
 | `playInBackground` | Read/Write | `boolean` | Whether playback should continue when the app goes to the background. |
@@ -165,6 +167,25 @@ setAudioSessionManagementDisabled(false);
 ```
 
 On Android and web `setAudioSessionManagementDisabled` does nothing (in development it logs a warning).
+
+### Fast Seeking While Scrubbing
+
+An exact seek decodes from the keyframe before the requested time up to that time, which can take a moment with long distances between keyframes. While the user drags a seek bar, seek to keyframes and finish with an exact seek:
+
+```ts
+function onSlidingStart() {
+  player.seekTolerance = 'keyframe';
+}
+
+function onValueChange(seconds: number) {
+  player.seekTo(seconds); // lands on a keyframe near `seconds`
+}
+
+function onSlidingComplete(seconds: number) {
+  player.seekTolerance = 'exact';
+  player.seekTo(seconds);
+}
+```
 
 ### Start Position
 
