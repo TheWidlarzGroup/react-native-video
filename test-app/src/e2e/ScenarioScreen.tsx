@@ -251,15 +251,17 @@ const SEEK_CROP_STEPS: SeekStep[] = [
 ];
 
 /**
- * mp4-seek-before-load: seekTo(3) right after the load starts, before onLoad. Judged after
- * onLoad: the position and the last onSeek must be 3.
+ * mp4-seek-before-load: seekTo(100) right after the load starts, before onLoad. Judged after
+ * onLoad: the position and the last onSeek must be the end of the clip.
  */
 function runSeekBeforeLoad(player: VideoPlayer) {
   let lastSeek: number | null = null;
   player.addEventListener('onSeek', (time) => {
     lastSeek = time;
   });
-  setTimeout(() => player.seekTo(3), 0);
+  // Past the end: before onLoad the duration is not known yet, so only the player can
+  // tell where this seek lands (#5315).
+  setTimeout(() => player.seekTo(100), 0);
   let checked = false;
   player.addEventListener('onLoad', () => {
     if (checked) return;
@@ -268,10 +270,10 @@ function runSeekBeforeLoad(player: VideoPlayer) {
       player.pause();
       eventLog.handle({
         type: 'seekCheck',
-        label: 'seekTo(3) before onLoad',
+        label: 'seekTo(100) before onLoad',
         eventTime: lastSeek,
         position: player.currentTime,
-        expected: 3,
+        expected: player.duration,
       });
       eventLog.handle({ type: 'seekChecksDone' });
     }, SEEK_READ_AFTER_MS);

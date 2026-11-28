@@ -1,5 +1,7 @@
-# seekTo(3) before onLoad (scenario mp4-seek-before-load): after onLoad the position and the
-# last onSeek must be 3. Judged like smoke-seek-events.
+# seekTo(100) before onLoad (scenario mp4-seek-before-load), past the end of the 8 s clip:
+# after onLoad the position and the last onSeek must be the end. Before onLoad the duration
+# is not known, so this is where onSeek can only report what the player did (#5315).
+# Judged like smoke-seek-events.
 #
 # Timeouts: no taps, so every timeout is the time since the scenario opened.
 appId: ${APP_ID}
