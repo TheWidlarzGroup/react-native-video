@@ -49,7 +49,7 @@ Payloads: `AdInfo { adId, title?, duration, skippable, skipTimeOffset, adPodInde
 - Keep the `VideoView` mounted and visible while ads run; the ad UI is drawn inside it. On iOS, with no visible view the request fails open after `adRequestTimeoutMs` ("No ad decision within 8000ms").
 - **Android: don't use `surfaceType="texture"` with ads** — the ad stalls (frozen frame, no progress). Use the default surface. Known, not fixed.
 - Ads take a moment to appear (an Android pre-roll took ~4–5 s in testing); content is withheld until the decision. Lower `adRequestTimeoutMs` for a faster fallback.
-- iOS fullscreen during an ad: drive it with `VideoView.enterFullscreen()` / `exitFullscreen()` (AVKit's own controls are hidden while an ad plays). Fullscreen follows the phone's rotation if the app's `Info.plist` allows landscape. iOS Picture-in-Picture is suppressed during an ad break.
+- iOS fullscreen during an ad: drive it with `VideoView.enterFullscreen()` / `exitFullscreen()` (AVKit's own controls are hidden while an ad plays). Fullscreen orientation and rotation come from `VideoView`'s `fullscreenOrientation` / `fullscreenAutorotate`, as without ads. iOS Picture-in-Picture is suppressed during an ad break.
 - Don't put your own tappable views over the ad UI (skip button, "Learn more").
 - Google's public sample tags are not always filled (skippable and VMAP post-roll were unreliable) — an empty result is the ad server, not the player.
 

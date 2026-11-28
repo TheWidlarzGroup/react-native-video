@@ -58,89 +58,6 @@ final class VideoViewDelegate: NSObject, VideoComponentViewDelegate {
   }
 }
 
-/// Keeps the interface orientation in step with the phone while the video is fullscreen.
-/// AVKit's fullscreen does not follow device rotation on its own when the host app's
-/// root view controller is portrait-biased (the video then stays portrait or is drawn
-/// sideways), so rotation is requested explicitly through the window scene.
-final class FullscreenOrientationHandler {
-  private let playerViewController: () -> AVPlayerViewController?
-  private var isActive = false
-
-  init(playerViewController: @escaping () -> AVPlayerViewController?) {
-    self.playerViewController = playerViewController
-  }
-
-  func start() {
-    guard !isActive else { return }
-    isActive = true
-    UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-    NotificationCenter.default.addObserver(
-      self, selector: #selector(deviceOrientationDidChange),
-      name: UIDevice.orientationDidChangeNotification, object: nil)
-
-    // Entering while the phone is already on its side: go landscape right away. A phone
-    // held upright is left to AVKit, which turns landscape video sideways by itself.
-    if UIDevice.current.orientation.isLandscape {
-      apply(UIDevice.current.orientation)
-    }
-  }
-
-  func stop() {
-    guard isActive else { return }
-    isActive = false
-    NotificationCenter.default.removeObserver(
-      self, name: UIDevice.orientationDidChangeNotification, object: nil)
-    UIDevice.current.endGeneratingDeviceOrientationNotifications()
-
-    // Back inline: follow the phone, portrait if it is flat or unknown.
-    let current = UIDevice.current.orientation
-    apply(current.isLandscape ? current : .portrait)
-  }
-
-  deinit {
-    if isActive {
-      NotificationCenter.default.removeObserver(self)
-      UIDevice.current.endGeneratingDeviceOrientationNotifications()
-    }
-  }
-
-  @objc private func deviceOrientationDidChange() {
-    let orientation = UIDevice.current.orientation
-    // Face up/down and upside-down are ignored: they say nothing about how to lay out.
-    guard orientation.isLandscape || orientation == .portrait else { return }
-    apply(orientation)
-  }
-
-  func apply(_ deviceOrientation: UIDeviceOrientation) {
-    // Device and interface landscape are mirrored.
-    let mask: UIInterfaceOrientationMask
-    switch deviceOrientation {
-    case .landscapeLeft: mask = .landscapeRight
-    case .landscapeRight: mask = .landscapeLeft
-    default: mask = .portrait
-    }
-
-    DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
-      let controller = self.playerViewController()
-      let window = controller?.view.window
-        ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
-
-      if #available(iOS 16.0, *) {
-        controller?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        // Denied when the host app does not allow that orientation: nothing to do then.
-        window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
-      } else {
-        let target: UIInterfaceOrientation = mask == .landscapeRight ? .landscapeRight
-          : mask == .landscapeLeft ? .landscapeLeft : .portrait
-        UIDevice.current.setValue(target.rawValue, forKey: "orientation")
-        UIViewController.attemptRotationToDeviceOrientation()
-      }
-    }
-  }
-}
-
 class VideoComponentViewObserver: NSObject, AVPlayerViewControllerDelegate {
   private weak var view: VideoComponentView?
   
@@ -200,7 +117,7 @@ class VideoComponentViewObserver: NSObject, AVPlayerViewControllerDelegate {
     delegate?.onPictureInPictureChange(true)
     reassertAdContainer()
   }
-
+  
   func playerViewControllerDidStopPictureInPicture(_: AVPlayerViewController) {
     view?.isPictureInPictureActive = false
     delegate?.onPictureInPictureChange(false)
