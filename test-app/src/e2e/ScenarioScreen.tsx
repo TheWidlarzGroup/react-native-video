@@ -588,34 +588,49 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     setFullscreen(isFullscreen);
   };
 
+  if (lateView) {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        {viewMounted ? (
+          <VideoView
+            player={player}
+            style={styles.video}
+            renderLoader={<LoaderProbe />}
+          />
+        ) : (
+          <View style={styles.video} />
+        )}
+        <EventLogPanel />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      {viewMounted ? null : <View style={styles.video} />}
-      {viewMounted && (
-        <VideoView
-          ref={viewRef}
-          player={player}
-          style={styles.video}
-          resizeMode="contain"
-          // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
-          // icon, and only a shown controller makes that touch the view hierarchy.
-          controls={
-            scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
-          }
-          // Android only (#5272): the smoke-controls-* flows check the native controls.
-          controlsStyles={CONTROLS_STYLES[scenario]}
-          onFullscreenChange={onFullscreenChange}
-          renderLoader={
-            scenario === 'mp4-loader' ||
-            scenario.startsWith('error-404-loader') ? (
-              <LoaderProbe />
-            ) : undefined
-          }
-          fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
-          fullscreenAutorotate={landscapeLocked ? false : undefined}
-        />
-      )}
+      <VideoView
+        ref={viewRef}
+        player={player}
+        style={styles.video}
+        resizeMode="contain"
+        // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
+        // icon, and only a shown controller makes that touch the view hierarchy.
+        controls={
+          scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
+        }
+        // Android only (#5272): the smoke-controls-* flows check the native controls.
+        controlsStyles={CONTROLS_STYLES[scenario]}
+        onFullscreenChange={onFullscreenChange}
+        renderLoader={
+          scenario === 'mp4-loader' ||
+          scenario.startsWith('error-404-loader') ? (
+            <LoaderProbe />
+          ) : undefined
+        }
+        fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
+        fullscreenAutorotate={landscapeLocked ? false : undefined}
+      />
       <View style={styles.controls}>
         {CONTROLS.map(({ id, title, press }) => (
           <Button
