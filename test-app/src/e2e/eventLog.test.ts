@@ -985,6 +985,16 @@ describe('loader', () => {
     expect(markers()).toContain('evt-loader-back-hidden');
   });
 
+  test('a loader that first mounts right after onError is not back', () => {
+    feed(
+      { type: 'onError', code: 'player/playback-failed' },
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'loader', shown: false, at: 1300 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+  });
+
   test('a loader that never went away is not back', () => {
     feed(
       { type: 'loader', shown: true, at: 1 },
