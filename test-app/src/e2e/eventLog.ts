@@ -39,6 +39,10 @@ export const MARKER_IDS = [
   // same state up to seven times at start. A repeated false is not counted: Android reports
   // the ready state and then the end of the clip with false.
   'evt-onBuffer-true-repeated',
+  // onBuffer(false) twice in a row. Not asserted by a flow yet: Android still reports the
+  // ready state and the end of the clip with false. The marker is here so the same flow can
+  // assert it once Android reports changes only.
+  'evt-onBuffer-false-repeated',
   // VideoView's renderLoader (#5264): the loader mounted, and later unmounted because the
   // video was ready to display (smoke-loader.yaml).
   'evt-loader-shown',
@@ -69,6 +73,11 @@ export const MARKER_IDS = [
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
+  // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
+  'evt-text-shown', // a subtitle with text
+  'evt-text-cleared', // [] after it, when the cue ended
+  'evt-text-cleared-after-off', // [] after the scenario turned the text track off during a cue
+  'evt-text-cleared-unpaired', // a [] that did not follow text (the first event, or a second [])
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -178,7 +187,10 @@ export type PlayerEvent =
   | {
       type: 'onAudioTrackChange';
       tracks: readonly { language?: string; selected: boolean }[];
-    };
+    }
+  | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
+  // The scenario called selectTextTrack(null) while a subtitle was shown.
+  | { type: 'textTrackOff' };
 
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
@@ -269,6 +281,10 @@ type State = {
   seekChecks: number;
   seekEventsOk: number;
   seekPositionsOk: number;
+  // Whether the last onTextTrackDataChanged had text, null before the first one.
+  textShown: boolean | null;
+  // selectTextTrack(null) was called: the next [] is the one turning it off caused.
+  textOffRequested: boolean;
 };
 
 const initialState = (): State => ({
@@ -296,6 +312,8 @@ const initialState = (): State => ({
   seekChecks: 0,
   seekEventsOk: 0,
   seekPositionsOk: 0,
+  textShown: null,
+  textOffRequested: false,
 });
 
 let state = initialState();
@@ -566,6 +584,8 @@ function apply(event: PlayerEvent) {
       if (event.buffering) {
         mark('evt-onBuffer');
         if (state.lastBuffering === true) mark('evt-onBuffer-true-repeated');
+      } else if (state.lastBuffering === false) {
+        mark('evt-onBuffer-false-repeated');
       }
       state.lastBuffering = event.buffering;
       append(`onBuffer ${event.buffering}`);
@@ -713,6 +733,27 @@ function apply(event: PlayerEvent) {
       append(`onAudioTrackChange selected=${selected ?? 'none'}`);
       return;
     }
+
+    case 'onTextTrackDataChanged': {
+      if (event.texts.length > 0) {
+        mark('evt-text-shown');
+      } else if (state.textShown !== true) {
+        // Only a subtitle that was shown has anything to clear.
+        mark('evt-text-cleared-unpaired');
+      } else if (state.textOffRequested) {
+        mark('evt-text-cleared-after-off');
+      } else {
+        mark('evt-text-cleared');
+      }
+      state.textShown = event.texts.length > 0;
+      append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
+      return;
+    }
+
+    case 'textTrackOff':
+      state.textOffRequested = true;
+      append('textTrackOff');
+      return;
 
     default:
       // A new PlayerEvent type fails to compile here until it is handled.

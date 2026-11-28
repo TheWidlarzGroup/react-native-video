@@ -31,6 +31,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-before-load', // seekTo(100) before onLoad
   'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
+  'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
