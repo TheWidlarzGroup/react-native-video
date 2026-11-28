@@ -175,3 +175,19 @@ test('a failed generateThumbnails rejects with the parsed error and is not deliv
   expect((err as VideoRuntimeError).code).toBe('player/thumbnail-failed');
   expect(seen).toEqual([]);
 });
+
+test('generateThumbnails on a cropped source asks for file times and reports times from cropStart', async () => {
+  const player = new VideoPlayer({
+    uri: 'https://x/a.mp4',
+    cropStart: 2000,
+    cropEnd: 5000,
+  });
+  const thumbnails = await player.generateThumbnails([0, 1, 10]);
+  expect(native.thumbnailCalls[0]?.times.map((t) => +t.toFixed(3))).toEqual([
+    2, 3, 4.999,
+  ]);
+  expect(thumbnails.map((t) => t.requestedTime)).toEqual([0, 1, 10]);
+  expect(thumbnails.map((t) => +t.actualTime.toFixed(3))).toEqual([
+    0, 1, 2.999,
+  ]);
+});

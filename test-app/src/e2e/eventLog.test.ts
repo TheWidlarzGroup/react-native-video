@@ -1158,3 +1158,32 @@ describe('thumbnails', () => {
     expect(markers()).toEqual(['evt-thumbnails-failed']);
   });
 });
+
+describe('thumbnails on a cropped source', () => {
+  const t = (requestedTime: number, actualTime: number) => ({
+    uri: `file:///c/${requestedTime}.jpg`,
+    width: 160,
+    height: 90,
+    requestedTime,
+    actualTime,
+  });
+
+  test('times from cropStart and the last frame of the cropped part mark crop-ok', () => {
+    feed({
+      type: 'thumbnails',
+      cropped: true,
+      results: [t(0, 0), t(1, 1), t(10, 2.966)],
+    });
+    expect(markers()).toEqual(['evt-thumbnails-crop-ok']);
+  });
+
+  test('times from the start of the file (the bug) do not', () => {
+    // Frames from 0, 1 and the end of the 8 s file, reported as file times.
+    feed({
+      type: 'thumbnails',
+      cropped: true,
+      results: [t(0, 0), t(1, 1), t(10, 7.966)],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-crop-ok');
+  });
+});

@@ -310,7 +310,8 @@ export interface VideoPlayerSpecBase {
    * `times` (seconds), in the same order. Works without playing or initializing the
    * player; the source's headers are used.
    *
-   * @param times - Times in seconds. A time past the end gives the last frame.
+   * @param times - Times in seconds. A time past the end gives the last frame. On a source
+   * with `cropStart`/`cropEnd` they count from `cropStart`, like `currentTime`.
    * @param options - Largest width and height of a thumbnail.
    * @returns One {@link VideoThumbnail} per time.
    * @throws `player/thumbnail-failed` when a frame cannot be taken, for example from an

@@ -77,6 +77,9 @@ export const MARKER_IDS = [
   'evt-thumbnails-ok', // one file:// JPEG per time, in order, within the size limit, 16:9
   'evt-thumbnail-last-frame', // the time past the end gave a frame near the end
   'evt-thumbnails-failed', // the promise rejected
+  // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
+  // cropped part) gives a frame from its end.
+  'evt-thumbnails-crop-ok',
   'evt-thumbnail-images-loaded', // every returned uri loaded in an <Image>
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
@@ -135,6 +138,8 @@ export type PlayerEvent =
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
   | {
       type: 'thumbnails';
+      // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES on the cropped source.
+      cropped?: boolean;
       results: readonly {
         uri: string;
         width: number;
@@ -226,6 +231,10 @@ export const LOADER_HELD_MIN_MS = 2500;
 // mp4-thumbnails: the last time is past the end of the 8 s clip.
 export const THUMBNAIL_TIMES = [1, 4, 20];
 export const THUMBNAIL_MAX_WIDTH = 160;
+// mp4-crop-thumbnails (cropStart 2 s, cropEnd 5 s): the last time is past the cropped part.
+export const CROP_THUMBNAIL_TIMES = [0, 1, 10];
+// A frame within this of the expected time is the right one (30 fps, exact frames).
+const THUMBNAIL_TIME_TOLERANCE_SECONDS = 0.1;
 // The fixture is 640x360.
 const THUMBNAIL_ASPECT = 16 / 9;
 const THUMBNAIL_ASPECT_TOLERANCE = 0.05;
@@ -609,6 +618,29 @@ function apply(event: PlayerEvent) {
 
     case 'thumbnails': {
       const { results } = event;
+      if (event.cropped) {
+        const near = (actual: number, expected: number) =>
+          Math.abs(actual - expected) <= THUMBNAIL_TIME_TOLERANCE_SECONDS;
+        const [first, second, last] = results;
+        if (
+          results.length === CROP_THUMBNAIL_TIMES.length &&
+          first &&
+          second &&
+          last &&
+          near(first.actualTime, 0) &&
+          near(second.actualTime, 1) &&
+          last.actualTime <= CROP_DURATION_SECONDS &&
+          near(last.actualTime, CROP_DURATION_SECONDS)
+        ) {
+          mark('evt-thumbnails-crop-ok');
+        }
+        for (const t of results) {
+          append(
+            `thumbnail (crop) ${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s`
+          );
+        }
+        return;
+      }
       const ok =
         results.length === THUMBNAIL_TIMES.length &&
         results.every(

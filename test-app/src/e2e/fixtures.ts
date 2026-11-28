@@ -91,6 +91,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'mp4-thumbnails': fixture('short.mp4'),
+  'mp4-crop-thumbnails': {
+    ...fixture('short.mp4'),
+    cropStart: 2000,
+    cropEnd: 5000,
+  },
   'mp4-fullscreen-landscape': fixture('short.mp4'),
 };
 

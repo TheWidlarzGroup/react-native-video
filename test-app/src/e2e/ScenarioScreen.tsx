@@ -21,6 +21,7 @@ import {
   eventLog,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  CROP_THUMBNAIL_TIMES,
   THUMBNAIL_MAX_WIDTH,
   THUMBNAIL_TIMES,
 } from './eventLog';
@@ -543,7 +544,13 @@ const THUMBNAIL_READY_POLL_MS = 100;
  * each returned file shown in an <Image>, so the flow also proves the files load. Polls the
  * status instead of listening for onLoad, which may have fired before this effect ran.
  */
-function ThumbnailStrip({ player }: { player: VideoPlayer }) {
+function ThumbnailStrip({
+  player,
+  cropped,
+}: {
+  player: VideoPlayer;
+  cropped: boolean;
+}) {
   const [thumbnails, setThumbnails] = useState<VideoThumbnail[]>([]);
   useEffect(() => {
     let cancelled = false;
@@ -553,11 +560,12 @@ function ThumbnailStrip({ player }: { player: VideoPlayer }) {
       }
       if (cancelled) return;
       try {
-        const results = await player.generateThumbnails(THUMBNAIL_TIMES, {
-          maxWidth: THUMBNAIL_MAX_WIDTH,
-        });
+        const results = await player.generateThumbnails(
+          cropped ? CROP_THUMBNAIL_TIMES : THUMBNAIL_TIMES,
+          { maxWidth: THUMBNAIL_MAX_WIDTH }
+        );
         if (cancelled) return;
-        eventLog.handle({ type: 'thumbnails', results });
+        eventLog.handle({ type: 'thumbnails', results, cropped });
         setThumbnails(results);
       } catch (e) {
         const error = e as { code?: string; message?: string };
@@ -572,7 +580,7 @@ function ThumbnailStrip({ player }: { player: VideoPlayer }) {
     return () => {
       cancelled = true;
     };
-  }, [player]);
+  }, [player, cropped]);
 
   return (
     <View style={styles.thumbnails}>
@@ -651,7 +659,13 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           />
         ))}
       </View>
-      {scenario === 'mp4-thumbnails' && <ThumbnailStrip player={player} />}
+      {(scenario === 'mp4-thumbnails' ||
+        scenario === 'mp4-crop-thumbnails') && (
+        <ThumbnailStrip
+          player={player}
+          cropped={scenario === 'mp4-crop-thumbnails'}
+        />
+      )}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}
       <EventLogPanel />
     </View>

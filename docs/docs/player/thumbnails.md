@@ -51,7 +51,7 @@ generateThumbnails(times: number[], options?: ThumbnailOptions): Promise<VideoTh
 
 | Parameter | Type | Description |
 |---|---|---|
-| `times` | `number[]` | Times in seconds. The result has one thumbnail per time, in the same order. A time at or past the end gives the last frame. |
+| `times` | `number[]` | Times in seconds. The result has one thumbnail per time, in the same order. A time at or past the end gives the last frame. For a source with `cropStart`/`cropEnd`, times count from `cropStart` (like `currentTime` and `seekTo`), and a time past `cropEnd` gives the last frame before it. |
 | `options.maxWidth` | `number` | Largest width in pixels. |
 | `options.maxHeight` | `number` | Largest height in pixels. |
 
@@ -65,6 +65,10 @@ Each `VideoThumbnail` has:
 | `width`, `height` | `number` | Size of the image in pixels. |
 | `requestedTime` | `number` | The time you asked for, in seconds. |
 | `actualTime` | `number` | The time of the frame that was taken, in seconds: the closest frame, or the last one for a time past the end. On Android it is computed from the frame rate the file reports. |
+
+### Speed
+
+Each thumbnail decodes the video from the keyframe before the requested time to that exact frame, so a file with few keyframes is slow. On a low-end Android phone, 20 thumbnails at 120 px wide took about 14 s. For a seek-bar preview, ask for fewer frames (one every few seconds) and generate more only when needed.
 
 ### Where the files go
 
@@ -87,4 +91,10 @@ For HLS on iOS and Android, generate the images on your server, for example as a
 
 ## Errors
 
+On Android a remote source that does not answer, or answers with an error such as 404, fails only after `MediaMetadataRetriever` gives up, about 30 s later.
+
 The promise rejects with a [`VideoRuntimeError`](./errors.md) with code `player/thumbnail-failed` when a frame cannot be taken (an unsupported source, an invalid time or limit, or the file could not be written). The `message` carries the platform's reason. The error is **not** delivered to `onError`, because playback is not affected.
+
+:::note
+On Android, errors from `generateThumbnails` (and from the other async player methods) currently reach JavaScript without their code, as `Unknown N8facebook3jni12JniExceptionE error`. This is a known limit of how promise rejections cross from Kotlin to JavaScript and will be fixed separately.
+:::

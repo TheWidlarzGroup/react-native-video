@@ -6,6 +6,11 @@ import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { AudioTrack } from './types/AudioTrack';
 import type { ThumbnailOptions, VideoThumbnail } from './types/VideoThumbnail';
+import {
+  fromSourceThumbnail,
+  toSourceTime,
+  toThumbnailCrop,
+} from './utils/thumbnailCrop';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
 import type { VideoTrack } from './types/VideoTrack';
@@ -473,8 +478,20 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
     times: number[],
     options?: ThumbnailOptions
   ): Promise<VideoThumbnail[]> {
+    const { cropStart, cropEnd } = this.player.source.config;
+    const crop = toThumbnailCrop(cropStart, cropEnd);
     try {
-      return await this.player.generateThumbnails(times, options);
+      const thumbnails = await this.player.generateThumbnails(
+        times.map((time) => toSourceTime(time, crop)),
+        options
+      );
+      return thumbnails.map((thumbnail, i) =>
+        fromSourceThumbnail(
+          thumbnail,
+          times[i] ?? thumbnail.requestedTime,
+          crop
+        )
+      );
     } catch (error) {
       throw tryParseNativeVideoError(error);
     }
