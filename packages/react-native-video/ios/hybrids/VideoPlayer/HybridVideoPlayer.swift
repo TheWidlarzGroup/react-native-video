@@ -218,12 +218,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var muted: Bool {
     set {
       player.isMuted = newValue
-      _eventEmitter?.onVolumeChange(
-        onVolumeChangeData(
-          volume: Double(player.volume),
-          muted: muted
-        )
-      )
+      emitVolumeChangeIfChanged()
     }
     get {
       return player.isMuted
@@ -452,6 +447,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// The value the last `onBuffer` event carried, so the event is sent when buffering starts
   /// or stops and not every time the playback state is re-evaluated.
   var lastReportedBuffering: Bool?
+
+  /// What the last `onVolumeChange` carried, at first AVPlayer's defaults (see
+  /// `emitVolumeChangeIfChanged`).
+  var reportedVolume: (volume: Float, muted: Bool) = (1, false)
+  let reportedVolumeLock = NSLock()
 
   // Set while redrawPausedTextCue() moves the paused position, so that step is not reported as buffering
   var isRedrawingTextCue = false

@@ -205,6 +205,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
+  // What the last onVolumeChange carried. Muting changes ExoPlayer's volume, so it is reported by
+  // both the muted setter and onVolumeChanged; send changes only.
+  private var reportedVolume: Pair<Double, Boolean> = 1.0 to false
+
+  private fun emitVolumeChangeIfChanged(volume: Double) {
+    val state = volume to muted
+    if (state == reportedVolume) return
+    reportedVolume = state
+    eventEmitter.onVolumeChange(onVolumeChangeData(volume = state.first, muted = state.second))
+  }
+
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
@@ -243,10 +254,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       } else {
         player.volume = userVolume.toFloat()
       }
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = player.volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged(player.volume.toDouble())
     }
   )
 
@@ -866,10 +874,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
 
       VideoManager.audioFocusManager.requestAudioFocusUpdate()
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged(volume.toDouble())
     }
 
     override fun onCues(cueGroup: CueGroup) {
