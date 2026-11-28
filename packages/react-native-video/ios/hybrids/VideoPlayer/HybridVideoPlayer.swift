@@ -340,6 +340,26 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     player.currentItem?.croppedDuration ?? Double.nan
   }
 
+  // Distance from the live edge. With EXT-X-PROGRAM-DATE-TIME it is the wall-clock latency of the
+  // current frame, as Media3's `currentLiveOffset` on Android; without it, the distance to the end
+  // of the seekable range.
+  var currentOffsetFromLive: Double {
+    guard let item = player.currentItem, item.duration.isIndefinite else { return Double.nan }
+    if let date = item.currentDate() {
+      return max(0, Date().timeIntervalSince(date))
+    }
+    guard let end = item.seekableTimeRanges.last?.timeRangeValue.end, end.isNumeric else {
+      return Double.nan
+    }
+    return max(0, CMTimeSubtract(end, item.currentTime()).seconds)
+  }
+
+  // Wall-clock time of the current position from EXT-X-PROGRAM-DATE-TIME.
+  var currentLiveTimestamp: Double {
+    guard let date = player.currentItem?.currentDate() else { return Double.nan }
+    return date.timeIntervalSince1970 * 1000
+  }
+
   var rate: Double {
     set {
       // JS ignores non-finite values; this guards callers that bypass it
@@ -1028,6 +1048,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       position = min(position, croppedDuration)
     }
     _eventEmitter?.onSeek(position)
+  }
+
+  func seekToLiveEdge() {
+    guard let item = player.currentItem, item.duration.isIndefinite else { return }
+    // Seeking to positive infinity goes to the live point and keeps `configuredTimeOffsetFromLive`
+    // (`bufferConfig.livePlayback.targetOffsetMs`), the same place playback starts at.
+    player.seek(to: .positiveInfinity)
   }
 
   func replaceSourceAsync(

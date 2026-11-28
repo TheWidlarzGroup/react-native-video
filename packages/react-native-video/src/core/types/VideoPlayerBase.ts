@@ -56,6 +56,20 @@ export interface VideoPlayerSpecBase {
   currentTime: number;
 
   /**
+   * How far behind the live edge playback is, in seconds (1.0 = 1 sec).
+   * Returns NaN when the source is not live or the offset is not known yet.
+   * @note The target offset is set with `bufferConfig.livePlayback.targetOffsetMs`.
+   */
+  readonly currentOffsetFromLive: number;
+
+  /**
+   * Wall-clock time of the current position as milliseconds since the Unix epoch (like `Date.now()`),
+   * taken from `EXT-X-PROGRAM-DATE-TIME` (HLS) or the manifest's availability start time (DASH).
+   * Returns NaN when the stream does not provide it.
+   */
+  readonly currentLiveTimestamp: number;
+
+  /**
    * Whether the player is muted.
    */
   muted: boolean;
@@ -239,6 +253,12 @@ export interface VideoPlayerSpecBase {
    * warning in development).
    */
   seekTo(time: number): void;
+
+  /**
+   * Seek to the live edge of a live source, keeping the configured target offset
+   * (`bufferConfig.livePlayback.targetOffsetMs`). Does nothing for a source that is not live.
+   */
+  seekToLiveEdge(): void;
 
   /**
    * Replace the current source of the player.

@@ -180,6 +180,14 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
     return this.player.duration;
   }
 
+  get currentOffsetFromLive(): number {
+    return this.player.currentOffsetFromLive;
+  }
+
+  get currentLiveTimestamp(): number {
+    return this.player.currentLiveTimestamp;
+  }
+
   // Volume
   get volume(): number {
     return this.player.volume;
@@ -400,6 +408,14 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
     if (!acceptSeekTime('seekTo', time)) return;
     try {
       this.player.seekTo(time);
+    } catch (error) {
+      this.throwError(error);
+    }
+  }
+
+  seekToLiveEdge(): void {
+    try {
+      this.player.seekToLiveEdge();
     } catch (error) {
       this.throwError(error);
     }
