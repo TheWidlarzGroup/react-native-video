@@ -345,10 +345,12 @@ function reportHeaderStats(expectSegments: boolean) {
 }
 
 /**
- * mp4-settings-replace: rate, muted, volume and loop are set once the first clip has loaded,
- * then the source is replaced from JS. The settings are read once the replacement has loaded
- * (or 5 s after the request, if it never does) and before anything calls play() again, so
- * only the replacement can have changed them.
+ * mp4-settings-replace: rate, muted, volume and loop are set on the first progress of the
+ * first clip, then the source is replaced from JS. Not in onLoad: on the iOS 18.1 simulator
+ * AVPlayer's clock sometimes never starts when the rate changes a few milliseconds after
+ * playback starts (plain AVPlayer does the same), and this scenario is not about that.
+ * The settings are read once the replacement has loaded (or 5 s after the request, if it never
+ * does) and before anything calls play() again, so only the replacement can have changed them.
  */
 function runSettingsReplace(player: VideoPlayer) {
   let stage: 'first' | 'set' | 'replacing' | 'read' = 'first';
@@ -365,17 +367,17 @@ function runSettingsReplace(player: VideoPlayer) {
     player.play();
   };
   player.addEventListener('onLoad', () => {
-    if (stage === 'first') {
+    if (stage === 'replacing') setTimeout(read, 300);
+  });
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (stage === 'first' && currentTime > 0) {
       stage = 'set';
       player.rate = SETTINGS_FOR_REPLACE.rate;
       player.muted = SETTINGS_FOR_REPLACE.muted;
       player.volume = SETTINGS_FOR_REPLACE.volume;
       player.loop = SETTINGS_FOR_REPLACE.loop;
-    } else if (stage === 'replacing') {
-      setTimeout(read, 300);
+      return;
     }
-  });
-  player.addEventListener('onProgress', ({ currentTime }) => {
     if (stage !== 'set' || currentTime < 1.5) return;
     stage = 'replacing';
     eventLog.handle({
