@@ -51,6 +51,7 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `pause()` | Pauses video playback. |
 | `seekBy(time: number)` | Seeks the video forward or backward by the specified number of seconds. The result is clamped to the video; `NaN` is ignored. |
 | `seekTo(time: number)` | Seeks the video to a specific time in seconds. Times out of range, including `±Infinity`, are clamped to the start or the end; `NaN` is ignored. |
+| `seekToLiveEdge()` | Seeks a live stream back to the live edge, keeping `bufferConfig.livePlayback.targetOffsetMs`. Does nothing for a source that is not live. See [Live streams](#live-streams). |
 | `replaceSourceAsync(source: VideoSource \| VideoConfig \| null)` | Replaces the current video source with a new one. Pass `null` to release the current source without replacing it. |
 | `initialize()` | Manually initialize the underlying native player item when `initializeOnCreation` was set to `false`. On iOS a no-op if already initialized. On Android it builds the player again and loads the source from the start, paused. No effect on web. |
 | `preload()` | Ensures the media source is set and prepared (buffering started) without starting playback. If not yet initialized it will initialize first. |
@@ -70,6 +71,8 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `duration` | Read-only | `number` | Gets the total duration of the video in seconds. Returns `NaN` until metadata is loaded. |
 | `volume` | Read/Write | `number` | Gets or sets the player volume (0.0 to 1.0). Values outside are clamped; `NaN` and `±Infinity` are ignored. |
 | `currentTime` | Read/Write | `number` | Gets or sets the current playback time in seconds. Setting it works like `seekTo()`. |
+| `currentOffsetFromLive` | Read-only | `number` | How far playback is behind the live edge, in seconds. `NaN` when the source is not live. See [Live streams](#live-streams). |
+| `currentLiveTimestamp` | Read-only | `number` | Wall-clock time of the current position in milliseconds since the Unix epoch, like `Date.now()`. `NaN` when the stream does not carry it. See [Live streams](#live-streams). |
 | `muted` | Read/Write | `boolean` | Gets or sets whether the video is muted. |
 | `loop` | Read/Write | `boolean` | Gets or sets whether the video should loop. |
 | `rate` | Read/Write | `number` | Gets or sets the playback rate (e.g., 1.0 for normal speed, 0.5 for half speed, 2.0 for double speed). `NaN` and `±Infinity` are ignored. |
@@ -195,6 +198,30 @@ The player treats that part as the whole video: `currentTime` is `0` at `cropSta
 :::note
 A `cropStart` that is not greater than `0` and a `cropEnd` that is not greater than `cropStart` are ignored, as are `NaN` and `Infinity`. A seek past `cropEnd` stops at `cropEnd`. Cropping is not supported for live streams. On iOS the scrubber of the native controls still shows the whole video. On the web both options are ignored.
 :::
+
+### Live streams
+
+A live stream starts `bufferConfig.livePlayback.targetOffsetMs` behind the live edge (see [Buffer Config](#buffer-config)). Three members tell where playback is and bring it back:
+
+```tsx
+const player = useVideoPlayer({
+  uri: 'https://example.com/live/index.m3u8',
+  bufferConfig: { livePlayback: { targetOffsetMs: 6000 } },
+});
+
+// For example in onProgress, or behind a "LIVE" badge:
+const behindLive = player.currentOffsetFromLive > 10; // seconds
+const shownAt = new Date(player.currentLiveTimestamp); // wall clock of the frame on screen
+
+// The "LIVE" button:
+player.seekToLiveEdge();
+```
+
+- `currentOffsetFromLive` grows while the player is paused or buffering, and drops back after `seekToLiveEdge()`.
+- `currentLiveTimestamp` comes from `EXT-X-PROGRAM-DATE-TIME` in HLS and from the manifest's availability start time in DASH. Streams without it give `NaN`.
+- When the stream carries that time, `currentOffsetFromLive` is the distance between the wall clock and the frame on screen, on both platforms. Without it, iOS measures from the end of the seekable range and Android reports `NaN`.
+- For a source that is not live, both properties are `NaN` and `seekToLiveEdge()` does nothing.
+- On web, `currentOffsetFromLive` and `seekToLiveEdge()` use the element's seekable range; `currentLiveTimestamp` is only available in Safari.
 
 ### Buffer Config
 

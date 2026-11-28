@@ -23,6 +23,7 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
+  'hls-live', // a live HLS window from the fixture server; live getters and seekToLiveEdge()
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader

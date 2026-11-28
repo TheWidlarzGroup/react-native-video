@@ -148,6 +148,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('__protected/hls-no-resolution/index.m3u8'),
     headers: { 'x-e2e-key': 'fixture' },
   },
+  'hls-live': fixture('__live/index.m3u8'), // live window over the hls/ segments
   'hls-type': { ...fixture('hls-noext/stream'), type: 'm3u8' },
   'error-404': fixture('does-not-exist.mp4'),
   'error-404-loader': fixture('does-not-exist.mp4'),

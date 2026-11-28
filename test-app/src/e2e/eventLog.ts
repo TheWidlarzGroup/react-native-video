@@ -33,6 +33,15 @@ export const MARKER_IDS = [
   // error-503-retry(-offline) (#5275): after onError the fixture server reports exactly
   // RETRIED_ONCE_REQUESTS requests, the first one and minLoadRetryCount: 1 retry.
   'evt-retried-once',
+  // hls-live (live position getters): a finite offset from the live edge while playing,
+  // grown by LIVE_PAUSE_GROWTH_SECONDS after a pause, back down by LIVE_EDGE_DROP_SECONDS
+  // after seekToLiveEdge(), and a wall-clock timestamp within LIVE_TIMESTAMP_MAX_LAG_SECONDS.
+  'evt-live-offset',
+  'evt-live-offset-grew',
+  'evt-live-edge-back',
+  'evt-live-timestamp',
+  // hls (VOD): both live getters report NaN.
+  'evt-vod-not-live',
   'evt-onPlaybackStateChanged',
   'evt-onBuffer', // onBuffer(true) seen at least once
   // onBuffer(true) twice in a row without onBuffer(false) between (#5269): iOS reported the
@@ -293,6 +302,14 @@ export type PlayerEvent =
   | { type: 'onError'; code: string }
   // How many requests the fixture server saw for the scenario's source (error-503-retry*).
   | { type: 'requestCount'; count: number }
+  // hls-live / hls: the live getters read at one step of the scenario. `lag` is
+  // Date.now() minus currentLiveTimestamp, in seconds.
+  | {
+      type: 'livePosition';
+      step: 'playing' | 'paused' | 'edge' | 'vod';
+      offset: number;
+      lag: number;
+    }
   | { type: 'onStatusChange'; status: VideoPlayerStatus }
   | { type: 'onPlaybackStateChange'; isPlaying: boolean; isBuffering: boolean }
   | { type: 'onBuffer'; buffering: boolean }
@@ -620,6 +637,12 @@ export const RATE_ZERO_STEP_MS = 1500;
 export const RATE_ZERO_HELD_SECONDS = 0.1;
 export const RATE_ZERO_MOVED_SECONDS = 0.5;
 
+// hls-live: thresholds for the live position markers (pause of LIVE_PAUSE_MS in the scenario).
+export const LIVE_PAUSE_MS = 8000;
+export const LIVE_PAUSE_GROWTH_SECONDS = 5;
+export const LIVE_EDGE_DROP_SECONDS = 4;
+export const LIVE_TIMESTAMP_MAX_LAG_SECONDS = 30;
+
 const MAX_ENTRIES = 50;
 
 type State = {
@@ -634,6 +657,9 @@ type State = {
   errorCode: string;
   // Derived-marker bookkeeping.
   errorCount: number;
+  // hls-live: offsets read while playing and after the pause.
+  liveOffsetPlaying: number;
+  liveOffsetPaused: number;
   endCount: number;
   loopEnabled: boolean;
   seekPending: boolean;
@@ -734,6 +760,8 @@ const initialState = (): State => ({
   presses: new Map(),
   errorCode: '',
   errorCount: 0,
+  liveOffsetPlaying: Number.NaN,
+  liveOffsetPaused: Number.NaN,
   endCount: 0,
   loopEnabled: false,
   seekPending: false,
@@ -1201,6 +1229,28 @@ function apply(event: PlayerEvent) {
       mark('evt-cache-call-failed');
       append(`cache call failed: ${event.message}`);
       return;
+    case 'livePosition': {
+      const { step, offset, lag } = event;
+      append(`live ${step}: offset=${offset.toFixed(1)} lag=${lag.toFixed(1)}`);
+      if (step === 'vod') {
+        if (Number.isNaN(offset) && Number.isNaN(lag)) mark('evt-vod-not-live');
+        return;
+      }
+      if (!Number.isFinite(offset)) return;
+      if (step === 'playing') {
+        state.liveOffsetPlaying = offset;
+        if (offset > 0) mark('evt-live-offset');
+        if (lag >= 0 && lag <= LIVE_TIMESTAMP_MAX_LAG_SECONDS)
+          mark('evt-live-timestamp');
+      } else if (step === 'paused') {
+        state.liveOffsetPaused = offset;
+        if (offset - state.liveOffsetPlaying >= LIVE_PAUSE_GROWTH_SECONDS)
+          mark('evt-live-offset-grew');
+      } else if (state.liveOffsetPaused - offset >= LIVE_EDGE_DROP_SECONDS) {
+        mark('evt-live-edge-back');
+      }
+      return;
+    }
 
     case 'requestCount':
       if (event.count === RETRIED_ONCE_REQUESTS) mark('evt-retried-once');

@@ -333,3 +333,23 @@ test('E2E_FIXTURE_LOG gets one line per request, without the query', async () =>
   expect(offline).toMatch(/ GET \/__go-offline 200 \d+ms$/);
   expect(dropped).toMatch(/ GET \/subs-en\.vtt no answer \d+ms$/);
 });
+
+test('/__live/index.m3u8 is a sliding live window with program dates and wrap discontinuities', async () => {
+  const res = await fetch(`${BASE}/__live/index.m3u8`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('application/vnd.apple.mpegurl');
+  const text = await res.text();
+  expect(text).not.toContain('#EXT-X-ENDLIST');
+  const seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)?.[1]);
+  const dates = [...text.matchAll(/#EXT-X-PROGRAM-DATE-TIME:(.+)/g)].map((m) => Date.parse(m[1]));
+  const segs = [...text.matchAll(/^\.\.\/hls\/seg_00(\d)\.ts$/gm)].map((m) => Number(m[1]));
+  expect(segs.length).toBe(4);
+  expect(segs).toEqual([0, 1, 2, 3].map((i) => (seq + i) % 4));
+  expect(dates.every((d, i) => i === 0 || d - dates[i - 1] === 2000)).toBe(true);
+  // The newest segment ends at most one segment before now.
+  const ageMs = Date.now() - (dates[dates.length - 1] + 2000);
+  expect(ageMs).toBeGreaterThanOrEqual(0);
+  expect(ageMs).toBeLessThan(2500);
+  const discontinuities = (text.match(/#EXT-X-DISCONTINUITY\n/g) ?? []).length;
+  expect(discontinuities).toBe(seq % 4 === 0 ? 0 : 1);
+});
