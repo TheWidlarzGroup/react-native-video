@@ -82,6 +82,12 @@ The plugin accepts an optional configuration object with the following propertie
 -   **Default:** `true`
 -   **Description:** Registers the Android playback service and the foreground service permissions it needs (see below). The player starts this service when `playInBackground` or `showNotificationControls` is enabled at runtime, so leave this on unless your app uses neither. Setting it to `false` keeps the two permissions out of your manifest, which also spares you the foreground service declaration in the Play Console.
 
+### `enableAds` (optional)
+
+-   **Type:** `boolean`
+-   **Default:** `false`
+-   **Description:** Links Google IMA for [client-side ads](../../player/ads.md) on both platforms. Without it every ad API is present but inert. On Android, IMA adds the `AD_ID` permission (through `play-services-ads-identifier`), which you declare in the Play Console's Data safety form. Setting it back to `false` unlinks IMA on the next prebuild.
+
 ### `reactNativeTestApp` (optional)
 
 -   **Type:** `boolean`
@@ -101,10 +107,12 @@ The player starts this service at runtime when `playInBackground` or `showNotifi
 
 -   `enableAndroidPictureInPicture`: sets `android:supportsPictureInPicture="true"` on `.MainActivity`.
 -   `androidExtensions`: writes `RNVideo_useExoplayerDash` and `RNVideo_useExoplayerHls` to `gradle.properties`. A key you leave out keeps its default (`true`).
+-   `enableAds`: writes `RNVideo_useExoplayerIma` to `gradle.properties` and adds core library desugaring (`coreLibraryDesugaringEnabled` and the `desugar_jdk_libs` dependency) to `app/build.gradle`, which the IMA SDK requires. With `false` the property is written as `false` and the desugaring lines it added are removed.
 
 ### iOS
 
 -   `enableBackgroundAudio`: adds `audio` to `UIBackgroundModes` in `Info.plist` (and removes it when set to `false`).
+-   `enableAds`: sets `$RNVideoUseGoogleIMA = true` (or `false`) in the `Podfile`.
 
 ## Usage
 

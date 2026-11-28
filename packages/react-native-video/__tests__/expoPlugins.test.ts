@@ -16,6 +16,7 @@ import { withAndroidExtensions } from '../src/expo-plugins/withAndroidExtensions
 import { withAndroidNotificationControls } from '../src/expo-plugins/withAndroidNotificationControls';
 import { writeToPodfile } from '../src/expo-plugins/writeToPodfile';
 import withReactNativeVideo from '../src/expo-plugins/withReactNativeVideo';
+import { applyDesugaring, withAds } from '../src/expo-plugins/withAds';
 
 // The config type the plugins are declared with, without depending on @expo/config-types
 // directly (the package only depends on @expo/config-plugins).
@@ -331,3 +332,148 @@ test.skipIf(process.getuid?.() === 0)(
     }
   }
 );
+
+// An Expo SDK app/build.gradle, trimmed to the parts withAds touches.
+const APP_BUILD_GRADLE = `apply plugin: "com.android.application"
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    namespace 'com.example.app'
+    defaultConfig {
+        applicationId 'com.example.app'
+    }
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+}
+`;
+
+const gradleProps = (v: unknown) =>
+  (v as { type: string; key: string; value: string }[]).filter(
+    (p) => p.type === 'property' && p.key === 'RNVideo_useExoplayerIma'
+  );
+
+test('withAds writes RNVideo_useExoplayerIma once, true or false, replacing a stale entry', async () => {
+  const stale = [
+    { type: 'property', key: 'RNVideo_useExoplayerIma', value: 'false' },
+    { type: 'property', key: 'other', value: 'x' },
+  ];
+  const on = await runMod(
+    withAds(baseConfig(), { enabled: true }),
+    'android',
+    'gradleProperties',
+    stale
+  );
+  expect(gradleProps(on)).toEqual([
+    { type: 'property', key: 'RNVideo_useExoplayerIma', value: 'true' },
+  ]);
+  expect(
+    (on as { key: string; value: string }[]).filter((p) => p.key === 'other')
+  ).toEqual([{ type: 'property', key: 'other', value: 'x' }]);
+
+  const off = await runMod(
+    withAds(baseConfig(), { enabled: false }),
+    'android',
+    'gradleProperties',
+    on
+  );
+  expect(gradleProps(off)).toEqual([
+    { type: 'property', key: 'RNVideo_useExoplayerIma', value: 'false' },
+  ]);
+});
+
+test('applyDesugaring adds desugaring inside android {} and dependencies {}, idempotently, and removes it when disabled', () => {
+  const on = applyDesugaring(APP_BUILD_GRADLE, true);
+  const lines = on.split('\n');
+  const androidAt = lines.indexOf('android {');
+  const optionsAt = lines.indexOf('        coreLibraryDesugaringEnabled true');
+  const dependenciesAt = lines.indexOf('dependencies {');
+  const depAt = lines.indexOf(
+    "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
+  );
+  expect(optionsAt).toBeGreaterThan(androidAt);
+  expect(optionsAt).toBeLessThan(dependenciesAt);
+  expect(depAt).toBeGreaterThan(dependenciesAt);
+
+  // A second prebuild changes nothing.
+  expect(applyDesugaring(on, true)).toBe(on);
+  // `false` gives the original file back.
+  expect(applyDesugaring(on, false)).toBe(APP_BUILD_GRADLE);
+  expect(applyDesugaring(APP_BUILD_GRADLE, false)).toBe(APP_BUILD_GRADLE);
+});
+
+test('applyDesugaring leaves a build.gradle without the expected blocks unchanged', () => {
+  const odd = 'apply plugin: "com.android.application"\n';
+  expect(applyDesugaring(odd, true)).toBe(odd);
+});
+
+test('withAds patches a Groovy app/build.gradle and skips a Kotlin one', async () => {
+  const groovy = await runMod(
+    withAds(baseConfig(), { enabled: true }),
+    'android',
+    'appBuildGradle',
+    { language: 'groovy', contents: APP_BUILD_GRADLE }
+  );
+  expect(groovy.contents).toContain('coreLibraryDesugaringEnabled true');
+
+  const kotlin = await runMod(
+    withAds(baseConfig(), { enabled: true }),
+    'android',
+    'appBuildGradle',
+    { language: 'kt', contents: 'android {\n}\n' }
+  );
+  expect(kotlin.contents).toBe('android {\n}\n');
+});
+
+test('withAds sets $RNVideoUseGoogleIMA in the Podfile and a later prebuild can turn it off', async () => {
+  const p = podfileProject("platform :ios, '15.1'\ntarget 'App' do\nend\n");
+  const runPodfileMod = async (enabled: boolean) => {
+    const config = withAds(baseConfig(), { enabled }) as any;
+    await config.mods.ios.dangerous({
+      ...config,
+      modRequest: { projectRoot: p.root },
+    });
+  };
+  try {
+    await runPodfileMod(true);
+    expect(p.read()).toContain('$RNVideoUseGoogleIMA = true');
+
+    await runPodfileMod(false);
+    expect(p.read()).toContain('$RNVideoUseGoogleIMA = false');
+    expect(p.read()).not.toContain('$RNVideoUseGoogleIMA = true');
+    expect(p.read().match(/\$RNVideoUseGoogleIMA =/g)).toHaveLength(1);
+  } finally {
+    p.rm();
+  }
+});
+
+test('writeToPodfile does not warn when its block is already up to date', () => {
+  const p = podfileProject("platform :ios, '15.1'\n");
+  const warnings: unknown[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => warnings.push(args);
+  try {
+    writeToPodfile(p.root, 'RNVideoUseGoogleIMA', 'true');
+    const once = p.read();
+    writeToPodfile(p.root, 'RNVideoUseGoogleIMA', 'true');
+    expect(p.read()).toBe(once);
+    expect(warnings).toEqual([]);
+  } finally {
+    console.warn = warn;
+    p.rm();
+  }
+});
+
+test('withReactNativeVideo adds the ads mods only when enableAds is set', () => {
+  const none = withReactNativeVideo(baseConfig(), {}) as any;
+  expect(none.mods.ios?.dangerous).toBeUndefined();
+  expect(none.mods.android?.appBuildGradle).toBeUndefined();
+
+  for (const enableAds of [true, false]) {
+    const withFlag = withReactNativeVideo(baseConfig(), { enableAds }) as any;
+    expect(withFlag.mods.ios.dangerous).toBeDefined();
+    expect(withFlag.mods.android.gradleProperties).toBeDefined();
+    expect(withFlag.mods.android.appBuildGradle).toBeDefined();
+  }
+});

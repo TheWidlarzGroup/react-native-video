@@ -8,6 +8,7 @@ Ads are **opt-in and off by default**. Without the flag every ad API exists but 
 
 - **Android** — `android/gradle.properties`: `RNVideo_useExoplayerIma=true` (example app uses `useExoplayerIma=true`), plus core library desugaring in the app module (`coreLibraryDesugaringEnabled true` and `coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"`). Merges the `AD_ID` permission (Play Data Safety declaration).
 - **iOS** — `ios/Podfile`, before `use_native_modules!`: `$RNVideoUseGoogleIMA = true`, then `pod install`.
+- **Expo** — config plugin option `enableAds: true` sets both flags and the Android desugaring (then prebuild).
 
 Rebuild the native app after changing a flag.
 

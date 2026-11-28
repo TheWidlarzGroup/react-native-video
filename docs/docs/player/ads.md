@@ -18,6 +18,20 @@ If you monetize video content with ad breaks (pre-roll before playback starts, m
 
 Ad support is **opt-in and off by default** on both platforms — apps that never show ads shouldn't pay the binary-size or privacy-manifest cost of linking the IMA SDK. Every ad API (`ads` config, `activateAds()`, `isPlayingAd`, `adState`, ad events) stays present either way, but **silently does nothing** until you enable the flag for your platform: `activateAds()` resolves immediately, the playback gate never closes, and no ad events fire. There's no error — this is the first thing to check if ads "just don't show up."
 
+### Expo
+
+Set `enableAds` in the config plugin, then prebuild. It sets both platform flags below and adds the Android desugaring for you:
+
+```json title="app.json"
+{
+  "expo": {
+    "plugins": [["react-native-video", { "enableAds": true }]]
+  }
+}
+```
+
+See [Expo plugin](../fundamentals/configuration/with-expo.md#enableads-optional). Without Expo, set the flags yourself:
+
 ### Android
 
 Enable the `ima` ExoPlayer extension in **gradle.properties**:
@@ -66,7 +80,7 @@ There's no equivalent flag for visionOS or tvOS/Android TV yet — ads are Andro
 
 ## Integration checklist
 
-1. **Enable the platform flag(s)** and rebuild the native app — [Android](#android) (`RNVideo_useExoplayerIma=true` plus core library desugaring), [iOS](#ios) (`$RNVideoUseGoogleIMA = true`, then `pod install`). Without the flag every ad API is present but inert.
+1. **Enable the platform flag(s)** and rebuild the native app — [Expo](#expo) (`enableAds: true`), [Android](#android) (`RNVideo_useExoplayerIma=true` plus core library desugaring), [iOS](#ios) (`$RNVideoUseGoogleIMA = true`, then `pod install`). Without the flag every ad API is present but inert.
 2. **Give the source an ad tag**: `ads: { adTagUrl }` on the `VideoConfig`. Choose `autoActivate: true` for a single player, or leave it `false` and call `activateAds()` / `deactivateAds()` yourself in a feed (see [Manual activation](#manual-activation-feeds-and-other-multi-player-screens)).
 3. **Render a `VideoView` for the player and keep it on screen.** The ad is drawn inside the view. See [Limitations](#limitations).
 4. **Listen for ad events** if your UI needs to react (hide your own controls while an ad plays, show an "Ad" badge, track errors): [`onAdEvent`](#one-listener-for-all-ad-events) is the simplest way.
