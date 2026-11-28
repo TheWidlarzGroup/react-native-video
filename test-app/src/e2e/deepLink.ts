@@ -27,6 +27,7 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
   'mp4-thumbnails', // same clip; generateThumbnails() once it is ready, shown as images
   'mp4-crop-thumbnails', // mp4-crop's source; generateThumbnails() with times from cropStart
+  'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

@@ -81,6 +81,11 @@ export const MARKER_IDS = [
   // cropped part) gives a frame from its end.
   'evt-thumbnails-crop-ok',
   'evt-thumbnail-images-loaded', // every returned uri loaded in an <Image>
+  // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
+  'evt-text-shown', // a subtitle with text
+  'evt-text-cleared', // [] after it, when the cue ended
+  'evt-text-cleared-after-off', // [] after the scenario turned the text track off during a cue
+  'evt-text-cleared-unpaired', // a [] that did not follow text (the first event, or a second [])
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -190,7 +195,10 @@ export type PlayerEvent =
   | {
       type: 'onAudioTrackChange';
       tracks: readonly { language?: string; selected: boolean }[];
-    };
+    }
+  | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
+  // The scenario called selectTextTrack(null) while a subtitle was shown.
+  | { type: 'textTrackOff' };
 
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
@@ -289,6 +297,10 @@ type State = {
   loadedDuration: number;
   // Thumbnail images that have not fired onLoad yet (mp4-thumbnails).
   thumbnailsPending: number;
+  // Whether the last onTextTrackDataChanged had text, null before the first one.
+  textShown: boolean | null;
+  // selectTextTrack(null) was called: the next [] is the one turning it off caused.
+  textOffRequested: boolean;
 };
 
 const initialState = (): State => ({
@@ -314,6 +326,8 @@ const initialState = (): State => ({
   loadsOfSource: 0,
   loadedDuration: NaN,
   thumbnailsPending: 0,
+  textShown: null,
+  textOffRequested: false,
 });
 
 let state = initialState();
@@ -773,6 +787,27 @@ function apply(event: PlayerEvent) {
       append(`onAudioTrackChange selected=${selected ?? 'none'}`);
       return;
     }
+
+    case 'onTextTrackDataChanged': {
+      if (event.texts.length > 0) {
+        mark('evt-text-shown');
+      } else if (state.textShown !== true) {
+        // Only a subtitle that was shown has anything to clear.
+        mark('evt-text-cleared-unpaired');
+      } else if (state.textOffRequested) {
+        mark('evt-text-cleared-after-off');
+      } else {
+        mark('evt-text-cleared');
+      }
+      state.textShown = event.texts.length > 0;
+      append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
+      return;
+    }
+
+    case 'textTrackOff':
+      state.textOffRequested = true;
+      append('textTrackOff');
+      return;
 
     default:
       // A new PlayerEvent type fails to compile here until it is handled.

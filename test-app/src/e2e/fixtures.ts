@@ -96,6 +96,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     cropStart: 2000,
     cropEnd: 5000,
   },
+  'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
 };
 
