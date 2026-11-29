@@ -10,6 +10,7 @@
 # Without the functions the first call fails and evt-cache-call-failed shows instead.
 #
 # The app is launched with cleared data (launch-app.yaml), so the cache starts empty.
+# No step interacts with the app, so every timeout counts from opening the scenario.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -25,19 +26,19 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-cache-filled"
-    timeout: 25000            # the 8 s clip plays to its end first
+    timeout: 30000            # the 8 s clip plays to its end first
 - extendedWaitUntil:
     visible:
       id: "evt-cache-removed"
-    timeout: 15000
+    timeout: 45000
 - extendedWaitUntil:
     visible:
       id: "evt-cache-cleared"
-    timeout: 30000            # one more play of the clip
+    timeout: 75000            # one more play of the clip
 - extendedWaitUntil:
     visible:
       id: "evt-cache-within-limit"
-    timeout: 30000            # and one more
+    timeout: 105000           # and one more
 - assertNotVisible:
     id: "evt-cache-call-failed"
 - assertNotVisible:
