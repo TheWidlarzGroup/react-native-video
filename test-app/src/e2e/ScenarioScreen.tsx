@@ -24,6 +24,8 @@ import {
   type PlayerEvent,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  SUBTITLE_LANGUAGE,
+  TEXT_TRACK_CHECK_MS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
@@ -168,6 +170,23 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // #5321: after the failed load, load a source that works into the same player. The
+  // second wait lets the loader go away for the failure first.
+  if (scenario === 'error-404-loader-retry') {
+    let retried = false;
+    player.addEventListener('onError', () => {
+      if (retried) return;
+      retried = true;
+      setTimeout(() => {
+        eventLog.log('retry: replaceSourceAsync(mp4)');
+        player.replaceSourceAsync(scenarioSource('mp4')).then(
+          () => player.play(),
+          (error) => eventLog.log(`retry rejected: ${String(error)}`)
+        );
+      }, 1000);
+    });
+  }
+
   if (scenario === 'mp4-release-mid-playback') {
     let released = false;
     player.addEventListener('onProgress', ({ currentTime }) => {
@@ -228,10 +247,59 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // hls-subtitles (#5302): play() right at the first readyToPlay, the moment at which
+  // AVFoundation used to drop the manifest's default subtitle; selectedTrack is read
+  // TEXT_TRACK_CHECK_MS later.
+  const defaultSubtitleExpected = DEFAULT_SUBTITLE_SCENARIOS[scenario];
+  if (defaultSubtitleExpected) {
+    if (
+      scenario === 'hls-subtitles-bg' ||
+      scenario === 'hls-subtitles-example'
+    ) {
+      player.playInBackground = true;
+      player.showNotificationControls = true;
+    }
+    let played = false;
+    player.addEventListener('onStatusChange', (status) => {
+      if (played || status !== 'readyToPlay') return;
+      played = true;
+      player.play();
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'textTrackAfterPlay',
+            language: player.selectedTrack?.language ?? null,
+            expected: defaultSubtitleExpected,
+            label: player.selectedTrack?.label ?? null,
+          }),
+        TEXT_TRACK_CHECK_MS
+      );
+    });
+  }
+
+  // hls-subtitles-text (#5303): the English subtitle selected explicitly once the source has
+  // loaded, and play() a second later, so the text events do not depend on the default
+  // selection surviving an immediate play() (#5302).
+  if (scenario === 'hls-subtitles-text') {
+    let started = false;
+    player.addEventListener('onLoad', () => {
+      if (started) return;
+      started = true;
+      const english = player
+        .getAvailableTextTracks()
+        .find((track) => track.language?.startsWith(SUBTITLE_LANGUAGE));
+      eventLog.log(`text tracks: ${english ? english.id : 'no English track'}`);
+      if (english) player.selectTextTrack(english);
+      setTimeout(() => player.play(), 1000);
+    });
+  }
+
   const load =
     scenario === 'mp4-preload'
       ? player.preload()
-      : player.initialize().then(() => player.play());
+      : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
+        ? player.initialize()
+        : player.initialize().then(() => player.play());
   load.catch(() => {
     // Surfaced by the onError listener.
   });
@@ -627,6 +695,12 @@ function logPlayerEvents(player: VideoPlayer) {
   player.addEventListener('onSeek', (seekTime) =>
     handle({ type: 'onSeek', seekTime })
   );
+  player.addEventListener('onTrackChange', (track) =>
+    handle({ type: 'onTrackChange', language: track?.language ?? null })
+  );
+  player.addEventListener('onTextTrackDataChanged', (texts) =>
+    handle({ type: 'onTextTrackDataChanged', texts })
+  );
   player.addEventListener('onVolumeChange', ({ muted, volume }) =>
     handle({ type: 'onVolumeChange', muted, volume })
   );
@@ -648,10 +722,23 @@ function logPlayerEvents(player: VideoPlayer) {
   player.addEventListener('onAudioTrackChange', ({ availableTracks }) =>
     handle({ type: 'onAudioTrackChange', tracks: availableTracks })
   );
-  player.addEventListener('onTextTrackDataChanged', (texts) =>
-    handle({ type: 'onTextTrackDataChanged', texts })
-  );
 }
+
+// #5302 review: scenarios that play() at the first readyToPlay and read selectedTrack
+// TEXT_TRACK_CHECK_MS later, with the language their manifest marks DEFAULT=YES.
+const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
+  'hls-subtitles': SUBTITLE_LANGUAGE,
+  'hls-subtitles-late-view': SUBTITLE_LANGUAGE,
+  'hls-subtitles-bg': SUBTITLE_LANGUAGE,
+  'hls-subtitles-controls': SUBTITLE_LANGUAGE,
+  'hls-subtitles-example': SUBTITLE_LANGUAGE,
+  'hls-subtitles-de': 'de',
+  'hls-subtitles-forced': SUBTITLE_LANGUAGE,
+  // External subtitles start off: nothing may be selected after play().
+  'hls-external-subtitles-only': 'none',
+};
+// hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
+const LATE_VIEW_MS = 8000;
 
 /**
  * One screen per scenario; App.tsx keys it on the scenario, so each one gets a fresh
@@ -662,12 +749,37 @@ function logPlayerEvents(player: VideoPlayer) {
  */
 export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const viewRef = useRef<VideoViewRef>(null);
+  const subtitlesLateView =
+    scenario === 'hls-subtitles-late-view' ||
+    scenario === 'hls-subtitles-example';
+  const [viewShown, setViewShown] = useState(!subtitlesLateView);
+  useEffect(() => {
+    if (!subtitlesLateView) return;
+    // Past TEXT_TRACK_CHECK_MS after play(), so the selection is read before there is a view.
+    const timer = setTimeout(() => {
+      eventLog.log('VideoView mounted');
+      setViewShown(true);
+    }, LATE_VIEW_MS);
+    return () => clearTimeout(timer);
+  }, [subtitlesLateView]);
+  // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
+  const lateView = scenario === 'error-404-loader-late';
+  const [viewMounted, setViewMounted] = useState(!lateView);
   const player = useVideoPlayer(scenarioSource(scenario), (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
     logPlayerEvents(p);
+    if (lateView) {
+      p.addEventListener('onError', () => {
+        setTimeout(() => setViewMounted(true), 500);
+      });
+    }
     startScenario(scenario, p);
   });
+  // A child's effects run first: a loader the new view mounts is logged before this.
+  useEffect(() => {
+    if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
+  }, [lateView, viewMounted]);
 
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
@@ -681,26 +793,57 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     setFullscreen(isFullscreen);
   };
 
+  if (lateView) {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        {viewMounted ? (
+          <VideoView
+            player={player}
+            style={styles.video}
+            renderLoader={<LoaderProbe />}
+          />
+        ) : (
+          <View style={styles.video} />
+        )}
+        <EventLogPanel />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      <VideoView
-        ref={viewRef}
-        player={player}
-        style={styles.video}
-        resizeMode="contain"
-        // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
-        // icon, and only a shown controller makes that touch the view hierarchy.
-        controls={
-          scenario === 'mp4-fullscreen-rotate' || scenario in CONTROLS_STYLES
-        }
-        // Android only (#5272): the smoke-controls-* flows check the native controls.
-        controlsStyles={CONTROLS_STYLES[scenario]}
-        onFullscreenChange={onFullscreenChange}
-        renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
-        fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
-        fullscreenAutorotate={landscapeLocked ? false : undefined}
-      />
+      {viewShown ? (
+        <VideoView
+          ref={viewRef}
+          player={player}
+          style={styles.video}
+          resizeMode="contain"
+          // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
+          // icon, and only a shown controller makes that touch the view hierarchy.
+          controls={
+            scenario === 'mp4-fullscreen-rotate' ||
+            scenario === 'hls-subtitles-controls' ||
+            scenario in CONTROLS_STYLES
+          }
+          // Android only (#5272): the smoke-controls-* flows check the native controls.
+          controlsStyles={CONTROLS_STYLES[scenario]}
+          onFullscreenChange={onFullscreenChange}
+          renderLoader={
+            scenario === 'mp4-loader' ||
+            scenario.startsWith('error-404-loader') ? (
+              <LoaderProbe />
+            ) : undefined
+          }
+          fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
+          fullscreenAutorotate={landscapeLocked ? false : undefined}
+          pictureInPicture={scenario === 'hls-subtitles-example'}
+          autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
+        />
+      ) : (
+        <View style={styles.video} />
+      )}
       <View style={styles.controls}>
         {CONTROLS.map(({ id, title, press }) => (
           <Button
