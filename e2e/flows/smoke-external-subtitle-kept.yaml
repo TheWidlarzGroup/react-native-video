@@ -2,7 +2,7 @@
 # selected: it never goes off on its own (evt-text-track-lost), it is selected 3 s later
 # (evt-default-text-track-kept) and its text was shown (evt-text-track-data). On iOS AVFoundation
 # turned it off a few milliseconds after it was chosen, as playback started; not at every start,
-# so the scenario loads the source six times.
+# so the scenario loads the source six times, every second time with a seek at onLoad.
 appId: ${APP_ID}
 tags: [smoke]
 ---

@@ -960,6 +960,7 @@ function LoaderProbe() {
 // milliseconds later, as playback started, but only when the choice came before that: 10 ms later
 // it stayed. Each event the log handles takes about that long, so the log starts with the last
 // load, and -select loads the source SUBTITLE_LOADS times, because one start did not always hit it.
+// Every second load also seeks at onLoad (an app that restores the position as well).
 function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
   const off = scenario === 'hls-external-subtitles-off';
   const loads = off ? 1 : SUBTITLE_LOADS;
@@ -970,10 +971,14 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
   });
   player.addEventListener('onLoad', () => {
     if (chosen) return;
-    const track = player.getAvailableTextTracks()[0];
+    // By its label: on Android the stream's own CEA-608 track can be listed as well.
+    const track = player
+      .getAvailableTextTracks()
+      .find((candidate) => candidate.label === 'English');
     if (track) player.selectTextTrack(track);
     chosen = true;
     load += 1;
+    if (!off && load % 2 === 0) player.seekTo(SUBTITLE_SEEK_S);
     if (load < loads) {
       setTimeout(() => {
         chosen = false;
@@ -1103,6 +1108,8 @@ const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
 // hls-external-subtitles-select: how many times it loads the source, and for how long each.
 const SUBTITLE_LOADS = 6;
 const SUBTITLE_LOAD_MS = 1000;
+// ...and where every second load seeks to.
+const SUBTITLE_SEEK_S = 3;
 // hls-external-subtitles-off: when the choice made at onLoad is taken back.
 const SUBTITLE_OFF_MS = 200;
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
