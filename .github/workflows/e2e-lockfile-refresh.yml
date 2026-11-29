@@ -48,7 +48,7 @@ jobs:
 
       # `--refresh` overlays test-app/package.json, runs `bun install --ignore-scripts`
       # (resolving a lockfile needs no lifecycle scripts), copies the resulting root
-      # bun.lock into the variant directory and restores the floor files. The floor (0.77)
+      # bun.lock into the variant directory and restores the floor files. The floor (0.84)
       # has no directory by design (e2e/rn-matrix/README.md).
       - name: Refresh every matrix lockfile
         run: |
