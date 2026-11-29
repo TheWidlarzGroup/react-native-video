@@ -217,6 +217,8 @@ export const MARKER_IDS = [
   // The selected track was turned off (onTrackChange none) though the scenario never did that.
   // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
   'evt-subs-selection-lost',
+  // The position moved while the app was not in front (no playInBackground).
+  'evt-progress-in-background',
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -367,7 +369,8 @@ export type PlayerEvent =
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
-  | { type: 'subtitleSelectionLost' };
+  | { type: 'subtitleSelectionLost' }
+  | { type: 'progressInBackground'; currentTime: number };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -1397,6 +1400,11 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'progressInBackground':
+      mark('evt-progress-in-background');
+      append(`position ${event.currentTime.toFixed(1)} in the background`);
       return;
 
     case 'textTrackOff':

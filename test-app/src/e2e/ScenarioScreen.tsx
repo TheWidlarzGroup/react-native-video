@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Button,
   Platform,
   StyleSheet,
@@ -495,6 +496,20 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         replaceSource(player, 'mp4');
       }
     });
+  }
+
+  if (scenario === 'mp4-background-loading') {
+    // play() while the load is held: it must not start after the flow has left the app.
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (AppState.currentState === 'background' && currentTime > 0.5) {
+        eventLog.handle({ type: 'progressInBackground', currentTime });
+      }
+    });
+    player.initialize().catch(() => {
+      // Surfaced by the onError listener.
+    });
+    player.play();
+    return;
   }
 
   if (scenario === 'mp4-replace-while-loading') {
