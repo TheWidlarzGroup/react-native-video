@@ -903,7 +903,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val wasError = status == VideoPlayerStatus.ERROR
       status = VideoPlayerStatus.ERROR
       if (!wasError) {
-        eventEmitter.onError(PlayerError.PlaybackFailed(error.errorCodeName, error.message).message!!)
+        val failure = PlayerError.PlaybackFailed(error.errorCodeName, error.message)
+        eventEmitter.onError(PlayerErrorEvent(failure.code, failure.detail))
       }
       // The load is over; its promise resolves, because rejecting it would report the failure
       // to onError a second time (from JS, see VideoPlayer.wrapLoad).

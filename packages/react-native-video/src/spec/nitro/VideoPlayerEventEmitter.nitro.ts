@@ -40,6 +40,17 @@ export interface ListenerSubscription {
   remove(): void;
 }
 
+/**
+ * An asynchronous native error, as the native player reports it to `onError` listeners.
+ * The JS player turns it into a `VideoRuntimeError`.
+ */
+export interface PlayerErrorEvent {
+  /** The error code, e.g. `player/playback-failed`. */
+  code: string;
+  /** What went wrong, as the native player describes it. */
+  message: string;
+}
+
 export interface VideoPlayerEventEmitter extends HybridObject<{
   ios: 'swift';
   android: 'kotlin';
@@ -104,11 +115,13 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * Adds a listener for asynchronous native errors (e.g. a source that fails to load,
    * or playback that fails later). Delivered to JS as the `onError` event.
    * @see {@link VideoPlayerEvents.onError}
-   * @param listener - The listener to add. It receives the error encoded as
-   * `{%@<code>::<message>@%}`, the same format as errors thrown by native methods.
+   * @param listener - The listener to add. It receives the error's code and message as
+   * separate fields (errors thrown by native methods still carry them encoded in the message).
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnErrorListener(listener: (error: string) => void): ListenerSubscription;
+  addOnErrorListener(
+    listener: (error: PlayerErrorEvent) => void
+  ): ListenerSubscription;
 
   /**
    * Adds a listener for the `onExternalPlaybackChange` event.
