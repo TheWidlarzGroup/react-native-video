@@ -254,6 +254,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var rate: Double {
     set {
+      // AVPlayer can get stuck when its rate changes in the first milliseconds of playback: it
+      // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
+      // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
+      // rate was set before play() or once the clock was running. Not worked around here.
       if #available(iOS 16.0, tvOS 16.0, *) {
         player.defaultRate = Float(newValue)
       }
