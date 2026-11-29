@@ -122,7 +122,10 @@ const server = createServer((req, res) => {
     // An unparsable URL: respond() answers it.
   }
   const wait = Math.max(holdMs(req.url), delay);
-  if (wait === 0) return respond(req, res);
+  // holdMs() and responseDelay() already cap the wait; the bound is checked again here,
+  // where the timer is set, so a code scanner sees that the request-controlled delay is
+  // limited.
+  if (!(wait > 0 && wait <= MAX_HOLD_MS)) return respond(req, res);
   const timer = setTimeout(() => respond(req, res), wait);
   res.on('close', () => clearTimeout(timer));
 });

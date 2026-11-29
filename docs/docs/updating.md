@@ -27,6 +27,7 @@ Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWi
 
 *   Read [Not in v7 yet](#not-in-v7-yet) first. Subtitle styling, start position and trimming, caching, the loading and buffering options, the poster props, `controlsStyles`, the fullscreen orientation props, audio output and secure output, and `progressUpdateInterval` come with the release after `7.0.0-beta.15`. Ads and TV platforms are planned after v7 stable. A few v6 props are removed for good. v6 is still maintained, so you can stay on it until the feature you need lands.
 *   v7 needs React Native 0.75 or newer and iOS 15 or newer. See [Installation](./fundamentals/installation.md) for all requirements.
+*   v7 needs Xcode 16.4 or newer to build for iOS, the minimum of [Nitro Modules](https://nitro.margelo.com/docs/minimum-requirements); v6 also built with older Xcode versions. On older Xcode, Debug builds may still work while Release builds fail, so update Xcode, and the Xcode your CI selects, before you switch.
 *   Time values keep the units of v6. Positions and lengths are in seconds: `player.currentTime`, `player.duration`, `seekTo()`, `seekBy()`, and the times in `onProgress`, `onLoad` and `onSeek`. Options are in milliseconds: `bufferConfig`, and `startPosition`, `cropStart` and `cropEnd`, from the release after `7.0.0-beta.15`. The one exception is `preferredForwardBufferDuration`, which was in seconds in v6 and is `bufferConfig.preferredForwardBufferDurationMs` in v7.
 
 ### 1. Install

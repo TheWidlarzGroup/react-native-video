@@ -26,6 +26,7 @@ import {
   RESIZE_MODES,
   SEEK_BY_LANDING_SAMPLES,
   SEEK_BY_TOLERANCE_SECONDS,
+  FIRST_CUE_TEXT,
   type MarkerId,
   type PlayerEvent,
 } from './eventLog';
@@ -993,6 +994,44 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-hidden');
     expect(markers()).not.toContain('evt-loader-held');
   });
+  test('a loader mounted after onError is back, and back-hidden once it goes', () => {
+    feed(
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'onError', code: 'source/missing-read-file-permission' },
+      { type: 'loader', shown: false, at: 2 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    feed({ type: 'loader', shown: true, at: 3 });
+    expect(markers()).toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+    feed({ type: 'loader', shown: false, at: 4 });
+    expect(markers()).toContain('evt-loader-back-hidden');
+  });
+
+  test('a loader that first mounts right after onError is not back', () => {
+    feed(
+      { type: 'onError', code: 'player/playback-failed' },
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'loader', shown: false, at: 1300 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+  });
+
+  test('a loader that never went away is not back', () => {
+    feed(
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'onError', code: 'source/missing-read-file-permission' },
+      { type: 'loader', shown: false, at: 2000 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+  });
+
+  test('a view mounted after the failure is marked', () => {
+    feed({ type: 'lateViewMounted' });
+    expect(markers()).toEqual(['evt-late-view-mounted']);
+  });
 });
 
 describe('session', () => {
@@ -1198,7 +1237,12 @@ describe('external subtitles', () => {
   test('a change before any request is the platform default and marks nothing', () => {
     feed(
       { type: 'textTracks', tracks: listed, expectedLanguages },
-      { type: 'onTrackChange', id: 'external-0', selectedId: 'external-0' }
+      {
+        type: 'onTrackChange',
+        id: 'external-0',
+        language: 'en',
+        selectedId: 'external-0',
+      }
     );
     expect(markers()).not.toContain('evt-track-change-selected');
     expect(markers()).not.toContain('evt-track-change-repeated');
@@ -1208,7 +1252,12 @@ describe('external subtitles', () => {
     feed(
       { type: 'textTracks', tracks: listed, expectedLanguages },
       { type: 'textTrackSelect', id: 'external-1' },
-      { type: 'onTrackChange', id: 'external-1', selectedId: 'external-1' }
+      {
+        type: 'onTrackChange',
+        id: 'external-1',
+        language: 'es',
+        selectedId: 'external-1',
+      }
     );
     expect(markers()).toEqual([
       'evt-selected-id-matches-list',
@@ -1220,7 +1269,7 @@ describe('external subtitles', () => {
     ]);
     feed(
       { type: 'textTrackClear' },
-      { type: 'onTrackChange', id: null, selectedId: null }
+      { type: 'onTrackChange', id: null, language: null, selectedId: null }
     );
     expect(markers()).toContain('evt-track-cleared');
     expect(markers()).not.toContain('evt-track-change-repeated');
@@ -1232,6 +1281,7 @@ describe('external subtitles', () => {
     feed({ type: 'textTracks', tracks: listed, expectedLanguages }, select, {
       type: 'onTrackChange',
       id: 'external-0',
+      language: 'en',
       selectedId: 'external-0',
     });
     expect(markers()).toContain('evt-track-change-selected');
@@ -1242,6 +1292,7 @@ describe('external subtitles', () => {
     feed({ type: 'textTracks', tracks: listed, expectedLanguages }, select, {
       type: 'onTrackChange',
       id: 'external-1',
+      language: 'es',
       selectedId: null,
     });
     expect(markers()).not.toContain('evt-selected-id-matches-list');
@@ -1251,7 +1302,12 @@ describe('external subtitles', () => {
     feed(
       { type: 'textTracks', tracks: listed.slice(0, 1), expectedLanguages },
       select,
-      { type: 'onTrackChange', id: 'external-1', selectedId: 'external-1' }
+      {
+        type: 'onTrackChange',
+        id: 'external-1',
+        language: 'es',
+        selectedId: 'external-1',
+      }
     );
     expect(markers()).not.toContain('evt-selected-id-matches-list');
   });
@@ -1259,8 +1315,13 @@ describe('external subtitles', () => {
   test('a second change for one request marks evt-track-change-repeated', () => {
     feed(
       { type: 'textTrackSelect', id: 'external-1' },
-      { type: 'onTrackChange', id: null, selectedId: null },
-      { type: 'onTrackChange', id: 'external-1', selectedId: 'external-1' }
+      { type: 'onTrackChange', id: null, language: null, selectedId: null },
+      {
+        type: 'onTrackChange',
+        id: 'external-1',
+        language: 'es',
+        selectedId: 'external-1',
+      }
     );
     expect(markers()).toContain('evt-track-change-repeated');
   });
@@ -1268,11 +1329,21 @@ describe('external subtitles', () => {
   test('a new request starts a new count', () => {
     feed(
       { type: 'textTrackSelect', id: 'external-1' },
-      { type: 'onTrackChange', id: 'external-1', selectedId: 'external-1' },
+      {
+        type: 'onTrackChange',
+        id: 'external-1',
+        language: 'es',
+        selectedId: 'external-1',
+      },
       { type: 'textTrackClear' },
-      { type: 'onTrackChange', id: null, selectedId: null },
+      { type: 'onTrackChange', id: null, language: null, selectedId: null },
       { type: 'textTrackSelect', id: 'external-1' },
-      { type: 'onTrackChange', id: 'external-1', selectedId: 'external-1' }
+      {
+        type: 'onTrackChange',
+        id: 'external-1',
+        language: 'es',
+        selectedId: 'external-1',
+      }
     );
     expect(markers()).not.toContain('evt-track-change-repeated');
   });
@@ -1280,7 +1351,7 @@ describe('external subtitles', () => {
   test('a clear only counts after a selection was reported', () => {
     feed(
       { type: 'textTrackClear' },
-      { type: 'onTrackChange', id: null, selectedId: null }
+      { type: 'onTrackChange', id: null, language: null, selectedId: null }
     );
     expect(markers()).not.toContain('evt-track-cleared');
   });
@@ -1288,7 +1359,12 @@ describe('external subtitles', () => {
   test('a select with no match in the list requests nothing', () => {
     feed(
       { type: 'textTrackSelect', id: null },
-      { type: 'onTrackChange', id: 'external-0', selectedId: 'external-0' }
+      {
+        type: 'onTrackChange',
+        id: 'external-1',
+        language: 'es',
+        selectedId: 'external-1',
+      }
     );
     expect(markers()).toEqual([]);
     expect(lines()[0]).toBe('selectTextTrack no match in the list');
@@ -1733,5 +1809,116 @@ describe('release() and a new player', () => {
     eventLog.reset();
     feed({ type: 'releasedCall', code: 'unknown/unknown' });
     expect(markers()).toEqual(['evt-released-call-accepted']);
+  });
+});
+
+describe('text tracks', () => {
+  test('onTrackChange with the English subtitle marks evt-text-track-en; none does not', () => {
+    feed({ type: 'onTrackChange', id: null, language: null, selectedId: null });
+    expect(markers()).not.toContain('evt-text-track-en');
+    feed({
+      type: 'onTrackChange',
+      id: 'text-0',
+      language: 'en',
+      selectedId: 'text-0',
+    });
+    expect(markers()).toContain('evt-text-track-en');
+    expect(lines()).toEqual([
+      'onTrackChange none (selectedTrack=none)',
+      'onTrackChange text-0:en (selectedTrack=text-0)',
+    ]);
+  });
+
+  test('the default kept after play() marks evt-default-text-track-kept; a dropped one does not', () => {
+    feed({ type: 'textTrackAfterPlay', language: null });
+    expect(markers()).not.toContain('evt-default-text-track-kept');
+    expect(lines()).toEqual(['textTrackAfterPlay none']);
+    feed({ type: 'textTrackAfterPlay', language: 'en-US' });
+    expect(markers()).toContain('evt-default-text-track-kept');
+  });
+
+  test('a variant checks its own default language and logs the label', () => {
+    feed({
+      type: 'textTrackAfterPlay',
+      language: 'en',
+      expected: 'de',
+      label: 'English',
+    });
+    expect(markers()).toContain('evt-default-text-track-dropped');
+    expect(markers()).not.toContain('evt-default-text-track-kept');
+    feed({
+      type: 'textTrackAfterPlay',
+      language: 'de',
+      expected: 'de',
+      label: 'Deutsch',
+    });
+    expect(markers()).toContain('evt-default-text-track-kept');
+    expect(lines()).toEqual([
+      'textTrackAfterPlay en (English)',
+      'textTrackAfterPlay de (Deutsch)',
+    ]);
+  });
+
+  test('subtitle text marks evt-text-track-data, the first cue its own marker', () => {
+    feed({ type: 'onTextTrackDataChanged', texts: [] });
+    feed({ type: 'onTextTrackDataChanged', texts: ['', '  '] });
+    expect(markers()).not.toContain('evt-text-track-data');
+    feed({ type: 'onTextTrackDataChanged', texts: ['Subtitle cue two'] });
+    expect(markers()).toContain('evt-text-track-data');
+    expect(markers()).not.toContain('evt-text-track-data-first-cue');
+    feed({ type: 'onTextTrackDataChanged', texts: [FIRST_CUE_TEXT] });
+    expect(markers()).toContain('evt-text-track-data-first-cue');
+    expect(lines()).toContain(
+      `onTextTrackDataChanged ${JSON.stringify([FIRST_CUE_TEXT])}`
+    );
+  });
+});
+
+describe('onTextTrackDataChanged', () => {
+  const text = (...texts: string[]): PlayerEvent => ({
+    type: 'onTextTrackDataChanged',
+    texts,
+  });
+
+  test('a cue that appears and ends marks shown, then cleared', () => {
+    // evt-text-track-data is hls-subtitles-text's reading of the same event.
+    feed(text('Cue A'));
+    expect(markers()).toEqual(['evt-text-shown', 'evt-text-track-data']);
+    feed(text());
+    expect(markers()).toEqual([
+      'evt-text-cleared',
+      'evt-text-shown',
+      'evt-text-track-data',
+    ]);
+  });
+
+  test('a [] after the track was turned off is marked apart from a cue end', () => {
+    feed(text('Cue A'), text(), text('Cue B'), { type: 'textTrackOff' });
+    expect(markers()).not.toContain('evt-text-cleared-after-off');
+    feed(text());
+    expect(markers()).toEqual([
+      'evt-text-cleared',
+      'evt-text-cleared-after-off',
+      'evt-text-shown',
+      'evt-text-track-data',
+    ]);
+  });
+
+  test('a [] that follows no text is unpaired: first event or a repeat', () => {
+    feed(text());
+    expect(markers()).toEqual(['evt-text-cleared-unpaired']);
+    eventLog.reset();
+    feed(text('Cue A'), text(), text());
+    expect(markers()).toContain('evt-text-cleared-unpaired');
+  });
+
+  test('turning off with no cue shown clears nothing', () => {
+    feed(text('Cue A'), text(), { type: 'textTrackOff' });
+    expect(markers()).not.toContain('evt-text-cleared-after-off');
+    expect(lines()).toEqual([
+      'onTextTrackDataChanged ["Cue A"]',
+      'onTextTrackDataChanged []',
+      'textTrackOff',
+    ]);
   });
 });
