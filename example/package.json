@@ -14,7 +14,7 @@
     "build:web": "webpack --mode production --config web/webpack.config.js"
   },
   "dependencies": {
-    "@react-native-community/slider": "^4.5.6",
+    "@react-native-community/slider": "^5.2.2",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "^0.84.0",

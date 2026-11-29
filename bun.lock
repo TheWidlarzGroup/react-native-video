@@ -61,7 +61,7 @@
       "name": "react-native-video-example",
       "version": "7.0.0-beta.15",
       "dependencies": {
-        "@react-native-community/slider": "^4.5.6",
+        "@react-native-community/slider": "^5.2.2",
         "@react-native-video/drm": "*",
         "react": "19.2.3",
         "react-dom": "19.2.3",
@@ -937,7 +937,7 @@
 
     "@react-native-community/cli-types": ["@react-native-community/cli-types@20.1.0", "", { "dependencies": { "joi": "^17.2.1" } }, "sha512-D0kDspcwgbVXyNjwicT7Bb1JgXjijTw1JJd+qxyF/a9+sHv7TU4IchV+gN38QegeXqVyM4Ym7YZIvXMFBmyJqA=="],
 
-    "@react-native-community/slider": ["@react-native-community/slider@4.5.7", "", {}, "sha512-WMDDZjNF2Bd8M8TrSqKf5xhM9ikdfCHtSPur64Ow3bB/OVrKufUQZ59NmYdNZNeGPvcHHTsafuYTY8zfZfbchQ=="],
+    "@react-native-community/slider": ["@react-native-community/slider@5.2.2", "", {}, "sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w=="],
 
     "@react-native-video/docs": ["@react-native-video/docs@workspace:docs"],
 
