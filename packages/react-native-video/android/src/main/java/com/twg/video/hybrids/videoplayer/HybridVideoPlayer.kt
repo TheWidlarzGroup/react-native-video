@@ -458,6 +458,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .setLoadControl(loadControl)
       .setLooper(Looper.getMainLooper())
       .setRenderersFactory(renderersFactory)
+      // Media3 1.9 and newer end 10 minutes of buffering with an error. `disableDisconnectError`
+      // waits for the connection for as long as it takes, and the source can change on a living
+      // player, so that limit is off for every source.
+      .setStuckBufferingDetectionTimeoutMs(Int.MAX_VALUE)
       .build()
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout

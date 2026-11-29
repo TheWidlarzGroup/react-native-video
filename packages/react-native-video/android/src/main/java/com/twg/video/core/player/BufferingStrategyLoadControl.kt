@@ -61,10 +61,6 @@ class BufferingStrategyLoadControl(
 
   override fun getAllocator(playerId: PlayerId): Allocator = loadControl.getAllocator(playerId)
 
-  /** The same before Media3 1.9, for an app that resolves an older one: there it is the abstract method. */
-  @Suppress("unused")
-  fun getAllocator(): Allocator = bufferAllocator
-
   override fun onPrepared(playerId: PlayerId) = loadControl.onPrepared(playerId)
 
   override fun onTracksSelected(
