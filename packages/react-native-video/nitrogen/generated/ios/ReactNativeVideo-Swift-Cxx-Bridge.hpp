@@ -48,6 +48,8 @@ namespace margelo::nitro::video { struct NativeDrmParams; }
 namespace margelo::nitro::video { struct NativeExternalSubtitle; }
 // Forward declaration of `OnGetLicensePayload` to properly resolve imports.
 namespace margelo::nitro::video { struct OnGetLicensePayload; }
+// Forward declaration of `PlayerErrorEvent` to properly resolve imports.
+namespace margelo::nitro::video { struct PlayerErrorEvent; }
 // Forward declaration of `Resolution` to properly resolve imports.
 namespace margelo::nitro::video { struct Resolution; }
 // Forward declaration of `SourceType` to properly resolve imports.
@@ -120,6 +122,7 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "NativeDrmParams.hpp"
 #include "NativeExternalSubtitle.hpp"
 #include "OnGetLicensePayload.hpp"
+#include "PlayerErrorEvent.hpp"
 #include "Resolution.hpp"
 #include "SourceType.hpp"
 #include "SubtitleEdgeType.hpp"
@@ -524,26 +527,26 @@ namespace margelo::nitro::video::bridge::swift {
     return Func_void_BandwidthData_Wrapper(std::move(value));
   }
   
-  // pragma MARK: std::function<void(const std::string& /* error */)>
+  // pragma MARK: std::function<void(const PlayerErrorEvent& /* error */)>
   /**
-   * Specialized version of `std::function<void(const std::string&)>`.
+   * Specialized version of `std::function<void(const PlayerErrorEvent&)>`.
    */
-  using Func_void_std__string = std::function<void(const std::string& /* error */)>;
+  using Func_void_PlayerErrorEvent = std::function<void(const PlayerErrorEvent& /* error */)>;
   /**
-   * Wrapper class for a `std::function<void(const std::string& / * error * /)>`, this can be used from Swift.
+   * Wrapper class for a `std::function<void(const PlayerErrorEvent& / * error * /)>`, this can be used from Swift.
    */
-  class Func_void_std__string_Wrapper final {
+  class Func_void_PlayerErrorEvent_Wrapper final {
   public:
-    explicit Func_void_std__string_Wrapper(std::function<void(const std::string& /* error */)>&& func): _function(std::make_unique<std::function<void(const std::string& /* error */)>>(std::move(func))) {}
-    inline void call(std::string error) const noexcept {
+    explicit Func_void_PlayerErrorEvent_Wrapper(std::function<void(const PlayerErrorEvent& /* error */)>&& func): _function(std::make_unique<std::function<void(const PlayerErrorEvent& /* error */)>>(std::move(func))) {}
+    inline void call(PlayerErrorEvent error) const noexcept {
       _function->operator()(error);
     }
   private:
-    std::unique_ptr<std::function<void(const std::string& /* error */)>> _function;
+    std::unique_ptr<std::function<void(const PlayerErrorEvent& /* error */)>> _function;
   } SWIFT_NONCOPYABLE;
-  Func_void_std__string create_Func_void_std__string(void* NON_NULL swiftClosureWrapper) noexcept;
-  inline Func_void_std__string_Wrapper wrap_Func_void_std__string(Func_void_std__string value) noexcept {
-    return Func_void_std__string_Wrapper(std::move(value));
+  Func_void_PlayerErrorEvent create_Func_void_PlayerErrorEvent(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_PlayerErrorEvent_Wrapper wrap_Func_void_PlayerErrorEvent(Func_void_PlayerErrorEvent value) noexcept {
+    return Func_void_PlayerErrorEvent_Wrapper(std::move(value));
   }
   
   // pragma MARK: std::function<void(const onLoadData& /* data */)>
@@ -932,6 +935,28 @@ namespace margelo::nitro::video::bridge::swift {
   }
   inline PromiseHolder<std::string> wrap_std__shared_ptr_Promise_std__string__(std::shared_ptr<Promise<std::string>> promise) noexcept {
     return PromiseHolder<std::string>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::string& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::string&)>`.
+   */
+  using Func_void_std__string = std::function<void(const std::string& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::string& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__string_Wrapper final {
+  public:
+    explicit Func_void_std__string_Wrapper(std::function<void(const std::string& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::string& /* result */)>>(std::move(func))) {}
+    inline void call(std::string result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::string& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__string create_Func_void_std__string(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__string_Wrapper wrap_Func_void_std__string(Func_void_std__string value) noexcept {
+    return Func_void_std__string_Wrapper(std::move(value));
   }
   
   // pragma MARK: std::function<std::shared_ptr<Promise<std::shared_ptr<Promise<std::string>>>>(const OnGetLicensePayload& /* payload */)>

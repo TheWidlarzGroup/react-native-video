@@ -49,6 +49,11 @@ cue 4-6
 cue 6-8
 EOF
 
+# The same cues and one whose time does not fit an integer (valid WebVTT: any number of hours).
+{ cat media/subs/cues.vtt; printf '\n%s\n%s\n' \
+  '99999999999999999999:00:00.000 --> 99999999999999999999:00:02.000' 'never shown'; } \
+  > media/subs/huge-time.vtt
+
 # Multi-audio HLS VOD (audio-track selection): one video rendition and two alternate audio
 # renditions (EXT-X-MEDIA), English = 440 Hz and Spanish = 880 Hz, so they are distinct.
 mkdir -p media/hls-audio
