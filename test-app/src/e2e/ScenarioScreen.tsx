@@ -499,9 +499,16 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
 
   if (scenario === 'mp4-background-loading') {
-    // play() while the load is held: it must not start after the flow has left the app.
+    // play() while the load is held: it must not start after the flow has left the app. How far
+    // it moved since then counts: on a slow machine the load can end before the flow leaves.
+    let leftAt: number | undefined;
     player.addEventListener('onProgress', ({ currentTime }) => {
-      if (AppState.currentState === 'background' && currentTime > 0.5) {
+      if (AppState.currentState !== 'background') {
+        leftAt = undefined;
+        return;
+      }
+      leftAt ??= currentTime;
+      if (currentTime - leftAt > 0.5) {
         eventLog.handle({ type: 'progressInBackground', currentTime });
       }
     });

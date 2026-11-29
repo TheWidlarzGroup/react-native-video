@@ -257,6 +257,11 @@ object VideoManager : LifecycleEventListener {
     }
   }
 
+  // Not isPlaying: it is false while the player buffers, and the video would start on its own
+  // once it has data.
+  private fun isToldToPlay(player: HybridVideoPlayer): Boolean =
+    player.player.playWhenReady && player.player.playbackState != Player.STATE_ENDED
+
   private fun onAppEnterBackground() {
     // Keep the PiP video playing, but still auto-pause every other non-background player. If no
     // PiP player is designated yet (auto-enter can race it), pause nothing rather than risk it.
@@ -273,11 +278,7 @@ object VideoManager : LifecycleEventListener {
         return@forEach
       }
 
-      // Not isPlaying: it is false while the player buffers, and the video would start in the
-      // background once it has data.
-      val isToldToPlay = player.player.playWhenReady &&
-        player.player.playbackState != Player.STATE_ENDED
-      if (!player.playInBackground && isToldToPlay) {
+      if (!player.playInBackground && isToldToPlay(player)) {
         player.wasAutoPaused = true
         player.pause()
       }
@@ -304,8 +305,8 @@ object VideoManager : LifecycleEventListener {
       // Skip the player that is used for the PiP view
       if (player == pipPlayer) return@forEach
 
-      // Pause only if it is currently playing
-      if (player.isPlaying && player.mixAudioMode != MixAudioMode.MIXWITHOTHERS) {
+      // Pause only if it is playing or about to
+      if (isToldToPlay(player) && player.mixAudioMode != MixAudioMode.MIXWITHOTHERS) {
         player.pause()
         playersPausedForPip.add(player)
         val ids = players[player]?.toList()
