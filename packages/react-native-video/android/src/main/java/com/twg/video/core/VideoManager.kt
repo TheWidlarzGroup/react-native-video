@@ -14,6 +14,8 @@ import com.twg.video.core.utils.PictureInPictureUtils
 import com.twg.video.core.utils.Threading.runOnMainThreadSync
 import com.twg.video.view.VideoView
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 @OptIn(UnstableApi::class)
 object VideoManager : LifecycleEventListener {
@@ -21,11 +23,13 @@ object VideoManager : LifecycleEventListener {
   
   // nitroId -> weak VideoView
   private val views = mutableMapOf<Int, WeakReference<VideoView>>()
-  // player -> list of nitroIds of views that are using this player
-  private val players = mutableMapOf<HybridVideoPlayer, MutableList<Int>>()
+  // player -> list of nitroIds of views that are using this player. Held weakly: a player that JS
+  // dropped without release() must not stay alive here (its native player is then released, see
+  // DroppedPlayerCleaner). Main thread only.
+  private val players = WeakHashMap<HybridVideoPlayer, MutableList<Int>>()
 
   // Keep track of players that were paused due to PiP so that they can be resumed later
-  private val playersPausedForPip = mutableSetOf<HybridVideoPlayer>()
+  private val playersPausedForPip: MutableSet<HybridVideoPlayer> = Collections.newSetFromMap(WeakHashMap())
 
   private var currentPipVideoView: WeakReference<VideoView>? = null
 
