@@ -39,6 +39,8 @@ export const videoCache = {
   calls: [] as [string, ...unknown[]][],
   size: 0,
   removed: true,
+  // What every method throws before it makes its promise.
+  throws: null as unknown,
 };
 
 export const player = {
@@ -79,6 +81,7 @@ export function resetNativeMocks() {
   videoCache.calls = [];
   videoCache.size = 0;
   videoCache.removed = true;
+  videoCache.throws = null;
 }
 
 export type FakeEmitter = {
@@ -207,20 +210,26 @@ mock.module('react-native-nitro-modules', () => ({
       }
       if (name === 'VideoCacheManager') {
         videoCache.created++;
+        const call = (...args: [string, ...unknown[]]) => {
+          if (videoCache.throws) throw videoCache.throws;
+          videoCache.calls.push(args);
+        };
         return {
-          setMaxSize: async (bytes: number) => {
-            videoCache.calls.push(['setMaxSize', bytes]);
+          setMaxSize: (bytes: number) => {
+            call('setMaxSize', bytes);
+            return Promise.resolve();
           },
-          getSize: async () => {
-            videoCache.calls.push(['getSize']);
-            return videoCache.size;
+          getSize: () => {
+            call('getSize');
+            return Promise.resolve(videoCache.size);
           },
-          clear: async () => {
-            videoCache.calls.push(['clear']);
+          clear: () => {
+            call('clear');
+            return Promise.resolve();
           },
-          remove: async (uri: string, headers?: Record<string, string>) => {
-            videoCache.calls.push(['remove', uri, headers]);
-            return videoCache.removed;
+          remove: (uri: string, headers?: Record<string, string>) => {
+            call('remove', uri, headers);
+            return Promise.resolve(videoCache.removed);
           },
         };
       }

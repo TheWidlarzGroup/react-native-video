@@ -138,7 +138,7 @@ import {
   setVideoCacheSizeAsync,
 } from 'react-native-video';
 
-// When the app starts: the limit is not stored between launches.
+// When the app starts, before the first player: the limit is not stored between launches.
 await setVideoCacheSizeAsync(200 * 1024 * 1024); // 200 MB
 
 const bytes = await getVideoCacheSizeAsync();
@@ -160,7 +160,9 @@ await removeFromVideoCacheAsync({
 | `clearVideoCacheAsync()` | Removes every file except those a player is reading or downloading right now. |
 | `removeFromVideoCacheAsync(source)` | Removes the file of one source. Pass the source as you gave it to the player: the file is found by `uri` and `headers`, as during playback. A string is a `uri` without headers. Resolves `true` when a file was removed. |
 
-All four work while players exist and never fail because of them. Files in use are kept: `clearVideoCacheAsync` leaves them behind, `removeFromVideoCacheAsync` resolves `false` for them, and the limit evicts them only once they are free. To empty the cache completely, release the players first (unmount them, or `replaceSourceAsync(null)`).
+A limit above the default has to be set before the first player with `shouldCache` is created, for example at the top of your entry file. The cache is trimmed to the limit of the moment it is first used.
+
+All four work while players exist and never fail because of them. Files in use are kept: `clearVideoCacheAsync` leaves them behind and `removeFromVideoCacheAsync` resolves `false` for them. The limit evicts files in use only once they are free on iOS, and right away on Android, where playback goes on and loads what it has not read yet from the network. To empty the cache completely, release the players first (unmount them, or `replaceSourceAsync(null)`).
 
 The platforms differ in what counts as "in use" and in when a download shows up in the size:
 
