@@ -1,7 +1,11 @@
-# Compiles the library for iOS with Xcode 16, the oldest Xcode apps still build with.
-# The E2E gate builds on macos-26 only, and #5147 merged with a Swift expression that
-# Xcode 26 accepts and Xcode 16.1 rejects ("type of expression is ambiguous"). Nothing
-# caught it until someone built master on an older Mac.
+# Builds the test app for iOS in Release with the oldest supported Xcode: 16.4, the minimum of
+# Nitro Modules (https://nitro.margelo.com/docs/minimum-requirements). The E2E gate builds
+# Debug on newer Xcode only, and two kinds of breakage showed up only on an older one:
+# - #5147 merged with a Swift expression that Xcode 26 accepts and Xcode 16.1 rejects
+#   ("type of expression is ambiguous");
+# - Release (-O) on Xcode 16.1 crashes the Swift compiler while specializing the C++ interop
+#   code (std::vector<std::string>), while Debug (-Onone) builds fine, so this job builds
+#   Release: Debug would hide that kind of failure.
 #
 # Build only, no simulator and no Maestro: the E2E gate already runs the app. The macOS
 # job starts only when the pull request touches what the iOS build compiles, so a
@@ -28,8 +32,9 @@ permissions:
   contents: read
 
 env:
-  # Present on the macos-15 image next to 16.0, 16.2, 16.3 and 16.4 (the default).
-  XCODE_APP: /Applications/Xcode_16.1.app
+  # Selected explicitly, so a change of the image's default Xcode does not move the job.
+  # The macos-15 image (20260824.0482.1) has 16.0 to 16.4 (16.4 the default) and 26.x.
+  XCODE_APP: /Applications/Xcode_16.4.app
   RN_VERSION: '0.77'
 
 jobs:
@@ -72,7 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select Xcode 16.1
+      - name: Select Xcode 16.4
         run: |
           set -euo pipefail
           if [ ! -d "$XCODE_APP" ]; then
@@ -96,8 +101,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: test-app/ios/Pods
-          key: pods-xcode16.1-rn${{ env.RN_VERSION }}-${{ hashFiles('test-app/ios/Podfile.lock') }}
-          restore-keys: pods-xcode16.1-rn${{ env.RN_VERSION }}-
+          key: pods-xcode16.4-rn${{ env.RN_VERSION }}-${{ hashFiles('test-app/ios/Podfile.lock') }}
+          restore-keys: pods-xcode16.4-rn${{ env.RN_VERSION }}-
 
       - name: Install pods
         run: |
@@ -110,16 +115,19 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build
-          key: deriveddata-xcode16.1-rn${{ env.RN_VERSION }}-${{ hashFiles('test-app/ios/Podfile.lock', 'test-app/ios/Podfile', 'test-app/app.json', 'test-app/rnv-e2e-plugin.mjs', 'packages/react-native-video/ios/**', 'packages/react-native-video/nitrogen/generated/ios/**', 'packages/react-native-video/nitrogen/generated/shared/**', 'packages/react-native-video/cpp/**') }}
-          restore-keys: deriveddata-xcode16.1-rn${{ env.RN_VERSION }}-
+          key: deriveddata-xcode16.4-release-rn${{ env.RN_VERSION }}-${{ hashFiles('test-app/ios/Podfile.lock', 'test-app/ios/Podfile', 'test-app/app.json', 'test-app/rnv-e2e-plugin.mjs', 'packages/react-native-video/ios/**', 'packages/react-native-video/nitrogen/generated/ios/**', 'packages/react-native-video/nitrogen/generated/shared/**', 'packages/react-native-video/cpp/**') }}
+          restore-keys: deriveddata-xcode16.4-release-rn${{ env.RN_VERSION }}-
 
       # A generic destination: nothing is installed or run, so no simulator has to boot.
+      # Release, so the optimizer runs (see the top of this file). arm64 only: Release builds
+      # every simulator architecture otherwise, which doubles the time for no extra coverage.
       # pipefail: without it xcbeautify's exit code would mask a failed xcodebuild.
-      - name: Build for simulator with Xcode 16.1
+      - name: Build Release for simulator with Xcode 16.4
         run: |
           set -euo pipefail
           xcodebuild -workspace test-app/ios/RNVideoE2E.xcworkspace \
-            -scheme RNVideoE2E -configuration Debug -sdk iphonesimulator \
+            -scheme RNVideoE2E -configuration Release -sdk iphonesimulator \
             -derivedDataPath build \
             -destination "generic/platform=iOS Simulator" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             build | xcbeautify --quiet
