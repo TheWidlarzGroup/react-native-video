@@ -1,27 +1,32 @@
 # A video that was told to play and is still loading when the user leaves the app does not start
 # in the background (no playInBackground); it starts once the app is back. The fixture server
 # holds the clip for 8 s, so the app is left long before there is anything to play.
+# Android only: iOS suspends the app, and a connection held open meanwhile can fail there.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:
     file: ../shared/open-scenario.yaml
     env:
       SCENARIO: mp4-background-loading
-- pressKey: Home
-- extendedWaitUntil:
-    visible:
-      id: "evt-progress-in-background"
-    timeout: 13000
-    optional: true            # a pause: the app is not on screen
-- launchApp:
-    stopApp: false
-- extendedWaitUntil:
-    visible:
-      id: "evt-progress-gt-2s"
-    timeout: 25000            # generous: emulator software decoder cold start
-- assertNotVisible:
-    id: "evt-progress-in-background"
-- assertNotVisible:
-    id: "evt-onError"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - extendedWaitUntil:
+          visible:
+            id: "evt-progress-in-background"
+          timeout: 13000
+          optional: true            # a pause: the app is not on screen
+      - launchApp:
+          stopApp: false
+      - extendedWaitUntil:
+          visible:
+            id: "evt-progress-gt-2s"
+          timeout: 25000            # generous: emulator software decoder cold start
+      - assertNotVisible:
+          id: "evt-progress-in-background"
+      - assertNotVisible:
+          id: "evt-onError"
