@@ -14,8 +14,30 @@ import Foundation
 enum HLSStartTime {
   private static let tsPacketSize = 188
   private static let readLimit = 256 * 1024
+  /// The subtitle file waits for the start, so a slow server must not hold it back for long.
+  private static let timeout: UInt64 = 5_000_000_000
 
+  /// `nil` when the start cannot be read, or not in time.
   static func firstPresentationTime(
+    manifestURL: URL,
+    manifestContent: String,
+    headers: [String: String]
+  ) async -> Double? {
+    await withTaskGroup(of: Double?.self) { group in
+      group.addTask {
+        await read(manifestURL: manifestURL, manifestContent: manifestContent, headers: headers)
+      }
+      group.addTask {
+        try? await Task.sleep(nanoseconds: timeout)
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
+    }
+  }
+
+  private static func read(
     manifestURL: URL,
     manifestContent: String,
     headers: [String: String]
@@ -83,11 +105,19 @@ enum HLSStartTime {
   {
     var request = URLRequest(url: url, headers: headers)
     request.setValue("bytes=0-\(limit - 1)", forHTTPHeaderField: "Range")
-    let (data, response) = try await URLSession.shared.data(for: request)
+    // A server may ignore Range and send the whole segment, so stop reading at the limit
+    let (stream, response) = try await URLSession.shared.bytes(for: request)
+    defer { stream.task.cancel() }
     guard let http = response as? HTTPURLResponse, 200...299 ~= http.statusCode else {
       throw CancellationError()
     }
-    return data.prefix(limit)
+    var data = Data()
+    data.reserveCapacity(limit)
+    for try await byte in stream {
+      data.append(byte)
+      if data.count == limit { break }
+    }
+    return data
   }
 
   // MARK: - MPEG-TS

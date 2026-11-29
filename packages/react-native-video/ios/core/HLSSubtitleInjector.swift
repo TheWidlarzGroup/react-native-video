@@ -8,8 +8,11 @@ class HLSSubtitleInjector: NSObject {
   // The source's headers, for every request made for it (e.g. auth cookies)
   private let headers: [String: String]
   private var modifiedManifestContent: String?
+  private var originalManifestContent: String?
   // Where the stream's own timeline starts, read once from its first segment (see HLSStartTime).
   // `nil` inside means it could not be read; then the subtitles keep their own times.
+  // Started when a subtitle track is first loaded, so a source whose subtitles are not shown
+  // makes no extra request while it starts.
   private var streamStartTask: Task<Double?, Never>?
   private let stateLock = NSLock()
   private static let customScheme = "rnv-hls"
@@ -27,6 +30,10 @@ class HLSSubtitleInjector: NSObject {
     self.externalSubtitles = externalSubtitles
     self.headers = headers
     super.init()
+  }
+
+  deinit {
+    streamStartTask?.cancel()
   }
 
   func createModifiedAsset() -> AVURLAsset {
@@ -55,7 +62,7 @@ class HLSSubtitleInjector: NSObject {
 
     let originalContent = try await HLSManifestParser.downloadManifest(
       from: originalManifestUrl, headers: headers)
-    startReadingStreamStart(manifestContent: originalContent)
+    stateLock.withLock { originalManifestContent = originalContent }
     let modifiedContent = try modifyM3U8Content(
       originalContent,
       with: externalSubtitles
@@ -64,23 +71,18 @@ class HLSSubtitleInjector: NSObject {
     return modifiedContent
   }
 
-  private func startReadingStreamStart(manifestContent: String) {
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    guard streamStartTask == nil else { return }
-    let url = originalManifestUrl
-    let headers = headers
-    streamStartTask = Task {
-      await HLSStartTime.firstPresentationTime(
-        manifestURL: url, manifestContent: manifestContent, headers: headers)
+  private func streamStart() -> Task<Double?, Never>? {
+    stateLock.withLock {
+      if streamStartTask == nil, let content = originalManifestContent {
+        let url = originalManifestUrl
+        let headers = headers
+        streamStartTask = Task {
+          await HLSStartTime.firstPresentationTime(
+            manifestURL: url, manifestContent: content, headers: headers)
+        }
+      }
+      return streamStartTask
     }
-  }
-
-  private func streamStart() async -> Double? {
-    stateLock.lock()
-    let task = streamStartTask
-    stateLock.unlock()
-    return await task?.value ?? nil
   }
 
   private func modifyM3U8Content(
@@ -337,6 +339,9 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
           throw SourceError.invalidUri(uri: "Invalid subtitle URI: \(subtitle.uri)").error()
         }
 
+        // Read while the subtitle file downloads
+        let streamStartTask = streamStart()
+
         let (vttData, response) = try await URLSession.shared.data(
           for: URLRequest(url: subtitleURL, headers: headers))
 
@@ -359,7 +364,7 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
         // take a subtitle segment from the resource loader. A file with its own map, or a stream
         // whose start could not be read, keeps the app's URL.
         var segmentURI = subtitle.uri
-        if !vttString.contains("X-TIMESTAMP-MAP"), let start = await self.streamStart() {
+        if !vttString.contains("X-TIMESTAMP-MAP"), let start = await streamStartTask?.value {
           let mapped = HLSStartTime.webVTT(vttString, startingAt: start)
           segmentURI = "data:text/vtt;base64," + Data(mapped.utf8).base64EncodedString()
         }
