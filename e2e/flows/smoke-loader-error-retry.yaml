@@ -2,6 +2,9 @@
 # (replaceSourceAsync). The loader went away for the failure, comes back for the new load
 # and goes away again once that load shows its video. Opens the mp4 scenario first, as
 # smoke-loader-error.yaml does (cold-launch gotcha in e2e/CONTEXT.md).
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -25,12 +28,12 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-loader-back"
-    timeout: 10000
+    timeout: 30000
 - extendedWaitUntil:
     visible:
       id: "evt-onLoad"
-    timeout: 20000
+    timeout: 50000
 - extendedWaitUntil:
     visible:
       id: "evt-loader-back-hidden"
-    timeout: 10000
+    timeout: 60000
