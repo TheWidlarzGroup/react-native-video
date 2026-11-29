@@ -49,7 +49,7 @@ Names marked **†** are not in `7.0.0-beta.15`; they come with the release afte
 Order: app entry (DRM `enable()`), shared wrapper components, then screens. In each file:
 
 1. `source` → the config argument of `useVideoPlayer` (the Source table).
-2. Props that are constant → the `setup` callback. Props driven by state → a `useEffect` (see Recipes).
+2. Props that are constant → the `setup` callback (or an effect above the one that calls `play()`, see "Setup callback" below). Props driven by state → a `useEffect` (see Recipes).
 3. Event props → `useEvent(player, …)`; fullscreen and Picture-in-Picture events stay props, on `VideoView`.
 4. View props and the ref → `VideoView` and `VideoViewRef`.
 5. Ref methods → the player, or the view ref.
@@ -75,10 +75,12 @@ Finish with a report to the user: (1) the files changed, (2) the behavior change
 | Autoplay | Plays once loaded unless `paused` is set. | Stays paused until `player.play()`. A `<Video>` without `paused` needs `play()` in the setup callback. |
 | No source | `source` may be `undefined` or an empty object. | `useVideoPlayer` needs a source with a `uri`; an empty one throws. Render the player component only when there is one. |
 | Changing the source | Change the prop. | A changed argument (compared with `JSON.stringify`) gives a **new player**, and setup runs again. `player.replaceSourceAsync(source)` keeps the player. `replaceSourceAsync(null)` releases it: don't use it as "stop". |
+| Values that change during playback | `maxBitRate` and `bufferConfig` can change on a playing video. | They are part of the config, so a value that follows state (a smaller buffer for inactive feed items) makes a new player and loads the video again. Keep the config constant; to limit the quality of a live player use `selectVideoTrack()`. |
+| Setup callback | - | It runs when the load starts, which can be **after** the first effects. Set what must be in place before playback (`mixAudioMode`, `ignoreSilentSwitchMode`, …) where you call `play()`: both in setup, or both in effects, in that order. |
 | Functions in the source | Read again on every change. | `JSON.stringify` drops functions, so a new `getLicense` alone doesn't give a new player and the first one stays in use. Read changing values (a token) from a ref, or make something serializable in the config change too. |
 | Errors | Only `onError`. | `play()`, `pause()`, `seekTo()`, … **throw** when the player has no `onError` listener. Add `useEvent(player, 'onError', …)` to every player. `replaceSourceAsync()`, `preload()` and `initialize()` also reject: handle the promise. |
 | `rate` on iOS | Doesn't start a paused video. | Setting `player.rate` above 0 starts playback. Set it only together with `play()`. |
-| End of a looped video | `onEnd` on every pass. | `onEnd` on every pass on iOS, never on Android. |
+| End of a looped video | `onEnd` on every pass on iOS, usually only on the first one on Android. | `onEnd` on every pass on iOS, never on Android. |
 | Event payloads | Always an object. | Often a plain value (the Events table). |
 | Text of an error | `e.error.errorString`, `e.error.localizedDescription` | `error.message`; compare `error.code`. |
 | Android buffer | `minBufferMs` and `maxBufferMs` default to 50000. | 5000 and 10000. Set `bufferConfig` if the app relied on the larger buffer. |
