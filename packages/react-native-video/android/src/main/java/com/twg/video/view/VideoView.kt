@@ -56,9 +56,11 @@ class VideoView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
   var hybridPlayer: HybridVideoPlayer? = null
     set(value) {
-      // Clear the SurfaceView when player is about to be set to null
-      if (value == null && field != null) {
-        VideoManager.removeViewFromPlayer(this, field!!)
+      // The view leaves the previous player, also when it takes another one: a player must not be
+      // handed back to a view that shows another player, nor clear it when it is released.
+      val previous = field
+      if (previous != null && previous !== value) {
+        VideoManager.removeViewFromPlayer(this, previous)
       }
 
       field = value
@@ -617,11 +619,16 @@ class VideoView @JvmOverloads constructor(
     }
   }
 
+  // Set while the view is off the window. A view can come back (a covered screen, a clipped
+  // list row), and VideoManager must know it again then.
+  private var unregisteredOnDetach = false
+
   // -------- View Lifecycle Methods --------
   override fun onDetachedFromWindow() {
     removePipHelper()
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
+    unregisteredOnDetach = true
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       PictureInPictureUtils.safeSetPictureInPictureParams(
@@ -633,6 +640,11 @@ class VideoView @JvmOverloads constructor(
   }
 
   override fun onAttachedToWindow() {
+    // The first time, setting nitroId registers the view.
+    if (unregisteredOnDetach) {
+      unregisteredOnDetach = false
+      VideoManager.registerView(this)
+    }
     hybridPlayer?.movePlayerToVideoView(this)
     setupPipHelper()
     super.onAttachedToWindow()
