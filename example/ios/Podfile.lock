@@ -1,6 +1,5 @@
 PODS:
   - FBLazyVector (0.84.1)
-  - GoogleAds-IMA-iOS-SDK (3.33.0)
   - hermes-engine (250829098.0.9):
     - hermes-engine/Pre-built (= 250829098.0.9)
   - hermes-engine/Pre-built (250829098.0.9)
@@ -1855,7 +1854,6 @@ PODS:
     - ReactNativeDependencies
   - ReactNativeDependencies (0.84.1)
   - ReactNativeVideo (7.0.0-beta.15):
-    - GoogleAds-IMA-iOS-SDK (~> 3.33)
     - hermes-engine
     - NitroModules
     - RCTRequired
@@ -1984,10 +1982,6 @@ DEPENDENCIES:
   - ReactNativeVideo (from `../../node_modules/react-native-video`)
   - "ReactNativeVideoDrm (from `../../node_modules/@react-native-video/drm`)"
   - Yoga (from `../../node_modules/react-native/ReactCommon/yoga`)
-
-SPEC REPOS:
-  trunk:
-    - GoogleAds-IMA-iOS-SDK
 
 EXTERNAL SOURCES:
   FBLazyVector:
@@ -2148,7 +2142,6 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   FBLazyVector: e97c19a5a442429d1988f182a1940fb08df514da
-  GoogleAds-IMA-iOS-SDK: 3ded22b764c34813ede69005fefd270afc3576ee
   hermes-engine: e655178e7f4aca5e99e910cac22c1bc74f085e9b
   NitroModules: ec21cb1645a10e601f38f1491454effe5cd2d239
   RCTDeprecation: af44b104091a34482596cd9bd7e8d90c4e9b4bd7
@@ -2226,6 +2219,6 @@ SPEC CHECKSUMS:
   ReactNativeVideoDrm: 06f57e5db1c52bac3d74275c3ef2bf860554ed5c
   Yoga: c0b3f2c7e8d3e327e450223a2414ca3fa296b9a2
 
-PODFILE CHECKSUM: 50e19126ece9fd7012493ebd04867cd24ad4de48
+PODFILE CHECKSUM: 1177134c445d369b796f4da8b26c4dc15af43340
 
 COCOAPODS: 1.15.2

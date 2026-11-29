@@ -95,7 +95,7 @@ android {
     }
     // Required by androidx.media3:media3-exoplayer-ima (the Google IMA SDK, >= 3.38,
     // declares coreLibraryDesugaringEnabled in its AAR metadata). Any app that builds
-    // react-native-video with RNVideo_useExoplayerIma=true needs this too.
+    // react-native-video with RNVideo_useExoplayerIma=true needs this too (harmless when it is off).
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_1_8
