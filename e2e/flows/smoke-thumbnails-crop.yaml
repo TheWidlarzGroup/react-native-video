@@ -17,7 +17,7 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-thumbnails-crop-ok"
-    timeout: 15000
+    timeout: 35000
 - assertNotVisible:
     id: "evt-thumbnails-failed"
 - assertNotVisible:

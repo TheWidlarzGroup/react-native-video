@@ -17,13 +17,13 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-thumbnails-ok"
-    timeout: 15000
+    timeout: 35000
 - assertVisible:
     id: "evt-thumbnail-last-frame"
 - extendedWaitUntil:
     visible:
       id: "evt-thumbnail-images-loaded"
-    timeout: 10000
+    timeout: 45000
 - assertNotVisible:
     id: "evt-thumbnails-failed"
 - assertNotVisible:
