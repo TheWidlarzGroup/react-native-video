@@ -16,7 +16,7 @@ return <VideoView player={player} controls style={{ flex: 1 }} />;
 
 ## Requirements
 
-- React Native **≥ 0.84**, `react-native-nitro-modules` **≥ 0.35** (peer dep), iOS **15.1+**, Android **7+** (API 24; the library's `minSdkVersion` is 24).
+- React Native **≥ 0.84**, `react-native-nitro-modules` **≥ 0.37.2** (peer dep), iOS **15.1+**, Android **7+** (API 24; the library's `minSdkVersion` is 24).
 - **New Architecture only**; the Old Architecture is not supported (v6 is the option for apps still on it).
 - Web is a parallel implementation over video.js v10; native-only options are no-ops there.
 
