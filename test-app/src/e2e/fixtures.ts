@@ -25,6 +25,8 @@ export let FIXTURE_BASE = fixtureBase(DEFAULT_FIXTURE_PORT);
 
 // Every source `fixture()` has handed out, so `setFixturePort` can move them too.
 const fixtureSources: VideoConfig[] = [];
+// The same for the external subtitle files of the subtitle scenarios.
+const subtitleFiles: { uri: string }[] = [];
 
 // mp4-cache: a token per app launch, so the fixture server can cut off exactly this source
 // (`/__go-offline?token=`), and a fresh launch (cleared app data, empty cache) starts online.
@@ -51,6 +53,21 @@ const heldFixture = (path: string, holdMs: number): VideoConfig =>
   fixture(
     `${path}?hold=${holdMs}&holdId=${Date.now()}-${Math.round(Math.random() * 1e9)}`
   );
+
+// An HLS fixture with one external subtitle track, cues.vtt unless another file is named.
+const withExternalSubtitles = (
+  path: string,
+  file = 'cues.vtt'
+): VideoConfig => {
+  const subtitle = {
+    uri: `${FIXTURE_BASE}/subs/${file}`,
+    label: 'English',
+    language: 'en',
+    type: 'vtt' as const,
+  };
+  subtitleFiles.push(subtitle);
+  return { ...fixture(path), externalSubtitles: [subtitle] };
+};
 
 // Built for the default port; `setFixturePort` moves every entry when a run uses another
 // one, so `SCENARIO_SOURCES[name]` and `scenarioSource(name)` give the same source.
@@ -82,6 +99,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-release-mid-playback': fixture('short.mp4'),
   'mp4-progress-1s': fixture('short.mp4'),
   'mp4-external-screen': fixture('short.mp4'),
+  'mp4-props-before-init': fixture('short.mp4'),
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
@@ -118,6 +136,14 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
+  'mp4-seek-events': fixture('short.mp4'),
+  'mp4-seek-edges': fixture('short.mp4'),
+  'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
+  'mp4-seek-before-load': fixture('short.mp4'),
+  // Held, so the seek lands while the player cannot know the duration yet. A local file
+  // reports its duration before onLoad on iOS, and the seek is then clamped already.
+  'mp4-seek-before-load-held': heldFixture('short.mp4', 2000),
+  'mp4-seek-newer-before-ready': heldFixture('short.mp4', 2000),
   'mp4-external-subs': {
     ...fixture('short.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
@@ -154,6 +180,12 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ],
   },
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
+  'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
+  'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),
+  'hls-subs-huge-time': withExternalSubtitles(
+    'hls/index.m3u8',
+    'huge-time.vtt'
+  ),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)
@@ -173,7 +205,7 @@ export function setFixturePort(port: number) {
   if (base === FIXTURE_BASE) return;
 
   rebaseFixtureSources(
-    [...fixtureSources, ...Object.values(SCENARIO_SOURCES)],
+    [...fixtureSources, ...Object.values(SCENARIO_SOURCES), ...subtitleFiles],
     FIXTURE_BASE,
     base
   );

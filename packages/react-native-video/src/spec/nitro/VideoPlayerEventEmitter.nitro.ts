@@ -2,10 +2,10 @@ import type { HybridObject } from 'react-native-nitro-modules';
 import type {
   AudioTrackChangeData,
   BandwidthData,
-  onLoadData,
-  onPlaybackStateChangeData,
-  onProgressData,
-  onVolumeChangeData,
+  OnLoadData,
+  OnPlaybackStateChangeData,
+  OnProgressData,
+  OnVolumeChangeData,
   SourceType,
   TimedMetadata,
   VideoTrackChangeData,
@@ -18,8 +18,16 @@ import type { VideoPlayerEvents } from '../../core/types/Events';
 
 import type { VideoPlayerSource } from './VideoPlayerSource.nitro';
 
+// Nitrogen names the generated structs (and their files, `onLoadData.hpp`, `JonLoadData.hpp`)
+// after the interface. The public types are PascalCase (`OnLoadData`); these keep the
+// native names, so the generated code and the native code that uses it stay as they are.
+export interface onLoadData extends OnLoadData {}
+export interface onPlaybackStateChangeData extends OnPlaybackStateChangeData {}
+export interface onProgressData extends OnProgressData {}
+export interface onVolumeChangeData extends OnVolumeChangeData {}
+
 /**
- * Native payload of `onLoadStart`. Same shape as the public `onLoadStartData`, but `source`
+ * Native payload of `onLoadStart`. Same shape as the public `OnLoadStartData`, but `source`
  * is the hybrid `VideoPlayerSource`, which is what the native side passes. The public type
  * declares `VideoPlayerSourceBase`, and nitrogen would generate a plain struct for it.
  */
@@ -30,6 +38,17 @@ export interface onLoadStartData {
 
 export interface ListenerSubscription {
   remove(): void;
+}
+
+/**
+ * An asynchronous native error, as the native player reports it to `onError` listeners.
+ * The JS player turns it into a `VideoRuntimeError`.
+ */
+export interface PlayerErrorEvent {
+  /** The error code, e.g. `player/playback-failed`. */
+  code: string;
+  /** What went wrong, as the native player describes it. */
+  message: string;
 }
 
 export interface VideoPlayerEventEmitter extends HybridObject<{
@@ -96,11 +115,13 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * Adds a listener for asynchronous native errors (e.g. a source that fails to load,
    * or playback that fails later). Delivered to JS as the `onError` event.
    * @see {@link VideoPlayerEvents.onError}
-   * @param listener - The listener to add. It receives the error encoded as
-   * `{%@<code>::<message>@%}`, the same format as errors thrown by native methods.
+   * @param listener - The listener to add. It receives the error's code and message as
+   * separate fields (errors thrown by native methods still carry them encoded in the message).
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnErrorListener(listener: (error: string) => void): ListenerSubscription;
+  addOnErrorListener(
+    listener: (error: PlayerErrorEvent) => void
+  ): ListenerSubscription;
 
   /**
    * Adds a listener for the `onExternalPlaybackChange` event.
