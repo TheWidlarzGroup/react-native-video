@@ -1918,6 +1918,12 @@ describe('text tracks', () => {
     ]);
   });
 
+  test('a chosen text track that goes off on its own has its marker', () => {
+    feed({ type: 'textTrackLost' });
+    expect(markers()).toEqual(['evt-text-track-lost']);
+    expect(lines()).toEqual(['text track lost']);
+  });
+
   test('the default kept after play() marks evt-default-text-track-kept; a dropped one does not', () => {
     feed({ type: 'textTrackAfterPlay', language: null });
     expect(markers()).not.toContain('evt-default-text-track-kept');

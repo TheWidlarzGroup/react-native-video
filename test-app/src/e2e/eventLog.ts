@@ -191,6 +191,7 @@ export const MARKER_IDS = [
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
   'evt-default-text-track-dropped', // ...or no longer the default's language then
   'evt-text-track-report-matches', // ...and the last onTrackChange said the same
+  'evt-text-track-lost', // onTrackChange none after hls-external-subtitles-select chose the track
   'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
@@ -339,7 +340,9 @@ export type PlayerEvent =
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
-  | { type: 'subtitleSelectionLost' };
+  | { type: 'subtitleSelectionLost' }
+  // hls-external-subtitles-select: the chosen track went off though the scenario did not ask.
+  | { type: 'textTrackLost' };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -1298,6 +1301,11 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'textTrackLost':
+      mark('evt-text-track-lost');
+      append('text track lost');
       return;
 
     case 'textTrackOff':
