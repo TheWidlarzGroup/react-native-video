@@ -371,17 +371,18 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// AVFoundation's automatic media selection is off for `item` since a `selectTextTrack`.
   /// It applies its own criteria up to some tens of milliseconds after playback starts, when
   /// the choice above has already been seen playing, and would turn it off for good. Off only
-  /// until playback has run for `automaticSelectionHoldSeconds`: a choice made in the native
-  /// controls meanwhile stays, and `selectMediaOptionAutomatically` needs it on.
+  /// from when the item is ready until playback has run for `automaticSelectionHoldSeconds`: a
+  /// choice made in the native controls meanwhile stays, and `selectMediaOptionAutomatically`
+  /// needs it on.
   private struct AutomaticSelectionHold {
     weak var item: AVPlayerItem?
-    /// Item time at which playback was first seen running.
-    var runningFrom: Double?
+    /// When playback was seen running, nil while it does not run.
+    var playingSince: CFTimeInterval?
     /// `selectAudioTrack` asked for the automatic audio track meanwhile.
     var automaticAudioRequested = false
   }
   private var automaticSelectionHold: AutomaticSelectionHold?
-  private static let automaticSelectionHoldSeconds: Double = 1
+  private static let automaticSelectionHoldSeconds: CFTimeInterval = 1
 
   private func selectLegibleOption(
     _ option: AVMediaSelectionOption?,
@@ -394,7 +395,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       automaticAudioRequested: automaticSelectionHold?.automaticAudioRequested ?? false
     )
     pendingLegibleSelectionLock.unlock()
-    player.appliesMediaSelectionCriteriaAutomatically = false
+    applyAutomaticSelectionHold(to: item)
     item.select(option, in: group)
     pendingLegibleSelectionLock.lock()
     pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
@@ -424,6 +425,17 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
   }
 
+  /// Only for a ready item: before that AVFoundation picks the audio track by the system language.
+  /// Called by `selectTextTrack`, and from the `.readyToPlay` hook for a choice made earlier.
+  func applyAutomaticSelectionHold(to item: AVPlayerItem) {
+    pendingLegibleSelectionLock.lock()
+    let isHeld = automaticSelectionHold?.item === item
+    pendingLegibleSelectionLock.unlock()
+    if isHeld, item.status == .readyToPlay {
+      player.appliesMediaSelectionCriteriaAutomatically = false
+    }
+  }
+
   /// Main thread. Turns AVFoundation's automatic media selection on again once playback has run
   /// with the choice from `selectTextTrack`, or (`force`) when its item is being replaced.
   func releaseAutomaticSelectionHold(force: Bool = false) {
@@ -434,15 +446,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     let item = player.currentItem
     if !force, let item, item === hold.item {
-      let now = item.currentTime().seconds
-      guard player.timeControlStatus == .playing, now.isFinite else {
+      guard player.timeControlStatus == .playing else {
+        automaticSelectionHold?.playingSince = nil
         pendingLegibleSelectionLock.unlock()
         return
       }
-      let from = hold.runningFrom ?? now
-      // A seek back counts as having run.
-      if now >= from, now - from < Self.automaticSelectionHoldSeconds {
-        automaticSelectionHold?.runningFrom = from
+      // Not the item's time: a seek would end it at once.
+      let now = CACurrentMediaTime()
+      let since = hold.playingSince ?? now
+      if now - since < Self.automaticSelectionHoldSeconds {
+        automaticSelectionHold?.playingSince = since
         pendingLegibleSelectionLock.unlock()
         return
       }
@@ -472,6 +485,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if !force, hold.automaticAudioRequested, requestedAudioTrackId == nil {
       applyAudioTrackSelection()
     }
+    // `selectTextTrack` may have started a new hold meanwhile; its choice is still pending.
+    if let item { applyAutomaticSelectionHold(to: item) }
   }
 
   private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {

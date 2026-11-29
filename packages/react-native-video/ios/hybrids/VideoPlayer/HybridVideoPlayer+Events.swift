@@ -231,6 +231,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       // both where an audio pick made earlier gets replayed and where the
       // available audio renditions are first published.
       applyAudioTrackSelectionIfReady()
+      // A subtitle chosen before this: the audio track has been picked by now.
+      applyAutomaticSelectionHold(to: playerItem)
+      reapplyPendingTextTrackSelection()
       commitInitialTextTrackSelection(of: playerItem)
       emitSelectedTextTrackIfChanged()
 
