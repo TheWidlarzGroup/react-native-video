@@ -5,7 +5,7 @@
 # (`/__requests?token=`); evt-retried-once means exactly two. The default (3 retries) gives
 # four. iOS ignores the option and only has to report the error.
 appId: ${APP_ID}
-tags: [smoke, android-only]
+tags: [smoke]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:

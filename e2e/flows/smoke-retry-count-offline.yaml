@@ -5,7 +5,7 @@
 # lost connection is retried once a second and never reports an error, which fails the wait
 # for evt-onError. iOS ignores both options and only has to report the error.
 appId: ${APP_ID}
-tags: [smoke, android-only]
+tags: [smoke]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:

@@ -107,8 +107,11 @@ However a flow was drafted, the committed artifact is plain YAML, reviewed by ha
 
 - A flow whose checks all belong to one platform carries `android-only` or `ios-only` next
   to `smoke`, and the other leg leaves it out: on iOS an app launch that checks nothing
-  costs 30 to 45 s. A flow that also checks something on the other platform stays on both
-  (`smoke-controls-default.yaml` is the iOS flow that plays with native controls).
+  costs 30 to 45 s. "The clip plays" does not count, other flows check that. A flow that
+  also checks something of its own on the other platform stays on both:
+  `smoke-controls-default.yaml` is the iOS flow that plays with native controls, and the two
+  `smoke-retry-count` flows are the only ones with a 503 answer, which iOS must report as one
+  `onError`.
 - No external network in flows — local fixtures only.
 - Zero retries on anything the flows assert. A flaky flow gets quarantined
   (`tags: [flaky]`) with an issue, never retried into a false green — a retry hides the
