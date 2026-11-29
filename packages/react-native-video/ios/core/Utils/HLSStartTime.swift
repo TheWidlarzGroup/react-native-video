@@ -46,13 +46,13 @@ enum HLSStartTime {
       let (playlistURL, playlist) = try await mediaPlaylist(
         manifestURL: manifestURL, manifestContent: manifestContent, headers: headers)
       guard let first = firstSegment(in: playlist, relativeTo: playlistURL) else { return nil }
-      let segment = try await download(first.segment, headers: headers).data
+      let segment = try await download(first.segment, headers: headers)
 
       if segment.first == 0x47 {
         return firstPTSInTransportStream(segment)
       }
       guard let map = first.map else { return nil }
-      let initSegment = try await download(map, headers: headers).data
+      let initSegment = try await download(map, headers: headers)
       return firstTimeInFragmentedMP4(initSegment: initSegment, segment: segment)
     } catch {
       return nil
@@ -62,14 +62,9 @@ enum HLSStartTime {
   // MARK: - Playlists
 
   /// A resource, or with `range` the part of it that a byte range tag names.
-  struct Resource: Equatable {
+  struct Resource {
     var url: URL
     var range: (offset: Int, length: Int)?
-
-    static func == (a: Resource, b: Resource) -> Bool {
-      return a.url == b.url && a.range?.offset == b.range?.offset
-        && a.range?.length == b.range?.length
-    }
   }
 
   private static func mediaPlaylist(
@@ -82,23 +77,32 @@ enum HLSStartTime {
     guard let variantURL = info.streams.compactMap({ $0.uri }).first else {
       throw CancellationError()
     }
+    let (data, response) = try await URLSession.shared.data(
+      for: URLRequest(url: variantURL, headers: headers))
+    guard let http = response as? HTTPURLResponse, 200...299 ~= http.statusCode else {
+      throw CancellationError()
+    }
     // The URL after redirects: the segment URIs are relative to that one
-    let (data, url) = try await download(Resource(url: variantURL), headers: headers, whole: true)
-    return (url, String(decoding: data, as: UTF8.self))
+    return (http.url ?? variantURL, String(decoding: data, as: UTF8.self))
   }
 
   /// The first segment and the init segment (`#EXT-X-MAP`) it uses. `nil` when the segment is
   /// encrypted as a whole (AES-128), because its timestamps cannot be read then; SAMPLE-AES leaves
-  /// them readable.
+  /// them readable. `nil` also for a live window that has moved (`#EXT-X-MEDIA-SEQUENCE`): its first
+  /// segment is not the one the player started from.
   static func firstSegment(in playlist: String, relativeTo base: URL) -> (
     segment: Resource, map: Resource?
   )? {
+    let isComplete = playlist.contains("#EXT-X-ENDLIST")
     var map: Resource?
     var range: (offset: Int, length: Int)?
     for line in playlist.components(separatedBy: .newlines) {
       let tag = line.trimmingCharacters(in: .whitespaces)
       if tag.isEmpty { continue }
-      if tag.hasPrefix("#EXT-X-KEY:") {
+      if tag.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") {
+        let sequence = tag.dropFirst("#EXT-X-MEDIA-SEQUENCE:".count)
+        if !isComplete, sequence != "0" { return nil }
+      } else if tag.hasPrefix("#EXT-X-KEY:") {
         if attribute("METHOD", in: tag) == "AES-128" { return nil }
       } else if tag.hasPrefix("#EXT-X-MAP:") {
         guard let uri = attribute("URI", in: tag),
@@ -136,16 +140,14 @@ enum HLSStartTime {
     return (offset, length)
   }
 
-  /// At most the first `readLimit` bytes of the resource, and its URL after redirects.
-  private static func download(
-    _ resource: Resource, headers: [String: String], whole: Bool = false
-  ) async throws -> (data: Data, url: URL) {
+  /// At most the first `readLimit` bytes of the resource.
+  private static func download(_ resource: Resource, headers: [String: String]) async throws
+    -> Data
+  {
     let offset = resource.range?.offset ?? 0
     let limit = min(readLimit, resource.range?.length ?? readLimit)
     var request = URLRequest(url: resource.url, headers: headers)
-    if !whole {
-      request.setValue("bytes=\(offset)-\(offset + limit - 1)", forHTTPHeaderField: "Range")
-    }
+    request.setValue("bytes=\(offset)-\(offset + limit - 1)", forHTTPHeaderField: "Range")
     // A server may ignore Range and send the whole resource, so stop reading at the limit
     let (stream, response) = try await URLSession.shared.bytes(for: request)
     defer { stream.task.cancel() }
@@ -160,7 +162,7 @@ enum HLSStartTime {
       data.append(byte)
       if data.count == limit { break }
     }
-    return (data, http.url ?? resource.url)
+    return data
   }
 
   // MARK: - MPEG-TS
