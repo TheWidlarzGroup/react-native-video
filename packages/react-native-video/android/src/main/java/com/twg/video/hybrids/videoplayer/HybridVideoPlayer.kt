@@ -87,6 +87,53 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private val releaseStarted = AtomicBoolean(false)
   internal val isReleaseStarted: Boolean
     get() = releaseStarted.get()
+
+  /**
+   * The promise of the load in flight (`initialize()`, `preload()`, `replaceSourceAsync()`),
+   * main thread only. It resolves once that source has loaded (`onLoad`), and also when it ends,
+   * fails or is stopped first: a failure is reported once, through `onError`, as before. A newer load or
+   * `release()` that comes first rejects it with `player/cancelled`, as on iOS, so a superseded
+   * load does not report success.
+   */
+  private var pendingLoad: Promise<Unit>? = null
+
+  @MainThread
+  private fun beginPendingLoad(promise: Promise<Unit>) {
+    pendingLoad?.reject(PlayerError.Cancelled)
+    pendingLoad = promise
+  }
+
+  @MainThread
+  private fun settlePendingLoad() {
+    val promise = pendingLoad ?: return
+    pendingLoad = null
+    promise.resolve(Unit)
+  }
+
+  @MainThread
+  private fun cancelPendingLoad() {
+    val promise = pendingLoad ?: return
+    pendingLoad = null
+    promise.reject(PlayerError.Cancelled)
+  }
+
+  /**
+   * Runs the main-thread part of a load and returns its promise. The part is posted, not run
+   * through `Promise.async`: posts from the JS thread keep their order, so a
+   * `replaceSourceAsync()` called right after `initialize()` always finds that load in flight.
+   */
+  private fun startLoad(body: (Promise<Unit>) -> Unit): Promise<Unit> {
+    val promise = Promise<Unit>()
+    runOnMainThread {
+      try {
+        body(promise)
+      } catch (error: Throwable) {
+        if (pendingLoad === promise) pendingLoad = null
+        promise.reject(error)
+      }
+    }
+    return promise
+  }
   private var currentPlayerView: WeakReference<PlayerView>? = null
 
   var wasAutoPaused = false
@@ -495,15 +542,14 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
-  override fun initialize(): Promise<Unit> {
-    return Promise.async {
-      return@async runOnMainThreadSync {
-        ensureNotReleased()
-        initializePlayer()
-        player.prepare()
-        ensureNotReleased()
-      }
-    }
+  override fun initialize(): Promise<Unit> = startLoad { promise ->
+    ensureNotReleased()
+    // Before the player is rebuilt: the load in flight belongs to the player that goes away,
+    // which reports nothing more, also when building the new one throws.
+    beginPendingLoad(promise)
+    initializePlayer()
+    player.prepare()
+    ensureNotReleased()
   }
 
   constructor(source: HybridVideoPlayerSource) : this() {
@@ -543,59 +589,60 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   override fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit> {
-    return Promise.async {
-      val source = source?.asFirstOrNull()
-
-      if (source == null) {
+    val newSource = source?.asFirstOrNull()
+      ?: return Promise.async {
+        // release() rejects the load in flight, if any.
         release()
-        return@async
       }
 
-      runOnMainThreadSync {
-        ensureNotReleased()
-        val hybridSource = source as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
-        val oldSource = this.source as? HybridVideoPlayerSource
-        oldSource?.sourceLoader?.cancel()
+    return startLoad { promise ->
+      ensureNotReleased()
+      val hybridSource = newSource as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
+      // Before initialize() the player is a placeholder: nothing is loading, and there is no
+      // listener to report the new source's load (initialize() will load it).
+      val loading = loadedWithSource
+      if (loading) beginPendingLoad(promise)
+      val oldSource = this.source as? HybridVideoPlayerSource
+      oldSource?.sourceLoader?.cancel()
 
-        this.source = source
-        // Audio selection state describes the old source: its default track id and any switch
-        // still waiting for onTracksChanged mean nothing for the new one.
-        defaultAudioTrackId = null
-        audioSwitchPending = false
-        audioSwitchFromId = null
-        progressHandler.removeCallbacks(audioSwitchAckRunnable)
-        setMediaSource(hybridSource)
-        ensureNotReleased()
+      this.source = newSource
+      // Audio selection state describes the old source: its default track id and any switch
+      // still waiting for onTracksChanged mean nothing for the new one.
+      defaultAudioTrackId = null
+      audioSwitchPending = false
+      audioSwitchFromId = null
+      progressHandler.removeCallbacks(audioSwitchAckRunnable)
+      setMediaSource(hybridSource)
+      ensureNotReleased()
 
-        // Before initialize() the player is a placeholder without listeners, and
-        // initializePlayer() reports the load start itself.
-        if (loadedWithSource) {
-          emitLoadStart(hybridSource)
-          ensureNotReleased()
-        }
-
-        player.prepare()
+      // Before initialize() the player is a placeholder without listeners, and
+      // initializePlayer() reports the load start itself.
+      if (loadedWithSource) {
+        emitLoadStart(hybridSource)
         ensureNotReleased()
       }
+
+      player.prepare()
+      ensureNotReleased()
+      if (!loading) promise.resolve(Unit)
     }
   }
 
-  override fun preload(): Promise<Unit> {
-    return Promise.async {
-      runOnMainThreadSync {
-        ensureNotReleased()
-        if (!loadedWithSource) {
-          initializePlayer()
-        }
-
-        if (player.playbackState != Player.STATE_IDLE) {
-          return@runOnMainThreadSync
-        }
-
-        player.prepare()
-        ensureNotReleased()
-      }
+  override fun preload(): Promise<Unit> = startLoad { promise ->
+    ensureNotReleased()
+    if (!loadedWithSource) {
+      initializePlayer()
     }
+
+    // Already loading or loaded: nothing to start, as on iOS.
+    if (player.playbackState != Player.STATE_IDLE) {
+      promise.resolve(Unit)
+      return@startLoad
+    }
+
+    beginPendingLoad(promise)
+    player.prepare()
+    ensureNotReleased()
   }
 
   override fun release() {
@@ -609,6 +656,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   @MainThread
   private fun completeRelease() {
+    cancelPendingLoad()
     VideoPlaybackService.updateService(videoPlaybackServiceConnection)
 
     try {
@@ -755,6 +803,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           if (player.playerError == null) {
             status = VideoPlayerStatus.IDLE
           }
+          // Stopped while the source was loading (a media session controller, the media stop
+          // key): nothing reports that load any more, so its promise must not stay pending.
+          settlePendingLoad()
           eventEmitter.onBuffer(false)
           // Stopped or failed: the next prepare() loads the source again.
           loadReportedForSource = false
@@ -795,6 +846,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
               )
             )
           }
+          settlePendingLoad()
           // If player becomes ready and is set to play, start progress updates
           if (player.playWhenReady) {
             startProgressUpdates()
@@ -806,6 +858,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         Player.STATE_ENDED -> {
           // The source is still loaded at the end: it can be seeked and played again.
           status = VideoPlayerStatus.READYTOPLAY
+          settlePendingLoad()
           eventEmitter.onEnd()
           eventEmitter.onBuffer(false)
           stopProgressUpdates()
@@ -845,12 +898,16 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     override fun onPlayerError(error: PlaybackException) {
       // Emit onError only on the transition into ERROR, so one failure is reported once.
-      // Load promises reject instead and never set the error status here.
+      // An error thrown by a load method itself (an invalid source, a released player) rejects
+      // that method's promise instead and never sets the error status here.
       val wasError = status == VideoPlayerStatus.ERROR
       status = VideoPlayerStatus.ERROR
       if (!wasError) {
         eventEmitter.onError(PlayerError.PlaybackFailed(error.errorCodeName, error.message).message!!)
       }
+      // The load is over; its promise resolves, because rejecting it would report the failure
+      // to onError a second time (from JS, see VideoPlayer.wrapLoad).
+      settlePendingLoad()
       stopProgressUpdates()
     }
 
