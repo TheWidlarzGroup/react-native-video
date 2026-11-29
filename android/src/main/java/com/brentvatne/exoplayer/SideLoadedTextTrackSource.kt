@@ -75,8 +75,7 @@ internal object SideLoadedTextTrackSource {
             return if (isEmpty) 0 else dataSource.open(dataSpec)
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            if (isEmpty) C.RESULT_END_OF_INPUT else dataSource.read(buffer, offset, length)
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = if (isEmpty) C.RESULT_END_OF_INPUT else dataSource.read(buffer, offset, length)
 
         // Default methods of a Java interface are not delegated
         override fun getResponseHeaders(): Map<String, List<String>> = dataSource.responseHeaders
