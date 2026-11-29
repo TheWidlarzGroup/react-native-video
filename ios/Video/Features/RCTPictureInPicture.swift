@@ -11,6 +11,7 @@ import React
         private var _onPictureInPictureExit: (() -> Void)?
         private var _onRestoreUserInterfaceForPictureInPictureStop: (() -> Void)?
         private var _restoreUserInterfaceForPIPStopCompletionHandler: ((Bool) -> Void)?
+        private var _startRetry: DispatchWorkItem?
         private var _isPictureInPictureActive: Bool {
             return _pipController?.isPictureInPictureActive ?? false
         }
@@ -23,6 +24,10 @@ import React
             _onPictureInPictureEnter = onPictureInPictureEnter
             _onPictureInPictureExit = onPictureInPictureExit
             _onRestoreUserInterfaceForPictureInPictureStop = onRestoreUserInterfaceForPictureInPictureStop
+        }
+
+        func pictureInPictureControllerWillStartPictureInPicture(_: AVPictureInPictureController) {
+            cancelPendingStart()
         }
 
         func pictureInPictureControllerDidStartPictureInPicture(_: AVPictureInPictureController) {
@@ -68,17 +73,47 @@ import React
         }
 
         func deinitPipController() {
+            cancelPendingStart()
             _pipController = nil
         }
 
-        func enterPictureInPicture() {
-            guard let _pipController else { return }
-            if !_isPictureInPictureActive {
+        /// `setUpController` is called while there is no controller, it may be too early to create one.
+        func enterPictureInPicture(setUpController: @escaping () -> Void) {
+            guard !_isPictureInPictureActive, _startRetry == nil else { return }
+            startPictureInPicture(until: Date(timeIntervalSinceNow: 5), setUpController)
+        }
+
+        /// A controller that was created a moment ago is not ready (#4534). AVKit ignores the start then, without
+        /// telling the delegate, and on the layer of an AVPlayerViewController even when `isPictureInPicturePossible`
+        /// is already true. So ask again until it says that picture in picture will start.
+        private func startPictureInPicture(until deadline: Date, _ setUpController: @escaping () -> Void) {
+            guard Date() < deadline else {
+                cancelPendingStart()
+                return
+            }
+
+            if _pipController == nil {
+                setUpController()
+            }
+
+            let retry = DispatchWorkItem { [weak self] in
+                self?.startPictureInPicture(until: deadline, setUpController)
+            }
+            _startRetry = retry
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: retry)
+
+            if let _pipController, _pipController.isPictureInPicturePossible {
                 _pipController.startPictureInPicture()
             }
         }
 
+        func cancelPendingStart() {
+            _startRetry?.cancel()
+            _startRetry = nil
+        }
+
         func exitPictureInPicture() {
+            cancelPendingStart()
             guard let _pipController else { return }
             if _isPictureInPictureActive {
                 let state = UIApplication.shared.applicationState
@@ -99,7 +134,8 @@ import React
         func setRestoreUserInterfaceForPIPStopCompletionHandler(_: Bool) {}
         func setupPipController(_: AVPlayerLayer?) {}
         func deinitPipController() {}
-        func enterPictureInPicture() {}
+        func cancelPendingStart() {}
+        func enterPictureInPicture(setUpController _: @escaping () -> Void) {}
         func exitPictureInPicture() {}
     }
 #endif

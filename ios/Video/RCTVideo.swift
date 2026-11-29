@@ -1963,21 +1963,27 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     @objc
     func enterPictureInPicture() {
         #if os(iOS)
-            if _pip == nil {
-                initPictureinPicture()
-            }
+            initPictureinPicture()
+            _pip?.enterPictureInPicture(setUpController: { [weak self] in
+                self?.setUpPictureInPictureController()
+            })
+        #endif
+    }
+
+    #if os(iOS)
+        private func setUpPictureInPictureController() {
+            initPictureinPicture()
 
             if _pip?._pipController == nil, let playerViewController = _playerViewController, _controls,
                let existingPlayerLayer = findPlayerLayer(in: playerViewController.view) {
                 _pip?.setupPipController(existingPlayerLayer)
             }
-
-            _pip?.enterPictureInPicture()
-        #endif
-    }
+        }
+    #endif
 
     @objc
     func exitPictureInPicture() {
+        _pip?.cancelPendingStart()
         guard isPictureInPictureActive() else { return }
         _pip?.exitPictureInPicture()
         if _enterPictureInPictureOnLeave {
