@@ -23,7 +23,7 @@ import java.lang.ref.ReferenceQueue
  * Cleaner needs API 33 (minSdk is 24). A daemon thread waits on the queue and posts the release to main.
  *
  * The reference must not lead back to the player, or the player would never be unreachable: it holds
- * only the ExoPlayer, whose listeners hold the player weakly (see [weakListener]).
+ * only the ExoPlayer, whose listeners hold the player weakly (see [WeakPlayerListener]).
  */
 @OptIn(UnstableApi::class)
 internal object DroppedPlayerCleaner {
@@ -74,15 +74,21 @@ internal object DroppedPlayerCleaner {
 
   private fun watch() {
     while (true) {
-      val reference = try {
-        queue.remove() as Tracked
+      try {
+        onDropped(queue.remove() as Tracked)
       } catch (_: InterruptedException) {
         continue
       }
-      synchronized(lock) { tracked.remove(reference) }
-      val exoPlayer = reference.exoPlayer ?: continue
-      mainHandler.post { release(exoPlayer) }
     }
+  }
+
+  // Its own function, so nothing of the last player stays in a local of the loop while the thread waits
+  // for the next one: the ExoPlayer holds the PlayerView it drew on, and with it the activity.
+  private fun onDropped(reference: Tracked) {
+    synchronized(lock) { tracked.remove(reference) }
+    val exoPlayer = reference.exoPlayer ?: return
+    reference.exoPlayer = null
+    mainHandler.post { release(exoPlayer) }
   }
 
   @MainThread

@@ -37,7 +37,8 @@ import com.twg.video.core.VideoManager
 import com.twg.video.core.extensions.updateService
 import com.twg.video.core.player.BufferingStrategyLoadControl
 import com.twg.video.core.player.DroppedPlayerCleaner
-import com.twg.video.core.player.weakListener
+import com.twg.video.core.player.WeakAnalyticsListener
+import com.twg.video.core.player.WeakPlayerListener
 import com.twg.video.core.recivers.AudioBecomingNoisyReceiver
 import com.twg.video.core.services.playback.VideoPlaybackService
 import com.twg.video.core.services.playback.VideoPlaybackServiceConnection
@@ -768,7 +769,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     progressRunnable = null
   }
 
-  private val analyticsListener: AnalyticsListener = object: AnalyticsListener {
+  internal val analyticsListener: AnalyticsListener = object: AnalyticsListener {
     override fun onBandwidthEstimate(
       eventTime: AnalyticsListener.EventTime,
       totalLoadTimeMs: Int,
@@ -798,7 +799,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
-  private val playerListener: Player.Listener = object : Player.Listener {
+  internal val playerListener: Player.Listener = object : Player.Listener {
     override fun onRenderedFirstFrame() {
       // Called for the first frame after the source, the surface or the renderer changes, so
       // also after a seek or when the view moves to fullscreen; only the first one counts.
@@ -1025,12 +1026,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
-  // What ExoPlayer holds: it keeps its listeners, and its playback thread keeps it, so the listeners
-  // above (which hold this object) would keep a player that JS dropped alive.
-  private val weakPlayerListener =
-    weakListener<Player.Listener, HybridVideoPlayer>(this) { it.playerListener }
-  private val weakAnalyticsListener =
-    weakListener<AnalyticsListener, HybridVideoPlayer>(this) { it.analyticsListener }
+  // What ExoPlayer holds in place of the two listeners above, see WeakPlayerListener.
+  private val weakPlayerListener = WeakPlayerListener(this)
+  private val weakAnalyticsListener = WeakAnalyticsListener(this)
 
   // MARK: - Text Track Management
 

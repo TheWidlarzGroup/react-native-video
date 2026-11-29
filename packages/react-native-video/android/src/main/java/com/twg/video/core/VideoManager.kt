@@ -37,9 +37,11 @@ object VideoManager : LifecycleEventListener {
 
   private var lastPlayedNitroId: Int? = null
 
+  // Not toList(): of a collection with one element it takes that element with iterator().next(), and
+  // size() of a weak collection also counts a player that the collector has cleared but not removed yet.
   @MainThread
   private fun playersSnapshot(): List<HybridVideoPlayer> =
-    players.keys.toList()
+    players.keys.map { it }
 
   @MainThread
   private fun viewsSnapshot(): List<WeakReference<VideoView>> =
@@ -314,7 +316,8 @@ object VideoManager : LifecycleEventListener {
   }
 
   private fun resumePlayersPausedForPip() {
-    val paused = playersPausedForPip.toList()
+    // Not toList(), see playersSnapshot().
+    val paused = playersPausedForPip.map { it }
     playersPausedForPip.clear()
 
     paused.forEach { player ->
