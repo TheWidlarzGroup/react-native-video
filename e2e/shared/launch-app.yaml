@@ -26,20 +26,22 @@ appId: ${APP_ID}
 # and launchApp) hides the app from the hierarchy and would fail every flow from here on.
 # Tap Open so the approval sticks, then relaunch to drop the scenario that link opened.
 # Matched on the title, not the button, so a bare "Open" in the app never triggers it.
+# One positive wait for either, then a look at which it was: a `when: visible` on a prompt
+# that is absent waits out Maestro's optional lookup, about 7 s in every flow.
 - runFlow:
     when:
       platform: iOS
-      visible: "Open in .*RNVideoE2E.*"
     commands:
-      - tapOn: "Open"
-      - launchApp
-# The check above is not an interaction, so it does not restart the clock (CONTEXT.md,
-# "Timeouts"), and when the prompt is absent it waits out the whole element lookup: on
-# iOS 18.1 (28.11) it took 7.6 s in a typical flow and up to 36 s. Restart the clock
-# here, so the 30 s below is all the app's (smoke-video-tracks once failed with the app
-# shown 1.2 s later).
-- waitForAnimationToEnd:
-    timeout: 500
+      - extendedWaitUntil:
+          visible: "(Open in .*RNVideoE2E.*|RNVideoE2E ready)"
+          timeout: 30000
+      - copyTextFrom: "(Open in .*RNVideoE2E.*|RNVideoE2E ready)"
+      - runFlow:
+          when:
+            true: ${maestro.copiedText.indexOf('Open in') === 0}
+          commands:
+            - tapOn: "Open"
+            - launchApp
 # Generous on purpose: this waits for the app to start, not for library behaviour, and a
 # freshly cleared app on a busy emulator or hosted runner has taken 15-18 s to get here.
 - extendedWaitUntil:
