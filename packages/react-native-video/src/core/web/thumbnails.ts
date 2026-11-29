@@ -38,7 +38,7 @@ export async function generateWebThumbnails(
   uri: string,
   times: number[],
   options?: NativeThumbnailOptions,
-  onThumbnail?: (thumbnail: VideoThumbnail, index: number) => void
+  onThumbnailReady?: (thumbnail: VideoThumbnail, index: number) => void
 ): Promise<VideoThumbnail[]> {
   const invalid = times.find((t) => !Number.isFinite(t) || t < 0);
   if (invalid !== undefined) throw fail(`Invalid time ${invalid}`);
@@ -96,9 +96,9 @@ export async function generateWebThumbnails(
       };
       thumbnails.push(thumbnail);
       try {
-        onThumbnail?.(thumbnail, thumbnails.length - 1);
+        onThumbnailReady?.(thumbnail, thumbnails.length - 1);
       } catch (error) {
-        console.error('[ReactNativeVideo] onThumbnail threw:', error);
+        console.error('[ReactNativeVideo] onThumbnailReady threw:', error);
       }
     }
     return thumbnails;

@@ -33,7 +33,7 @@ export const SCENARIO_NAMES = [
   'mp4-thumbnails', // same clip; generateThumbnails() once it is ready, shown as images
   'mp4-crop-thumbnails', // mp4-crop's source; generateThumbnails() with times from cropStart
   'hls-thumbnails', // the hls clip; generateThumbnails() rejects (no HLS), playback goes on
-  // short.mp4; 20 keyframe thumbnails (exact: false) with onThumbnail for each
+  // short.mp4; 20 keyframe thumbnails (exact: false) with onThumbnailReady for each
   'mp4-thumbnails-many',
   'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter

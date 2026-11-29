@@ -658,7 +658,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun generateThumbnails(
     times: DoubleArray,
     options: NativeThumbnailOptions?,
-    onThumbnail: ((thumbnail: VideoThumbnail, index: Double) -> Unit)?
+    onThumbnailReady: ((thumbnail: VideoThumbnail, index: Double) -> Unit)?
   ): Promise<Array<VideoThumbnail>> {
     return Promise.async {
       ensureNotReleased()
@@ -672,7 +672,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           times,
           options,
           VideoThumbnailGenerator.directory(appContext, thumbnailsId),
-          onThumbnail?.let { callback ->
+          onThumbnailReady?.let { callback ->
             { thumbnail: VideoThumbnail, index: Int -> callback(thumbnail, index.toDouble()) }
           }
         )

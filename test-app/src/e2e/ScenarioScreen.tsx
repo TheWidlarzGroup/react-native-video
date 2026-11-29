@@ -1256,7 +1256,7 @@ function ThumbnailStrip({
   useEffect(() => {
     let cancelled = false;
     // mp4-thumbnails-many: keyframes (exact: false) at MANY_THUMBNAIL_COUNT times, with each
-    // onThumbnail call recorded; judged once the promise has resolved and the callbacks that
+    // onThumbnailReady call recorded; judged once the promise has resolved and the callbacks that
     // were already on their way have run.
     const runMany = async () => {
       const times = Array.from(
@@ -1269,7 +1269,7 @@ function ThumbnailStrip({
           times,
           exact: false,
           maxWidth: MANY_THUMBNAIL_MAX_WIDTH,
-          onThumbnail: (thumbnail, index) =>
+          onThumbnailReady: (thumbnail, index) =>
             callbacks.push({ index, requestedTime: thumbnail.requestedTime }),
         });
         await new Promise<void>((r) => setTimeout(r, 500));

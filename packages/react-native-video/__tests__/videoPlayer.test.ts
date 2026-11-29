@@ -249,7 +249,7 @@ test('a failed generateThumbnails does not touch the player: no onError, no stat
   expect(statuses).toEqual([]);
 });
 
-test('onThumbnail gets every thumbnail with its index in times, crop applied; exact passes through', async () => {
+test('onThumbnailReady gets every thumbnail with its index in times, crop applied; exact passes through', async () => {
   const player = new VideoPlayer({
     uri: 'https://x/a.mp4',
     cropStart: 2000,
@@ -259,7 +259,7 @@ test('onThumbnail gets every thumbnail with its index in times, crop applied; ex
   const all = await player.generateThumbnails({
     times: [0, 1, 2],
     exact: false,
-    onThumbnail: (t, index) =>
+    onThumbnailReady: (t, index) =>
       seen.push([index, t.requestedTime, +t.actualTime.toFixed(3)]),
   });
   expect(native.thumbnailCalls[0]?.options).toEqual({ exact: false });
@@ -271,14 +271,14 @@ test('onThumbnail gets every thumbnail with its index in times, crop applied; ex
   expect(all.length).toBe(3);
 });
 
-test('a throwing onThumbnail does not fail the promise', async () => {
+test('a throwing onThumbnailReady does not fail the promise', async () => {
   const player = new VideoPlayer('https://x/a.mp4');
   const original = console.error;
   console.error = () => {};
   try {
     const all = await player.generateThumbnails({
       times: [1, 2],
-      onThumbnail: () => {
+      onThumbnailReady: () => {
         throw new Error('app bug');
       },
     });

@@ -26,7 +26,7 @@ export interface ThumbnailOptions {
    * the order of `times`: `index` is the position in `times`. The promise still resolves
    * with the whole array.
    */
-  onThumbnail?: (thumbnail: VideoThumbnail, index: number) => void;
+  onThumbnailReady?: (thumbnail: VideoThumbnail, index: number) => void;
 }
 
 /**

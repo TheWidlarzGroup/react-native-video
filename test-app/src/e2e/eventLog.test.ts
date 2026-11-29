@@ -2357,7 +2357,7 @@ describe('properties set before initialize()', () => {
   });
 });
 
-describe('many thumbnails with onThumbnail', () => {
+describe('many thumbnails with onThumbnailReady', () => {
   const result = (i: number) => ({
     uri: `file:///c/${i}.jpg`,
     width: 80,

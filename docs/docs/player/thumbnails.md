@@ -55,7 +55,7 @@ generateThumbnails(options?: ThumbnailOptions): Promise<VideoThumbnail[]>
 | `maxWidth` | `number` | Largest width in pixels. |
 | `maxHeight` | `number` | Largest height in pixels. |
 | `exact` | `boolean` | Default `true`: the frame at each time. `false`: the nearest keyframe, much faster on long videos whose keyframes are far apart, and good enough for a seek-bar preview. `actualTime` tells which frame it is (on Android it stays the requested time, because the platform does not say). |
-| `onThumbnail` | `(thumbnail, index) => void` | Called with each thumbnail as soon as it is saved. Calls come in the order frames finish, not always the order of `times`: `index` is the position in `times`. The promise still resolves with the whole array. |
+| `onThumbnailReady` | `(thumbnail, index) => void` | Called with each thumbnail as soon as it is saved. Calls come in the order frames finish, not always the order of `times`: `index` is the position in `times`. The promise still resolves with the whole array. |
 
 The promise always resolves to an array, also for a single time:
 
@@ -91,7 +91,7 @@ React.useEffect(() => {
       times,
       maxWidth: 120,
       exact: false, // nearest keyframe: fast, fine for scrubbing
-      onThumbnail: (thumbnail, index) =>
+      onThumbnailReady: (thumbnail, index) =>
         setFrames((previous) => {
           const next = [...previous];
           next[index] = thumbnail;

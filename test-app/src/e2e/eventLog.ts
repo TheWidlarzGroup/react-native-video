@@ -94,8 +94,8 @@ export const MARKER_IDS = [
   'evt-thumbnails-ok', // one file:// JPEG per time, in order, within the size limit, 16:9
   'evt-thumbnail-last-frame', // the time past the end gave a frame near the end
   'evt-thumbnails-failed', // the promise rejected
-  // mp4-thumbnails-many: MANY_THUMBNAIL_COUNT times with exact: false and onThumbnail.
-  'evt-thumbnails-callbacks-ok', // one onThumbnail per time, each index once, matching the result
+  // mp4-thumbnails-many: MANY_THUMBNAIL_COUNT times with exact: false and onThumbnailReady.
+  'evt-thumbnails-callbacks-ok', // one onThumbnailReady per time, each index once, matching the result
   'evt-thumbnails-inexact-ok', // every keyframe thumbnail came back, within the size limit
   // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
   // cropped part) gives a frame from its end.

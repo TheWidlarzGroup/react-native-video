@@ -668,7 +668,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   func generateThumbnails(
     times: [Double],
     options: NativeThumbnailOptions?,
-    onThumbnail: ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)?
+    onThumbnailReady: ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)?
   ) throws -> NitroModules.Promise<[VideoThumbnail]> {
     let promise = Promise<[VideoThumbnail]>()
     guard !isReleased, let source = source as? NativeVideoPlayerSource else {
@@ -685,7 +685,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           times: times,
           options: options,
           into: directory,
-          onThumbnail: onThumbnail.map { callback in
+          onThumbnailReady: onThumbnailReady.map { callback in
             { thumbnail, index in callback(thumbnail, Double(index)) }
           }
         )

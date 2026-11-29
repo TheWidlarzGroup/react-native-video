@@ -33,7 +33,7 @@ export type FakePlayer = {
   generateThumbnails: (
     times: number[],
     options?: unknown,
-    onThumbnail?: (thumbnail: unknown, index: number) => void
+    onThumbnailReady?: (thumbnail: unknown, index: number) => void
   ) => Promise<unknown[]>;
   release: () => void;
 };
@@ -196,7 +196,7 @@ mock.module('react-native-nitro-modules', () => ({
               generateThumbnails: (
                 times: number[],
                 options?: unknown,
-                onThumbnail?: (thumbnail: unknown, index: number) => void
+                onThumbnailReady?: (thumbnail: unknown, index: number) => void
               ) => {
                 player.thumbnailCalls.push({ times, options });
                 if (player.thumbnailsRejects) {
@@ -211,7 +211,7 @@ mock.module('react-native-nitro-modules', () => ({
                 }));
                 // Native reports in completion order: last first here, to prove `index` is used.
                 for (let i = thumbnails.length - 1; i >= 0; i--) {
-                  onThumbnail?.(thumbnails[i], i);
+                  onThumbnailReady?.(thumbnails[i], i);
                 }
                 return Promise.resolve(thumbnails);
               },

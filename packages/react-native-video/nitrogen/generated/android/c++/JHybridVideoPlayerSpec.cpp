@@ -308,14 +308,14 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JVariant_NullType_TextTrack> /* textTrack */)>("selectTextTrack");
     method(_javaPart, textTrack.has_value() ? JVariant_NullType_TextTrack::fromCpp(textTrack.value()) : nullptr);
   }
-  std::shared_ptr<Promise<std::vector<VideoThumbnail>>> JHybridVideoPlayerSpec::generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& onThumbnail) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayDouble> /* times */, jni::alias_ref<JNativeThumbnailOptions> /* options */, jni::alias_ref<JFunc_void_VideoThumbnail_double::javaobject> /* onThumbnail */)>("generateThumbnails_cxx");
+  std::shared_ptr<Promise<std::vector<VideoThumbnail>>> JHybridVideoPlayerSpec::generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& onThumbnailReady) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayDouble> /* times */, jni::alias_ref<JNativeThumbnailOptions> /* options */, jni::alias_ref<JFunc_void_VideoThumbnail_double::javaobject> /* onThumbnailReady */)>("generateThumbnails_cxx");
     auto __result = method(_javaPart, [&]() {
       size_t __size = times.size();
       jni::local_ref<jni::JArrayDouble> __array = jni::JArrayDouble::newArray(__size);
       __array->setRegion(0, __size, times.data());
       return __array;
-    }(), options.has_value() ? JNativeThumbnailOptions::fromCpp(options.value()) : nullptr, onThumbnail.has_value() ? JFunc_void_VideoThumbnail_double_cxx::fromCpp(onThumbnail.value()) : nullptr);
+    }(), options.has_value() ? JNativeThumbnailOptions::fromCpp(options.value()) : nullptr, onThumbnailReady.has_value() ? JFunc_void_VideoThumbnail_double_cxx::fromCpp(onThumbnailReady.value()) : nullptr);
     return [&]() {
       auto __promise = Promise<std::vector<VideoThumbnail>>::create();
       __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {

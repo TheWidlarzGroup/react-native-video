@@ -45,7 +45,7 @@ object VideoThumbnailGenerator {
     times: DoubleArray,
     options: NativeThumbnailOptions?,
     directory: File,
-    onThumbnail: ((VideoThumbnail, Int) -> Unit)? = null
+    onThumbnailReady: ((VideoThumbnail, Int) -> Unit)? = null
   ): Array<VideoThumbnail> {
     times.firstOrNull { !it.isFinite() || it < 0 }?.let {
       throw PlayerError.ThumbnailFailed("Invalid time $it")
@@ -90,7 +90,7 @@ object VideoThumbnailGenerator {
                 retriever, times[index], durationMs, frameUs, option, maxWidth, maxHeight, directory
               )
               results[index] = thumbnail
-              onThumbnail?.invoke(thumbnail, index)
+              onThumbnailReady?.invoke(thumbnail, index)
             } catch (e: Throwable) {
               failure.compareAndSet(null, e)
               return@thread

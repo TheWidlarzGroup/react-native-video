@@ -422,12 +422,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   generateThumbnails(
     options: ThumbnailOptions = {}
   ): Promise<VideoThumbnail[]> {
-    const { times, onThumbnail, ...nativeOptions } = options;
+    const { times, onThumbnailReady, ...nativeOptions } = options;
     return generateWebThumbnails(
       this._source?.uri ?? '',
       toThumbnailTimes(times),
       nativeOptions,
-      onThumbnail
+      onThumbnailReady
     );
   }
 }

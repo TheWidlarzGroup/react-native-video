@@ -458,11 +458,11 @@ open class HybridVideoPlayerSpec_cxx {
   }
   
   @inline(__always)
-  public final func generateThumbnails(times: bridge.std__vector_double_, options: bridge.std__optional_NativeThumbnailOptions_, onThumbnail: bridge.std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______) -> bridge.Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ {
+  public final func generateThumbnails(times: bridge.std__vector_double_, options: bridge.std__optional_NativeThumbnailOptions_, onThumbnailReady: bridge.std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______) -> bridge.Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ {
     do {
-      let __result = try self.__implementation.generateThumbnails(times: times.map({ __item in __item }), options: options.value, onThumbnail: { () -> ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)? in
-        if bridge.has_value_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(onThumbnail) {
-          let __unwrapped = bridge.get_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(onThumbnail)
+      let __result = try self.__implementation.generateThumbnails(times: times.map({ __item in __item }), options: options.value, onThumbnailReady: { () -> ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)? in
+        if bridge.has_value_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(onThumbnailReady) {
+          let __unwrapped = bridge.get_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(onThumbnailReady)
           return { () -> (VideoThumbnail, Double) -> Void in
             let __wrappedFunction = bridge.wrap_Func_void_VideoThumbnail_double(__unwrapped)
             return { (__thumbnail: VideoThumbnail, __index: Double) -> Void in

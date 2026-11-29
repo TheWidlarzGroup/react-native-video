@@ -94,7 +94,7 @@ namespace margelo::nitro::video {
     std::shared_ptr<Promise<void>> replaceSourceAsync(const std::optional<std::variant<std::shared_ptr<HybridVideoPlayerSourceSpec>, nitro::NullType>>& source) override;
     std::vector<TextTrack> getAvailableTextTracks() override;
     void selectTextTrack(const std::optional<std::variant<nitro::NullType, TextTrack>>& textTrack) override;
-    std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& onThumbnail) override;
+    std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& onThumbnailReady) override;
     void release() override;
     std::shared_ptr<Promise<void>> initialize() override;
     std::shared_ptr<Promise<void>> preload() override;

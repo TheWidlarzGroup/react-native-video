@@ -35,7 +35,7 @@ enum VideoThumbnailGenerator {
     times: [Double],
     options: NativeThumbnailOptions?,
     into directory: URL,
-    onThumbnail: OnThumbnail?
+    onThumbnailReady: OnThumbnail?
   ) async throws -> [VideoThumbnail] {
     if let invalid = times.first(where: { !$0.isFinite || $0 < 0 }) {
       throw PlayerError.thumbnailFailed(reason: "Invalid time \(invalid)").error()
@@ -78,11 +78,11 @@ enum VideoThumbnailGenerator {
     if #available(iOS 16, tvOS 16, *) {
       return try await generateBatch(
         generator: generator, times: times, requested: requested, into: directory,
-        onThumbnail: onThumbnail)
+        onThumbnailReady: onThumbnailReady)
     }
     return try generateOneByOne(
       generator: generator, times: times, requested: requested, into: directory,
-      onThumbnail: onThumbnail)
+      onThumbnailReady: onThumbnailReady)
   }
 
   /// One `images(for:)` request for all times (duplicates decoded once); each frame is
@@ -93,7 +93,7 @@ enum VideoThumbnailGenerator {
     times: [Double],
     requested: [CMTime],
     into directory: URL,
-    onThumbnail: OnThumbnail?
+    onThumbnailReady: OnThumbnail?
   ) async throws -> [VideoThumbnail] {
     var indicesByTime: [CMTime: [Int]] = [:]
     var unique: [CMTime] = []
@@ -126,7 +126,7 @@ enum VideoThumbnailGenerator {
             let thumbnail = try write(
               data, image: image, requestedTime: times[index], actualTime: actual,
               into: directory)
-            onThumbnail?(thumbnail, index)
+            onThumbnailReady?(thumbnail, index)
             return (index, thumbnail)
           }
         }
@@ -149,7 +149,7 @@ enum VideoThumbnailGenerator {
     times: [Double],
     requested: [CMTime],
     into directory: URL,
-    onThumbnail: OnThumbnail?
+    onThumbnailReady: OnThumbnail?
   ) throws -> [VideoThumbnail] {
     var thumbnails: [VideoThumbnail] = []
     thumbnails.reserveCapacity(times.count)
@@ -164,7 +164,7 @@ enum VideoThumbnailGenerator {
       let thumbnail = try write(
         try jpegData(image), image: image, requestedTime: time, actualTime: actual,
         into: directory)
-      onThumbnail?(thumbnail, index)
+      onThumbnailReady?(thumbnail, index)
       thumbnails.append(thumbnail)
     }
     return thumbnails

@@ -493,7 +493,7 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   async generateThumbnails(
     options: ThumbnailOptions = {}
   ): Promise<VideoThumbnail[]> {
-    const { times: requested, onThumbnail, ...nativeOptions } = options;
+    const { times: requested, onThumbnailReady, ...nativeOptions } = options;
     const times = toThumbnailTimes(requested);
     const { cropStart, cropEnd } = this.player.source.config;
     const crop = toThumbnailCrop(cropStart, cropEnd);
@@ -501,10 +501,10 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
       const thumbnails = await this.player.generateThumbnails(
         times.map((time) => toSourceTime(time, crop)),
         nativeOptions,
-        onThumbnail
+        onThumbnailReady
           ? (thumbnail, index) => {
               try {
-                onThumbnail(
+                onThumbnailReady(
                   fromSourceThumbnail(
                     thumbnail,
                     times[index] ?? thumbnail.requestedTime,
@@ -514,7 +514,10 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
                 );
               } catch (error) {
                 // A throwing callback must not fail the native work or the promise.
-                console.error('[ReactNativeVideo] onThumbnail threw:', error);
+                console.error(
+                  '[ReactNativeVideo] onThumbnailReady threw:',
+                  error
+                );
               }
             }
           : undefined
