@@ -465,6 +465,38 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // hls-subtitles-native-choice: English is selected from JS while paused; the flow then turns
+  // subtitles off in the native controls and presses play. What is selected
+  // TEXT_TRACK_CHECK_MS after playback starts must be the native choice (none), not the
+  // earlier one from JS.
+  if (scenario === 'hls-subtitles-native-choice') {
+    let selected = false;
+    let checked = false;
+    player.addEventListener('onLoad', () => {
+      if (selected) return;
+      selected = true;
+      const english = player
+        .getAvailableTextTracks()
+        .find((track) => track.language?.startsWith(SUBTITLE_LANGUAGE));
+      eventLog.log(`text tracks: ${english ? english.id : 'no English track'}`);
+      if (english) player.selectTextTrack(english);
+    });
+    player.addEventListener('onPlaybackStateChange', ({ isPlaying }) => {
+      if (checked || !isPlaying) return;
+      checked = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'textTrackAfterPlay',
+            language: player.selectedTrack?.language ?? null,
+            expected: 'none',
+            label: player.selectedTrack?.label ?? null,
+          }),
+        TEXT_TRACK_CHECK_MS
+      );
+    });
+  }
+
   if (scenario === 'mp4-seek-by') {
     // Relative seeks during playback, from JS: a tap would be deferred to the clip's end
     // on iOS. Each step waits until the previous landing was judged (eventLog), and the
@@ -529,7 +561,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   const load =
     scenario === 'mp4-preload'
       ? player.preload()
-      : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
+      : defaultSubtitleExpected ||
+          scenario === 'hls-subtitles-text' ||
+          scenario === 'hls-subtitles-native-choice'
         ? player.initialize()
         : player.initialize().then(() => player.play());
   load.catch(() => {
@@ -1345,6 +1379,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           controls={
             scenario === 'mp4-fullscreen-rotate' ||
             scenario === 'hls-subtitles-controls' ||
+            scenario === 'hls-subtitles-native-choice' ||
             scenario in CONTROLS_STYLES
           }
           // Android only (#5272): the smoke-controls-* flows check the native controls.

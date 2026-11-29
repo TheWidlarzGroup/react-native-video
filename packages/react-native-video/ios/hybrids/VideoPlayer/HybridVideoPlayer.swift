@@ -473,6 +473,25 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     pendingLegibleSelectionLock.unlock()
   }
+
+  /// Called when AVFoundation posts a media selection change. If the subtitle selected now is
+  /// not the pending choice from `selectTextTrack`, the change came from elsewhere (the native
+  /// controls' subtitle menu, typically while paused), and it is the newer choice: forget the
+  /// pending one so it is not selected again when playback starts. The changes the library
+  /// makes itself select the pending option, so they keep it.
+  func forgetPendingLegibleSelectionIfChangedElsewhere() {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending else { return }
+
+    guard let item = player.currentItem, item === pending.item,
+      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    else { return }
+    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+      clearPendingLegibleSelection(ifStill: pending)
+    }
+  }
   // The text track last reported by onTrackChange, nil for none.
   private var emittedTextTrackId: String? = nil
   // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).

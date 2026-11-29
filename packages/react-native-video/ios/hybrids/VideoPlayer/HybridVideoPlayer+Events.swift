@@ -280,6 +280,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onMediaSelectionChanged() {
+    // A subtitle picked in the native controls is newer than one picked from JS before it.
+    forgetPendingLegibleSelectionIfChangedElsewhere()
     emitSelectedTextTrackIfChanged()
     // Deduped like the other emission points, so this only fires when the snapshot
     // really changed, e.g. once an automatic selection has actually been applied.
