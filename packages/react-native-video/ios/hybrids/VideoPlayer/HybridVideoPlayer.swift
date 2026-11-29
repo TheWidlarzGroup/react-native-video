@@ -226,12 +226,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       videoError = PlayerError.playbackFailed(error: error).error()
     }
 
-    guard sourceLoader.isCurrent(context.token) else { return videoError }
-    let previous = sourceLoader.withState { () -> VideoPlayerStatus in
+    // Checked and set under one lock: a newer load that begins in between must not get the
+    // error status of this one. Cancelling a load can surface as another error than
+    // `CancellationError` (URLError.cancelled from a plugin, an AVError), so whatever a
+    // superseded load failed with, it was superseded.
+    guard let previous = try? sourceLoader.commit(context.token, update: { () -> VideoPlayerStatus in
       let previous = storedStatus
       storedStatus = .error
       return previous
-    }
+    }) else { return PlayerError.cancelled.error() }
     guard previous != .error else { return videoError }
     _eventEmitter?.onStatusChange(.error)
     if emitOnError {
