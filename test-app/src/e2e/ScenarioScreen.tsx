@@ -497,6 +497,28 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-replace-fails') {
+    // The replacement fails before its player item exists (iOS). play() right after the
+    // failure must not move the status either; the good source follows once the status was
+    // read (reportStatusSettled).
+    let step: 'playing' | 'failing' | 'recovering' = 'playing';
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (step !== 'playing' || currentTime <= PROGRESS_MARKER_SECONDS) return;
+      step = 'failing';
+      player
+        .replaceSourceAsync(SCENARIO_SOURCES['mp4-subs-main-404'])
+        .catch(() => {
+          // Surfaced by the onError listener.
+        });
+    });
+    player.addEventListener('onError', () => {
+      if (step !== 'failing') return;
+      step = 'recovering';
+      player.play();
+      setTimeout(() => replaceSource(player, 'mp4'), 2 * STATUS_SETTLE_MS);
+    });
+  }
+
   if (scenario === 'mp4-replace-while-loading') {
     // Not awaited: the replacement has to find this load in flight (the fixture server
     // holds the clip back, see fixtures.ts). A superseded load only rejects; it is not a

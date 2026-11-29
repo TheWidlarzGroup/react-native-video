@@ -1,0 +1,48 @@
+# A replacement that fails while a clip plays (scenario mp4-replace-fails): the 404 source of
+# smoke-load-error-subs-main-404.yaml, which on iOS fails before its player item exists.
+# player.status must stay error, as after any failed load: on iOS the item of the previous
+# source played on and took the status back to readyToPlay. play() right after the failure
+# must not move it either. Then replaceSourceAsync(good source) plays to its end.
+#
+# No taps: the scenario does it all from JS (ScenarioScreen). The status is read
+# STATUS_SETTLE_MS (750 ms) after onError (eventLog.ts, statusSettled).
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-replace-fails
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 25000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onError"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: "evt-error-status-held"
+    timeout: 55000
+- extendedWaitUntil:
+    visible:
+      id: "evt-replacement-loaded"
+    timeout: 75000
+- extendedWaitUntil:
+    visible:
+      id: "evt-ended-after-replace"
+    timeout: 105000            # the clip is 8 s
+- assertVisible:
+    id: "evt-error-code"
+    text: "error-code:player/playback-failed"
+- assertNotVisible:
+    id: "evt-onError-repeated"
+- assertNotVisible:
+    id: "evt-error-after-recovery"
+- assertNotVisible:
+    id: "evt-replace-rejected"

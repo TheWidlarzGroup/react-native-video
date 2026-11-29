@@ -182,6 +182,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   // The fixture server holds every response for this URL back by 4 s (`?delay`, serve.mjs),
   // so the first load is still in flight when the scenario replaces the source.
   'mp4-replace-while-loading': fixture('short.mp4?delay=4000'),
+  'mp4-replace-fails': fixture('short.mp4'),
   'error-then-recover': fixture('does-not-exist.mp4'),
   'mp4-seek-by': fixture('short.mp4'),
   'mp4-resize-modes': fixture('short.mp4'),
