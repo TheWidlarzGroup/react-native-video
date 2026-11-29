@@ -519,9 +519,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     currentTime = time.coerceIn(0.0, duration)
   }
 
-  override fun replaceSourceAsync(source: Variant_NullType_HybridVideoPlayerSourceSpec?): Promise<Unit> {
+  override fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit> {
     return Promise.async {
-      val source = source?.asSecondOrNull()
+      val source = source?.asFirstOrNull()
 
       if (source == null) {
         release()
@@ -629,6 +629,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun dispose() {
     release()
+    // Nitro (>= 0.35.7) frees the C++ part here; required by @CallSuper.
+    super.dispose()
   }
 
   override fun close() {
