@@ -1437,6 +1437,20 @@ public class ReactExoplayerView extends FrameLayout implements
         }
     }
 
+    /**
+     * The notification, the native controls, headset buttons and a seek after the end start the
+     * player without going through setPlayWhenReady(), so audio focus may be missing by then.
+     */
+    private void ensureAudioFocus() {
+        if (player == null || hasAudioFocus) {
+            return;
+        }
+        hasAudioFocus = requestAudioFocus();
+        if (!hasAudioFocus) {
+            player.setPlayWhenReady(false);
+        }
+    }
+
     private void resumePlayback() {
         if (player != null) {
             if (!player.getPlayWhenReady()) {
@@ -1462,6 +1476,7 @@ public class ReactExoplayerView extends FrameLayout implements
 
     private void onStopPlayback() {
         audioManager.abandonAudioFocus(audioFocusChangeListener);
+        hasAudioFocus = false;
     }
 
     private void updateResumePosition() {
@@ -2072,6 +2087,9 @@ public class ReactExoplayerView extends FrameLayout implements
 
     @Override
     public void onIsPlayingChanged(boolean isPlaying) {
+        if (isPlaying) {
+            ensureAudioFocus();
+        }
         if (isPlaying && isSeeking) {
             eventEmitter.onVideoSeek.invoke(player.getCurrentPosition(), seekPosition);
         }
