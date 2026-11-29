@@ -368,11 +368,33 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var pendingLegibleSelection: PendingLegibleSelection?
   private let pendingLegibleSelectionLock = NSLock()
 
+  /// AVFoundation's automatic media selection is off for `item` since a `selectTextTrack`.
+  /// It applies its own criteria up to some tens of milliseconds after playback starts, when
+  /// the choice above has already been seen playing, and would turn it off for good. Off only
+  /// until playback has run for `automaticSelectionHoldSeconds`: a choice made in the native
+  /// controls meanwhile stays, and `selectMediaOptionAutomatically` needs it on.
+  private struct AutomaticSelectionHold {
+    weak var item: AVPlayerItem?
+    /// Item time at which playback was first seen running.
+    var runningFrom: Double?
+    /// `selectAudioTrack` asked for the automatic audio track meanwhile.
+    var automaticAudioRequested = false
+  }
+  private var automaticSelectionHold: AutomaticSelectionHold?
+  private static let automaticSelectionHoldSeconds: Double = 1
+
   private func selectLegibleOption(
     _ option: AVMediaSelectionOption?,
     in group: AVMediaSelectionGroup,
     of item: AVPlayerItem
   ) {
+    pendingLegibleSelectionLock.lock()
+    automaticSelectionHold = AutomaticSelectionHold(
+      item: item,
+      automaticAudioRequested: automaticSelectionHold?.automaticAudioRequested ?? false
+    )
+    pendingLegibleSelectionLock.unlock()
+    player.appliesMediaSelectionCriteriaAutomatically = false
     item.select(option, in: group)
     pendingLegibleSelectionLock.lock()
     pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
@@ -399,6 +421,56 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       item.select(pending.option, in: group)
     } else if player.timeControlStatus == .playing {
       clearPendingLegibleSelection(ifStill: pending)
+    }
+  }
+
+  /// Main thread. Turns AVFoundation's automatic media selection on again once playback has run
+  /// with the choice from `selectTextTrack`, or (`force`) when its item is being replaced.
+  func releaseAutomaticSelectionHold(force: Bool = false) {
+    pendingLegibleSelectionLock.lock()
+    guard let hold = automaticSelectionHold else {
+      pendingLegibleSelectionLock.unlock()
+      return
+    }
+    let item = player.currentItem
+    if !force, let item, item === hold.item {
+      let now = item.currentTime().seconds
+      guard player.timeControlStatus == .playing, now.isFinite else {
+        pendingLegibleSelectionLock.unlock()
+        return
+      }
+      let from = hold.runningFrom ?? now
+      // A seek back counts as having run.
+      if now >= from, now - from < Self.automaticSelectionHoldSeconds {
+        automaticSelectionHold?.runningFrom = from
+        pendingLegibleSelectionLock.unlock()
+        return
+      }
+    }
+    automaticSelectionHold = nil
+    pendingLegibleSelectionLock.unlock()
+
+    // On iOS 27 turning it on applies the criteria at once, also to a group with a choice, so the
+    // selections are made again. Read now, they include one made in the native controls meanwhile.
+    var selections: [(group: AVMediaSelectionGroup, option: AVMediaSelectionOption?)] = []
+    if !force, let item, item === hold.item {
+      if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) {
+        selections.append((group, item.currentMediaSelection.selectedMediaOption(in: group)))
+      }
+      if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
+        let option = item.currentMediaSelection.selectedMediaOption(in: group),
+        requestedAudioTrackId != nil
+          || (!hold.automaticAudioRequested && option != group.defaultOption)
+      {
+        selections.append((group, option))
+      }
+    }
+    player.appliesMediaSelectionCriteriaAutomatically = true
+    for selection in selections {
+      item?.select(selection.option, in: selection.group)
+    }
+    if !force, hold.automaticAudioRequested, requestedAudioTrackId == nil {
+      applyAudioTrackSelection()
     }
   }
 
@@ -633,6 +705,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     NowPlayingInfoCenterManager.shared.removePlayer(player: player)
     playerItem = nil
+    releaseAutomaticSelectionHold(force: true)
     player.replaceCurrentItem(with: nil)
     status = .idle
 
@@ -655,6 +728,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // the item is ready (`applyAudioTrackSelectionIfReady`).
       self.publishAudioTracks([], selectedTrackId: self.requestedAudioTrackId)
 
+      self.releaseAutomaticSelectionHold(force: true)
       self.player.replaceCurrentItem(with: loadedPlayerItem.item)
 
       // A player property, not an item one: set for every source so a source without the
@@ -1431,6 +1505,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       guard let self else { return }
       self.withPublishedTracks { $0.pendingAudioSelections -= 1 }
       self.requestedAudioTrackId = trackId
+      self.pendingLegibleSelectionLock.lock()
+      self.automaticSelectionHold?.automaticAudioRequested = trackId == nil
+      self.pendingLegibleSelectionLock.unlock()
       // Takes effect immediately when the asset's media selection groups are
       // already loaded, which is the normal case; otherwise it is replayed by
       // `applyAudioTrackSelectionIfReady()` from the `.readyToPlay` hook in
