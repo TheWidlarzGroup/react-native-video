@@ -16,6 +16,7 @@
 #include <NitroModules/HybridObjectRegistry.hpp>
 
 #include "JHybridVideoPlayerSpec.hpp"
+#include "JFunc_void_VideoThumbnail_double.hpp"
 #include "JHybridVideoPlayerFactorySpec.hpp"
 #include "JHybridVideoPlayerEventEmitterSpec.hpp"
 #include "JFunc_void.hpp"
@@ -80,6 +81,7 @@ void registerAllNatives() {
 
   // Register native JNI methods
   margelo::nitro::video::JHybridVideoPlayerSpec::CxxPart::registerNatives();
+  margelo::nitro::video::JFunc_void_VideoThumbnail_double_cxx::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerFactorySpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerEventEmitterSpec::CxxPart::registerNatives();
   margelo::nitro::video::JFunc_void_cxx::registerNatives();

@@ -356,8 +356,10 @@ export interface VideoPlayerBase extends VideoPlayerSpecBase {
    * ```
    *
    * @param options - `times` (seconds, one number or a list; default `0`, the first frame),
-   * `maxWidth` and `maxHeight`. On a source with `cropStart`/`cropEnd`, times count from
-   * `cropStart`, like `currentTime`.
+   * `maxWidth`, `maxHeight`, `exact` (default `true`; `false` takes the nearest keyframe,
+   * fast enough for a seek-bar preview) and `onThumbnail` (each thumbnail as soon as it is
+   * saved, with its index in `times`). On a source with `cropStart`/`cropEnd`, times count
+   * from `cropStart`, like `currentTime`.
    * @returns Always an array: one {@link VideoThumbnail} per time, in order (one item for a
    * single time).
    * @throws `player/thumbnail-failed` when a frame cannot be taken, for example from an HLS

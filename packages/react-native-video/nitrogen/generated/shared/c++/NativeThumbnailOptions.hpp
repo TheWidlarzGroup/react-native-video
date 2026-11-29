@@ -41,10 +41,11 @@ namespace margelo::nitro::video {
   public:
     std::optional<double> maxWidth     SWIFT_PRIVATE;
     std::optional<double> maxHeight     SWIFT_PRIVATE;
+    std::optional<bool> exact     SWIFT_PRIVATE;
 
   public:
     NativeThumbnailOptions() = default;
-    explicit NativeThumbnailOptions(std::optional<double> maxWidth, std::optional<double> maxHeight): maxWidth(maxWidth), maxHeight(maxHeight) {}
+    explicit NativeThumbnailOptions(std::optional<double> maxWidth, std::optional<double> maxHeight, std::optional<bool> exact): maxWidth(maxWidth), maxHeight(maxHeight), exact(exact) {}
 
   public:
     friend bool operator==(const NativeThumbnailOptions& lhs, const NativeThumbnailOptions& rhs) = default;
@@ -61,13 +62,15 @@ namespace margelo::nitro {
       jsi::Object obj = arg.asObject(runtime);
       return margelo::nitro::video::NativeThumbnailOptions(
         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxWidth"))),
-        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxHeight")))
+        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxHeight"))),
+        JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "exact")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::video::NativeThumbnailOptions& arg) {
       jsi::Object obj(runtime);
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "maxWidth"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.maxWidth));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "maxHeight"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.maxHeight));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "exact"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.exact));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -80,6 +83,7 @@ namespace margelo::nitro {
       }
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxWidth")))) return false;
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxHeight")))) return false;
+      if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "exact")))) return false;
       return true;
     }
   };

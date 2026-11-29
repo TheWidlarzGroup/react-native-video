@@ -430,6 +430,21 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.value();
   }
   
+  // pragma MARK: std::optional<bool>
+  /**
+   * Specialized version of `std::optional<bool>`.
+   */
+  using std__optional_bool_ = std::optional<bool>;
+  inline std::optional<bool> create_std__optional_bool_(const bool& value) noexcept {
+    return std::optional<bool>(value);
+  }
+  inline bool has_value_std__optional_bool_(const std::optional<bool>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline bool get_std__optional_bool_(const std::optional<bool>& optional) noexcept {
+    return optional.value();
+  }
+  
   // pragma MARK: std::optional<NativeThumbnailOptions>
   /**
    * Specialized version of `std::optional<NativeThumbnailOptions>`.
@@ -442,6 +457,43 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.has_value();
   }
   inline NativeThumbnailOptions get_std__optional_NativeThumbnailOptions_(const std::optional<NativeThumbnailOptions>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>
+  /**
+   * Specialized version of `std::function<void(const VideoThumbnail&, double)>`.
+   */
+  using Func_void_VideoThumbnail_double = std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>;
+  /**
+   * Wrapper class for a `std::function<void(const VideoThumbnail& / * thumbnail * /, double / * index * /)>`, this can be used from Swift.
+   */
+  class Func_void_VideoThumbnail_double_Wrapper final {
+  public:
+    explicit Func_void_VideoThumbnail_double_Wrapper(std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>&& func): _function(std::make_unique<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>(std::move(func))) {}
+    inline void call(VideoThumbnail thumbnail, double index) const noexcept {
+      _function->operator()(thumbnail, index);
+    }
+  private:
+    std::unique_ptr<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_VideoThumbnail_double create_Func_void_VideoThumbnail_double(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_VideoThumbnail_double_Wrapper wrap_Func_void_VideoThumbnail_double(Func_void_VideoThumbnail_double value) noexcept {
+    return Func_void_VideoThumbnail_double_Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>
+  /**
+   * Specialized version of `std::optional<std::function<void(const VideoThumbnail& / * thumbnail * /, double / * index * /)>>`.
+   */
+  using std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______ = std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>;
+  inline std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>> create_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(const std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>& value) noexcept {
+    return std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>(value);
+  }
+  inline bool has_value_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)> get_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& optional) noexcept {
     return optional.value();
   }
   
@@ -993,21 +1045,6 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.has_value();
   }
   inline std::unordered_map<std::string, std::string> get_std__optional_std__unordered_map_std__string__std__string__(const std::optional<std::unordered_map<std::string, std::string>>& optional) noexcept {
-    return optional.value();
-  }
-  
-  // pragma MARK: std::optional<bool>
-  /**
-   * Specialized version of `std::optional<bool>`.
-   */
-  using std__optional_bool_ = std::optional<bool>;
-  inline std::optional<bool> create_std__optional_bool_(const bool& value) noexcept {
-    return std::optional<bool>(value);
-  }
-  inline bool has_value_std__optional_bool_(const std::optional<bool>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline bool get_std__optional_bool_(const std::optional<bool>& optional) noexcept {
     return optional.value();
   }
   

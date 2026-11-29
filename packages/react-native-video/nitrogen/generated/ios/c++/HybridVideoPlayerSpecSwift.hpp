@@ -51,6 +51,7 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include <vector>
 #include "VideoThumbnail.hpp"
 #include "NativeThumbnailOptions.hpp"
+#include <functional>
 #include "VideoTrack.hpp"
 #include "AudioTrack.hpp"
 
@@ -248,8 +249,8 @@ namespace margelo::nitro::video {
         std::rethrow_exception(__result.error());
       }
     }
-    inline std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options) override {
-      auto __result = _swiftPart.generateThumbnails(times, options);
+    inline std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& onThumbnail) override {
+      auto __result = _swiftPart.generateThumbnails(times, options, onThumbnail);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

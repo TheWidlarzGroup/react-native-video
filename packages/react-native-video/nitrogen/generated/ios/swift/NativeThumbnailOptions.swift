@@ -18,7 +18,7 @@ public extension NativeThumbnailOptions {
   /**
    * Create a new instance of `NativeThumbnailOptions`.
    */
-  init(maxWidth: Double?, maxHeight: Double?) {
+  init(maxWidth: Double?, maxHeight: Double?, exact: Bool?) {
     self.init({ () -> bridge.std__optional_double_ in
       if let __unwrappedValue = maxWidth {
         return bridge.create_std__optional_double_(__unwrappedValue)
@@ -28,6 +28,12 @@ public extension NativeThumbnailOptions {
     }(), { () -> bridge.std__optional_double_ in
       if let __unwrappedValue = maxHeight {
         return bridge.create_std__optional_double_(__unwrappedValue)
+      } else {
+        return .init()
+      }
+    }(), { () -> bridge.std__optional_bool_ in
+      if let __unwrappedValue = exact {
+        return bridge.create_std__optional_bool_(__unwrappedValue)
       } else {
         return .init()
       }
@@ -51,6 +57,18 @@ public extension NativeThumbnailOptions {
     return { () -> Double? in
       if bridge.has_value_std__optional_double_(self.__maxHeight) {
         let __unwrapped = bridge.get_std__optional_double_(self.__maxHeight)
+        return __unwrapped
+      } else {
+        return nil
+      }
+    }()
+  }
+  
+  @inline(__always)
+  var exact: Bool? {
+    return { () -> Bool? in
+      if bridge.has_value_std__optional_bool_(self.__exact) {
+        let __unwrapped = bridge.get_std__optional_bool_(self.__exact)
         return __unwrapped
       } else {
         return nil

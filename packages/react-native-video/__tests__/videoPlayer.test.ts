@@ -248,3 +248,42 @@ test('a failed generateThumbnails does not touch the player: no onError, no stat
   expect(errors).toEqual([]);
   expect(statuses).toEqual([]);
 });
+
+test('onThumbnail gets every thumbnail with its index in times, crop applied; exact passes through', async () => {
+  const player = new VideoPlayer({
+    uri: 'https://x/a.mp4',
+    cropStart: 2000,
+    cropEnd: 5000,
+  });
+  const seen: [number, number, number][] = [];
+  const all = await player.generateThumbnails({
+    times: [0, 1, 2],
+    exact: false,
+    onThumbnail: (t, index) =>
+      seen.push([index, t.requestedTime, +t.actualTime.toFixed(3)]),
+  });
+  expect(native.thumbnailCalls[0]?.options).toEqual({ exact: false });
+  expect(seen.sort((a, b) => a[0] - b[0])).toEqual([
+    [0, 0, 0],
+    [1, 1, 1],
+    [2, 2, 2],
+  ]);
+  expect(all.length).toBe(3);
+});
+
+test('a throwing onThumbnail does not fail the promise', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const all = await player.generateThumbnails({
+      times: [1, 2],
+      onThumbnail: () => {
+        throw new Error('app bug');
+      },
+    });
+    expect(all.length).toBe(2);
+  } finally {
+    console.error = original;
+  }
+});

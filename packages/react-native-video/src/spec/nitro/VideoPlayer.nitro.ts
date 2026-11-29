@@ -60,7 +60,8 @@ export interface VideoPlayer
    */
   generateThumbnails(
     times: number[],
-    options?: NativeThumbnailOptions
+    options?: NativeThumbnailOptions,
+    onThumbnail?: (thumbnail: VideoThumbnail, index: number) => void
   ): Promise<VideoThumbnail[]>;
 
   /**

@@ -54,6 +54,8 @@ generateThumbnails(options?: ThumbnailOptions): Promise<VideoThumbnail[]>
 | `times` | `number \| number[]` | Time or times in seconds. Default `0`, the first frame. One thumbnail per time, in the same order. A time at or past the end gives the last frame. For a source with `cropStart`/`cropEnd`, times count from `cropStart` (like `currentTime` and `seekTo`), and a time past `cropEnd` gives the last frame before it. |
 | `maxWidth` | `number` | Largest width in pixels. |
 | `maxHeight` | `number` | Largest height in pixels. |
+| `exact` | `boolean` | Default `true`: the frame at each time. `false`: the nearest keyframe, much faster on long videos whose keyframes are far apart, and good enough for a seek-bar preview. `actualTime` tells which frame it is (on Android it stays the requested time, because the platform does not say). |
+| `onThumbnail` | `(thumbnail, index) => void` | Called with each thumbnail as soon as it is saved. Calls come in the order frames finish, not always the order of `times`: `index` is the position in `times`. The promise still resolves with the whole array. |
 
 The promise always resolves to an array, also for a single time:
 
@@ -73,9 +75,38 @@ Each `VideoThumbnail` has:
 | `requestedTime` | `number` | The time you asked for, in seconds. |
 | `actualTime` | `number` | The time of the frame that was taken, in seconds: the closest frame, or the last one for a time past the end. On Android it is computed from the frame rate the file reports. |
 
+### Many frames: a seek-bar preview
+
+Ask for all the times in one call, with a small `maxWidth`, and fill the bar as the thumbnails arrive:
+
+```tsx
+const [frames, setFrames] = React.useState<(VideoThumbnail | undefined)[]>([]);
+
+React.useEffect(() => {
+  const count = 50;
+  const times = Array.from({ length: count }, (_, i) => (i * player.duration) / count);
+  setFrames(new Array(count));
+  player
+    .generateThumbnails({
+      times,
+      maxWidth: 120,
+      exact: false, // nearest keyframe: fast, fine for scrubbing
+      onThumbnail: (thumbnail, index) =>
+        setFrames((previous) => {
+          const next = [...previous];
+          next[index] = thumbnail;
+          return next;
+        }),
+    })
+    .catch((error) => console.warn(error.code, error.message));
+}, [player]);
+```
+
+`player.duration` is known once the source has loaded (`onLoad`).
+
 ### Speed
 
-Each thumbnail decodes the video from the keyframe before the requested time to that exact frame, so a file with few keyframes is slow. On a low-end Android phone, 20 thumbnails at 120 px wide took about 14 s. For a seek-bar preview, ask for fewer frames (one every few seconds) and generate more only when needed.
+With `exact: true` each thumbnail decodes the video from the keyframe before the requested time to that exact frame, so a file with few keyframes is slow: on a low-end Android phone, 20 exact thumbnails at 120 px wide took about 14 s. `exact: false` skips that decoding. On iOS all times are decoded in one pass (an 8 s, 30 fps clip at 160 px: about 2 ms per thumbnail for 200 thumbnails on a simulator); on Android up to three decoders work in parallel.
 
 ### Where the files go
 

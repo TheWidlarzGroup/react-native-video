@@ -13,15 +13,31 @@ export interface ThumbnailOptions {
   maxWidth?: number;
   /** Largest height of a thumbnail, in pixels. */
   maxHeight?: number;
+  /**
+   * `true`: the frame at each time, decoded exactly. `false`: the nearest keyframe, which
+   * is much faster on long videos with keyframes far apart (`actualTime` tells which frame
+   * it is), and good enough for a seek-bar preview.
+   * @default true
+   */
+  exact?: boolean;
+  /**
+   * Called with each thumbnail as soon as it is saved, so a seek bar can fill while the
+   * rest is still being made. Calls come in the order frames finish, which is not always
+   * the order of `times`: `index` is the position in `times`. The promise still resolves
+   * with the whole array.
+   */
+  onThumbnail?: (thumbnail: VideoThumbnail, index: number) => void;
 }
 
 /**
- * The size limits as the native players take them (`times` is passed separately).
+ * The options as the native players take them (`times` and the callback are passed
+ * separately).
  * @internal
  */
 export interface NativeThumbnailOptions {
   maxWidth?: number;
   maxHeight?: number;
+  exact?: boolean;
 }
 
 /**

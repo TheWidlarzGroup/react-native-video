@@ -32,7 +32,8 @@ export type FakePlayer = {
   replaceSourceAsync: (source: unknown) => Promise<void>;
   generateThumbnails: (
     times: number[],
-    options?: unknown
+    options?: unknown,
+    onThumbnail?: (thumbnail: unknown, index: number) => void
   ) => Promise<unknown[]>;
   release: () => void;
 };
@@ -192,20 +193,27 @@ mock.module('react-native-nitro-modules', () => ({
                 fake.source = nextSource;
                 return Promise.resolve();
               },
-              generateThumbnails: (times: number[], options?: unknown) => {
+              generateThumbnails: (
+                times: number[],
+                options?: unknown,
+                onThumbnail?: (thumbnail: unknown, index: number) => void
+              ) => {
                 player.thumbnailCalls.push({ times, options });
                 if (player.thumbnailsRejects) {
                   return Promise.reject(player.thumbnailsRejects);
                 }
-                return Promise.resolve(
-                  times.map((time, i) => ({
-                    uri: `file:///cache/rnv-thumbnails/${i}.jpg`,
-                    width: 160,
-                    height: 90,
-                    requestedTime: time,
-                    actualTime: time,
-                  }))
-                );
+                const thumbnails = times.map((time, i) => ({
+                  uri: `file:///cache/rnv-thumbnails/${i}.jpg`,
+                  width: 160,
+                  height: 90,
+                  requestedTime: time,
+                  actualTime: time,
+                }));
+                // Native reports in completion order: last first here, to prove `index` is used.
+                for (let i = thumbnails.length - 1; i >= 0; i--) {
+                  onThumbnail?.(thumbnails[i], i);
+                }
+                return Promise.resolve(thumbnails);
               },
               release: () => {
                 fake.released++;

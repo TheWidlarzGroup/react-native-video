@@ -35,9 +35,12 @@ namespace margelo::nitro::video {
       jni::local_ref<jni::JDouble> maxWidth = this->getFieldValue(fieldMaxWidth);
       static const auto fieldMaxHeight = clazz->getField<jni::JDouble>("maxHeight");
       jni::local_ref<jni::JDouble> maxHeight = this->getFieldValue(fieldMaxHeight);
+      static const auto fieldExact = clazz->getField<jni::JBoolean>("exact");
+      jni::local_ref<jni::JBoolean> exact = this->getFieldValue(fieldExact);
       return NativeThumbnailOptions(
         maxWidth != nullptr ? std::make_optional(maxWidth->value()) : std::nullopt,
-        maxHeight != nullptr ? std::make_optional(maxHeight->value()) : std::nullopt
+        maxHeight != nullptr ? std::make_optional(maxHeight->value()) : std::nullopt,
+        exact != nullptr ? std::make_optional(static_cast<bool>(exact->value())) : std::nullopt
       );
     }
 
@@ -47,13 +50,14 @@ namespace margelo::nitro::video {
      */
     [[maybe_unused]]
     static jni::local_ref<JNativeThumbnailOptions::javaobject> fromCpp(const NativeThumbnailOptions& value) {
-      using JSignature = JNativeThumbnailOptions(jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>);
+      using JSignature = JNativeThumbnailOptions(jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
         clazz,
         value.maxWidth.has_value() ? jni::JDouble::valueOf(value.maxWidth.value()) : nullptr,
-        value.maxHeight.has_value() ? jni::JDouble::valueOf(value.maxHeight.value()) : nullptr
+        value.maxHeight.has_value() ? jni::JDouble::valueOf(value.maxHeight.value()) : nullptr,
+        value.exact.has_value() ? jni::JBoolean::valueOf(value.exact.value()) : nullptr
       );
     }
   };

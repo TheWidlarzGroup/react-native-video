@@ -665,9 +665,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Names this player's thumbnail folder; the folder is removed on release.
   private let thumbnailsId = UUID().uuidString
 
-  func generateThumbnails(times: [Double], options: NativeThumbnailOptions?) throws
-    -> NitroModules.Promise<[VideoThumbnail]>
-  {
+  func generateThumbnails(
+    times: [Double],
+    options: NativeThumbnailOptions?,
+    onThumbnail: ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)?
+  ) throws -> NitroModules.Promise<[VideoThumbnail]> {
     let promise = Promise<[VideoThumbnail]>()
     guard !isReleased, let source = source as? NativeVideoPlayerSource else {
       promise.reject(withError: PlayerError.notInitialized.error())
@@ -682,7 +684,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           asset: asset,
           times: times,
           options: options,
-          into: directory
+          into: directory,
+          onThumbnail: onThumbnail.map { callback in
+            { thumbnail, index in callback(thumbnail, Double(index)) }
+          }
         )
         promise.resolve(withResult: thumbnails)
       } catch let error as RuntimeError {

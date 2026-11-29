@@ -27,6 +27,8 @@ import {
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
   CROP_THUMBNAIL_TIMES,
+  MANY_THUMBNAIL_COUNT,
+  MANY_THUMBNAIL_MAX_WIDTH,
   THUMBNAIL_MAX_WIDTH,
   THUMBNAIL_TIMES,
   PROPS_BEFORE_INIT,
@@ -1244,18 +1246,53 @@ const THUMBNAIL_READY_POLL_MS = 100;
 function ThumbnailStrip({
   player,
   cropped,
+  many,
 }: {
   player: VideoPlayer;
   cropped: boolean;
+  many: boolean;
 }) {
   const [thumbnails, setThumbnails] = useState<VideoThumbnail[]>([]);
   useEffect(() => {
     let cancelled = false;
+    // mp4-thumbnails-many: keyframes (exact: false) at MANY_THUMBNAIL_COUNT times, with each
+    // onThumbnail call recorded; judged once the promise has resolved and the callbacks that
+    // were already on their way have run.
+    const runMany = async () => {
+      const times = Array.from(
+        { length: MANY_THUMBNAIL_COUNT },
+        (_, i) => (i * 7.6) / MANY_THUMBNAIL_COUNT
+      );
+      const callbacks: { index: number; requestedTime: number }[] = [];
+      try {
+        const results = await player.generateThumbnails({
+          times,
+          exact: false,
+          maxWidth: MANY_THUMBNAIL_MAX_WIDTH,
+          onThumbnail: (thumbnail, index) =>
+            callbacks.push({ index, requestedTime: thumbnail.requestedTime }),
+        });
+        await new Promise<void>((r) => setTimeout(r, 500));
+        if (cancelled) return;
+        eventLog.handle({ type: 'thumbnailsMany', results, callbacks });
+      } catch (e) {
+        const error = e as { code?: string; message?: string };
+        eventLog.handle({
+          type: 'thumbnailsFailed',
+          code: error.code ?? 'unknown',
+          message: error.message ?? String(e),
+        });
+      }
+    };
     const run = async () => {
       while (!cancelled && player.status !== 'readyToPlay') {
         await new Promise<void>((r) => setTimeout(r, THUMBNAIL_READY_POLL_MS));
       }
       if (cancelled) return;
+      if (many) {
+        await runMany();
+        return;
+      }
       try {
         const results = await player.generateThumbnails({
           times: cropped ? CROP_THUMBNAIL_TIMES : THUMBNAIL_TIMES,
@@ -1277,7 +1314,7 @@ function ThumbnailStrip({
     return () => {
       cancelled = true;
     };
-  }, [player, cropped]);
+  }, [player, cropped, many]);
 
   return (
     <View style={styles.thumbnails}>
@@ -1448,10 +1485,12 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
       </View>
       {(scenario === 'mp4-thumbnails' ||
         scenario === 'mp4-crop-thumbnails' ||
-        scenario === 'hls-thumbnails') && (
+        scenario === 'hls-thumbnails' ||
+        scenario === 'mp4-thumbnails-many') && (
         <ThumbnailStrip
           player={player}
           cropped={scenario === 'mp4-crop-thumbnails'}
+          many={scenario === 'mp4-thumbnails-many'}
         />
       )}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}

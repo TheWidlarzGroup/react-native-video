@@ -657,7 +657,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun generateThumbnails(
     times: DoubleArray,
-    options: NativeThumbnailOptions?
+    options: NativeThumbnailOptions?,
+    onThumbnail: ((thumbnail: VideoThumbnail, index: Double) -> Unit)?
   ): Promise<Array<VideoThumbnail>> {
     return Promise.async {
       ensureNotReleased()
@@ -670,7 +671,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           hybridSource.config.headers,
           times,
           options,
-          VideoThumbnailGenerator.directory(appContext, thumbnailsId)
+          VideoThumbnailGenerator.directory(appContext, thumbnailsId),
+          onThumbnail?.let { callback ->
+            { thumbnail: VideoThumbnail, index: Int -> callback(thumbnail, index.toDouble()) }
+          }
         )
       } catch (e: Exception) {
         // Retriever and IO exceptions get the same code; our own errors are not Exceptions.

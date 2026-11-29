@@ -12,7 +12,10 @@ import com.twg.video.core.PlayerError
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -23,6 +26,9 @@ import kotlin.math.roundToLong
  */
 object VideoThumbnailGenerator {
   private const val JPEG_QUALITY = 80
+  // Retrievers (and threads) working at once, and the fewest frames worth another one.
+  private const val MAX_WORKERS = 3
+  private const val MIN_FRAMES_PER_WORKER = 4
 
   /** The folder that holds one player's thumbnails, in the app's cache directory. */
   fun directory(context: Context, playerId: String): File =
@@ -38,7 +44,8 @@ object VideoThumbnailGenerator {
     headers: Map<String, String>?,
     times: DoubleArray,
     options: NativeThumbnailOptions?,
-    directory: File
+    directory: File,
+    onThumbnail: ((VideoThumbnail, Int) -> Unit)? = null
   ): Array<VideoThumbnail> {
     times.firstOrNull { !it.isFinite() || it < 0 }?.let {
       throw PlayerError.ThumbnailFailed("Invalid time $it")
@@ -48,83 +55,150 @@ object VideoThumbnailGenerator {
     if (maxWidth != null && maxWidth < 1) throw PlayerError.ThumbnailFailed("maxWidth must be at least 1")
     if (maxHeight != null && maxHeight < 1) throw PlayerError.ThumbnailFailed("maxHeight must be at least 1")
     if (times.isEmpty()) return emptyArray()
+    val option = if (options?.exact == false) {
+      MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+    } else {
+      MediaMetadataRetriever.OPTION_CLOSEST
+    }
 
-    val retriever = MediaMetadataRetriever()
+    // One retriever per worker: a retriever is not thread-safe, and each one decodes its own
+    // run of times in increasing order, which keeps its decoder moving forward.
+    val workers = min(MAX_WORKERS, (times.size + MIN_FRAMES_PER_WORKER - 1) / MIN_FRAMES_PER_WORKER)
+      .coerceAtLeast(1)
+    val retrievers = ArrayList<MediaMetadataRetriever>(workers)
     try {
-      try {
-        val parsed = uri.toUri()
-        when {
-          URLUtil.isFileUrl(uri) -> retriever.setDataSource(parsed.path)
-          URLUtil.isNetworkUrl(uri) -> retriever.setDataSource(uri, headers ?: emptyMap())
-          // content:// and res/raw videos (android.resource://<package>/<id>).
-          URLUtil.isContentUrl(uri) || parsed.scheme == "android.resource" ->
-            retriever.setDataSource(context, parsed)
-          // Older Media3 builds res/raw URIs as rawresource:///<id>.
-          parsed.scheme == "rawresource" -> retriever.setDataSource(
-            context,
-            "android.resource://${context.packageName}/${parsed.lastPathSegment}".toUri()
-          )
-          parsed.scheme == "asset" -> context.assets.openFd(parsed.path!!.trimStart('/')).use {
-            retriever.setDataSource(it.fileDescriptor, it.startOffset, it.length)
-          }
-          else -> throw PlayerError.ThumbnailFailed("Unsupported source uri: $uri")
-        }
-      } catch (e: PlayerError) {
-        throw e
-      } catch (e: Exception) {
-        // HLS and DASH manifests end up here: the retriever reads progressive files only.
-        throw PlayerError.ThumbnailFailed("Cannot read frames from $uri (${e.message ?: e.javaClass.simpleName})")
-      }
-
-      val durationMs = retriever
+      repeat(workers) { retrievers.add(openRetriever(context, uri, headers)) }
+      val first = retrievers[0]
+      val durationMs = first
         .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
         ?.toLongOrNull()
-      val frameUs = frameDurationUs(retriever, durationMs)
-
+      val frameUs = frameDurationUs(first, durationMs)
       directory.mkdirs()
-      return Array(times.size) { index ->
-        val time = times[index]
-        var timeUs = (time * 1_000_000).roundToLong()
-        // Past the end there is no frame; take the last one, as iOS does.
-        if (durationMs != null && durationMs > 0) {
-          timeUs = timeUs.coerceAtMost(max(0L, durationMs * 1000 - (frameUs ?: 0L)))
-        }
-        val bitmap = frameAt(retriever, timeUs, maxWidth, maxHeight)
-          ?: throw PlayerError.ThumbnailFailed("No frame at $time s")
-        try {
-          val file = File(directory, "${UUID.randomUUID()}.jpg")
-          FileOutputStream(file).use { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
-              throw PlayerError.ThumbnailFailed("Could not encode the frame as JPEG")
+
+      val order = times.indices.sortedBy { times[it] }
+      val chunk = (order.size + workers - 1) / workers
+      val results = arrayOfNulls<VideoThumbnail>(times.size)
+      val failure = AtomicReference<Throwable?>(null)
+      val threads = (0 until workers).map { worker ->
+        val indices = order.drop(worker * chunk).take(chunk)
+        val retriever = retrievers[worker]
+        thread(name = "rnv-thumbnails-$worker") {
+          for (index in indices) {
+            if (failure.get() != null) return@thread
+            try {
+              val thumbnail = thumbnailAt(
+                retriever, times[index], durationMs, frameUs, option, maxWidth, maxHeight, directory
+              )
+              results[index] = thumbnail
+              onThumbnail?.invoke(thumbnail, index)
+            } catch (e: Throwable) {
+              failure.compareAndSet(null, e)
+              return@thread
             }
           }
-          VideoThumbnail(
-            uri = file.toUri().toString(),
-            width = bitmap.width.toDouble(),
-            height = bitmap.height.toDouble(),
-            requestedTime = time,
-            actualTime = actualTimeSeconds(timeUs, frameUs)
-          )
-        } finally {
-          bitmap.recycle()
         }
       }
+      threads.forEach { it.join() }
+      failure.get()?.let { error ->
+        throw error as? PlayerError ?: PlayerError.ThumbnailFailed(error.message ?: error.javaClass.simpleName)
+      }
+      return Array(times.size) { results[it] ?: throw PlayerError.ThumbnailFailed("A frame is missing") }
     } finally {
+      retrievers.forEach {
+        try {
+          it.release()
+        } catch (_: Exception) {
+          // Nothing left to clean up.
+        }
+      }
+    }
+  }
+
+  private fun openRetriever(
+    context: Context,
+    uri: String,
+    headers: Map<String, String>?
+  ): MediaMetadataRetriever {
+    val retriever = MediaMetadataRetriever()
+    try {
+      val parsed = uri.toUri()
+      when {
+        URLUtil.isFileUrl(uri) -> retriever.setDataSource(parsed.path)
+        URLUtil.isNetworkUrl(uri) -> retriever.setDataSource(uri, headers ?: emptyMap())
+        // content:// and res/raw videos (android.resource://<package>/<id>).
+        URLUtil.isContentUrl(uri) || parsed.scheme == "android.resource" ->
+          retriever.setDataSource(context, parsed)
+        // Older Media3 builds res/raw URIs as rawresource:///<id>.
+        parsed.scheme == "rawresource" -> retriever.setDataSource(
+          context,
+          "android.resource://${context.packageName}/${parsed.lastPathSegment}".toUri()
+        )
+        parsed.scheme == "asset" -> context.assets.openFd(parsed.path!!.trimStart('/')).use {
+          retriever.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+        }
+        else -> throw PlayerError.ThumbnailFailed("Unsupported source uri: $uri")
+      }
+      return retriever
+    } catch (e: Throwable) {
       try {
         retriever.release()
       } catch (_: Exception) {
         // Nothing left to clean up.
       }
+      if (e is PlayerError) throw e
+      // HLS and DASH manifests end up here: the retriever reads progressive files only.
+      throw PlayerError.ThumbnailFailed("Cannot read frames from $uri (${e.message ?: e.javaClass.simpleName})")
+    }
+  }
+
+  private fun thumbnailAt(
+    retriever: MediaMetadataRetriever,
+    time: Double,
+    durationMs: Long?,
+    frameUs: Long?,
+    option: Int,
+    maxWidth: Double?,
+    maxHeight: Double?,
+    directory: File
+  ): VideoThumbnail {
+    var timeUs = (time * 1_000_000).roundToLong()
+    // Past the end there is no frame; take the last one, as iOS does.
+    if (durationMs != null && durationMs > 0) {
+      timeUs = timeUs.coerceAtMost(max(0L, durationMs * 1000 - (frameUs ?: 0L)))
+    }
+    val bitmap = frameAt(retriever, timeUs, option, maxWidth, maxHeight)
+      ?: throw PlayerError.ThumbnailFailed("No frame at $time s")
+    try {
+      val file = File(directory, "${UUID.randomUUID()}.jpg")
+      FileOutputStream(file).use { out ->
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+          throw PlayerError.ThumbnailFailed("Could not encode the frame as JPEG")
+        }
+      }
+      return VideoThumbnail(
+        uri = file.toUri().toString(),
+        width = bitmap.width.toDouble(),
+        height = bitmap.height.toDouble(),
+        requestedTime = time,
+        // With OPTION_CLOSEST_SYNC the retriever does not say which keyframe it decoded.
+        actualTime = if (option == MediaMetadataRetriever.OPTION_CLOSEST) {
+          actualTimeSeconds(timeUs, frameUs)
+        } else {
+          timeUs / 1_000_000.0
+        }
+      )
+    } finally {
+      bitmap.recycle()
     }
   }
 
   private fun frameAt(
     retriever: MediaMetadataRetriever,
     timeUs: Long,
+    option: Int,
     maxWidth: Double?,
     maxHeight: Double?
   ): Bitmap? {
-    val option = MediaMetadataRetriever.OPTION_CLOSEST
     if (maxWidth == null && maxHeight == null) {
       return retriever.getFrameAtTime(timeUs, option)
     }

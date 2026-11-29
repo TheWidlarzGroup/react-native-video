@@ -2356,3 +2356,32 @@ describe('properties set before initialize()', () => {
     expect(markers()).toContain('evt-restarted-after-end');
   });
 });
+
+describe('many thumbnails with onThumbnail', () => {
+  const result = (i: number) => ({
+    uri: `file:///c/${i}.jpg`,
+    width: 80,
+    requestedTime: i * 0.38,
+  });
+  const all = Array.from({ length: 20 }, (_, i) => result(i));
+
+  test('one callback per time, each index once, marks callbacks-ok and inexact-ok', () => {
+    const callbacks = all
+      .map((t, index) => ({ index, requestedTime: t.requestedTime }))
+      .reverse();
+    feed({ type: 'thumbnailsMany', results: all, callbacks });
+    expect(markers()).toEqual([
+      'evt-thumbnails-callbacks-ok',
+      'evt-thumbnails-inexact-ok',
+    ]);
+  });
+
+  test('a missing or repeated callback is not ok', () => {
+    const callbacks = all.map((t, index) => ({
+      index: index === 3 ? 2 : index,
+      requestedTime: t.requestedTime,
+    }));
+    feed({ type: 'thumbnailsMany', results: all, callbacks });
+    expect(markers()).not.toContain('evt-thumbnails-callbacks-ok');
+  });
+});

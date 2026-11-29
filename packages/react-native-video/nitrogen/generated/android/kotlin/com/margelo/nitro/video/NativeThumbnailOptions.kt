@@ -23,7 +23,10 @@ data class NativeThumbnailOptions(
   val maxWidth: Double?,
   @DoNotStrip
   @Keep
-  val maxHeight: Double?
+  val maxHeight: Double?,
+  @DoNotStrip
+  @Keep
+  val exact: Boolean?
 ) {
   /* primary constructor */
 
@@ -32,12 +35,14 @@ data class NativeThumbnailOptions(
     if (other !is NativeThumbnailOptions) return false
     return Objects.deepEquals(this.maxWidth, other.maxWidth)
       && Objects.deepEquals(this.maxHeight, other.maxHeight)
+      && Objects.deepEquals(this.exact, other.exact)
   }
 
   override fun hashCode(): Int {
     return arrayOf<Any?>(
       maxWidth,
-      maxHeight
+      maxHeight,
+      exact
     ).contentDeepHashCode()
   }
 
@@ -49,8 +54,8 @@ data class NativeThumbnailOptions(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(maxWidth: Double?, maxHeight: Double?): NativeThumbnailOptions {
-      return NativeThumbnailOptions(maxWidth, maxHeight)
+    private fun fromCpp(maxWidth: Double?, maxHeight: Double?, exact: Boolean?): NativeThumbnailOptions {
+      return NativeThumbnailOptions(maxWidth, maxHeight, exact)
     }
   }
 }

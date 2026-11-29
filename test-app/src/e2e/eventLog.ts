@@ -94,6 +94,9 @@ export const MARKER_IDS = [
   'evt-thumbnails-ok', // one file:// JPEG per time, in order, within the size limit, 16:9
   'evt-thumbnail-last-frame', // the time past the end gave a frame near the end
   'evt-thumbnails-failed', // the promise rejected
+  // mp4-thumbnails-many: MANY_THUMBNAIL_COUNT times with exact: false and onThumbnail.
+  'evt-thumbnails-callbacks-ok', // one onThumbnail per time, each index once, matching the result
+  'evt-thumbnails-inexact-ok', // every keyframe thumbnail came back, within the size limit
   // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
   // cropped part) gives a frame from its end.
   'evt-thumbnails-crop-ok',
@@ -264,6 +267,12 @@ export type PlayerEvent =
       }[];
     }
   | { type: 'thumbnailsFailed'; code: string; message: string }
+  // mp4-thumbnails-many: the resolved array and the (index, requestedTime) of each callback.
+  | {
+      type: 'thumbnailsMany';
+      results: readonly { uri: string; width: number; requestedTime: number }[];
+      callbacks: readonly { index: number; requestedTime: number }[];
+    }
   // An <Image> showing a returned thumbnail fired onLoad.
   | { type: 'thumbnailImageLoaded'; index: number }
   // VideoView's onFullscreenChange (a view event, not a player event).
@@ -442,6 +451,9 @@ export const LOADER_HELD_MIN_MS = 2500;
 // mp4-thumbnails: the last time is past the end of the 8 s clip.
 export const THUMBNAIL_TIMES = [1, 4, 20];
 export const THUMBNAIL_MAX_WIDTH = 160;
+// mp4-thumbnails-many: how many times, spread over the clip, and their size limit.
+export const MANY_THUMBNAIL_COUNT = 20;
+export const MANY_THUMBNAIL_MAX_WIDTH = 80;
 // mp4-crop-thumbnails (cropStart 2 s, cropEnd 5 s): the last time is past the cropped part.
 export const CROP_THUMBNAIL_TIMES = [0, 1, 10];
 // A frame within this of the expected time is the right one (30 fps, exact frames).
@@ -1105,6 +1117,36 @@ function apply(event: PlayerEvent) {
           `thumbnail ${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s ${t.width}x${t.height}`
         );
       }
+      return;
+    }
+
+    case 'thumbnailsMany': {
+      const { results, callbacks } = event;
+      const indices = callbacks.map((c) => c.index).sort((a, b) => a - b);
+      if (
+        results.length === MANY_THUMBNAIL_COUNT &&
+        callbacks.length === MANY_THUMBNAIL_COUNT &&
+        indices.every((index, i) => index === i) &&
+        callbacks.every(
+          (c) => results[c.index]?.requestedTime === c.requestedTime
+        )
+      ) {
+        mark('evt-thumbnails-callbacks-ok');
+      }
+      if (
+        results.length === MANY_THUMBNAIL_COUNT &&
+        results.every(
+          (t) =>
+            t.uri.startsWith('file://') &&
+            t.width > 0 &&
+            t.width <= MANY_THUMBNAIL_MAX_WIDTH
+        )
+      ) {
+        mark('evt-thumbnails-inexact-ok');
+      }
+      append(
+        `thumbnails many: ${results.length} results, ${callbacks.length} callbacks, first index ${callbacks[0]?.index ?? 'none'}`
+      );
       return;
     }
 
