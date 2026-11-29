@@ -3,6 +3,9 @@
 # turns the track off (selectTextTrack(null)) 0.3 s into the second cue, which reports []
 # as well. A [] that follows no text (a second [] in a row) fails the flow. Markers are
 # derived in eventLog.ts; the scenario acts from JS, so no tap lands during playback.
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -18,19 +21,19 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-text-shown"
-    timeout: 15000
+    timeout: 55000
 - extendedWaitUntil:
     visible:
       id: "evt-text-cleared"
-    timeout: 10000
+    timeout: 65000
 - extendedWaitUntil:
     visible:
       id: "evt-text-cleared-after-off"
-    timeout: 10000
+    timeout: 75000
 - extendedWaitUntil:        # the last cue has passed, so no [] can still be on its way
     visible:
       id: "evt-onEnded"
-    timeout: 15000
+    timeout: 90000
 - assertNotVisible:
     id: "evt-text-cleared-unpaired"
 - assertNotVisible:
