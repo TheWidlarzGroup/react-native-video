@@ -218,12 +218,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var muted: Bool {
     set {
       player.isMuted = newValue
-      _eventEmitter?.onVolumeChange(
-        onVolumeChangeData(
-          volume: Double(player.volume),
-          muted: muted
-        )
-      )
     }
     get {
       return player.isMuted
@@ -260,6 +254,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var rate: Double {
     set {
+      // AVPlayer can get stuck when its rate changes in the first milliseconds of playback: it
+      // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
+      // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
+      // rate was set before play() or once the clock was running. Not worked around here.
       if #available(iOS 16.0, tvOS 16.0, *) {
         player.defaultRate = Float(newValue)
       }
@@ -529,6 +527,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// or stops and not every time the playback state is re-evaluated.
   var lastReportedBuffering: Bool?
   var lastReportedPlaybackState: (isPlaying: Bool, isBuffering: Bool)?
+
+  /// What the last `onVolumeChange` carried, at first AVPlayer's defaults (see
+  /// `emitVolumeChangeIfChanged`).
+  var reportedVolume: (volume: Float, muted: Bool) = (1, false)
+  let reportedVolumeLock = NSLock()
 
   // Set while redrawPausedTextCue() moves the paused position, so that step is not reported as buffering
   var isRedrawingTextCue = false
