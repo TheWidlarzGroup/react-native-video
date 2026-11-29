@@ -217,12 +217,11 @@ class VideoPlaybackService : MediaSessionService() {
     private fun hideAllNotifications() {
         val notificationManager: NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         // Only the ones of this service: the app may show notifications of its own
+        mediaSessionsList.keys.forEach { notificationManager.cancel(it.hashCode()) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.activeNotifications
                 .filter { it.notification.channelId == NOTIFICATION_CHANEL_ID }
                 .forEach { notificationManager.cancel(it.tag, it.id) }
-        } else {
-            mediaSessionsList.keys.forEach { notificationManager.cancel(it.hashCode()) }
         }
     }
 
