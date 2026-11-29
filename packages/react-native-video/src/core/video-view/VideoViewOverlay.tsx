@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useEvent } from '../hooks/useEvent';
 import type { VideoPlayerBase } from '../types/VideoPlayerBase';
+import type { VideoPlayerStatus } from '../types/VideoPlayerStatus';
 import type { VideoViewOverlayProps } from './VideoViewProps';
 
 /**
@@ -95,12 +96,34 @@ export const VideoViewOverlay = ({
   const isHidden =
     hidden.player === player ? hidden.value : isReadyToDisplay(player);
 
+  // A failed load never becomes ready to display: the loader would stay up for good.
+  // The status says so, not `onError`: an `onError` listener counts as handling the
+  // error, so the player would stop throwing from `play()`, `seekTo()` and the other
+  // methods of an app that never listens to `onError`. A method that fails also leaves
+  // the status alone, so it does not take the loader down while the source still loads.
+  const [status, setStatus] = React.useState<{
+    player: VideoPlayerBase;
+    value: VideoPlayerStatus;
+  }>(() => ({ player, value: player.status }));
+  const hasFailed =
+    (status.player === player ? status.value : player.status) === 'error';
+
   useEvent(player, 'onLoadStart', () => {
     setHidden({ player, value: false });
+    setStatus({ player, value: 'loading' });
   });
   useEvent(player, 'onReadyToDisplay', () => {
     setHidden({ player, value: true });
   });
+  useEvent(player, 'onStatusChange', (value) => {
+    setStatus({ player, value });
+  });
+  // The listeners above are attached in an effect, after the render that read the status.
+  // A load that fails in between (a 404 answered in a few milliseconds) is never told to
+  // this view, and the loader would stay up for good. Read the status again once they are on.
+  React.useEffect(() => {
+    setStatus({ player, value: player.status });
+  }, [player]);
 
   if (isHidden) {
     return null;
@@ -116,7 +139,11 @@ export const VideoViewOverlay = ({
 
   let content: React.ReactNode = null;
 
-  if (renderLoader != null) {
+  if (renderLoader != null && hasFailed) {
+    // The loader says "loading", which is no longer true. The shutter color stays, as a
+    // poster does when there is no loader, so the app can draw its own error state.
+    content = null;
+  } else if (renderLoader != null) {
     if (
       isDev() &&
       !didWarnAboutLoaderAndPoster &&

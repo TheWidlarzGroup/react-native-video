@@ -78,6 +78,7 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `playInBackground` | Read/Write | `boolean` | Whether playback should continue when the app goes to the background. |
 | `playWhenInactive` | Read/Write | `boolean` | Whether playback should continue when the app is inactive (e.g., during a phone call). |
 | `allowsExternalPlayback` | Read/Write | `boolean` | iOS-only. Whether the video can be sent to an AirPlay device. Defaults to `true`. With `false` the video stays on the device. |
+| `usesExternalPlaybackWhileExternalScreenIsActive` | Read/Write | `boolean` | iOS-only. While the screen is mirrored to a TV (AirPlay or cable), play the video full screen on the TV instead of inside the mirrored app. Defaults to `false`. Has no effect while `allowsExternalPlayback` is `false`. |
 | `audioOutput` | Read/Write | `'speaker' \| 'earpiece'` | Where the audio plays on a phone. `'earpiece'` uses the receiver, as in a phone call. Defaults to `'speaker'`. On iOS `'earpiece'` is ignored while any `VideoView` has `pictureInPicture` on, also before Picture in Picture starts, and while any player uses `playInBackground` or `showNotificationControls`. On Android, add the `MODIFY_AUDIO_SETTINGS` permission to your manifest so the player can switch the audio mode; the app's audio mode is then set to communication, as in a call, as long as any player has `'earpiece'`, also a paused one. No effect on web. |
 | `isPlaying` | Read-only | `boolean` | Returns `true` if the video is currently playing. |
 | `selectedTrack` | Read-only | `TextTrack \| undefined` | Currently selected text track, or `undefined` when no track is selected. |
@@ -135,7 +136,7 @@ const player = useVideoPlayer({
 | `'doNotMix'` | Other audio stops while this player plays. |
 | `'duckOthers'` | Other audio keeps playing at a lower volume. |
 
-On Android the player takes audio focus when playback starts and gives it up on pause, at the end and when it goes idle. A buffering player keeps it, and a muted player does not take it. When another app takes the focus, the player pauses; when the other app only asks for ducking, the player plays on at half volume, or pauses with `'doNotMix'`. With several players playing, `'doNotMix'` wins over `'duckOthers'` and `'duckOthers'` over `'auto'`, and a single player with `'mixWithOthers'` makes all of them play without focus.
+On Android the player takes audio focus when playback starts and gives it up on pause, at the end and when it goes idle. A buffering player keeps it, and a muted player does not take it. When another app takes the focus, the player pauses; when the other app only asks for ducking, the player plays on at half volume, or pauses with `'doNotMix'`. [`onAudioFocusChange`](./events.md) reports the loss with `false` and, after a loss for a moment such as a ringing call, the focus coming back with `true`; the player stays paused, so call `play()` there to resume. With several players playing, `'doNotMix'` wins over `'duckOthers'` and `'duckOthers'` over `'auto'`, and a single player with `'mixWithOthers'` makes all of them play without focus.
 
 `ignoreSilentSwitchMode` (iOS only) decides what happens when the hardware silent switch is on:
 
@@ -301,7 +302,7 @@ await player.preload();
 | Method | When to use | What it does |
 |--------|-------------|--------------|
 | `initialize()` | You deferred initialization and now want to create the native player item / media source | Creates & attaches the underlying player item / media source without starting playback |
-| `preload()` | You want the player item prepared (buffering kicked off) ahead of an upcoming `play()` call | Ensures the media source is set and prepared; resolves once preparation started (may already be initialized) |
+| `preload()` | You want the player item prepared (buffering kicked off) ahead of an upcoming `play()` call | Ensures the media source is set and prepared; resolves once the item is set up (iOS) or the source has loaded (Android), or at once if it is already loading or loaded |
 | Implicit (default) | `initializeOnCreation` not set or `true` | Automatically schedules initialization after JS construction |
 
 :::info
@@ -323,7 +324,7 @@ By default, the player initializes automatically after construction. If you need
 
 -   `pause()`: Pauses playback. `isPlaying` becomes `false`; `status` does not change.
 -   `seekTo(time)`, `seekBy(time)`: Changes the current playback position. `onSeek` is fired when the seek operation completes.
--   `set volume(value)`, `set muted(value)`, `set loop(value)`, `set rate(value)`: Modify player properties. Corresponding events like `onVolumeChange` or `onPlaybackRateChange` might be fired.
+-   `set volume(value)`, `set muted(value)`, `set loop(value)`, `set rate(value)`: Modify player properties. Corresponding events like `onVolumeChange` or `onPlaybackRateChange` might be fired. `onVolumeChange` is fired only when `volume` or `muted` changes, so read `player.volume` and `player.muted` for the starting values.
 
 ### Changing Source
 
@@ -349,6 +350,8 @@ After calling `release()`, the player instance becomes unusable. Any subsequent 
 -   Synchronous methods (`play()`, `pause()`, `seekTo()`, `seekBy()`, `selectTextTrack()`, …) throw the `VideoRuntimeError` when no `onError` listener is attached, and deliver it to `onError` instead of throwing when one is.
 -   Asynchronous methods (`initialize()`, `preload()`, `replaceSourceAsync()`) reject their promise with the `VideoRuntimeError` (or with the raw error when native reports no error code). With an `onError` listener attached, the error is delivered to `onError` as well. Wrap these calls in `try/catch` (or attach `.catch`) so a failed load does not surface as an unhandled promise rejection.
 -   A load superseded by a newer `initialize()`/`preload()`/`replaceSourceAsync()` call rejects with `player/cancelled` (or `source/cancelled`). This is not a failure, so it is not reported to `onError`. The same code after the native player was released (for example by `replaceSourceAsync(null)`) is a failure and does reach `onError`.
+-   A load is superseded when the newer call comes before it has finished: on iOS before the new item is set up on the player, on Android before the source has loaded (`onLoad`). These are also the moments the promises resolve. On Android a playback failure while the source loads is reported once, through `onError`, and the load's promise resolves.
+-   On Android a load from a server that accepts the connection and never answers stays pending: React Native's HTTP client has no timeouts, so no error comes. A newer load or `release()` rejects it. Set your own timeout if you wait for the promise.
 -   These rules describe the iOS and Android players. The web player has its own implementation: it reports failures through `onError` with `web/*` codes (see [Web support](../fundamentals/web-support.mdx)).
 
 ### Using with Hooks (`useVideoPlayer`)

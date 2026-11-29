@@ -196,7 +196,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     guard previous != .error else { return }
     _eventEmitter?.onStatusChange(.error)
-    _eventEmitter?.onError(PlayerError.playbackFailed(error: error).getMessage())
+    let failure = PlayerError.playbackFailed(error: error)
+    _eventEmitter?.onError(PlayerErrorEvent(code: failure.code, message: failure.message))
   }
 
   var isReleased: Bool { sourceLoader.isClosed }
@@ -218,12 +219,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var muted: Bool {
     set {
       player.isMuted = newValue
-      _eventEmitter?.onVolumeChange(
-        onVolumeChangeData(
-          volume: Double(player.volume),
-          muted: muted
-        )
-      )
     }
     get {
       return player.isMuted
@@ -232,22 +227,41 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var currentTime: Double {
     set {
-      // Time is counted from `cropStart` when the source is cropped, and a seek past
-      // `cropEnd` stops at `cropEnd`, as on Android.
-      var target = max(0, newValue)
-      if let item = player.currentItem, item.forwardPlaybackEndTime.isNumeric {
-        let croppedDuration = item.croppedDuration
-        if croppedDuration.isFinite {
-          target = min(target, croppedDuration)
-        }
+      // Time is counted from `cropStart` when the source is cropped, and a seek past the
+      // end (or past `cropEnd`) stops there. The duration is NaN while unknown and for
+      // live streams: no upper bound then.
+      // With no item yet (the source is still opening, e.g. a slow server) AVPlayer drops
+      // the seek. It waits for `.readyToPlay` instead, as in v6.
+      // The latest call wins: a pending seek or report from an older call is dropped.
+      guard player.currentItem != nil else {
+        setPendingSeek(newValue)
+        return
       }
-      _eventEmitter?.onSeek(target)
+      clearPendingSeek()
+      var target = max(0, newValue)
+      if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
+        target = min(target, croppedDuration)
+      }
+      // +Infinity with no known end (a live stream, a source that has not loaded yet) is
+      // no position: AVPlayer would not seek at all.
+      guard target.isFinite else { return }
       let cropStart = player.currentItem?.cropStartSeconds ?? 0
+      // `onSeek` comes once the seek is done, with the position the player is at then, as
+      // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
+      // the target alone cannot say where the player stops. A seek that a newer one
+      // interrupted reports nothing; the newer one reports where the player lands.
       player.seek(
         to: CMTime(seconds: target + cropStart, preferredTimescale: 1000),
         toleranceBefore: .zero,
         toleranceAfter: .zero
-      )
+      ) { [weak self] finished in
+        guard finished, let self else { return }
+        guard self.player.currentItem?.status == .readyToPlay else {
+          self.markSeekReportPending()
+          return
+        }
+        self.reportSeekPosition()
+      }
     }
     get {
       player.currentItem?.croppedCurrentTime ?? player.currentTime().seconds
@@ -260,6 +274,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var rate: Double {
     set {
+      // AVPlayer can get stuck when its rate changes in the first milliseconds of playback: it
+      // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
+      // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
+      // rate was set before play() or once the clock was running. Not worked around here.
       if #available(iOS 16.0, tvOS 16.0, *) {
         player.defaultRate = Float(newValue)
       }
@@ -315,6 +333,22 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
   }
 
+  // Kept on the AVPlayer itself; AVPlayer's default is false
+  var usesExternalPlaybackWhileExternalScreenIsActive: Bool {
+    get {
+      #if os(visionOS)
+        return false
+      #else
+        return player.usesExternalPlaybackWhileExternalScreenIsActive
+      #endif
+    }
+    set {
+      #if !os(visionOS)
+        player.usesExternalPlaybackWhileExternalScreenIsActive = newValue
+      #endif
+    }
+  }
+
   var allowsExternalPlayback: Bool {
     get {
       return player.allowsExternalPlayback
@@ -332,6 +366,47 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var wasAutoPaused: Bool = false
 
+  /// Seek state that the `currentTime` setter writes on the JS thread and `.readyToPlay`
+  /// reads on the main thread, hence the lock. Use the helpers below.
+  private let pendingSeekLock = NSLock()
+  /// A seek asked for before the player had an item, made at `.readyToPlay`.
+  private var seekPendingUntilItem: Double?
+  /// A seek finished before the item was ready to play. AVPlayer then reports it done at
+  /// the target at once, also past the end, so `onSeek` waits for `.readyToPlay`.
+  private var seekReportPendingUntilReady = false
+
+  /// Remembers a seek asked for before there is an item; it replaces any older one.
+  func setPendingSeek(_ target: Double) {
+    pendingSeekLock.lock()
+    seekPendingUntilItem = target
+    seekReportPendingUntilReady = false
+    pendingSeekLock.unlock()
+  }
+
+  /// Drops any pending seek and report: a newer seek or a new source.
+  func clearPendingSeek() {
+    pendingSeekLock.lock()
+    seekPendingUntilItem = nil
+    seekReportPendingUntilReady = false
+    pendingSeekLock.unlock()
+  }
+
+  func markSeekReportPending() {
+    pendingSeekLock.lock()
+    seekReportPendingUntilReady = true
+    pendingSeekLock.unlock()
+  }
+
+  /// Returns the pending seek and report, and clears both.
+  func takePendingSeek() -> (target: Double?, report: Bool) {
+    pendingSeekLock.lock()
+    defer { pendingSeekLock.unlock() }
+    let pending = (target: seekPendingUntilItem, report: seekReportPendingUntilReady)
+    seekPendingUntilItem = nil
+    seekReportPendingUntilReady = false
+    return pending
+  }
+
   var wasInterruptedWhilePlaying: Bool = false
 
   /// Whether the player was playing when backgrounded — used to resume it on
@@ -340,8 +415,68 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Text track selection state
   private var selectedExternalTrackIndex: Int? = nil
+
+  /// A subtitle choice from `selectTextTrack` on a media selection group (HLS, also with
+  /// external subtitles) that playback has not run with yet. When playback starts AVFoundation
+  /// applies its own selection criteria and can drop a choice made before that: nothing is
+  /// drawn and `selectedTrack` reads nil. The choice is made again once playback runs (see
+  /// `reapplyPendingTextTrackSelection`). `.some(nil)` is an explicit "no subtitles".
+  /// `selectTextTrack` runs on the JS thread and the re-apply on the main thread, hence the lock.
+  private struct PendingLegibleSelection {
+    let option: AVMediaSelectionOption?
+    weak var item: AVPlayerItem?
+  }
+  private var pendingLegibleSelection: PendingLegibleSelection?
+  private let pendingLegibleSelectionLock = NSLock()
+
+  private func selectLegibleOption(
+    _ option: AVMediaSelectionOption?,
+    in group: AVMediaSelectionGroup,
+    of item: AVPlayerItem
+  ) {
+    item.select(option, in: group)
+    pendingLegibleSelectionLock.lock()
+    pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
+    pendingLegibleSelectionLock.unlock()
+  }
+
+  /// Main thread. Makes a choice from `selectTextTrack` stick across the start of playback:
+  /// selects it again when AVFoundation has changed it, and forgets it once playback runs with
+  /// it, so a later choice in the native controls is not overridden.
+  func reapplyPendingTextTrackSelection() {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending else { return }
+
+    guard let item = player.currentItem, item === pending.item,
+      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    else {
+      clearPendingLegibleSelection(ifStill: pending)
+      return
+    }
+
+    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+      item.select(pending.option, in: group)
+    } else if player.timeControlStatus == .playing {
+      clearPendingLegibleSelection(ifStill: pending)
+    }
+  }
+
+  private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {
+    pendingLegibleSelectionLock.lock()
+    // A newer choice from JS may have arrived in the meantime; keep that one.
+    if pendingLegibleSelection?.item === pending.item,
+      pendingLegibleSelection?.option === pending.option
+    {
+      pendingLegibleSelection = nil
+    }
+    pendingLegibleSelectionLock.unlock()
+  }
   // The text track last reported by onTrackChange, nil for none.
   private var emittedTextTrackId: String? = nil
+  // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
+  var isTextTrackDataShown = false
 
   // MARK: - Video track (quality) selection state
   //
@@ -452,6 +587,30 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// The value the last `onBuffer` event carried, so the event is sent when buffering starts
   /// or stops and not every time the playback state is re-evaluated.
   var lastReportedBuffering: Bool?
+  var lastReportedPlaybackState: (isPlaying: Bool, isBuffering: Bool)?
+
+  /// What the last `onVolumeChange` carried, at first AVPlayer's defaults (see
+  /// `emitVolumeChangeIfChanged`).
+  var reportedVolume: (volume: Float, muted: Bool) = (1, false)
+  let reportedVolumeLock = NSLock()
+
+  // Set while redrawPausedTextCue() moves the paused position, so that step is not reported as buffering
+  var isRedrawingTextCue = false
+
+  // A style change alone only reaches the next cue: moving the paused position by 1/90000 s
+  // redraws the one on screen. Re-selecting the track does it too, but hides the cue on HLS.
+  func redrawPausedTextCue() {
+    guard let currentItem = player.currentItem, player.rate == 0 else { return }
+    let step = CMTime(value: 1, timescale: 90000)
+    var target = CMTimeAdd(currentItem.currentTime(), step)
+    if currentItem.duration.isNumeric && target > currentItem.duration {
+      target = CMTimeSubtract(currentItem.currentTime(), step)
+    }
+    isRedrawingTextCue = true
+    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+      DispatchQueue.main.async { self?.isRedrawingTextCue = false }
+    }
+  }
 
   var isPlaying: Bool {
     return player.rate != 0
@@ -650,18 +809,30 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     currentTime = time
   }
 
+  /// Emits `onSeek` with the position the player is at, kept within the duration once it
+  /// is known.
+  func reportSeekPosition() {
+    var position = currentTime
+    if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
+      position = min(position, croppedDuration)
+    }
+    _eventEmitter?.onSeek(position)
+  }
+
   func replaceSourceAsync(
-    source: Variant_NullType__any_HybridVideoPlayerSourceSpec_?
+    source: Variant__any_HybridVideoPlayerSourceSpec__NullType?
   ) throws
     -> Promise<Void>
   {
     let promise = Promise<Void>()
+    // A seek made before the old source was ready neither runs nor reports for the new one.
+    clearPendingSeek()
 
     /**
      @frozen
-     public indirect enum Variant_NullType__any_HybridVideoPlayerSourceSpec_ {
-       case first(NullType)
-       case second((any HybridVideoPlayerSourceSpec))
+     public indirect enum Variant__any_HybridVideoPlayerSourceSpec__NullType {
+       case first((any HybridVideoPlayerSourceSpec))
+       case second(NullType)
      }
      */
 
@@ -674,11 +845,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     switch source {
-    case .first(_):
+    case .second(_):
       release()
       promise.resolve(withResult: ())
       return promise
-    case .second(let newSource):
+    case .first(let newSource):
       let replacementContext: LoadContext
       do {
         replacementContext = try replaceSourceAndBeginLoad(with: newSource)
@@ -720,6 +891,34 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return try await loadPlayerItem(for: context).item
   }
 
+  /// Creates the item for `asset` with the source's external subtitles, crop and start
+  /// position. `AVPlayerItem` belongs to the main actor in current SDKs, so the item is built
+  /// and configured there; the external subtitles path already created its item there.
+  @MainActor
+  private static func makePlayerItem(
+    asset: AVAsset,
+    config: NativeVideoConfig
+  ) async throws -> AVPlayerItem {
+    // Returns a plain `AVPlayerItem(asset:)` when the source has no external subtitles.
+    let playerItem = try await AVPlayerItem.withExternalSubtitles(for: asset, config: config)
+
+    playerItem.setCrop(start: config.cropStart, end: config.cropEnd)
+
+    // Seeking an item that has no player yet sets where its playback starts.
+    // `startPosition` counts from `cropStart`.
+    let startSeconds = playerItem.cropStartSeconds + max(0, config.startPosition ?? 0) / 1000
+    if startSeconds > 0 {
+      playerItem.seek(
+        to: CMTime(seconds: startSeconds, preferredTimescale: 1000),
+        toleranceBefore: .zero,
+        toleranceAfter: .zero,
+        completionHandler: nil
+      )
+    }
+
+    return playerItem
+  }
+
   private func initializePlayerItem(
     source: any HybridVideoPlayerSourceSpec,
     context: LoadContext
@@ -752,33 +951,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     try ensureCurrentLoad(context)
 
-    let playerItem: AVPlayerItem
-
-    if let externalSubtitles = source.config.externalSubtitles,
-      externalSubtitles.isEmpty == false
-    {
-      playerItem = try await AVPlayerItem.withExternalSubtitles(
-        for: asset,
-        config: source.config
-      )
-    } else {
-      playerItem = AVPlayerItem(asset: asset)
-    }
+    let playerItem = try await Self.makePlayerItem(asset: asset, config: source.config)
     try ensureCurrentLoad(context)
-
-    playerItem.setCrop(start: source.config.cropStart, end: source.config.cropEnd)
-
-    // Seeking an item that has no player yet sets where its playback starts.
-    // `startPosition` counts from `cropStart`.
-    let startSeconds = playerItem.cropStartSeconds + max(0, source.config.startPosition ?? 0) / 1000
-    if startSeconds > 0 {
-      playerItem.seek(
-        to: CMTime(seconds: startSeconds, preferredTimescale: 1000),
-        toleranceBefore: .zero,
-        toleranceAfter: .zero,
-        completionHandler: nil
-      )
-    }
 
     if let metadata = source.config.metadata {
       let title = metadata.title
@@ -903,7 +1077,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     // If textTrack is nil, deselect any selected track
     guard let textTrack = textTrack else {
-      currentItem.select(nil, in: mediaSelection)
+      selectLegibleOption(nil, in: mediaSelection, of: currentItem)
       selectedExternalTrackIndex = nil
       emitSelectedTextTrackIfChanged()
       return
@@ -911,14 +1085,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     switch textTrack {
     case .first(_):
-      currentItem.select(nil, in: mediaSelection)
+      selectLegibleOption(nil, in: mediaSelection, of: currentItem)
       selectedExternalTrackIndex = nil
       emitSelectedTextTrackIfChanged()
       return
     case .second(let textTrack):
       // If textTrack id is empty, deselect any selected track
       if textTrack.id.isEmpty {
-        currentItem.select(nil, in: mediaSelection)
+        selectLegibleOption(nil, in: mediaSelection, of: currentItem)
         selectedExternalTrackIndex = nil
         emitSelectedTextTrackIfChanged()
         return
@@ -930,7 +1104,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           trackIndex < mediaSelection.options.count
         {
           let option = mediaSelection.options[trackIndex]
-          currentItem.select(option, in: mediaSelection)
+          selectLegibleOption(option, in: mediaSelection, of: currentItem)
           selectedExternalTrackIndex = trackIndex
           emitSelectedTextTrackIfChanged()
         }
@@ -939,7 +1113,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           let optionId =
             "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
           if optionId == textTrack.id {
-            currentItem.select(option, in: mediaSelection)
+            selectLegibleOption(option, in: mediaSelection, of: currentItem)
             selectedExternalTrackIndex = nil
             emitSelectedTextTrackIfChanged()
             return
@@ -954,6 +1128,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let track = selectedTrack
     guard track?.id != emittedTextTrackId else { return }
     emittedTextTrackId = track?.id
+    // The legible output goes quiet when the track is turned off, so clear what it showed.
+    clearTextTrackDataIfShown()
     _eventEmitter?.onTrackChange(track.map { .second($0) })
   }
 
@@ -1127,7 +1303,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       }
       guard !Task.isCancelled else { return }
 
-      await MainActor.run {
+      await MainActor.run { [weak self, renditions] in
         guard let self, self.cachedVideoRenditionsURL == url,
           self.cachedVideoRenditionsHeaders == headers
         else { return }

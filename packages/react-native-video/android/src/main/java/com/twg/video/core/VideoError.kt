@@ -1,10 +1,11 @@
 package com.twg.video.core
 
-// Base class for all video errors
+// Base class for all video errors. `message` (from Error) is encoded as {%@code::message@%} for
+// errors thrown to JS; `detail` is the plain message, for events that carry code and message apart.
 abstract class VideoError(
     open val code: String,
-    message: String
-) : Error("{%@$code::$message@%}")
+    val detail: String
+) : Error("{%@$code::$detail@%}")
 
 // Library related errors
 sealed class LibraryError(code: String, message: String) : VideoError(code, message) {
