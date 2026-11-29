@@ -1135,9 +1135,16 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             // Find the nearest view controller
             var viewController: UIViewController! = RCTPresentedViewController() ?? RCTKeyWindow()?.rootViewController
             guard viewController != nil else { return }
-            // A controller that is being dismissed (a closing Modal) can't present: UIKit drops the request without calling
-            // the completion, and the inline view taken out below would not come back
-            while let presented = viewController.presentedViewController, !presented.isBeingDismissed {
+            while let presented = viewController.presentedViewController {
+                // A controller that is being dismissed (a closing Modal) can't present: UIKit drops the request without
+                // calling the completion, and the inline view taken out below would not come back
+                if presented.isBeingDismissed {
+                    // This view goes away with it: fullscreen would stay open, empty, over the app
+                    if let view = presented.viewIfLoaded, isDescendant(of: view) {
+                        return
+                    }
+                    break
+                }
                 viewController = presented
             }
             if viewController != nil {
