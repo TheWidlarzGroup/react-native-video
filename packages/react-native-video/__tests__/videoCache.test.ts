@@ -79,3 +79,14 @@ test('removeFromVideoCacheAsync resolves what native answers', async () => {
   videoCache.removed = false;
   expect(await removeFromVideoCacheAsync('https://x/a.mp4')).toBe(false);
 });
+
+test('a native call that throws rejects the promise, it does not throw', async () => {
+  videoCache.throws = new Error('no native module');
+  const results = await Promise.allSettled([
+    setVideoCacheSizeAsync(1),
+    getVideoCacheSizeAsync(),
+    clearVideoCacheAsync(),
+    removeFromVideoCacheAsync('https://x/a.mp4'),
+  ]);
+  expect(results.map((r) => r.status)).toEqual(Array(4).fill('rejected'));
+});

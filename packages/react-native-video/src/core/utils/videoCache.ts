@@ -11,16 +11,18 @@ const getManager = () =>
 
 /**
  * Sets the size limit of the cache used by sources with `shouldCache`, in bytes, and evicts
- * the least recently used files above it right away. Files in use stay until they are free
- * and are evicted on a later trim (what "in use" means differs per platform, see
- * {@link clearVideoCacheAsync}).
+ * the least recently used files above it right away. On iOS files in use stay until they are
+ * free. On Android they are evicted too: what plays goes on, and what it has not read yet
+ * comes from the network.
  *
  * The cache can go over the limit for a while during downloads. On Android the bytes being
  * downloaded are counted only once a part of the file is written (up to 5 MiB per download);
  * on iOS a file that is still downloading is not evicted until it is free.
  *
  * The limit is not stored: call this when the app starts. Until then the limit is 100 MB.
- * `0` keeps nothing on disk. Calling it while players exist is fine.
+ * `0` keeps nothing on disk. Calling it while players exist is fine, but a limit above the
+ * default has to be set before the first player with `shouldCache` is created: the cache is
+ * trimmed to the limit of that moment.
  *
  * @param bytes - The new limit in bytes, a finite number of at least 0.
  * @throws {RangeError} when `bytes` is negative, `NaN` or infinite (the promise rejects).
@@ -57,7 +59,7 @@ export const setVideoCacheSizeAsync = async (bytes: number): Promise<void> => {
  * console.log(`${(bytes / 1024 / 1024).toFixed(1)} MB`);
  * ```
  */
-export const getVideoCacheSizeAsync = (): Promise<number> =>
+export const getVideoCacheSizeAsync = async (): Promise<number> =>
   getManager().getSize();
 
 /**
@@ -74,7 +76,8 @@ export const getVideoCacheSizeAsync = (): Promise<number> =>
  *
  * @platform android, ios (a no-op on web)
  */
-export const clearVideoCacheAsync = (): Promise<void> => getManager().clear();
+export const clearVideoCacheAsync = async (): Promise<void> =>
+  getManager().clear();
 
 /**
  * Removes the cached file of one source, for example a video the user deleted or one whose
