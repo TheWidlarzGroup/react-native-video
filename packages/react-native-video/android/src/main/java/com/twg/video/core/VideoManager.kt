@@ -4,6 +4,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.facebook.react.bridge.LifecycleEventListener
 import com.margelo.nitro.NitroModules
@@ -272,7 +273,11 @@ object VideoManager : LifecycleEventListener {
         return@forEach
       }
 
-      if (!player.playInBackground && player.isPlaying) {
+      // Not isPlaying: it is false while the player buffers, and the video would start in the
+      // background once it has data.
+      val isToldToPlay = player.player.playWhenReady &&
+        player.player.playbackState != Player.STATE_ENDED
+      if (!player.playInBackground && isToldToPlay) {
         player.wasAutoPaused = true
         player.pause()
       }
