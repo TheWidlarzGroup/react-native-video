@@ -417,29 +417,28 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       ?: DEFAULT_BACK_BUFFER_DURATION_MS
     val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
 
+    val defaultLoadControl = DefaultLoadControl.Builder()
+      .setAllocator(allocator!!)
+      .setBufferDurationsMs(
+        minBufferMs,
+        maxBufferMs,
+        bufferForPlaybackMs,
+        bufferForPlaybackAfterRebufferMs
+      )
+      .setBackBuffer(
+        backBufferDurationMs,
+        false // retainBackBufferFromKeyframe
+      )
+      .build()
     val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {
-      DefaultLoadControl.Builder()
-        .setAllocator(allocator!!)
-        .setBufferDurationsMs(
-          minBufferMs,
-          maxBufferMs,
-          bufferForPlaybackMs,
-          bufferForPlaybackAfterRebufferMs
-        )
-        .setBackBuffer(
-          backBufferDurationMs,
-          false // retainBackBufferFromKeyframe
-        )
-        .build()
+      defaultLoadControl
     } else {
       val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
       BufferingStrategyLoadControl(
+        loadControl = defaultLoadControl,
         bufferAllocator = allocator!!,
-        minBufferMs = minBufferMs,
-        maxBufferMs = maxBufferMs,
         bufferForPlaybackMs = bufferForPlaybackMs,
         bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
-        backBufferDurationMs = backBufferDurationMs,
         strategy = bufferingStrategy,
         maxHeapAllocationPercent = bufferConfig?.maxHeapAllocationPercent
           ?: BufferingStrategyLoadControl.DEFAULT_MAX_HEAP_ALLOCATION_PERCENT,
