@@ -24,6 +24,7 @@ import {
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
@@ -165,6 +166,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   // Set before initialize(), as an app does in the useVideoPlayer setup callback.
   if (scenario === 'mp4-props-before-init') {
     player.loop = true;
+    player.volume = PROPS_BEFORE_INIT.volume;
+    // Android only: on iOS setting rate also starts AVPlayer, which is another scenario.
+    if (Platform.OS === 'android') player.rate = PROPS_BEFORE_INIT.rate;
     player.playInBackground = true;
     player.showNotificationControls = true;
     let read = false;
@@ -176,6 +180,8 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
           eventLog.handle({
             type: 'propsRead',
             loop: player.loop,
+            volume: player.volume,
+            rate: Platform.OS === 'android' ? player.rate : null,
             playInBackground: player.playInBackground,
             showNotificationControls: player.showNotificationControls,
           }),

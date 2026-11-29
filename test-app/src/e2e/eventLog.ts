@@ -256,6 +256,8 @@ export type PlayerEvent =
   | {
       type: 'propsRead';
       loop: boolean;
+      volume: number;
+      rate: number | null; // null where the scenario does not set it (iOS)
       playInBackground: boolean;
       showNotificationControls: boolean;
     }
@@ -377,6 +379,9 @@ export const LOOP_VERIFIED_END_COUNT = 3;
 // lands below LOOP_WRAP_TO_SECONDS, so it cannot be mistaken for a wrap.
 export const LOOP_WRAP_FROM_SECONDS = 6;
 export const LOOP_WRAP_TO_SECONDS = 0.75;
+// mp4-props-before-init: set before initialize(), expected after it. Values that a 32-bit
+// float holds exactly, so they can be compared as they are.
+export const PROPS_BEFORE_INIT = { volume: 0.5, rate: 1.5 } as const;
 // mp4-props-before-init: progress at most this far into the clip after an onEnd.
 export const RESTART_AFTER_END_SECONDS = 2;
 // Both fixture clips (short.mp4, hls/index.m3u8) are 8 s; HLS reports the sum of its
@@ -998,10 +1003,14 @@ function apply(event: PlayerEvent) {
     case 'propsRead': {
       state.restartWatch = true;
       const kept =
-        event.loop && event.playInBackground && event.showNotificationControls;
+        event.loop &&
+        event.volume === PROPS_BEFORE_INIT.volume &&
+        (event.rate === null || event.rate === PROPS_BEFORE_INIT.rate) &&
+        event.playInBackground &&
+        event.showNotificationControls;
       mark(kept ? 'evt-props-kept-after-init' : 'evt-props-lost-after-init');
       append(
-        `props after init: loop=${event.loop} playInBackground=${event.playInBackground} showNotificationControls=${event.showNotificationControls}`
+        `props after init: loop=${event.loop} volume=${event.volume} rate=${event.rate} playInBackground=${event.playInBackground} showNotificationControls=${event.showNotificationControls}`
       );
       return;
     }

@@ -1,7 +1,7 @@
 # Player properties set before initialize() (scenario mp4-props-before-init). The source has
-# initializeOnCreation: false; the app sets loop, playInBackground and
-# showNotificationControls, then calls initialize() and play(), as an app does in the setup
-# callback of useVideoPlayer. After onLoad it reads the three back, and loop must restart
+# initializeOnCreation: false; the app sets loop, volume, rate (Android
+# only), playInBackground and showNotificationControls, then calls initialize() and play(), as an app does in the setup
+# callback of useVideoPlayer. After onLoad it reads them back, and loop must restart
 # the clip at its end:
 # - evt-playing: the player plays after initialize();
 # - evt-props-kept-after-init (evt-props-lost-after-init must not appear);
@@ -9,7 +9,8 @@
 #   onEnd for the pass; Android wraps silently, so there progress jumps back to the start.
 # The lock screen controls themselves cannot be seen from here; only the property is read.
 #
-# On Android initialize() builds a new player; without the fix in #5308 loop is lost there.
+# On Android initialize() builds a new player; without the fix in #5308 loop, volume and
+# rate are lost there.
 #
 # Timeouts: no taps, so every timeout is the time since the scenario opened.
 appId: ${APP_ID}

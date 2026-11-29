@@ -8,6 +8,7 @@ import {
   PROGRESS_MARKER_SECONDS,
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
+  PROPS_BEFORE_INIT,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
   SEEK_FORWARD_LANDED_SECONDS,
@@ -2060,10 +2061,12 @@ describe('external subtitles', () => {
 });
 
 describe('properties set before initialize()', () => {
-  test('all three kept', () => {
+  test('all kept', () => {
     feed({
       type: 'propsRead',
       loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
       playInBackground: true,
       showNotificationControls: true,
     });
@@ -2074,10 +2077,31 @@ describe('properties set before initialize()', () => {
     feed({
       type: 'propsRead',
       loop: false,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
       playInBackground: true,
       showNotificationControls: true,
     });
     expect(markers()).toEqual(['evt-props-lost-after-init']);
+  });
+
+  test('volume or rate back at its default is lost; a rate that was not set is not checked', () => {
+    const kept = {
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    } as const;
+    feed({ ...kept, volume: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: null });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
   });
 
   test('progress near the start after an onEnd is a restart; before any end it is not', () => {
@@ -2089,6 +2113,8 @@ describe('properties set before initialize()', () => {
       {
         type: 'propsRead',
         loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
         playInBackground: true,
         showNotificationControls: true,
       },
@@ -2114,6 +2140,8 @@ describe('properties set before initialize()', () => {
       {
         type: 'propsRead',
         loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
         playInBackground: true,
         showNotificationControls: true,
       },
