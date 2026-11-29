@@ -54,10 +54,13 @@ const heldFixture = (path: string, holdMs: number): VideoConfig =>
     `${path}?hold=${holdMs}&holdId=${Date.now()}-${Math.round(Math.random() * 1e9)}`
   );
 
-// An HLS fixture with the cues.vtt subtitle file as its only external subtitle track.
-const withExternalSubtitles = (path: string): VideoConfig => {
+// An HLS fixture with one external subtitle track, cues.vtt unless another file is named.
+const withExternalSubtitles = (
+  path: string,
+  file = 'cues.vtt'
+): VideoConfig => {
   const subtitle = {
-    uri: `${FIXTURE_BASE}/subs/cues.vtt`,
+    uri: `${FIXTURE_BASE}/subs/${file}`,
     label: 'English',
     language: 'en',
     type: 'vtt' as const,
@@ -170,6 +173,10 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
   'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
   'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),
+  'hls-subs-huge-time': withExternalSubtitles(
+    'hls/index.m3u8',
+    'huge-time.vtt'
+  ),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)
