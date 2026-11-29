@@ -153,7 +153,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let player = self.player
     let observer = playerObserver
     let teardown = {
-      observer?.invalidatePlayerItemObservers(ownPlayer: player)
+      observer?.invalidatePlayerItemObservers()
       observer?.invalidatePlayerObservers(ownPlayer: player)
       NowPlayingInfoCenterManager.shared.removePlayer(player: player)
       player.replaceCurrentItem(with: nil)
@@ -445,6 +445,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var selectedExternalTrackIndex: Int? = nil
   // The text track last reported by onTrackChange, nil for none.
   private var emittedTextTrackId: String? = nil
+  // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
+  var isTextTrackDataShown = false
 
   // MARK: - Video track (quality) selection state
   //
@@ -555,6 +557,24 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// The value the last `onBuffer` event carried, so the event is sent when buffering starts
   /// or stops and not every time the playback state is re-evaluated.
   var lastReportedBuffering: Bool?
+
+  // Set while redrawPausedTextCue() moves the paused position, so that step is not reported as buffering
+  var isRedrawingTextCue = false
+
+  // A style change alone only reaches the next cue: moving the paused position by 1/90000 s
+  // redraws the one on screen. Re-selecting the track does it too, but hides the cue on HLS.
+  func redrawPausedTextCue() {
+    guard let currentItem = player.currentItem, player.rate == 0 else { return }
+    let step = CMTime(value: 1, timescale: 90000)
+    var target = CMTimeAdd(currentItem.currentTime(), step)
+    if currentItem.duration.isNumeric && target > currentItem.duration {
+      target = CMTimeSubtract(currentItem.currentTime(), step)
+    }
+    isRedrawingTextCue = true
+    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+      DispatchQueue.main.async { self?.isRedrawingTextCue = false }
+    }
+  }
 
   var isPlaying: Bool {
     return withPublishedPlayback { $0.rate } != 0
@@ -842,6 +862,34 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return try await loadPlayerItem(for: context).item
   }
 
+  /// Creates the item for `asset` with the source's external subtitles, crop and start
+  /// position. `AVPlayerItem` belongs to the main actor in current SDKs, so the item is built
+  /// and configured there; the external subtitles path already created its item there.
+  @MainActor
+  private static func makePlayerItem(
+    asset: AVAsset,
+    config: NativeVideoConfig
+  ) async throws -> AVPlayerItem {
+    // Returns a plain `AVPlayerItem(asset:)` when the source has no external subtitles.
+    let playerItem = try await AVPlayerItem.withExternalSubtitles(for: asset, config: config)
+
+    playerItem.setCrop(start: config.cropStart, end: config.cropEnd)
+
+    // Seeking an item that has no player yet sets where its playback starts.
+    // `startPosition` counts from `cropStart`.
+    let startSeconds = playerItem.cropStartSeconds + max(0, config.startPosition ?? 0) / 1000
+    if startSeconds > 0 {
+      playerItem.seek(
+        to: CMTime(seconds: startSeconds, preferredTimescale: 1000),
+        toleranceBefore: .zero,
+        toleranceAfter: .zero,
+        completionHandler: nil
+      )
+    }
+
+    return playerItem
+  }
+
   private func initializePlayerItem(
     source: any HybridVideoPlayerSourceSpec,
     context: LoadContext
@@ -874,33 +922,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     try ensureCurrentLoad(context)
 
-    let playerItem: AVPlayerItem
-
-    if let externalSubtitles = source.config.externalSubtitles,
-      externalSubtitles.isEmpty == false
-    {
-      playerItem = try await AVPlayerItem.withExternalSubtitles(
-        for: asset,
-        config: source.config
-      )
-    } else {
-      playerItem = AVPlayerItem(asset: asset)
-    }
+    let playerItem = try await Self.makePlayerItem(asset: asset, config: source.config)
     try ensureCurrentLoad(context)
-
-    playerItem.setCrop(start: source.config.cropStart, end: source.config.cropEnd)
-
-    // Seeking an item that has no player yet sets where its playback starts.
-    // `startPosition` counts from `cropStart`.
-    let startSeconds = playerItem.cropStartSeconds + max(0, source.config.startPosition ?? 0) / 1000
-    if startSeconds > 0 {
-      playerItem.seek(
-        to: CMTime(seconds: startSeconds, preferredTimescale: 1000),
-        toleranceBefore: .zero,
-        toleranceAfter: .zero,
-        completionHandler: nil
-      )
-    }
 
     if let metadata = source.config.metadata {
       let title = metadata.title
@@ -1076,6 +1099,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let track = selectedTrack
     guard track?.id != emittedTextTrackId else { return }
     emittedTextTrackId = track?.id
+    // The legible output goes quiet when the track is turned off, so clear what it showed.
+    clearTextTrackDataIfShown()
     _eventEmitter?.onTrackChange(track.map { .second($0) })
   }
 
@@ -1249,7 +1274,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       }
       guard !Task.isCancelled else { return }
 
-      await MainActor.run {
+      await MainActor.run { [weak self, renditions] in
         guard let self, self.cachedVideoRenditionsURL == url,
           self.cachedVideoRenditionsHeaders == headers
         else { return }

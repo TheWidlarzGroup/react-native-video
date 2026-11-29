@@ -39,12 +39,22 @@ export const MARKER_IDS = [
   // same state up to seven times at start. A repeated false is not counted: Android reports
   // the ready state and then the end of the clip with false.
   'evt-onBuffer-true-repeated',
+  // onBuffer(false) twice in a row. Not asserted by a flow yet: Android still reports the
+  // ready state and the end of the clip with false. The marker is here so the same flow can
+  // assert it once Android reports changes only.
+  'evt-onBuffer-false-repeated',
   // VideoView's renderLoader (#5264): the loader mounted, and later unmounted because the
   // video was ready to display (smoke-loader.yaml).
   'evt-loader-shown',
   'evt-loader-hidden',
   'evt-loader-before-load', // the loader was up before onLoad and before any progress
   'evt-loader-held', // it stayed up for at least LOADER_HELD_MIN_MS of the held load
+  // error-404-loader-retry (#5321): the loader went away after onError, mounted again for
+  // the next load, and went away again once that load showed its video.
+  'evt-loader-back',
+  'evt-loader-back-hidden',
+  // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
+  'evt-late-view-mounted',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -67,6 +77,13 @@ export const MARKER_IDS = [
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
+  'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
+  'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
+  // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
+  'evt-text-shown', // a subtitle with text
+  'evt-text-cleared', // [] after it, when the cue ended
+  'evt-text-cleared-after-off', // [] after the scenario turned the text track off during a cue
+  'evt-text-cleared-unpaired', // a [] that did not follow text (the first event, or a second [])
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -92,6 +109,8 @@ export const MARKER_IDS = [
   // VideoView ref calls made from JS (smoke-fullscreen-rotate): onFullscreenChange(true/false).
   'evt-fullscreen-entered',
   'evt-fullscreen-exited',
+  'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
+  'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
   'evt-fullscreen-call-failed', // enterFullscreen()/exitFullscreen() threw (#5152)
   // fullscreenOrientation="landscape" with fullscreenAutorotate={false} (#5286), from the
   // window size while fullscreen is shown and after it closed:
@@ -119,12 +138,14 @@ export type PlayerEvent =
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
   | { type: 'onPlaybackRateChange'; rate: number }
+  | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
   // The renderLoader element mounted (shown) or unmounted (hidden) inside VideoView. `at`
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
@@ -158,7 +179,10 @@ export type PlayerEvent =
   | {
       type: 'onAudioTrackChange';
       tracks: readonly { language?: string; selected: boolean }[];
-    };
+    }
+  | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
+  // The scenario called selectTextTrack(null) while a subtitle was shown.
+  | { type: 'textTrackOff' };
 
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
@@ -220,6 +244,10 @@ type State = {
   loadCount: number;
   // When the loader element mounted, or null while it is not up.
   loaderShownAt: number | null;
+  // A loader went away after an onError: the next one to mount is back for a new load.
+  loaderGoneAfterError: boolean;
+  // The loader that is up is such a loader.
+  loaderBack: boolean;
   // Status order: only the first readyToPlay is judged against an earlier loading.
   loadingSeen: boolean;
   readySeen: boolean;
@@ -243,6 +271,10 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // Whether the last onTextTrackDataChanged had text, null before the first one.
+  textShown: boolean | null;
+  // selectTextTrack(null) was called: the next [] is the one turning it off caused.
+  textOffRequested: boolean;
 };
 
 const initialState = (): State => ({
@@ -257,6 +289,8 @@ const initialState = (): State => ({
   lastProgress: null,
   loadCount: 0,
   loaderShownAt: null,
+  loaderGoneAfterError: false,
+  loaderBack: false,
   loadingSeen: false,
   readySeen: false,
   replaceRequested: false,
@@ -267,6 +301,8 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  textShown: null,
+  textOffRequested: false,
 });
 
 let state = initialState();
@@ -423,6 +459,14 @@ function apply(event: PlayerEvent) {
       return;
 
     case 'onFullscreenChange':
+      // A second round is only counted in order: entered, exited, entered, exited. A view
+      // that never reports the first exit can therefore never report a re-entry.
+      if (event.fullscreen && state.markers.has('evt-fullscreen-exited')) {
+        mark('evt-fullscreen-reentered');
+      }
+      if (!event.fullscreen && state.markers.has('evt-fullscreen-reentered')) {
+        mark('evt-fullscreen-exited-again');
+      }
       mark(
         event.fullscreen ? 'evt-fullscreen-entered' : 'evt-fullscreen-exited'
       );
@@ -433,6 +477,10 @@ function apply(event: PlayerEvent) {
       if (event.shown) {
         mark('evt-loader-shown');
         state.loaderShownAt = event.at;
+        // Only after it went away: an onError that comes just before the first loader
+        // mounts says nothing about the loader coming back.
+        state.loaderBack = state.loaderGoneAfterError;
+        if (state.loaderBack) mark('evt-loader-back');
         // Android reports progress at 0 s while the source is still loading, so only
         // progress past the start says that playback began before the loader appeared.
         const playbackMoved =
@@ -451,10 +499,18 @@ function apply(event: PlayerEvent) {
       const shownMs = event.at - state.loaderShownAt;
       state.loaderShownAt = null;
       mark('evt-loader-hidden');
+      if (state.loaderBack) mark('evt-loader-back-hidden');
+      state.loaderBack = false;
+      if (state.errorCount > 0) state.loaderGoneAfterError = true;
       if (shownMs >= LOADER_HELD_MIN_MS) mark('evt-loader-held');
       append(`loader hidden after ${shownMs} ms`);
       return;
     }
+
+    case 'lateViewMounted':
+      mark('evt-late-view-mounted');
+      append('view mounted after the failure');
+      return;
 
     case 'windowOrientation':
       if (event.fullscreen && event.landscape) mark('evt-fullscreen-landscape');
@@ -529,6 +585,8 @@ function apply(event: PlayerEvent) {
       if (event.buffering) {
         mark('evt-onBuffer');
         if (state.lastBuffering === true) mark('evt-onBuffer-true-repeated');
+      } else if (state.lastBuffering === false) {
+        mark('evt-onBuffer-false-repeated');
       }
       state.lastBuffering = event.buffering;
       append(`onBuffer ${event.buffering}`);
@@ -557,6 +615,16 @@ function apply(event: PlayerEvent) {
       if (event.rate === 2) mark('evt-rate-2x');
       if (event.rate === 0.5) mark('evt-rate-0-5x');
       append(`onPlaybackRateChange ${event.rate}`);
+      return;
+
+    case 'onAudioFocusChange':
+      // Regained only counts after a loss: the focus a player takes on play sends no event.
+      if (!event.hasAudioFocus) {
+        mark('evt-audio-focus-lost');
+      } else if (state.markers.has('evt-audio-focus-lost')) {
+        mark('evt-audio-focus-regained');
+      }
+      append(`onAudioFocusChange ${event.hasAudioFocus}`);
       return;
 
     case 'initialStatus':
@@ -639,6 +707,27 @@ function apply(event: PlayerEvent) {
       append(`onAudioTrackChange selected=${selected ?? 'none'}`);
       return;
     }
+
+    case 'onTextTrackDataChanged': {
+      if (event.texts.length > 0) {
+        mark('evt-text-shown');
+      } else if (state.textShown !== true) {
+        // Only a subtitle that was shown has anything to clear.
+        mark('evt-text-cleared-unpaired');
+      } else if (state.textOffRequested) {
+        mark('evt-text-cleared-after-off');
+      } else {
+        mark('evt-text-cleared');
+      }
+      state.textShown = event.texts.length > 0;
+      append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
+      return;
+    }
+
+    case 'textTrackOff':
+      state.textOffRequested = true;
+      append('textTrackOff');
+      return;
 
     default:
       // A new PlayerEvent type fails to compile here until it is handled.
