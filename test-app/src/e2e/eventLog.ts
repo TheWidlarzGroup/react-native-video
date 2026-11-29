@@ -69,6 +69,10 @@ export const MARKER_IDS = [
   'evt-muted',
   'evt-unmuted', // muted:false after evt-muted (real unmute, not the initial default)
   'evt-volume-low', // onVolumeChange volume <= 0.35 while not muted
+  // onVolumeChange with the volume and muted of the one before it, or of a new player (1,
+  // not muted) before the first: the event is meant for changes only. iOS sent it for writes
+  // of the same value and when the item was set, Android twice for one mute.
+  'evt-volume-change-repeated',
   'evt-rate-2x',
   'evt-rate-0-5x',
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
@@ -422,6 +426,8 @@ type State = {
   reloadPending: boolean;
   // The value of the last onBuffer, null before the first one.
   lastBuffering: boolean | null;
+  // The last onVolumeChange, as "volume/muted"; at first what a new player has.
+  lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
   // (replaceSourceAsync) starts its own count.
   readyToDisplayOfSource: number;
@@ -482,6 +488,7 @@ const initialState = (): State => ({
   replacementLoadStarts: 0,
   reloadPending: false,
   lastBuffering: null,
+  lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
   sparseGaps: 0,
   loadsOfSource: 0,
@@ -868,6 +875,13 @@ function apply(event: PlayerEvent) {
       return;
 
     case 'onVolumeChange':
+      {
+        const volumeState = `${event.volume}/${event.muted}`;
+        if (state.lastVolumeState === volumeState) {
+          mark('evt-volume-change-repeated');
+        }
+        state.lastVolumeState = volumeState;
+      }
       if (event.muted) {
         mark('evt-muted');
       } else if (state.markers.has('evt-muted')) {

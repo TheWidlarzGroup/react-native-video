@@ -46,12 +46,22 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onVolumeChanged(volume: Float) {
-    _eventEmitter?.onVolumeChange(
-      onVolumeChangeData(
-        volume: Double(volume),
-        muted: muted
-      )
-    )
+    emitVolumeChangeIfChanged()
+  }
+
+  /// AVPlayer's KVO on `volume` and `isMuted` also fires for a write of the same value, and on
+  /// `volume` when the item is replaced. Report only a changed pair.
+  /// `volume` and `muted` are set on the JS thread and KVO runs on the writing thread, hence the lock.
+  func emitVolumeChangeIfChanged() {
+    reportedVolumeLock.lock()
+    let volume = player.volume
+    let muted = player.isMuted
+    let changed = reportedVolume.volume != volume || reportedVolume.muted != muted
+    reportedVolume = (volume, muted)
+    reportedVolumeLock.unlock()
+
+    guard changed else { return }
+    _eventEmitter?.onVolumeChange(onVolumeChangeData(volume: Double(volume), muted: muted))
   }
 
   /// A failed item can still fire buffer callbacks. They must not move the status out of

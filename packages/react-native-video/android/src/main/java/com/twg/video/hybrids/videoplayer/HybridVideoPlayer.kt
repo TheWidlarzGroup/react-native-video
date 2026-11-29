@@ -207,11 +207,24 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
+  // What the last onVolumeChange carried. A write is reported by the setter (the player that
+  // initialize() replaces has no listener) and by onVolumeChanged; send changes only.
+  private var reportedVolume: Pair<Double, Boolean> = 1.0 to false
+
+  @MainThread
+  private fun emitVolumeChangeIfChanged() {
+    val current = volume to muted
+    if (current == reportedVolume) return
+    reportedVolume = current
+    eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
+  }
+
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
       userVolume = value
       player.volume = value.toFloat()
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -245,10 +258,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       } else {
         player.volume = userVolume.toFloat()
       }
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = player.volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -407,6 +417,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     player.addListener(playerListener)
     player.addAnalyticsListener(analyticsListener)
+    // The new player has its own volume, which may differ from the one reported for the previous.
+    emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
     ensureNotReleased()
 
@@ -872,10 +884,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
 
       VideoManager.audioFocusManager.requestAudioFocusUpdate()
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged()
     }
 
     override fun onCues(cueGroup: CueGroup) {

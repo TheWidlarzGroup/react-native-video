@@ -121,7 +121,7 @@ describe('store', () => {
       { type: 'onEnd' }, // endCount restarted: no loop verification
       { type: 'onProgress', currentTime: 0.1 }, // no pending seek, loop off, no last progress
       { type: 'onPlaybackStateChange', isPlaying: false }, // never seen playing
-      { type: 'onVolumeChange', muted: false, volume: 1 } // never seen muted
+      { type: 'onVolumeChange', muted: false, volume: 0.9 } // never seen muted
     );
     expect(markers()).toEqual([
       'evt-onEnded',
@@ -371,17 +371,32 @@ describe('handle', () => {
 
   describe('volume', () => {
     test('unmuted is only derived after a real mute', () => {
-      feed({ type: 'onVolumeChange', muted: false, volume: 1 }); // initial default
+      feed({ type: 'onVolumeChange', muted: false, volume: 0.9 });
       expect(markers()).toEqual([]);
       feed({ type: 'onVolumeChange', muted: true, volume: 1 });
       expect(markers()).toEqual(['evt-muted']);
       feed({ type: 'onVolumeChange', muted: false, volume: 1 });
       expect(markers()).toEqual(['evt-muted', 'evt-unmuted']);
       expect(lines()).toEqual([
-        'onVolumeChange muted=false volume=1',
+        'onVolumeChange muted=false volume=0.9',
         'onVolumeChange muted=true volume=1',
         'onVolumeChange muted=false volume=1',
       ]);
+    });
+
+    test('an event that changes nothing is marked, also as the first one', () => {
+      feed({ type: 'onVolumeChange', muted: false, volume: 1 }); // what a new player has
+      expect(markers()).toEqual(['evt-volume-change-repeated']);
+
+      eventLog.reset();
+      feed(
+        { type: 'onVolumeChange', muted: true, volume: 1 },
+        { type: 'onVolumeChange', muted: false, volume: 1 },
+        { type: 'onVolumeChange', muted: false, volume: 0.5 }
+      );
+      expect(markers()).not.toContain('evt-volume-change-repeated');
+      feed({ type: 'onVolumeChange', muted: false, volume: 0.5 });
+      expect(markers()).toContain('evt-volume-change-repeated');
     });
 
     test('low volume is marked at or below the threshold, and only while unmuted', () => {
