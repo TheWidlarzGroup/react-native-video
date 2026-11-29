@@ -24,10 +24,11 @@ class HybridVideoCacheManager : HybridVideoCacheManagerSpec() {
 
   override fun setMaxSize(bytes: Double): Promise<Unit> {
     val context = applicationContext
-    return Promise.async {
-      // JS checks the value; anything that still is not a finite number keeps the limit as it is.
-      if (bytes.isFinite()) VideoCache.setMaxBytes(context, bytes.toLong())
-    }
+    // JS checks the value; anything that still is not a finite number keeps the limit as it is.
+    // Set here and not in the background: a player created right after the call must not open
+    // the cache with the old limit, and two calls must not swap places.
+    if (bytes.isFinite()) VideoCache.setMaxBytes(bytes.toLong())
+    return Promise.async { VideoCache.trim(context) }
   }
 
   override fun getSize(): Promise<Double> {

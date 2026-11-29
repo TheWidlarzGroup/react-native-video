@@ -77,13 +77,22 @@ object VideoCache {
   // cache's lock and touch the disk: call them off the main and the JS thread.
 
   /**
-   * Sets the size limit (not persisted) and evicts the least recently used files above it right
-   * away. SimpleCache calls its evictor under its own lock, so the limit changes under that lock.
+   * Sets the size limit (not persisted). Does not wait for the disk, and must run before the
+   * cache is opened: opening it hands every file on disk to the evictor, which evicts those
+   * above the limit of that moment. Call [trim] to evict what is above the new limit.
    */
-  fun setMaxBytes(context: Context, bytes: Long) {
+  fun setMaxBytes(bytes: Long) {
+    evictor.maxBytes = bytes.coerceAtLeast(0)
+  }
+
+  /**
+   * Evicts the least recently used files above the limit. SimpleCache calls its evictor under
+   * its own lock, so this takes that lock too.
+   */
+  fun trim(context: Context) {
     val cache = get(context)
     synchronized(cache) {
-      evictor.setMaxBytes(cache, bytes.coerceAtLeast(0))
+      evictor.trim(cache)
     }
   }
 
@@ -317,11 +326,11 @@ private class VersionCheckingDataSource(
 
 /**
  * Media3's [androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor] with a limit that
- * can change at runtime. SimpleCache calls every method under its own lock; [setMaxBytes] must
- * be called under that lock too.
+ * can change at runtime. SimpleCache calls every method under its own lock; [trim] must be
+ * called under that lock too.
  */
 @OptIn(UnstableApi::class)
-private class ResizableLruEvictor(private var maxBytes: Long) : CacheEvictor {
+private class ResizableLruEvictor(@Volatile var maxBytes: Long) : CacheEvictor {
   private val leastRecentlyUsed = TreeSet<CacheSpan> { lhs, rhs ->
     when {
       lhs.lastTouchTimestamp < rhs.lastTouchTimestamp -> -1
@@ -331,8 +340,7 @@ private class ResizableLruEvictor(private var maxBytes: Long) : CacheEvictor {
   }
   private var currentSize = 0L
 
-  fun setMaxBytes(cache: Cache, bytes: Long) {
-    maxBytes = bytes
+  fun trim(cache: Cache) {
     evict(cache, 0)
   }
 
