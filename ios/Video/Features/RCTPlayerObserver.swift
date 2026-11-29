@@ -35,6 +35,7 @@ protocol RCTPlayerObserverHandler: RCTPlayerObserverHandlerObjc {
     func handleDidEnterFullScreen()
     func handleWillExitFullScreen()
     func handleDidExitFullScreen()
+    func handleFullScreenTransitionCancelled()
 }
 
 // MARK: - RCTPlayerObserver
@@ -333,7 +334,11 @@ class RCTPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVPla
         ) {
             self._handlers?.handleWillEnterFullScreen()
             coordinator.animate(alongsideTransition: nil) { [weak self] context in
-                guard let self, !context.isCancelled else { return }
+                guard let self else { return }
+                guard !context.isCancelled else {
+                    self._handlers?.handleFullScreenTransitionCancelled()
+                    return
+                }
                 self._handlers?.handleDidEnterFullScreen()
             }
         }
@@ -348,7 +353,11 @@ class RCTPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVPla
             let wasPlaying = player?.timeControlStatus == .playing
 
             coordinator.animate(alongsideTransition: nil) { [weak self] context in
-                guard let self, !context.isCancelled else { return }
+                guard let self else { return }
+                guard !context.isCancelled else {
+                    self._handlers?.handleFullScreenTransitionCancelled()
+                    return
+                }
                 self._handlers?.handleDidExitFullScreen()
                 if wasPlaying == true {
                     self.player?.play()
