@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { runIfMain } from './is-main.mjs';
 
-export const FLOOR = '0.77';
+export const FLOOR = '0.84';
 const PKG = 'test-app/package.json';
 const ROOT_LOCK = 'bun.lock';
 // bun nests a variant's react-native here, and a later frozen install for another variant

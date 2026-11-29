@@ -89,14 +89,14 @@ Rules of thumb:
 
 Every pull request runs:
 
-- **`unit`**: lint, typecheck and unit tests on React 18, plus the library's tests and typecheck on React 19.
-- **`e2e`**: the Maestro suite on Android (React Native 0.77, 0.82 and 0.87, API 36) and on iOS (React Native 0.87, iOS 26). A leg takes about 15 minutes on either platform.
+- **`unit`**: lint, typecheck and unit tests on React 19.2.3 (the React of the React Native 0.84 floor), plus the library's tests and typecheck on a newer React 19.
+- **`e2e`**: the Maestro suite on Android (React Native 0.84 and 0.87, API 36) and on iOS (React Native 0.87, iOS 26). A leg takes about 15 minutes on either platform.
 
 Both run on every pull request, including docs-only ones, so that they can become required checks: a workflow skipped by a path filter would leave its check pending and block the merge. A first-time contributor's workflows may need a maintainer's approval before they start.
 
 A red E2E leg is a real signal, not something to re-run. Its artifacts contain the JUnit report, a screenshot and view hierarchy at the failing step, and the device log.
 
-> **Changing a `package.json`?** The E2E matrix installs React Native 0.82 and 0.87 from committed lockfiles that snapshot the whole workspace, so any `package.json` change needs them regenerated in the same pull request: `for v in 0.82 0.87; do node scripts/e2e/use-rn-version.mjs "$v" --refresh; done`, then commit `e2e/rn-matrix/`. See [`e2e/rn-matrix/README.md`](e2e/rn-matrix/README.md).
+> **Changing a `package.json`?** The E2E matrix installs React Native 0.87 from a committed lockfile that snapshots the whole workspace, so any `package.json` change needs it regenerated in the same pull request: `node scripts/e2e/use-rn-version.mjs 0.87 --refresh`, then commit `e2e/rn-matrix/`. See [`e2e/rn-matrix/README.md`](e2e/rn-matrix/README.md).
 
 ### Commit message convention
 
