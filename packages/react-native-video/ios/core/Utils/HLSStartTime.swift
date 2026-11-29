@@ -94,6 +94,7 @@ enum HLSStartTime {
     segment: Resource, map: Resource?
   )? {
     let isComplete = playlist.contains("#EXT-X-ENDLIST")
+    var isEncrypted = false
     var map: Resource?
     var range: (offset: Int, length: Int)?
     for line in playlist.components(separatedBy: .newlines) {
@@ -101,9 +102,9 @@ enum HLSStartTime {
       if tag.isEmpty { continue }
       if tag.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") {
         let sequence = tag.dropFirst("#EXT-X-MEDIA-SEQUENCE:".count)
-        if !isComplete, sequence != "0" { return nil }
+        if !isComplete, Int(sequence.trimmingCharacters(in: .whitespaces)) != 0 { return nil }
       } else if tag.hasPrefix("#EXT-X-KEY:") {
-        if attribute("METHOD", in: tag) == "AES-128" { return nil }
+        isEncrypted = attribute("METHOD", in: tag) == "AES-128"
       } else if tag.hasPrefix("#EXT-X-MAP:") {
         guard let uri = attribute("URI", in: tag),
           let url = URL(string: uri, relativeTo: base)?.absoluteURL
@@ -112,7 +113,9 @@ enum HLSStartTime {
       } else if tag.hasPrefix("#EXT-X-BYTERANGE:") {
         range = byteRange(String(tag.dropFirst("#EXT-X-BYTERANGE:".count)))
       } else if !tag.hasPrefix("#") {
-        guard let url = URL(string: tag, relativeTo: base)?.absoluteURL else { return nil }
+        guard !isEncrypted, let url = URL(string: tag, relativeTo: base)?.absoluteURL else {
+          return nil
+        }
         return (Resource(url: url, range: range), map)
       }
     }
