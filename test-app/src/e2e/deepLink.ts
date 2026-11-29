@@ -63,6 +63,9 @@ export const SCENARIO_NAMES = [
   'hls-zero-subs-offset',
   'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
+  // Players that change views (SharedViewsScreen.tsx):
+  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
