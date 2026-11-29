@@ -2,7 +2,7 @@
   "dependencies": {
     "react": "19.2.3",
     "react-native": "0.87.1",
-    "react-native-nitro-modules": "0.37.1"
+    "react-native-nitro-modules": "0.37.2"
   },
   "devDependencies": {
     "@react-native-community/cli": "20.2.0",
