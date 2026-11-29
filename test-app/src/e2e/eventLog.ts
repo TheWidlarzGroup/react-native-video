@@ -49,6 +49,12 @@ export const MARKER_IDS = [
   'evt-loader-hidden',
   'evt-loader-before-load', // the loader was up before onLoad and before any progress
   'evt-loader-held', // it stayed up for at least LOADER_HELD_MIN_MS of the held load
+  // error-404-loader-retry (#5321): the loader went away after onError, mounted again for
+  // the next load, and went away again once that load showed its video.
+  'evt-loader-back',
+  'evt-loader-back-hidden',
+  // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
+  'evt-late-view-mounted',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -73,6 +79,11 @@ export const MARKER_IDS = [
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
+  // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
+  'evt-text-shown', // a subtitle with text
+  'evt-text-cleared', // [] after it, when the cue ended
+  'evt-text-cleared-after-off', // [] after the scenario turned the text track off during a cue
+  'evt-text-cleared-unpaired', // a [] that did not follow text (the first event, or a second [])
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -134,6 +145,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
@@ -167,7 +179,10 @@ export type PlayerEvent =
   | {
       type: 'onAudioTrackChange';
       tracks: readonly { language?: string; selected: boolean }[];
-    };
+    }
+  | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
+  // The scenario called selectTextTrack(null) while a subtitle was shown.
+  | { type: 'textTrackOff' };
 
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
@@ -229,6 +244,10 @@ type State = {
   loadCount: number;
   // When the loader element mounted, or null while it is not up.
   loaderShownAt: number | null;
+  // A loader went away after an onError: the next one to mount is back for a new load.
+  loaderGoneAfterError: boolean;
+  // The loader that is up is such a loader.
+  loaderBack: boolean;
   // Status order: only the first readyToPlay is judged against an earlier loading.
   loadingSeen: boolean;
   readySeen: boolean;
@@ -252,6 +271,10 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // Whether the last onTextTrackDataChanged had text, null before the first one.
+  textShown: boolean | null;
+  // selectTextTrack(null) was called: the next [] is the one turning it off caused.
+  textOffRequested: boolean;
 };
 
 const initialState = (): State => ({
@@ -266,6 +289,8 @@ const initialState = (): State => ({
   lastProgress: null,
   loadCount: 0,
   loaderShownAt: null,
+  loaderGoneAfterError: false,
+  loaderBack: false,
   loadingSeen: false,
   readySeen: false,
   replaceRequested: false,
@@ -276,6 +301,8 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  textShown: null,
+  textOffRequested: false,
 });
 
 let state = initialState();
@@ -450,6 +477,10 @@ function apply(event: PlayerEvent) {
       if (event.shown) {
         mark('evt-loader-shown');
         state.loaderShownAt = event.at;
+        // Only after it went away: an onError that comes just before the first loader
+        // mounts says nothing about the loader coming back.
+        state.loaderBack = state.loaderGoneAfterError;
+        if (state.loaderBack) mark('evt-loader-back');
         // Android reports progress at 0 s while the source is still loading, so only
         // progress past the start says that playback began before the loader appeared.
         const playbackMoved =
@@ -468,10 +499,18 @@ function apply(event: PlayerEvent) {
       const shownMs = event.at - state.loaderShownAt;
       state.loaderShownAt = null;
       mark('evt-loader-hidden');
+      if (state.loaderBack) mark('evt-loader-back-hidden');
+      state.loaderBack = false;
+      if (state.errorCount > 0) state.loaderGoneAfterError = true;
       if (shownMs >= LOADER_HELD_MIN_MS) mark('evt-loader-held');
       append(`loader hidden after ${shownMs} ms`);
       return;
     }
+
+    case 'lateViewMounted':
+      mark('evt-late-view-mounted');
+      append('view mounted after the failure');
+      return;
 
     case 'windowOrientation':
       if (event.fullscreen && event.landscape) mark('evt-fullscreen-landscape');
@@ -668,6 +707,27 @@ function apply(event: PlayerEvent) {
       append(`onAudioTrackChange selected=${selected ?? 'none'}`);
       return;
     }
+
+    case 'onTextTrackDataChanged': {
+      if (event.texts.length > 0) {
+        mark('evt-text-shown');
+      } else if (state.textShown !== true) {
+        // Only a subtitle that was shown has anything to clear.
+        mark('evt-text-cleared-unpaired');
+      } else if (state.textOffRequested) {
+        mark('evt-text-cleared-after-off');
+      } else {
+        mark('evt-text-cleared');
+      }
+      state.textShown = event.texts.length > 0;
+      append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
+      return;
+    }
+
+    case 'textTrackOff':
+      state.textOffRequested = true;
+      append('textTrackOff');
+      return;
 
     default:
       // A new PlayerEvent type fails to compile here until it is handled.

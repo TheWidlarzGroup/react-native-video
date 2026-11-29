@@ -17,6 +17,9 @@ export const SCENARIO_NAMES = [
   'hls',
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
+  'error-404-loader', // the same missing source, with VideoView's renderLoader
+  'error-404-loader-retry', // the same, then replaceSourceAsync() with the mp4 after onError
+  'error-404-loader-late', // the same, with the VideoView mounted only after onError
   'error-503-retry', // a source that answers 503, with minLoadRetryCount: 1 and a request counter
   'error-503-retry-offline', // the same with disableDisconnectError: a 503 is not a lost connection
   'broken-manifest',
@@ -25,6 +28,7 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

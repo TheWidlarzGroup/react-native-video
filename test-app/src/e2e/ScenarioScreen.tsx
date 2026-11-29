@@ -126,6 +126,9 @@ function reportStatusSettled(player: VideoPlayer, after: 'end' | 'error') {
   }, STATUS_SETTLE_MS);
 }
 
+// subtitles: how far into the second cue (1 s long) the scenario turns the track off.
+const TEXT_OFF_DELAY_MS = 300;
+
 /**
  * How a scenario starts its load once every listener is attached. The preload scenario
  * only prepares the source, so a flow can assert that nothing plays until btn-play. The
@@ -159,6 +162,23 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // #5321: after the failed load, load a source that works into the same player. The
+  // second wait lets the loader go away for the failure first.
+  if (scenario === 'error-404-loader-retry') {
+    let retried = false;
+    player.addEventListener('onError', () => {
+      if (retried) return;
+      retried = true;
+      setTimeout(() => {
+        eventLog.log('retry: replaceSourceAsync(mp4)');
+        player.replaceSourceAsync(scenarioSource('mp4')).then(
+          () => player.play(),
+          (error) => eventLog.log(`retry rejected: ${String(error)}`)
+        );
+      }, 1000);
+    });
+  }
+
   if (scenario === 'mp4-release-mid-playback') {
     let released = false;
     player.addEventListener('onProgress', ({ currentTime }) => {
@@ -166,6 +186,29 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         released = true;
         replaceSource(player, 'null');
       }
+    });
+  }
+
+  if (scenario === 'subtitles') {
+    // Select the subtitle track as soon as it is listed (on iOS the manifest's default is
+    // only provisional when playback starts at once), and turn it off TEXT_OFF_DELAY_MS
+    // into the second cue, from JS, so no tap has to land during playback.
+    let selected = false;
+    let turnedOff = false;
+    player.addEventListener('onProgress', () => {
+      if (selected) return;
+      const track = player.getAvailableTextTracks()[0];
+      if (!track) return;
+      selected = true;
+      player.selectTextTrack(track);
+    });
+    player.addEventListener('onTextTrackDataChanged', (texts) => {
+      if (turnedOff || !texts.some((text) => text.startsWith('Cue B'))) return;
+      turnedOff = true;
+      setTimeout(() => {
+        eventLog.handle({ type: 'textTrackOff' });
+        player.selectTextTrack(null);
+      }, TEXT_OFF_DELAY_MS);
     });
   }
 
@@ -529,6 +572,9 @@ function logPlayerEvents(player: VideoPlayer) {
   player.addEventListener('onAudioTrackChange', ({ availableTracks }) =>
     handle({ type: 'onAudioTrackChange', tracks: availableTracks })
   );
+  player.addEventListener('onTextTrackDataChanged', (texts) =>
+    handle({ type: 'onTextTrackDataChanged', texts })
+  );
 }
 
 /**
@@ -540,12 +586,24 @@ function logPlayerEvents(player: VideoPlayer) {
  */
 export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const viewRef = useRef<VideoViewRef>(null);
+  // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
+  const lateView = scenario === 'error-404-loader-late';
+  const [viewMounted, setViewMounted] = useState(!lateView);
   const player = useVideoPlayer(scenarioSource(scenario), (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
     logPlayerEvents(p);
+    if (lateView) {
+      p.addEventListener('onError', () => {
+        setTimeout(() => setViewMounted(true), 500);
+      });
+    }
     startScenario(scenario, p);
   });
+  // A child's effects run first: a loader the new view mounts is logged before this.
+  useEffect(() => {
+    if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
+  }, [lateView, viewMounted]);
 
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
@@ -558,6 +616,24 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     eventLog.handle({ type: 'onFullscreenChange', fullscreen: isFullscreen });
     setFullscreen(isFullscreen);
   };
+
+  if (lateView) {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        {viewMounted ? (
+          <VideoView
+            player={player}
+            style={styles.video}
+            renderLoader={<LoaderProbe />}
+          />
+        ) : (
+          <View style={styles.video} />
+        )}
+        <EventLogPanel />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
@@ -575,7 +651,12 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         // Android only (#5272): the smoke-controls-* flows check the native controls.
         controlsStyles={CONTROLS_STYLES[scenario]}
         onFullscreenChange={onFullscreenChange}
-        renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
+        renderLoader={
+          scenario === 'mp4-loader' ||
+          scenario.startsWith('error-404-loader') ? (
+            <LoaderProbe />
+          ) : undefined
+        }
         fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
         fullscreenAutorotate={landscapeLocked ? false : undefined}
       />

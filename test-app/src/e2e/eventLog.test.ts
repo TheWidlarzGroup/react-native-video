@@ -987,6 +987,44 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-hidden');
     expect(markers()).not.toContain('evt-loader-held');
   });
+  test('a loader mounted after onError is back, and back-hidden once it goes', () => {
+    feed(
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'onError', code: 'source/missing-read-file-permission' },
+      { type: 'loader', shown: false, at: 2 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    feed({ type: 'loader', shown: true, at: 3 });
+    expect(markers()).toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+    feed({ type: 'loader', shown: false, at: 4 });
+    expect(markers()).toContain('evt-loader-back-hidden');
+  });
+
+  test('a loader that first mounts right after onError is not back', () => {
+    feed(
+      { type: 'onError', code: 'player/playback-failed' },
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'loader', shown: false, at: 1300 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+  });
+
+  test('a loader that never went away is not back', () => {
+    feed(
+      { type: 'loader', shown: true, at: 1 },
+      { type: 'onError', code: 'source/missing-read-file-permission' },
+      { type: 'loader', shown: false, at: 2000 }
+    );
+    expect(markers()).not.toContain('evt-loader-back');
+    expect(markers()).not.toContain('evt-loader-back-hidden');
+  });
+
+  test('a view mounted after the failure is marked', () => {
+    feed({ type: 'lateViewMounted' });
+    expect(markers()).toEqual(['evt-late-view-mounted']);
+  });
 });
 
 describe('session', () => {
@@ -1089,5 +1127,48 @@ describe('request count', () => {
   test('the default retry count does not', () => {
     feed({ type: 'requestCount', count: 4 });
     expect(markers()).not.toContain('evt-retried-once');
+  });
+});
+
+describe('onTextTrackDataChanged', () => {
+  const text = (...texts: string[]): PlayerEvent => ({
+    type: 'onTextTrackDataChanged',
+    texts,
+  });
+
+  test('a cue that appears and ends marks shown, then cleared', () => {
+    feed(text('Cue A'));
+    expect(markers()).toEqual(['evt-text-shown']);
+    feed(text());
+    expect(markers()).toEqual(['evt-text-cleared', 'evt-text-shown']);
+  });
+
+  test('a [] after the track was turned off is marked apart from a cue end', () => {
+    feed(text('Cue A'), text(), text('Cue B'), { type: 'textTrackOff' });
+    expect(markers()).not.toContain('evt-text-cleared-after-off');
+    feed(text());
+    expect(markers()).toEqual([
+      'evt-text-cleared',
+      'evt-text-cleared-after-off',
+      'evt-text-shown',
+    ]);
+  });
+
+  test('a [] that follows no text is unpaired: first event or a repeat', () => {
+    feed(text());
+    expect(markers()).toEqual(['evt-text-cleared-unpaired']);
+    eventLog.reset();
+    feed(text('Cue A'), text(), text());
+    expect(markers()).toContain('evt-text-cleared-unpaired');
+  });
+
+  test('turning off with no cue shown clears nothing', () => {
+    feed(text('Cue A'), text(), { type: 'textTrackOff' });
+    expect(markers()).not.toContain('evt-text-cleared-after-off');
+    expect(lines()).toEqual([
+      'onTextTrackDataChanged ["Cue A"]',
+      'onTextTrackDataChanged []',
+      'textTrackOff',
+    ]);
   });
 });
