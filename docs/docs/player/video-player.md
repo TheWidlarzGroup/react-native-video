@@ -323,7 +323,7 @@ By default, the player initializes automatically after construction. If you need
 
 -   `pause()`: Pauses playback. `isPlaying` becomes `false`; `status` does not change.
 -   `seekTo(time)`, `seekBy(time)`: Changes the current playback position. `onSeek` is fired when the seek operation completes.
--   `set volume(value)`, `set muted(value)`, `set loop(value)`, `set rate(value)`: Modify player properties. Corresponding events like `onVolumeChange` or `onPlaybackRateChange` might be fired.
+-   `set volume(value)`, `set muted(value)`, `set loop(value)`, `set rate(value)`: Modify player properties. Corresponding events like `onVolumeChange` or `onPlaybackRateChange` might be fired. `onVolumeChange` is fired only when `volume` or `muted` changes, so read `player.volume` and `player.muted` for the starting values.
 
 ### Changing Source
 
