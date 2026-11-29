@@ -9,7 +9,7 @@
 # within 15 s can only come from the stop. The simulator has no such command, and iOS has no
 # media session service: nothing to check there.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 ---
 - evalScript: "${output.mediaKeyPort = typeof FIXTURE_PORT === 'undefined' ? '8090' : FIXTURE_PORT}"
 - runFlow:
