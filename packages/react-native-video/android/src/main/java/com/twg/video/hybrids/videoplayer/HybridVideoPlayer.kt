@@ -36,7 +36,6 @@ import com.twg.video.core.PlayerError
 import com.twg.video.core.VideoManager
 import com.twg.video.core.extensions.updateService
 import com.twg.video.core.player.BufferingStrategyLoadControl
-import com.twg.video.core.recivers.AudioBecomingNoisyReceiver
 import com.twg.video.core.services.playback.VideoPlaybackService
 import com.twg.video.core.services.playback.VideoPlaybackServiceConnection
 import com.twg.video.core.utils.AudioTrackUtils
@@ -64,13 +63,7 @@ internal fun Player.setPlaybackRate(rate: Double) {
 @DoNotStrip
 class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override lateinit var source: HybridVideoPlayerSourceSpec
-  override var eventEmitter = HybridVideoPlayerEventEmitter()
-    set(value) {
-      if (field != value) {
-        audioBecomingNoisyReceiver.setEventEmitter(value)
-      }
-      field = value
-    }
+  override val eventEmitter = HybridVideoPlayerEventEmitter()
 
   private var allocator: DefaultAllocator? = null
   private var context = NitroModules.applicationContext
@@ -178,9 +171,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     readyToDisplayReportedForSource = true
     eventEmitter.onReadyToDisplay()
   }
-
-  // Listeners
-  private val audioBecomingNoisyReceiver = AudioBecomingNoisyReceiver()
 
   // Service Connection
   private val videoPlaybackServiceConnection = VideoPlaybackServiceConnection(WeakReference(this), context)
@@ -686,9 +676,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
       currentPlayerView = null
       player.release() // Release player
-
-      // Clean Listeners
-      audioBecomingNoisyReceiver.removeEventEmitter()
 
       // Update status
       status = VideoPlayerStatus.IDLE

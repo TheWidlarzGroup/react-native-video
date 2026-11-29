@@ -5,34 +5,39 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import androidx.annotation.MainThread
 import androidx.core.content.ContextCompat
 import com.margelo.nitro.NitroModules
-import com.margelo.nitro.video.HybridVideoPlayerEventEmitter
 import com.twg.video.core.LibraryError
 
-class AudioBecomingNoisyReceiver() : BroadcastReceiver() {
-  private var eventEmitter: HybridVideoPlayerEventEmitter? = null
+class AudioBecomingNoisyReceiver(private val onAudioBecomingNoisy: () -> Unit) : BroadcastReceiver() {
+  // The application context this receiver is registered with, or null when it is not registered.
+  private var registeredContext: Context? = null
 
   override fun onReceive(context: Context?, intent: Intent?) {
     if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-      eventEmitter?.onAudioBecomingNoisy()
+      onAudioBecomingNoisy()
     }
   }
 
-  fun setEventEmitter(eventEmitter: HybridVideoPlayerEventEmitter) {
-    val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
+  @MainThread
+  fun register() {
+    if (registeredContext != null) return
+    val context = NitroModules.applicationContext?.applicationContext
+      ?: throw LibraryError.ApplicationContextNotFound
 
-    this.eventEmitter = eventEmitter
-    val intentFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
     ContextCompat.registerReceiver(
-      context.applicationContext,
+      context,
       this,
-      intentFilter,
+      IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
       ContextCompat.RECEIVER_NOT_EXPORTED
     )
+    registeredContext = context
   }
 
-  fun removeEventEmitter() {
-    this.eventEmitter = null
+  @MainThread
+  fun unregister() {
+    registeredContext?.unregisterReceiver(this)
+    registeredContext = null
   }
 }
