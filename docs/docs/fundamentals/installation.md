@@ -18,7 +18,7 @@ React Native Video is a library that allows you to play various kinds of video i
 
 ### Minimal Package Requirements
 - `react-native` `0.84.0` or higher. It only has the New Architecture, which React Native Video requires.
-- `react-native-nitro-modules` `0.35.0` or higher
+- `react-native-nitro-modules` `0.37.2` or higher
 
 ## Installation
 

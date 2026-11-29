@@ -31,6 +31,15 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
   'mp4-thumbnails', // same clip; generateThumbnails() once it is ready, shown as images
   'mp4-crop-thumbnails', // mp4-crop's source; generateThumbnails() with times from cropStart
+  'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
+  'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
+  'mp4-replace-while-loading',
+  'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
+  'mp4-seek-by', // short.mp4; seekBy(+3), seekBy(-2), seekBy(-100) from JS during playback
+  'mp4-resize-modes', // short.mp4; the VideoView resizeMode prop changes four times while it plays
+  'mp4-loop-toggle', // short.mp4; loop set to true during the first pass and to false after the wrap
+  'mp4-release-reuse', // short.mp4; release() mid-playback, then a new VideoPlayer on the same view
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
@@ -92,17 +101,23 @@ export function rebaseFixtureUri(
 }
 
 /**
- * Points every source in the list at another fixture server, in place. A source listed
+ * Points every source in the list at another fixture server, in place, together with its
+ * external subtitles (their files are on the same server). A source or subtitle listed
  * twice is moved once, and a `uri` that is not a string (a bundled asset) is left alone.
  */
 export function rebaseFixtureSources(
-  sources: { uri: unknown }[],
+  sources: { uri: unknown; externalSubtitles?: { uri: unknown }[] }[],
   fromBase: string,
   toBase: string
 ): void {
-  for (const source of new Set(sources)) {
-    if (typeof source.uri === 'string') {
-      source.uri = rebaseFixtureUri(source.uri, fromBase, toBase);
+  const all = new Set<{ uri: unknown }>();
+  for (const source of sources) {
+    all.add(source);
+    source.externalSubtitles?.forEach((subtitle) => all.add(subtitle));
+  }
+  for (const entry of all) {
+    if (typeof entry.uri === 'string') {
+      entry.uri = rebaseFixtureUri(entry.uri, fromBase, toBase);
     }
   }
 }
