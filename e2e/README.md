@@ -16,10 +16,10 @@ CI matrix: [`CI_MATRIX_DESIGN.md`](CI_MATRIX_DESIGN.md).
 node e2e/fixtures/serve.mjs e2e/fixtures/media 8090
 
 # 3. Pick the React Native version and install.
-#    0.77 is the floor and needs no switch; see e2e/rn-matrix/README.md for the others.
+#    0.84 is the floor and needs no switch; see e2e/rn-matrix/README.md for the others.
 #    Switching rewrites test-app/package.json and the root bun.lock — restore them with
 #    `git checkout -- bun.lock test-app/package.json` before committing.
-node scripts/e2e/use-rn-version.mjs 0.77
+node scripts/e2e/use-rn-version.mjs 0.84
 bun install --frozen-lockfile   # also applies test-app/patches/ via the root postinstall
 
 # 4. Bundle the app's JS. react-native-test-app embeds test-app/dist/ at build time and

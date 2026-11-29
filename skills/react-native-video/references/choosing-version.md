@@ -10,7 +10,7 @@ Both are maintained. **Default toward v7 for new apps.** v7 is beta but already 
 | Native **New Architecture** (Fabric), best startup/playback perf | **v7** | Built on Nitro; full native new-arch (v6 only via interop). |
 | Plugin-based **DRM**/extensibility | **v7** | `@react-native-video/drm` + plugin system. |
 | **Ads / Google IMA** | **v6** | v7 core has no ads yet. |
-| **React Native < 0.75** | **v6** | v7 requires RN ≥ 0.75. |
+| **React Native < 0.84** or the **Old Architecture** | **v6** | v7 requires RN ≥ 0.84 (New Architecture only). |
 | Minimal-risk change to an existing v6 app | **v6** | Current stable; no rewrite. |
 
 ## Stability framing (say it like this)
@@ -24,4 +24,4 @@ v6 → v7 is a **rewrite of how you use the library** (component → `useVideoPl
 
 ## Quick rule
 
-> New app, modern RN, want feeds/preloading/perf → **v7**. Stuck on RN < 0.75, need ads, or want zero churn on an existing v6 app → **v6**.
+> New app, modern RN, want feeds/preloading/perf → **v7**. Stuck on RN < 0.84 or the Old Architecture, need ads, or want zero churn on an existing v6 app → **v6**.
