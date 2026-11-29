@@ -84,11 +84,11 @@ abstract class HybridVideoPlayerEventEmitterSpec: HybridObject() {
     return __result
   }
   
-  abstract fun addOnErrorListener(listener: (error: String) -> Unit): ListenerSubscription
+  abstract fun addOnErrorListener(listener: (error: PlayerErrorEvent) -> Unit): ListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnErrorListener_cxx(listener: Func_void_std__string): ListenerSubscription {
+  private fun addOnErrorListener_cxx(listener: Func_void_PlayerErrorEvent): ListenerSubscription {
     val __result = addOnErrorListener(listener)
     return __result
   }
