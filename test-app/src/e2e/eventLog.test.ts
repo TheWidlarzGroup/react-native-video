@@ -8,6 +8,7 @@ import {
   PROGRESS_MARKER_SECONDS,
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
+  PROPS_BEFORE_INIT,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
   SEEK_FORWARD_LANDED_SECONDS,
@@ -21,6 +22,7 @@ import {
   FIXTURE_DURATION_TOLERANCE_SECONDS,
   RELEASED_PLAYER_ERROR_CODE,
   RELOAD_START_SECONDS,
+  RESTART_AFTER_END_SECONDS,
   LOADER_HELD_MIN_MS,
   LOADER_SOURCE_HOLD_MS,
   RESIZE_MODES,
@@ -2100,5 +2102,99 @@ describe('external subtitles', () => {
   test('text that is not a fixture cue marks nothing', () => {
     feed(cue('Hello', 1));
     expect(markers()).toEqual([]);
+  });
+});
+
+describe('properties set before initialize()', () => {
+  test('all kept', () => {
+    feed({
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('one lost', () => {
+    feed({
+      type: 'propsRead',
+      loop: false,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+  });
+
+  test('volume or rate back at its default is lost; a rate that was not set is not checked', () => {
+    const kept = {
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    } as const;
+    feed({ ...kept, volume: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: null });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('progress near the start after an onEnd is a restart; before any end it is not', () => {
+    // Without propsRead (any other scenario) an end and a restart mean nothing here.
+    feed({ type: 'onEnd' }, { type: 'onProgress', currentTime: 0.5 });
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(
+      { type: 'onEnd' },
+      { type: 'onProgress', currentTime: RESTART_AFTER_END_SECONDS - 0.1 }
+    );
+    expect(markers()).toContain('evt-restarted-after-end');
+  });
+
+  test('a silent wrap (Android, no onEnd) is a restart; a jump from mid-clip is not', () => {
+    const wrap: PlayerEvent[] = [
+      { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS + 0.5 },
+      { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 },
+    ];
+    feed(...wrap); // no propsRead: any other scenario
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS - 0.5 },
+      { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(...wrap);
+    expect(markers()).toContain('evt-restarted-after-end');
   });
 });

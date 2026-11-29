@@ -58,6 +58,8 @@ namespace margelo::nitro::video { struct NativeExternalSubtitle; }
 namespace margelo::nitro::video { struct NativeVideoConfig; }
 // Forward declaration of `OnGetLicensePayload` to properly resolve imports.
 namespace margelo::nitro::video { struct OnGetLicensePayload; }
+// Forward declaration of `PlayerErrorEvent` to properly resolve imports.
+namespace margelo::nitro::video { struct PlayerErrorEvent; }
 // Forward declaration of `Resolution` to properly resolve imports.
 namespace margelo::nitro::video { struct Resolution; }
 // Forward declaration of `SourceType` to properly resolve imports.
@@ -125,6 +127,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "NativeExternalSubtitle.hpp"
 #include "NativeVideoConfig.hpp"
 #include "OnGetLicensePayload.hpp"
+#include "PlayerErrorEvent.hpp"
 #include "Resolution.hpp"
 #include "SourceType.hpp"
 #include "SubtitleEdgeType.hpp"

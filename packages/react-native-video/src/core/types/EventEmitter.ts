@@ -9,6 +9,7 @@ import type {
   TimedMetadata,
   VideoTrackChangeData,
 } from './Events';
+import type { PlayerErrorEvent } from '../../spec/nitro/VideoPlayerEventEmitter.nitro';
 import type { TextTrack } from './TextTrack';
 import type { VideoPlayerStatus } from './VideoPlayerStatus';
 
@@ -38,7 +39,9 @@ export interface VideoPlayerEventEmitterBase {
     listener: (visible: boolean) => void
   ): ListenerSubscription;
   addOnEndListener(listener: () => void): ListenerSubscription;
-  addOnErrorListener(listener: (error: string) => void): ListenerSubscription;
+  addOnErrorListener(
+    listener: (error: PlayerErrorEvent) => void
+  ): ListenerSubscription;
   addOnExternalPlaybackChangeListener(
     listener: (externalPlaybackActive: boolean) => void
   ): ListenerSubscription;

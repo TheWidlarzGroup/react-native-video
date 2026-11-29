@@ -23,7 +23,7 @@
 #include "JHybridVideoPlayerFactorySpec.hpp"
 #include "JHybridVideoPlayerEventEmitterSpec.hpp"
 #include "JFunc_void_BandwidthData.hpp"
-#include "JFunc_void_std__string.hpp"
+#include "JFunc_void_PlayerErrorEvent.hpp"
 #include "JFunc_void_onLoadData.hpp"
 #include "JFunc_void_onLoadStartData.hpp"
 #include "JFunc_void_onPlaybackStateChangeData.hpp"
@@ -87,7 +87,7 @@ void registerAllNatives() {
   margelo::nitro::video::JHybridVideoPlayerFactorySpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerEventEmitterSpec::CxxPart::registerNatives();
   margelo::nitro::video::JFunc_void_BandwidthData_cxx::registerNatives();
-  margelo::nitro::video::JFunc_void_std__string_cxx::registerNatives();
+  margelo::nitro::video::JFunc_void_PlayerErrorEvent_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_onLoadData_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_onLoadStartData_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_onPlaybackStateChangeData_cxx::registerNatives();

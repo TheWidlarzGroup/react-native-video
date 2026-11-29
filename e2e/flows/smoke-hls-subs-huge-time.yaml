@@ -1,0 +1,28 @@
+# External WebVTT subtitles on HLS with a cue whose time does not fit an integer (hls-subs-huge-time,
+# e2e/fixtures/media/subs/huge-time.vtt: cues.vtt plus that cue). On iOS the app stopped when the
+# subtitle track was turned on, because the end of the last cue became the duration of the subtitle
+# playlist. The other cues must show as in smoke-hls-subs-offset.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-subs-huge-time
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-subtitle-shown"
+    timeout: 35000            # 15 s on top of the wait before it
+- extendedWaitUntil:
+    visible:
+      id: "evt-subtitle-probe-(in-sync|wrong)"
+    timeout: 55000            # + 20 s
+- assertVisible:
+    id: "evt-subtitle-probe-in-sync"
+- assertNotVisible:
+    id: "evt-onError"

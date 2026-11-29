@@ -196,7 +196,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     guard previous != .error else { return }
     _eventEmitter?.onStatusChange(.error)
-    _eventEmitter?.onError(PlayerError.playbackFailed(error: error).getMessage())
+    let failure = PlayerError.playbackFailed(error: error)
+    _eventEmitter?.onError(PlayerErrorEvent(code: failure.code, message: failure.message))
   }
 
   var isReleased: Bool { sourceLoader.isClosed }

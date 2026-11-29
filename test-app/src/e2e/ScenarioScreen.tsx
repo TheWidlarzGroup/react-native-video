@@ -24,6 +24,7 @@ import {
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
@@ -163,6 +164,33 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = 1000;
   }
 
+  // Set before initialize(), as an app does in the useVideoPlayer setup callback.
+  if (scenario === 'mp4-props-before-init') {
+    player.loop = true;
+    player.volume = PROPS_BEFORE_INIT.volume;
+    // Android only: on iOS setting rate also starts AVPlayer, which is another scenario.
+    if (Platform.OS === 'android') player.rate = PROPS_BEFORE_INIT.rate;
+    player.playInBackground = true;
+    player.showNotificationControls = true;
+    let read = false;
+    player.addEventListener('onLoad', () => {
+      if (read) return;
+      read = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'propsRead',
+            loop: player.loop,
+            volume: player.volume,
+            rate: Platform.OS === 'android' ? player.rate : null,
+            playInBackground: player.playInBackground,
+            showNotificationControls: player.showNotificationControls,
+          }),
+        300
+      );
+    });
+  }
+
   // iOS only: elsewhere the setter logs a dev warning, which LogBox shows over the controls.
   if (scenario === 'mp4-external-screen' && Platform.OS === 'ios') {
     reportExternalScreen(player, 'default');
@@ -220,7 +248,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
-  if (scenario === 'hls-subs-offset' || scenario === 'hls-zero-subs-offset') {
+  if (
+    scenario === 'hls-subs-offset' ||
+    scenario === 'hls-zero-subs-offset' ||
+    scenario === 'hls-subs-huge-time'
+  ) {
     // Turn the external track on once the source is loaded, as an app does from its menu, and
     // log each cue with the position at which it arrived. After the first cue, pause at
     // SUBTITLE_PROBE_SECONDS: the cue left on screen there depends only on how the file is
