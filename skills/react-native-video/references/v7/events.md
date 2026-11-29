@@ -34,7 +34,7 @@ const sub = player.addEventListener('onEnd', () => {});
 | `onVideoTrackChange` | `{ availableTracks, selectedTrackId?, activeTrackId? }` | The renditions became known, or the selected or (iOS) the playing one changed. |
 | `onBandwidthUpdate` | `{ bitrate, width?, height? }` | `width`/`height` Android-only. |
 | `onControlsVisibleChange` | `visible: boolean` | In the types, but not emitted yet. |
-| `onAudioBecomingNoisy` | — | Android. |
+| `onAudioBecomingNoisy` | — | In the types (Android), but not emitted yet. |
 | `onAudioFocusChange` | `hasAudioFocus: boolean` | Android, iOS. Not with `mixAudioMode: 'mixWithOthers'` on Android. |
 | `onExternalPlaybackChange` | `active: boolean` | iOS (AirPlay). |
 

@@ -94,8 +94,39 @@ describe('the v6 names in the migration table', () => {
   });
 });
 
+test('the commands work when they are copied from the file', () => {
+  // Inside a table cell a pipe is written \|, which grep -E reads as a plain character.
+  const commands = skill
+    .split('\n')
+    .flatMap(codeSpans)
+    .filter((code) => code.startsWith('grep -'));
+  expect(commands.length > 2).toBe(true);
+  expect(commands.filter((code) => code.includes('\\|'))).toEqual([]);
+});
+
 describe('the v6 names in the migration guide', () => {
-  const guide = read(GUIDE);
+  // A name counts when it is in the first column of a table (the second one under "Not in v7
+  // yet", where the first one names the area), or in the list of source fields that are gone.
+  // The table of behavior changes does not map names.
+  const [mapped, notYet] = read(GUIDE)
+    .replace(/### 3\. Check the behavior changes[^]*?\n### /, '')
+    .split('### Not in v7 yet');
+  const cells = (markdown: string, columns: number) =>
+    markdown
+      .split('\n')
+      .filter(
+        (line) => line.startsWith('|') || line.includes('are gone as well')
+      )
+      .map((line) =>
+        line.startsWith('|')
+          ? line
+              .split('|')
+              .slice(1, 1 + columns)
+              .join()
+          : line
+      )
+      .join('\n');
+  const guide = `${cells(mapped!, 1)}\n${cells(notYet!, 2)}`;
   for (const names of ['props', 'source', 'events', 'methods', 'decoderInfo']) {
     test(names, () => {
       const missing = v6[names]!.filter(
@@ -148,6 +179,24 @@ describe('the v7 names in the migration table', () => {
   }
 
   const types = `${SRC}/core/types`;
+
+  // The fields of the object a player event gets, or undefined when it gets a plain value.
+  function payloadFields(event: string): string[] | undefined {
+    for (const s of parse(`${types}/Events.ts`).statements) {
+      if (!ts.isInterfaceDeclaration(s)) continue;
+      const m = s.members.find((x) => (x.name as ts.Identifier).text === event);
+      const type = (m as ts.PropertySignature | undefined)?.type;
+      if (!type || !ts.isFunctionTypeNode(type)) continue;
+      const param = type.parameters[0]?.type;
+      if (!param || !ts.isTypeReferenceNode(param)) return undefined;
+      const name = (param.typeName as ts.Identifier).text;
+      const here = parse(`${types}/Events.ts`).statements.some(
+        (x) => ts.isInterfaceDeclaration(x) && x.name.text === name
+      );
+      return here ? members(`${types}/Events.ts`, name) : undefined;
+    }
+    throw new Error(`no event ${event}`);
+  }
   const viewProps = `${SRC}/core/video-view/VideoViewProps.ts`;
   const known: Record<string, string[]> = {
     'player': [
@@ -186,12 +235,35 @@ describe('the v7 names in the migration table', () => {
     '-': [],
   };
 
+  const everywhere = Object.values(known).flat();
+
+  test('the v7 payloads of the events are in the types', () => {
+    const wrong = rowsUnder(skill, '## Events').flatMap((row) => {
+      if (row.where !== 'player event') return [];
+      const payload = /→ `\{([^}]*)\}`/.exec(row.text)?.[1];
+      const fields = payloadFields(identifier(row.v7[0]!));
+      if (payload === undefined) return [];
+      return payload
+        .split(',')
+        .map((field) => field.trim())
+        .filter((field) => !fields?.includes(field))
+        .map((field) => `${row.v7[0]}: ${field}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+
   test('exist in the v7 types', () => {
     const wrong = allRows.flatMap((row) => {
       const names = known[row.where];
       if (!names) return [`unknown place "${row.where}": ${row.text}`];
       // "-" has no v7 name, everything else has at least one.
       if ((row.where === '-') !== (row.v7.length === 0)) return [row.text];
+      if (row.where === '-') {
+        // Types and enums with the same name can mean something else in v7.
+        return row.v6
+          .filter((name) => everywhere.includes(name))
+          .map((name) => `${name} is "-", but v7 has that name`);
+      }
       return row.v7
         .filter((code) => !names.includes(identifier(code)))
         .map((code) => `${row.v6.join(', ')} -> ${row.where} ${code}`);

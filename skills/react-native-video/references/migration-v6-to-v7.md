@@ -21,7 +21,7 @@ Stop and tell the user (no code changes) if any of these is true. v6 is still ma
 | React Native | `react-native` in `package.json` | below **0.84** (upgrade React Native first) |
 | Architecture | `newArchEnabled=false`, `RCT_NEW_ARCH_ENABLED=0` | the app needs the Old Architecture |
 | Platform minimums | iOS target, `minSdkVersion`, Xcode | below iOS 15.1 / API 24 / Xcode 16.4 |
-| Ads | `grep -rnE "adTagUrl\|adLanguage\|onReceiveAdEvent\|\bad: *\{\|GoogleIMA\|useExoplayerIMA\|enableADSExtension"` | any hit (v7 has no ads) |
+| Ads | `grep -rnE -e adTagUrl -e adLanguage -e onReceiveAdEvent -e '\bad: *\{' -e GoogleIMA -e useExoplayerIMA -e enableADSExtension --exclude-dir=node_modules --exclude-dir=Pods .` | any hit (v7 has no ads) |
 | TV, visionOS, Windows | `react-native-tvos`, `Platform.isTV`, `focusable`, visionOS/Windows targets | any of these targets is shipped |
 | Streams v7 can't play | `rtsp://`, SmoothStreaming (`.ism`), TTML subtitles | any is used |
 | `save()`, `localSourceEncryptionKeyScheme`, `filter`, `chapters` | grep | the feature can't be dropped: ask the user |
@@ -31,7 +31,7 @@ Migrate the whole app at once: v6 and v7 can't be installed side by side.
 ### 2. Take the inventory
 
 1. Start from a clean git tree and note the current `npx tsc --noEmit` errors, so you can tell old errors from new ones.
-2. List the files: `grep -rlE "from ['\"]react-native-video['\"]" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' .` (without `node_modules`). Include wrapper components and the files that use *them*.
+2. List the files: `grep -rlE "['\"]react-native-video(/[^'\"]*)?['\"]" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' .` (without `node_modules`). Include wrapper components and the files that use *them*.
 3. For each file write down every prop, source field, event, ref method and imported type it uses. Spread props (`{...props}`) and objects built elsewhere (a `source` from an API, a `textTracks` constant) count too.
 4. Look up each name in the tables below. The result is a checklist: name → v7 target, or "no v7 equivalent".
 
@@ -98,11 +98,11 @@ Finish with a report to the user: (1) the files changed, (2) the behavior change
 const player = useVideoPlayer({ uri }, (p) => { p.loop = true; });
 useEffect(() => {
   if (paused) player.pause();
-  else { player.rate = rate; player.play(); }   // rate only together with play()
+  else { player.rate = rate; player.play(); }   // rate only together with play(); on iOS 15 play() resets it to 1, so set it again after
 }, [player, paused, rate]);                     // player: a new source gives a new player
 ```
 
-**Other props driven by state** (`muted`, `volume`, `repeat`, …): one effect per value with `player` in its dependencies, so it is applied to a new player too.
+**Other props driven by state** (`muted`, `volume`, `repeat`, …): one effect per value with `player` in its dependencies, so it is applied to a new player too. On Android setting `volume` unmutes, so put `volume` and `muted` in one effect, in this order: `player.volume = volume; player.muted = muted;`.
 
 **No source yet:** split the component: `return uri ? <Player uri={uri} /> : null`, with `useVideoPlayer` inside `Player`. A v6 `key={uri}` on `<Video>` is not needed for a reload, but it is harmless on `Player`.
 
@@ -123,7 +123,7 @@ useEvent(player, 'onLoad', () => {
 });
 ```
 
-Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `selectAudioTrack(id)`; video with `onVideoTrackChange`, `getAvailableVideoTracks()` and `selectVideoTrack(id)` (`resolution` → match `height`, `auto` → `undefined`). `disabled` exists only for text tracks. Selecting later (from a menu) is a direct call.
+Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `selectAudioTrack(id)`; video with `onVideoTrackChange`, `getAvailableVideoTracks()` and `selectVideoTrack(id)` (`resolution` → match `height`, or the closest lower one as v6 did on Android; `index` → find the rendition again by `height`, the v7 list is best first; `auto` → `undefined`). `disabled` exists only for text tracks. Selecting later (from a menu) is a direct call.
 
 **Wrapper components** that forward v6 props and a `VideoRef`: keep the wrapper's own props, call `useEvent(player, 'onEnd', () => onEnd?.())` for optional callbacks (hooks can't be conditional), and replace the forwarded ref with `useImperativeHandle` exposing the methods the callers really use.
 
@@ -140,7 +140,7 @@ Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `se
 | `source` | config | `uri` | `useVideoPlayer({ uri, … })`, `useVideoPlayer(url)` or `useVideoPlayer(require('./a.mp4'))`. There is no `source` key. See Source. |
 | `paused` | player | `play()` `pause()` | Read it with `player.isPlaying`. See Recipes. |
 | `muted` | player | `muted` | |
-| `volume` | player | `volume` | Reads 0 while muted. |
+| `volume` | player | `volume` | On Android it reads 0 while muted, and setting it unmutes (see Recipes). |
 | `rate` | player | `rate` | Starts playback on iOS, see Behavior changes. |
 | `repeat` | player | `loop` | `onEnd` differs, see Behavior changes. |
 | `ignoreSilentSwitch` | player | `ignoreSilentSwitchMode` | iOS. `'inherit'` → `'auto'`; `'ignore'` and `'obey'` unchanged. |
@@ -243,7 +243,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `startPosition` | config | `startPosition` | † Milliseconds. |
 | `cropStart` | config | `cropStart` | † Milliseconds. iOS, Android. |
 | `cropEnd` | config | `cropEnd` | † Milliseconds. iOS, Android. |
-| `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 100 MB. |
+| `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 100 MB. v6: iOS only, so in v7 it also turns the cache on in Android. |
 | `type` | config | `type` | † Android. A file extension such as `'m3u8'` or `'mpd'`. |
 | `minLoadRetryCount` | config | `minLoadRetryCount` | † Android. |
 | `textTracksAllowChunklessPreparation` | config | `textTracksAllowChunklessPreparation` | † Android. |
@@ -270,7 +270,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `live` | bufferConfig | `livePlayback` | The same fields, below. |
 | `minBackBufferMemoryReservePercent` | - | - | |
 | `initialBitrate` | - | - | |
-| `cacheSizeMB` | - | - | The size is fixed (100 MB), see `shouldCache`. |
+| `cacheSizeMB` | config | `shouldCache` | † On Android this option turned the v6 cache on: set `shouldCache: true`. The size is fixed (100 MB), and HLS is not cached any more. |
 
 ### bufferConfig.live
 
@@ -343,7 +343,7 @@ The last column is the v6 payload → the v7 payload.
 | `onAudioTracks` | player event | `onAudioTrackChange` | `{ audioTracks }` → `{ availableTracks, selectedTrackId }`. Track: `{ index, title, language, selected }` → `{ id, label, language, selected, channels }`. |
 | `onVideoTracks` | player event | `onVideoTrackChange` | `{ videoTracks }` → `{ availableTracks, selectedTrackId, activeTrackId }`. Track: `{ index, trackId, codecs, width, height, bitrate, selected }` → `{ id, label, width, height, bitrate, selected }`. Also on iOS in v7. |
 | `onTextTracks` | player | `getAvailableTextTracks()` | `{ textTracks }` → no event with the list: read it in `onLoad`. `onTrackChange` reports the selected track. |
-| `onAudioBecomingNoisy` | player event | `onAudioBecomingNoisy` | No payload. Android only in v7. |
+| `onAudioBecomingNoisy` | player event | `onAudioBecomingNoisy` | No payload. In the types, but not emitted yet: put it in the report. |
 | `onAudioFocusChanged` | player event | `onAudioFocusChange` | `{ hasAudioFocus }` → `boolean`. After `7.0.0-beta.15` also on iOS; in it the event never fires. |
 | `onExternalPlaybackChange` | player event | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` → `boolean`. iOS. |
 | `onFullscreenPlayerWillPresent` | view event | `willEnterFullscreen` | No payload. |
