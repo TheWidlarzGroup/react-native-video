@@ -33,7 +33,7 @@ const FEATURES: FeatureCard[] = [
   {
     title: 'Nitro Modules + New Architecture',
     description:
-      'Nitro is the foundation of v7: more performance and stability plus easier support for both New and Old Architecture.',
+      'Nitro is the foundation of v7: more performance and stability, built for the New Architecture.',
     wide: true,
   },
 ];

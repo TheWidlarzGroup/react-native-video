@@ -102,7 +102,11 @@ export const defaultSettings: VideoSettings = {
   fullscreenOrientation: 'all',
   fullscreenAutorotate: true,
   surfaceType: 'surface',
-  controlsStyles: {},
+  // The two fields that are on by default, so their switches show it.
+  controlsStyles: {
+    hideNavigationBarOnFullScreenMode: true,
+    hideNotificationBarOnFullScreenMode: true,
+  },
   poster: false,
   posterResizeMode: 'cover',
   renderLoader: false,

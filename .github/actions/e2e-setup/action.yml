@@ -3,7 +3,7 @@ description: Swap RN version, install frozen, bundle the test app's JS, install 
 
 inputs:
   rn-version:
-    description: 'React Native version id, matching e2e/rn-matrix (0.77 is the floor)'
+    description: 'React Native version id, matching e2e/rn-matrix (0.84 is the floor)'
     required: true
   platform:
     description: 'android or ios — selects which JS bundle to build'

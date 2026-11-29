@@ -1,0 +1,39 @@
+# #5321: after a failed load (404) the app loads a source that works into the same player
+# (replaceSourceAsync). The loader went away for the failure, comes back for the new load
+# and goes away again once that load shows its video. Opens the mp4 scenario first, as
+# smoke-loader-error.yaml does (cold-launch gotcha in e2e/CONTEXT.md).
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: error-404-loader-retry
+- extendedWaitUntil:
+    visible:
+      id: "evt-onError"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-loader-back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 50000
+- extendedWaitUntil:
+    visible:
+      id: "evt-loader-back-hidden"
+    timeout: 60000

@@ -16,10 +16,10 @@ CI matrix: [`CI_MATRIX_DESIGN.md`](CI_MATRIX_DESIGN.md).
 node e2e/fixtures/serve.mjs e2e/fixtures/media 8090
 
 # 3. Pick the React Native version and install.
-#    0.77 is the floor and needs no switch; see e2e/rn-matrix/README.md for the others.
+#    0.84 is the floor and needs no switch; see e2e/rn-matrix/README.md for the others.
 #    Switching rewrites test-app/package.json and the root bun.lock — restore them with
 #    `git checkout -- bun.lock test-app/package.json` before committing.
-node scripts/e2e/use-rn-version.mjs 0.77
+node scripts/e2e/use-rn-version.mjs 0.84
 bun install --frozen-lockfile   # also applies test-app/patches/ via the root postinstall
 
 # 4. Bundle the app's JS. react-native-test-app embeds test-app/dist/ at build time and
@@ -90,6 +90,10 @@ deep links (`rnvtest://scenario/<name>`), never via UI navigation.
    `tapOn`: iOS delivers them only once the player is idle, later than the subflow waits.
 3. Timeouts: generous on first event after load (emulator decoders are slow to start),
    tight after playback is running. Clips are 8 s; only HLS's first load waits up to 40 s.
+   Maestro counts a timeout from the latest interaction, not from the start of the step,
+   so between two taps (or after opening the scenario) each timeout has to be larger than
+   the one before it: the sum so far, not the step's own budget (`CONTEXT.md`, "Flow-design
+   gotchas"). `node scripts/e2e/check-flow-timeouts.mjs` tells you when one is not.
 4. End every flow that expects playback with `assertNotVisible: evt-onError`, so an error
    after the asserted marker still fails it.
 5. Run locally on the platforms you have before opening a PR; CI runs both. If you cannot

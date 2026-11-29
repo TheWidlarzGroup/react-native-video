@@ -9,10 +9,9 @@ cd ios && pod install
 
 - While v7 is in beta it is published under the `beta` tag; `latest` (and a plain `npm install react-native-video`) is still v6.
 
-- React Native **≥ 0.75**; `react-native-nitro-modules` is a required peer dep.
-- iOS **15.0+**, Android **minSdkVersion 24**.
-- RN **< 0.80** on Android: a small `react-native-nitro-modules` patch is recommended so errors are surfaced instead of thrown as unknown (see the v7 install docs).
-- Works on New and Old Architecture.
+- React Native **≥ 0.84**; `react-native-nitro-modules` is a required peer dep.
+- iOS **15.1+**, Android **minSdkVersion 24**.
+- New Architecture only; the Old Architecture is not supported.
 
 ## v6
 

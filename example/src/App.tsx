@@ -313,12 +313,14 @@ const VideoDemo = () => {
     [addEvent]
   );
 
-  const player = useVideoPlayer(
-    getVideoSource(defaultSettings.videoType),
-    (_player) => {
-      player.seekTo(1);
-    }
+  // Built once: getVideoSource() also switches the DRM plugin, and a call on every render
+  // switched it off again right after the DRM source had switched it on.
+  const [initialSource] = React.useState(() =>
+    getVideoSource(defaultSettings.videoType)
   );
+  const player = useVideoPlayer(initialSource, (_player) => {
+    player.seekTo(1);
+  });
 
   useEvent(player, 'onEnd', handlePlayerEnd);
   useEvent(player, 'onLoad', handlePlayerLoad);
@@ -629,6 +631,10 @@ const VideoDemo = () => {
           value={settings.audioOutput}
           onChange={(value) => updateSetting('audioOutput', value)}
         />
+        <Text style={styles.hint}>
+          iOS ignores earpiece while Show Video (its Picture in Picture is on),
+          Play in Background or Notification Controls is on.
+        </Text>
 
         <OptionGroup
           title="Progress Update Interval"

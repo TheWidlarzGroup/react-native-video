@@ -58,6 +58,6 @@ runs:
           exit 0
         fi
         if ! bun install --frozen-lockfile; then
-          echo "::error::bun install --frozen-lockfile failed. The E2E matrix installs every RN variant from a committed lockfile (e2e/rn-matrix/<version>/bun.lock, which snapshots the whole workspace). If this PR changed any package.json, regenerate the variants: for v in 0.82 0.87; do node scripts/e2e/use-rn-version.mjs \$v --refresh; done — and commit e2e/rn-matrix/. See e2e/rn-matrix/README.md." >&2
+          echo "::error::bun install --frozen-lockfile failed. The E2E matrix installs every RN variant from a committed lockfile (e2e/rn-matrix/<version>/bun.lock, which snapshots the whole workspace). If this PR changed any package.json, regenerate the variants: for v in 0.87; do node scripts/e2e/use-rn-version.mjs \$v --refresh; done — and commit e2e/rn-matrix/. See e2e/rn-matrix/README.md." >&2
           exit 1
         fi

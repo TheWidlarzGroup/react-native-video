@@ -8,8 +8,8 @@ const tmpDir = useTmpDirs();
 
 const base = {
   name: 'RNVideoE2E',
-  dependencies: { react: '18.3.1', 'react-native': '0.77.3', 'react-native-video': '*' },
-  devDependencies: { '@react-native/babel-preset': '0.77.3', typescript: '5.0.4' },
+  dependencies: { react: '19.2.3', 'react-native': '0.84.1', 'react-native-video': '*' },
+  devDependencies: { '@react-native/babel-preset': '0.84.1', typescript: '5.0.4' },
 };
 
 describe('applyOverlay', () => {
@@ -27,7 +27,7 @@ describe('applyOverlay', () => {
 
   test('moves a package the overlay places in the other section', () => {
     expect(applyOverlay(base, { devDependencies: { react: '19.2.3' } })).toMatchObject({
-      dependencies: { 'react-native': '0.77.3', 'react-native-video': '*' },
+      dependencies: { 'react-native': '0.84.1', 'react-native-video': '*' },
       devDependencies: { react: '19.2.3' },
     });
     const moved = applyOverlay(base, { dependencies: { typescript: '5.4.0' } });
@@ -151,7 +151,7 @@ describe('main', () => {
   test.each([
     ['no arguments', []],
     ['only --refresh', ['--refresh']],
-    ['two versions', ['0.82', '0.87']],
+    ['two versions', ['0.84', '0.87']],
     ['an unknown flag', ['0.87', '--force']],
     ['a flag instead of a version', ['--force']],
   ])('fails with usage given %s', (_, args) => {
