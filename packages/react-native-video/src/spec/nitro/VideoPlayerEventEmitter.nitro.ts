@@ -2,10 +2,10 @@ import type { HybridObject } from 'react-native-nitro-modules';
 import type {
   AudioTrackChangeData,
   BandwidthData,
-  onLoadData,
-  onPlaybackStateChangeData,
-  onProgressData,
-  onVolumeChangeData,
+  OnLoadData,
+  OnPlaybackStateChangeData,
+  OnProgressData,
+  OnVolumeChangeData,
   SourceType,
   TimedMetadata,
   VideoTrackChangeData,
@@ -18,8 +18,16 @@ import type { VideoPlayerEvents } from '../../core/types/Events';
 
 import type { VideoPlayerSource } from './VideoPlayerSource.nitro';
 
+// Nitrogen names the generated structs (and their files, `onLoadData.hpp`, `JonLoadData.hpp`)
+// after the interface. The public types are PascalCase (`OnLoadData`); these keep the
+// native names, so the generated code and the native code that uses it stay as they are.
+export interface onLoadData extends OnLoadData {}
+export interface onPlaybackStateChangeData extends OnPlaybackStateChangeData {}
+export interface onProgressData extends OnProgressData {}
+export interface onVolumeChangeData extends OnVolumeChangeData {}
+
 /**
- * Native payload of `onLoadStart`. Same shape as the public `onLoadStartData`, but `source`
+ * Native payload of `onLoadStart`. Same shape as the public `OnLoadStartData`, but `source`
  * is the hybrid `VideoPlayerSource`, which is what the native side passes. The public type
  * declares `VideoPlayerSourceBase`, and nitrogen would generate a plain struct for it.
  */

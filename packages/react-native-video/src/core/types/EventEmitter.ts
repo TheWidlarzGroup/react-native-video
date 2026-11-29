@@ -1,11 +1,11 @@
 import type {
   AudioTrackChangeData,
   BandwidthData,
-  onLoadData,
-  onLoadStartData,
-  onPlaybackStateChangeData,
-  onProgressData,
-  onVolumeChangeData,
+  OnLoadData,
+  OnLoadStartData,
+  OnPlaybackStateChangeData,
+  OnProgressData,
+  OnVolumeChangeData,
   TimedMetadata,
   VideoTrackChangeData,
 } from './Events';
@@ -45,18 +45,18 @@ export interface VideoPlayerEventEmitterBase {
   addOnExternalPlaybackChangeListener(
     listener: (externalPlaybackActive: boolean) => void
   ): ListenerSubscription;
-  addOnLoadListener(listener: (data: onLoadData) => void): ListenerSubscription;
+  addOnLoadListener(listener: (data: OnLoadData) => void): ListenerSubscription;
   addOnLoadStartListener(
-    listener: (data: onLoadStartData) => void
+    listener: (data: OnLoadStartData) => void
   ): ListenerSubscription;
   addOnPlaybackStateChangeListener(
-    listener: (data: onPlaybackStateChangeData) => void
+    listener: (data: OnPlaybackStateChangeData) => void
   ): ListenerSubscription;
   addOnPlaybackRateChangeListener(
     listener: (rate: number) => void
   ): ListenerSubscription;
   addOnProgressListener(
-    listener: (data: onProgressData) => void
+    listener: (data: OnProgressData) => void
   ): ListenerSubscription;
   addOnReadyToDisplayListener(listener: () => void): ListenerSubscription;
   addOnSeekListener(listener: (position: number) => void): ListenerSubscription;
@@ -79,7 +79,7 @@ export interface VideoPlayerEventEmitterBase {
     listener: (data: AudioTrackChangeData) => void
   ): ListenerSubscription;
   addOnVolumeChangeListener(
-    listener: (data: onVolumeChangeData) => void
+    listener: (data: OnVolumeChangeData) => void
   ): ListenerSubscription;
   clearAllListeners(): void;
 }
