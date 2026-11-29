@@ -88,7 +88,9 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   they have no path filter on `pull_request`. `lint-workflows` and `Test Documentation
   Build` are path-filtered and must stay optional, because a workflow skipped by a path
   filter leaves its check Pending, which blocks merging (a job skipped by `if:` reports
-  Success instead, so any future filter belongs on the callee `maestro` jobs).
+  Success instead, so a filter belongs on the callee `maestro` jobs). The iOS leg has one:
+  the `changes` job in `e2e.yml` and `scripts/e2e/needs-ios.mjs`, a list of paths that do
+  not reach the iOS test app. Anything not on the list runs the leg.
 
 ## Test app gotchas
 
@@ -177,16 +179,21 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   markers (`evt-replacement-loaded`, `evt-reloaded-from-start`, `evt-ended-after-replace`)
   only count events after `replaceSourceAsync(source)` was requested, because Android
   re-emits `onLoad` on every re-buffer and replay.
-- **iOS sometimes never reported `readyToPlay`** while a clip played (issue #5155). On the
-  CI simulators (iOS 26.4 runtime) the library's `timeControlStatus` KVO observer never
-  fires, in passing runs too (no paused/waiting/playing callback in the event log), although
-  AVPlayer logs every change in `device.log`; on the 26.2 and 27.0 runtimes locally it always
-  fires. Why is not known. Without it, `readyToPlay` came only from the item-ready and
-  likely-to-keep-up callbacks, which skip it while AVPlayer is still waiting to play, so a
-  run whose playback started a moment after the item was ready stayed `loading` to the
-  end. The progress tick now sets `readyToPlay` when AVPlayer plays a ready item, and a
-  Debug build logs `[ReactNativeVideo] status caught up` in `device.log` when it had to.
-  `smoke-status-order.yaml` asserts the idle → loading → readyToPlay order.
+- **iOS sometimes never reported `readyToPlay`** while a clip played (issue #5155). Until
+  #5252 the library's `timeControlStatus` KVO observer delivered nothing: its handler read
+  `change.newValue`, which Swift KVO leaves nil for this enum key path, and returned. The
+  callbacks did arrive. It looked like a CI-only problem (iOS 26.4) because the CI runs
+  examined were built before #5252 and the local runs after it; the nightly of 2026-11-28,
+  the first built with #5252, shows the app reacting within 50 ms to each playing and
+  paused change that AVPlayer logs in `device.log` (a waiting step keeps the status at
+  `loading`, so it adds no event). Without the observer, `readyToPlay` came only from the
+  item-ready and likely-to-keep-up callbacks, which skip it while AVPlayer is still
+  waiting to play, so a run whose playback started a moment after the item was ready
+  stayed `loading` to the end. Since #5298 the progress tick also sets `readyToPlay` when
+  AVPlayer plays a ready item, as a safety net, and a Debug build logs
+  `[ReactNativeVideo] status caught up` in `device.log` when it had to; such a line now
+  points to a new gap. `smoke-status-order.yaml` asserts the idle → loading →
+  readyToPlay order.
 - **`replaceSourceAsync(null)` releases the native player** on iOS and Android, like
   `release()` (the docs said otherwise until #5154; web keeps the player loadable).
   `smoke-release-source.yaml` therefore asserts the promise, the idle status and the
@@ -196,6 +203,30 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   component body, or a fast local failure is lost.
 
 ## Flow-design gotchas (Maestro)
+
+- **Timeouts: an `extendedWaitUntil` timeout is counted from the latest interaction, not from
+  the start of the step.** Maestro keeps the time of the last command that touched the app
+  (launch, tap, opening a link, an orientation change) and gives every later wait only what
+  is left of its timeout since then (`Orchestra.adjustedToLatestInteraction` in Maestro
+  2.10.0). In a run of waits with nothing in between, the second wait does not get a fresh
+  timeout: a `timeout: 10000` that follows a wait which already took 10 s fails at once,
+  about one second after it starts, whatever the file says. This was found with a flow that
+  never taps: its last step failed 1.1 s in with 10 s written next to it.
+  So inside such a run every timeout is the time since the last interaction and has to be
+  larger than the one before it: write the sum of the budgets, not the budget of the step.
+  An `optional: true` wait is exempt (it is a pause or a probe), but for the same reason it
+  pauses for less than its timeout says. `shared/wait-for-end.yaml` waits 45 s since the last
+  interaction (a 20 s load, then the clip); a flow that waits longer before it passes
+  `END_TIMEOUT`. `scripts/e2e/check-flow-timeouts.mjs` checks all flows and runs with the
+  unit tests (`check-flow-timeouts.test.mjs`).
+  What restarts the clock in 2.10.0 (each command handler returns whether it touched the
+  app): `launchApp`, `stopApp`, `clearState`, `openLink`, `tapOn`, `setOrientation`,
+  `runScript` and `waitForAnimationToEnd` do; `assertVisible`, `assertNotVisible` and
+  `extendedWaitUntil` do not. So opening a scenario is an interaction on iOS as well, where
+  the link goes through `runScript` (`open-link-ios.js`) and not through `openLink`. The
+  check counts only launches, taps, links, orientation changes and the shared subflows that
+  contain them, which is the cautious reading: it never assumes a restart that Maestro
+  might not make.
 
 - **A tap can be lost between the driver and JS even on an idle player** (#5130). Nightly
   2026-09-21 and 09-22, iOS 26 with RN 0.87 only: `btn-mute` was tapped 2.4 s after

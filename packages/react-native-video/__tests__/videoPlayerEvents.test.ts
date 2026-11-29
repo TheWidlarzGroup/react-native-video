@@ -2,16 +2,17 @@ import { test, expect, beforeEach } from 'bun:test';
 import { VideoPlayerEvents } from '../src/core/events/VideoPlayerEvents.native';
 import type { VideoPlayerEventEmitterBase } from '../src/core/types/EventEmitter';
 import { VideoRuntimeError } from '../src/core/types/VideoError';
+import type { PlayerErrorEvent } from '../src/spec/nitro/VideoPlayerEventEmitter.nitro';
 
 // A native emitter stand-in: keeps the listeners passed to `addOnErrorListener`, like the
 // native emitters do, so a test can report an asynchronous native failure (e.g. a 404)
 // the way the player does.
-const nativeErrorListeners = new Set<(error: string) => void>();
+const nativeErrorListeners = new Set<(error: PlayerErrorEvent) => void>();
 let nativeErrorSubscriptionRemoved = false;
 
 const fakeEmitter = new Proxy(
   {
-    addOnErrorListener(listener: (error: string) => void) {
+    addOnErrorListener(listener: (error: PlayerErrorEvent) => void) {
       nativeErrorListeners.add(listener);
       return {
         remove: () => {
@@ -32,11 +33,13 @@ const fakeEmitter = new Proxy(
   }
 ) as unknown as VideoPlayerEventEmitterBase;
 
-const reportNativeError = (error: string) =>
+const reportNativeError = (error: PlayerErrorEvent) =>
   nativeErrorListeners.forEach((listener) => listener(error));
 
-const NOT_FOUND =
-  '{%@player/playback-failed::NSURLErrorDomain -1100: not found@%}';
+const NOT_FOUND: PlayerErrorEvent = {
+  code: 'player/playback-failed',
+  message: 'NSURLErrorDomain -1100: not found',
+};
 
 beforeEach(() => {
   nativeErrorListeners.clear();
@@ -132,29 +135,27 @@ test('onError listeners added after clearAllEvents get native errors again', () 
   expect(received).toHaveLength(1);
 });
 
-test('a native message containing "@" still reaches onError with its code', () => {
+test('the native message reaches onError verbatim, whatever characters it has', () => {
   const events = new VideoPlayerEvents(fakeEmitter);
   const received: unknown[] = [];
   events.addEventListener('onError', (error) => received.push(error));
 
-  reportNativeError(
-    '{%@player/playback-failed::NSURLErrorDomain -1100: https://user@host/a.m3u8@%}'
-  );
+  // The old `{%@code::message@%}` string cut the message at the first "@%}"; a struct has no such limit.
+  const message = 'NSURLErrorDomain -1100: https://user@host/a.m3u8?x=a::b@%}c';
+  reportNativeError({ code: 'player/playback-failed', message });
 
   expect(received).toHaveLength(1);
   const error = received[0] as VideoRuntimeError;
   expect(error.code).toBe('player/playback-failed');
-  expect(error.message).toBe(
-    'NSURLErrorDomain -1100: https://user@host/a.m3u8'
-  );
+  expect(error.message).toBe(message);
 });
 
-test('a native payload that does not parse is reported, not dropped', () => {
+test('a native error without a code is reported as playback-failed, not dropped', () => {
   const events = new VideoPlayerEvents(fakeEmitter);
   const received: unknown[] = [];
   events.addEventListener('onError', (error) => received.push(error));
 
-  reportNativeError('Response code: 404');
+  reportNativeError({ code: '', message: 'Response code: 404' });
 
   expect(received).toHaveLength(1);
   expect(received[0]).toBeInstanceOf(VideoRuntimeError);
@@ -163,15 +164,15 @@ test('a native payload that does not parse is reported, not dropped', () => {
   expect(error.message).toBe('Response code: 404');
 });
 
-test('a parsed view error keeps its code instead of becoming playback-failed', () => {
+test('a native error keeps its own code instead of becoming playback-failed', () => {
   const events = new VideoPlayerEvents(fakeEmitter);
   const received: unknown[] = [];
   events.addEventListener('onError', (error) => received.push(error));
 
-  reportNativeError('{%@view/not-found::View was not found@%}');
+  reportNativeError({ code: 'source/invalid-uri', message: 'Invalid URI' });
 
   expect(received).toHaveLength(1);
   const error = received[0] as VideoRuntimeError;
-  expect(error.code).toBe('view/not-found');
-  expect(error.message).toBe('View was not found');
+  expect(error.code).toBe('source/invalid-uri');
+  expect(error.message).toBe('Invalid URI');
 });

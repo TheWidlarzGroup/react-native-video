@@ -1,0 +1,33 @@
+# The latest seek wins (#5315). The fixture server holds the file for 2 s (scenario
+# mp4-seek-newer-before-ready): seekTo(100) comes before the player has an item, so it waits
+# for the item; seekTo(2) follows once the item exists (status loading), before it is ready.
+# Position and last onSeek must be 2. Before the fix the waiting seekTo(100) ran at
+# readyToPlay after seekTo(2) and the clip ended up at its end. Judged like smoke-seek-events.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+# iOS only for now, like smoke-seek-before-load: Android does not clamp a seek before onLoad
+# (follow-up to #5315).
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: mp4-seek-newer-before-ready
+      - extendedWaitUntil:
+          visible:
+            id: "evt-seek-positions-ok"
+          timeout: 35000            # 2 s hold, load, then 0.7 s
+      - assertNotVisible:
+          id: "evt-seek-position-mismatch"
+      - assertVisible:
+          id: "evt-seek-events-ok"
+      - assertNotVisible:
+          id: "evt-seek-event-mismatch"
+      - assertNotVisible:
+          id: "evt-onError"
