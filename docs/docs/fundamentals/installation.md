@@ -14,6 +14,7 @@ React Native Video is a library that allows you to play various kinds of video i
 ### System Requirements
 - iOS `15.0` or higher
 - Android `6.0` or higher
+- Xcode `16.4` or higher to build for iOS. [Nitro Modules](https://nitro.margelo.com/docs/minimum-requirements) requires it, and older versions break Release builds: with Xcode 16.1, for example, the Swift compiler crashes while optimizing the generated C++ interop code, while Debug builds still work.
 
 ### Minimal Package Requirements
 - `react-native` `0.75.0` or higher
