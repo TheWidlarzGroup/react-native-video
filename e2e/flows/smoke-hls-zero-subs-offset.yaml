@@ -1,0 +1,37 @@
+# External WebVTT subtitles on HLS (hls-zero-subs-offset): e2e/fixtures/media/subs/cues.vtt, one cue per 2 s,
+# each naming its interval ("cue 4-6"). The scenario turns the track on after onLoad; after the
+# first cue it pauses and seeks to 5 s, where the cue left on screen must be "cue 4-6" (eventLog.ts,
+# SUBTITLE_PROBE_SECONDS). A paused position is used because the time at which a cue reaches JS
+# can be a second late on a loaded machine.
+# hls-zero fixture, the same clip with timestamps from 0: the control case, in sync with and without the W124 fix.
+# A selection that goes away on its own is recorded as evt-subs-selection-lost, not asserted here.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-zero-subs-offset
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-subtitle-shown"
+    timeout: 35000            # 15 s on top of the wait before it
+- extendedWaitUntil:
+    visible:
+      id: "evt-onSeek"
+    timeout: 45000            # + 10 s
+- extendedWaitUntil:
+    visible:
+      id: "evt-subtitle-probe-(in-sync|wrong)"
+    timeout: 55000            # + 10 s
+- assertVisible:
+    id: "evt-subtitle-probe-in-sync"
+- assertNotVisible:
+    id: "evt-subtitle-probe-wrong"
+- assertNotVisible:
+    id: "evt-onError"
