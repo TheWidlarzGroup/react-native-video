@@ -10,6 +10,7 @@ import com.twg.video.core.LibraryError
 import com.twg.video.core.ads.AdsMediaSourceWrapper
 import com.twg.video.core.player.DRMManagerSpec
 import com.twg.video.core.player.buildMediaSource
+import com.twg.video.core.player.clipMediaSource
 import com.twg.video.core.player.createMediaItemFromVideoConfig
 import com.twg.video.core.plugins.PluginsRegistry
 import com.twg.video.core.utils.SourceLoader
@@ -53,10 +54,13 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
     )
 
     NitroModules.applicationContext?.let {
-      this.mediaSource = buildMediaSource(
-        context = it,
-        source = overriddenSource,
-        mediaItem
+      this.mediaSource = clipMediaSource(
+        buildMediaSource(
+          context = it,
+          source = overriddenSource,
+          mediaItem
+        ),
+        config
       )
     } ?: run {
       throw LibraryError.ApplicationContextNotFound
@@ -64,17 +68,21 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
   }
 
   /**
-   * Rebuilds this source's [MediaSource], optionally wrapping it in an `AdsMediaSource`.
+   * Rebuilds this source's [MediaSource] wrapped in an `AdsMediaSource` (Google IMA).
    *
    * Used by `HybridVideoPlayer.activateAds()`: the eagerly-built [mediaSource] is the plain
    * content source (ads can't be wired up at construction time - no `ExoPlayer` or
    * `PlayerView` exists yet), so the ads-wrapped source is built on activation from exactly
-   * the same inputs.
+   * the same inputs. Wrapping is deliberately the last step: factory selection, DRM, every
+   * `PluginsRegistry` override and the `cropStart`/`cropEnd` clipping all apply to the
+   * content first, so ad cue points are positions in the clipped content. The ad creatives
+   * are played by a separate, DRM-free factory owned by the ads controller.
    */
   @UnstableApi
   internal fun createMediaSource(adsMediaSourceWrapper: AdsMediaSourceWrapper): MediaSource {
     val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
-    return buildMediaSource(context, resolvedSource, mediaItem, adsMediaSourceWrapper)
+    val content = clipMediaSource(buildMediaSource(context, resolvedSource, mediaItem), config)
+    return adsMediaSourceWrapper.wrap(content, mediaItem)
   }
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {

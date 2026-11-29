@@ -1,6 +1,8 @@
 package com.twg.video.core
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.AudioFocusRequest
@@ -8,8 +10,10 @@ import android.os.Build
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.margelo.nitro.NitroModules
+import com.margelo.nitro.video.AudioOutput
 import com.margelo.nitro.video.HybridVideoPlayer
 import com.margelo.nitro.video.MixAudioMode
 import com.twg.video.core.utils.Threading
@@ -20,6 +24,15 @@ class AudioFocusManager() {
   private val players = mutableListOf<HybridVideoPlayer>()
   private var currentMixAudioMode: MixAudioMode? = null
   private var audioFocusRequest: AudioFocusRequest? = null
+  private var isEarpieceModeActive = false
+  // Paused because another app took the focus for a moment (a ringing call). The request stays
+  // in the system's focus stack until that app is done, so AUDIOFOCUS_GAIN arrives and the app
+  // hears onAudioFocusChange(true). Giving the focus up on that pause, as on any other pause,
+  // would take the player off the stack and the system would never say that the focus is back.
+  private var isWaitingForFocusGain = false
+  // Players told onAudioFocusChange(false) and not yet (true). Only they hear that the focus is
+  // back, and none of them hears false twice (a loss for good after a loss for a moment).
+  private val playersWithoutFocus = mutableSetOf<HybridVideoPlayer>()
 
   val appContext by lazy {
     NitroModules.applicationContext ?: throw UnknownError()
@@ -34,8 +47,19 @@ class AudioFocusManager() {
       when (focusChange) {
         AudioManager.AUDIOFOCUS_GAIN -> {
           unDuckActivePlayers()
+          // After a duck the focus was never reported as lost, so it is not reported as back.
+          if (isWaitingForFocusGain) {
+            isWaitingForFocusGain = false
+            emitAudioFocusBack()
+          }
+          // Players paused by the loss stay paused (no auto-resume): the focus goes, as on any
+          // pause. Players that play on (after a duck) keep it.
+          requestAudioFocusUpdate()
         }
         AudioManager.AUDIOFOCUS_LOSS -> {
+          // Lost for good: no AUDIOFOCUS_GAIN follows, so the request leaves the stack on pause.
+          isWaitingForFocusGain = false
+          emitAudioFocusLost()
           pauseActivePlayers()
           currentMixAudioMode = null
           audioFocusRequest = null
@@ -43,11 +67,12 @@ class AudioFocusManager() {
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
           val mixAudioMode = determineRequiredMixMode()
           if (mixAudioMode != MixAudioMode.MIXWITHOTHERS) {
+            emitAudioFocusLost()
+            isWaitingForFocusGain = true
             pauseActivePlayers()
-            currentMixAudioMode = null
-            audioFocusRequest = null
           }
         }
+        // Ducking keeps the focus at a lower volume, so it sends no onAudioFocusChange, as in v6.
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
           val mixAudioMode = determineRequiredMixMode()
           when (mixAudioMode) {
@@ -59,6 +84,28 @@ class AudioFocusManager() {
     }
   }
 
+  /**
+   * Sends onAudioFocusChange(false) to the players that take part in audio focus, that is every
+   * player but those with 'mixWithOthers', as v6 sent onAudioFocusChanged when another app took
+   * the focus, for good or for a moment. A player that already heard it hears nothing.
+   */
+  @MainThread
+  private fun emitAudioFocusLost() {
+    players
+      .filter { player -> player.mixAudioMode != MixAudioMode.MIXWITHOTHERS }
+      .filter { player -> playersWithoutFocus.add(player) }
+      .forEach { player -> player.eventEmitter.onAudioFocusChange(false) }
+  }
+
+  /** Sends onAudioFocusChange(true) to the players that heard false, when the focus is back. */
+  @MainThread
+  private fun emitAudioFocusBack() {
+    playersWithoutFocus
+      .filter { player -> players.contains(player) }
+      .forEach { player -> player.eventEmitter.onAudioFocusChange(true) }
+    playersWithoutFocus.clear()
+  }
+
   fun registerPlayer(player: HybridVideoPlayer) = Threading.runOnMainThread {
     if (player.isReleaseStarted) {
       return@runOnMainThread
@@ -66,10 +113,13 @@ class AudioFocusManager() {
     if (!players.contains(player)) {
       players.add(player)
     }
+    requestAudioOutputUpdate()
   }
 
   fun unregisterPlayer(player: HybridVideoPlayer) = Threading.runOnMainThread {
     players.remove(player)
+    playersWithoutFocus.remove(player)
+    requestAudioOutputUpdate()
     if (players.isEmpty()) {
       abandonAudioFocus()
     } else {
@@ -77,11 +127,45 @@ class AudioFocusManager() {
     }
   }
 
+  /**
+   * A player with audioOutput 'earpiece' uses voice-communication audio attributes, which most
+   * devices route to the earpiece. Some only do that in MODE_IN_COMMUNICATION, so the mode is set
+   * while any player needs the earpiece and put back afterwards. Changing the mode needs the
+   * MODIFY_AUDIO_SETTINGS permission; without it the system ignores the call, so it is skipped.
+   */
+  fun requestAudioOutputUpdate() = Threading.runOnMainThread {
+    val canChangeMode = appContext.checkSelfPermission(Manifest.permission.MODIFY_AUDIO_SETTINGS) ==
+      PackageManager.PERMISSION_GRANTED
+    val needsEarpiece = canChangeMode &&
+      players.any { player -> player.audioOutput == AudioOutput.EARPIECE }
+    if (needsEarpiece == isEarpieceModeActive) {
+      return@runOnMainThread
+    }
+
+    isEarpieceModeActive = needsEarpiece
+    if (needsEarpiece) {
+      audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+      @Suppress("DEPRECATION")
+      audioManager.isSpeakerphoneOn = false
+    } else {
+      audioManager.mode = AudioManager.MODE_NORMAL
+    }
+  }
+
   fun requestAudioFocusUpdate() = Threading.runOnMainThread {
     val requiredMixMode = determineRequiredMixMode()
 
     if (requiredMixMode == null) {
-      abandonAudioFocus()
+      if (!isWaitingForFocusGain) {
+        abandonAudioFocus()
+      }
+      return@runOnMainThread
+    }
+
+    if (isWaitingForFocusGain) {
+      // Asked to play before the other app is done: ask again, as after any loss.
+      isWaitingForFocusGain = false
+      requestAudioFocus(requiredMixMode)
       return@runOnMainThread
     }
 
@@ -90,11 +174,22 @@ class AudioFocusManager() {
     }
   }
 
+  /**
+   * Whether the player is audible or about to be: it was asked to play and has not ended.
+   * isPlaying is not used here, because it is false while the player buffers. Focus given up
+   * during a stall lets the app that was ducked or paused come back in the middle of the video.
+   */
+  @MainThread
+  private fun holdsAudio(player: HybridVideoPlayer): Boolean {
+    val mediaPlayer = player.player
+    val isLoadedOrLoading = mediaPlayer.playbackState == Player.STATE_READY ||
+      mediaPlayer.playbackState == Player.STATE_BUFFERING
+    return mediaPlayer.playWhenReady && isLoadedOrLoading && mediaPlayer.volume != 0f
+  }
+
   @MainThread
   private fun determineRequiredMixMode(): MixAudioMode? {
-    val activePlayers = players.filter { player ->
-      player.player.isPlaying && player.player.volume != 0f
-    }
+    val activePlayers = players.filter { player -> holdsAudio(player) }
 
     if (activePlayers.isEmpty()) {
       return null
@@ -141,6 +236,9 @@ class AudioFocusManager() {
 
     if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
       currentMixAudioMode = mixMode
+      // Asked anew and granted (play after a loss): a later loss is news again. No true here,
+      // as in v6: the app started playback itself.
+      playersWithoutFocus.clear()
     } else {
       currentMixAudioMode = null
       // Pause players since audio focus couldn't be obtained
@@ -178,6 +276,7 @@ class AudioFocusManager() {
 
   @MainThread
   private fun abandonAudioFocus() {
+    isWaitingForFocusGain = false
     if (currentMixAudioMode != null) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         abandonAudioFocusNew()
@@ -207,7 +306,8 @@ class AudioFocusManager() {
   private fun pauseActivePlayers() {
     players.forEach { player ->
       player.player.let { mediaPlayer ->
-        if (mediaPlayer.volume != 0f && mediaPlayer.isPlaying) {
+        // A buffering player is paused too, or it would start once it has data.
+        if (holdsAudio(player)) {
           mediaPlayer.pause()
         }
       }

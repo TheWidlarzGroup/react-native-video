@@ -86,53 +86,56 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let context: LoadContext
   }
 
+  // The helpers below run on the JS thread. They only touch state that `sourceLoader`
+  // guards with its lock, so they must not wait for the main thread: it is busy installing
+  // the previous item exactly when JS creates or re-sources a player (#4820). Everything
+  // that needs the main thread (`commitPlayerItem`, `releaseOnMainThread`) is dispatched.
   private func beginLoad() throws -> LoadContext {
-    try runOnMainThreadSync {
-      var source: (any HybridVideoPlayerSourceSpec)?
-      guard let token = try sourceLoader.begin(onBegin: {
-        source = storedSource
-      }), let source else { throw CancellationError() }
-      return LoadContext(source: source, token: token)
-    }
+    var source: (any HybridVideoPlayerSourceSpec)?
+    guard let token = try sourceLoader.begin(onBegin: {
+      source = storedSource
+    }), let source else { throw CancellationError() }
+    return LoadContext(source: source, token: token)
   }
 
   private func beginLoadIfPlayerItemMissing() throws -> LoadContext? {
-    try runOnMainThreadSync {
-      var source: (any HybridVideoPlayerSourceSpec)?
-      guard let token = try sourceLoader.begin(
-        if: { storedPlayerItem == nil },
-        onBegin: { source = storedSource }
-      ) else { return nil }
-      guard let source else { throw CancellationError() }
-      return LoadContext(source: source, token: token)
-    }
+    var source: (any HybridVideoPlayerSourceSpec)?
+    guard let token = try sourceLoader.begin(
+      if: { storedPlayerItem == nil },
+      onBegin: { source = storedSource }
+    ) else { return nil }
+    guard let source else { throw CancellationError() }
+    return LoadContext(source: source, token: token)
   }
 
   private func beginPreloadIfNeeded() throws -> LoadContext? {
-    try runOnMainThreadSync {
-      var source: (any HybridVideoPlayerSourceSpec)?
-      guard let token = try sourceLoader.begin(
-        if: { storedStatus == .idle },
-        onBegin: { source = storedSource }
-      ) else { return nil }
-      guard let source else { throw CancellationError() }
-      return LoadContext(source: source, token: token)
-    }
+    var source: (any HybridVideoPlayerSourceSpec)?
+    guard let token = try sourceLoader.begin(
+      if: { storedStatus == .idle },
+      onBegin: { source = storedSource }
+    ) else { return nil }
+    guard let source else { throw CancellationError() }
+    return LoadContext(source: source, token: token)
   }
 
   private func replaceSourceAndBeginLoad(
     with newSource: any HybridVideoPlayerSourceSpec
   ) throws -> LoadContext {
-    try runOnMainThreadSync {
-      var previousSource: (any HybridVideoPlayerSourceSpec)?
-      guard let token = try sourceLoader.begin(onBegin: {
-        previousSource = storedSource
-        storedSource = newSource
-      }), let previousSource else { throw CancellationError() }
-      let context = LoadContext(source: newSource, token: token)
-      releaseAssetIfNotUsedByCurrentLoad(for: previousSource)
-      return context
+    var previousSource: (any HybridVideoPlayerSourceSpec)?
+    guard let token = try sourceLoader.begin(onBegin: {
+      previousSource = storedSource
+      storedSource = newSource
+    }), let previousSource else { throw CancellationError() }
+    let context = LoadContext(source: newSource, token: token)
+    releaseAssetIfNotUsedByCurrentLoad(for: previousSource)
+    // The next onAudioTrackChange describes the new source. Without this, a source with the
+    // same audio tracks (the next episode, say) has the same signature and gets no event.
+    // The signature belongs to the main thread (emitAudioTrackChange); this runs there before
+    // the new item is committed, which is queued later.
+    DispatchQueue.main.async { [weak self] in
+      self?.lastEmittedAudioTrackSignature = nil
     }
+    return context
   }
 
   private func ensureCurrentLoad(_ context: LoadContext) throws {
@@ -152,9 +155,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   private func close() -> (any HybridVideoPlayerSourceSpec)? {
-    runOnMainThreadSync {
-      sourceLoader.close(update: { storedSource })
-    }
+    sourceLoader.close(update: { storedSource })
   }
 
   init(source: (any HybridVideoPlayerSourceSpec)) throws {
@@ -168,8 +169,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     self.playerObserver = VideoPlayerObserver(delegate: self)
     self.playerObserver?.initializePlayerObservers()
 
-    runOnMainThreadSync {
-      self.configureAdController(with: source.config.ads)
+    // Ad state lives on the main thread. Queued, not waited for (#5296): an initial load
+    // commits its item through MainActor.run later, so the gate is armed before that.
+    let ads = source.config.ads
+    runOnMainThread { [weak self] in
+      self?.configureAdController(with: ads)
     }
 
     if source.config.initializeOnCreation == true {
@@ -202,16 +206,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var source: any HybridVideoPlayerSourceSpec {
     get { sourceLoader.withState { storedSource } }
     set {
-      let releasedSource = runOnMainThreadSync { () -> (any HybridVideoPlayerSourceSpec)? in
-        let released = sourceLoader.cancel {
-          let releasedSource = storedSource
-          storedSource = newValue
-          return releasedSource
-        }
-        // Same generation-token reset as replaceSourceAsync.
-        pendingContentItem = nil
-        configureAdController(with: newValue.config.ads)
-        return released
+      let releasedSource = sourceLoader.cancel {
+        let releasedSource = storedSource
+        storedSource = newValue
+        return releasedSource
+      }
+      // Re-arm the ad session for the new source, as replaceSourceAsync does. Ad state lives
+      // on the main thread. Queued, not waited for (#5296), and before anything of the new
+      // source can be committed (that happens through MainActor.run), so the gate is armed
+      // first.
+      let ads = newValue.config.ads
+      runOnMainThread { [weak self] in
+        self?.pendingContentItem = nil
+        self?.configureAdController(with: ads)
       }
       withExtendedLifetime(releasedSource) {}
     }
@@ -252,7 +259,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     guard previous != .error else { return }
     _eventEmitter?.onStatusChange(.error)
-    _eventEmitter?.onError(PlayerError.playbackFailed(error: error).getMessage())
+    let failure = PlayerError.playbackFailed(error: error)
+    _eventEmitter?.onError(PlayerErrorEvent(code: failure.code, message: failure.message))
   }
 
   var isReleased: Bool { sourceLoader.isClosed }
@@ -276,12 +284,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     set {
       player.isMuted = newValue
       notifyAdOfContentAudio()
-      _eventEmitter?.onVolumeChange(
-        onVolumeChangeData(
-          volume: Double(player.volume),
-          muted: muted
-        )
-      )
     }
     get {
       return player.isMuted
@@ -290,24 +292,56 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var currentTime: Double {
     set {
-      _eventEmitter?.onSeek(newValue)
+      // Time is counted from `cropStart` when the source is cropped, and a seek past the
+      // end (or past `cropEnd`) stops there. The duration is NaN while unknown and for
+      // live streams: no upper bound then.
+      // With no item yet (the source is still opening, e.g. a slow server) AVPlayer drops
+      // the seek. It waits for `.readyToPlay` instead, as in v6.
+      // The latest call wins: a pending seek or report from an older call is dropped.
+      guard player.currentItem != nil else {
+        setPendingSeek(newValue)
+        return
+      }
+      clearPendingSeek()
+      var target = max(0, newValue)
+      if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
+        target = min(target, croppedDuration)
+      }
+      // +Infinity with no known end (a live stream, a source that has not loaded yet) is
+      // no position: AVPlayer would not seek at all.
+      guard target.isFinite else { return }
+      let cropStart = player.currentItem?.cropStartSeconds ?? 0
+      // `onSeek` comes once the seek is done, with the position the player is at then, as
+      // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
+      // the target alone cannot say where the player stops. A seek that a newer one
+      // interrupted reports nothing; the newer one reports where the player lands.
       player.seek(
-        to: CMTime(seconds: newValue, preferredTimescale: 1000),
+        to: CMTime(seconds: target + cropStart, preferredTimescale: 1000),
         toleranceBefore: .zero,
         toleranceAfter: .zero
-      )
+      ) { [weak self] finished in
+        guard finished, let self else { return }
+        guard self.player.currentItem?.status == .readyToPlay else {
+          self.markSeekReportPending()
+          return
+        }
+        self.reportSeekPosition()
+      }
     }
     get {
       // No item attached (before the first load, or while a pre-roll ad plays and the gate
       // withholds the content item) makes the time invalid, which reads as NaN. Report 0,
       // as Android does.
+      if let item = player.currentItem {
+        return item.croppedCurrentTime.isFinite ? item.croppedCurrentTime : 0
+      }
       let time = player.currentTime()
       return time.isNumeric ? time.seconds : 0
     }
   }
 
   var duration: Double {
-    Double(player.currentItem?.duration.seconds ?? Double.nan)
+    player.currentItem?.croppedDuration ?? Double.nan
   }
 
   var rate: Double {
@@ -319,6 +353,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
       guard allowsContentAttachment else { return }
 
+      // AVPlayer can get stuck when its rate changes in the first milliseconds of playback: it
+      // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
+      // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
+      // rate was set before play() or once the clock was running. Not worked around here.
       if #available(iOS 16.0, tvOS 16.0, *) {
         player.defaultRate = Float(newValue)
       }
@@ -357,13 +395,96 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var playWhenInactive: Bool = false
 
+  // iOS default: 500 ms, as before this option existed. Android uses 250 ms.
+  var progressUpdateInterval: Double = VideoPlayerObserver.defaultProgressUpdateInterval {
+    didSet {
+      guard progressUpdateInterval.isFinite, progressUpdateInterval > 0 else {
+        progressUpdateInterval = oldValue
+        return
+      }
+      playerObserver?.progressUpdateInterval = progressUpdateInterval
+    }
+  }
+
   var disableAudioSessionManagement: Bool = false {
     didSet {
       VideoManager.shared.requestAudioSessionUpdate()
     }
   }
 
+  // Kept on the AVPlayer itself; AVPlayer's default is false
+  var usesExternalPlaybackWhileExternalScreenIsActive: Bool {
+    get {
+      #if os(visionOS)
+        return false
+      #else
+        return player.usesExternalPlaybackWhileExternalScreenIsActive
+      #endif
+    }
+    set {
+      #if !os(visionOS)
+        player.usesExternalPlaybackWhileExternalScreenIsActive = newValue
+      #endif
+    }
+  }
+
+  var allowsExternalPlayback: Bool {
+    get {
+      return player.allowsExternalPlayback
+    }
+    set {
+      player.allowsExternalPlayback = newValue
+    }
+  }
+
+  var audioOutput: AudioOutput = .speaker {
+    didSet {
+      VideoManager.shared.requestAudioSessionUpdate()
+    }
+  }
+
   var wasAutoPaused: Bool = false
+
+  /// Seek state that the `currentTime` setter writes on the JS thread and `.readyToPlay`
+  /// reads on the main thread, hence the lock. Use the helpers below.
+  private let pendingSeekLock = NSLock()
+  /// A seek asked for before the player had an item, made at `.readyToPlay`.
+  private var seekPendingUntilItem: Double?
+  /// A seek finished before the item was ready to play. AVPlayer then reports it done at
+  /// the target at once, also past the end, so `onSeek` waits for `.readyToPlay`.
+  private var seekReportPendingUntilReady = false
+
+  /// Remembers a seek asked for before there is an item; it replaces any older one.
+  func setPendingSeek(_ target: Double) {
+    pendingSeekLock.lock()
+    seekPendingUntilItem = target
+    seekReportPendingUntilReady = false
+    pendingSeekLock.unlock()
+  }
+
+  /// Drops any pending seek and report: a newer seek or a new source.
+  func clearPendingSeek() {
+    pendingSeekLock.lock()
+    seekPendingUntilItem = nil
+    seekReportPendingUntilReady = false
+    pendingSeekLock.unlock()
+  }
+
+  func markSeekReportPending() {
+    pendingSeekLock.lock()
+    seekReportPendingUntilReady = true
+    pendingSeekLock.unlock()
+  }
+
+  /// Returns the pending seek and report, and clears both.
+  func takePendingSeek() -> (target: Double?, report: Bool) {
+    pendingSeekLock.lock()
+    defer { pendingSeekLock.unlock() }
+    let pending = (target: seekPendingUntilItem, report: seekReportPendingUntilReady)
+    seekPendingUntilItem = nil
+    seekReportPendingUntilReady = false
+    return pending
+  }
 
   var wasInterruptedWhilePlaying: Bool = false
 
@@ -373,8 +494,68 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Text track selection state
   private var selectedExternalTrackIndex: Int? = nil
+
+  /// A subtitle choice from `selectTextTrack` on a media selection group (HLS, also with
+  /// external subtitles) that playback has not run with yet. When playback starts AVFoundation
+  /// applies its own selection criteria and can drop a choice made before that: nothing is
+  /// drawn and `selectedTrack` reads nil. The choice is made again once playback runs (see
+  /// `reapplyPendingTextTrackSelection`). `.some(nil)` is an explicit "no subtitles".
+  /// `selectTextTrack` runs on the JS thread and the re-apply on the main thread, hence the lock.
+  private struct PendingLegibleSelection {
+    let option: AVMediaSelectionOption?
+    weak var item: AVPlayerItem?
+  }
+  private var pendingLegibleSelection: PendingLegibleSelection?
+  private let pendingLegibleSelectionLock = NSLock()
+
+  private func selectLegibleOption(
+    _ option: AVMediaSelectionOption?,
+    in group: AVMediaSelectionGroup,
+    of item: AVPlayerItem
+  ) {
+    item.select(option, in: group)
+    pendingLegibleSelectionLock.lock()
+    pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
+    pendingLegibleSelectionLock.unlock()
+  }
+
+  /// Main thread. Makes a choice from `selectTextTrack` stick across the start of playback:
+  /// selects it again when AVFoundation has changed it, and forgets it once playback runs with
+  /// it, so a later choice in the native controls is not overridden.
+  func reapplyPendingTextTrackSelection() {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending else { return }
+
+    guard let item = player.currentItem, item === pending.item,
+      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    else {
+      clearPendingLegibleSelection(ifStill: pending)
+      return
+    }
+
+    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+      item.select(pending.option, in: group)
+    } else if player.timeControlStatus == .playing {
+      clearPendingLegibleSelection(ifStill: pending)
+    }
+  }
+
+  private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {
+    pendingLegibleSelectionLock.lock()
+    // A newer choice from JS may have arrived in the meantime; keep that one.
+    if pendingLegibleSelection?.item === pending.item,
+      pendingLegibleSelection?.option === pending.option
+    {
+      pendingLegibleSelection = nil
+    }
+    pendingLegibleSelectionLock.unlock()
+  }
   // The text track last reported by onTrackChange, nil for none.
   private var emittedTextTrackId: String? = nil
+  // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
+  var isTextTrackDataShown = false
 
   // MARK: - Video track (quality) selection state
   //
@@ -385,11 +566,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// The id the user pinned through `selectVideoTrack`, or nil for automatic.
   /// Deliberately outlives the `AVPlayerItem` it was applied to - it is a
   /// request about the source, and every source replacement builds a new item.
-  private var requestedVideoTrackId: String?
+  private var requestedVideoTrackId: String? {
+    didSet { publishVideoTracks() }
+  }
 
   /// The current source's rendition ladder, best first. Empty for non-HLS
   /// sources, and until the master playlist has been fetched.
-  private var cachedVideoRenditions: [VideoRendition] = []
+  private var cachedVideoRenditions: [VideoRendition] = [] {
+    didSet { publishVideoTracks() }
+  }
 
   /// Which URL `cachedVideoRenditions` describes. Fetching the master playlist
   /// is a real extra HTTP request (AVPlayer fetches it too but exposes none of
@@ -427,7 +612,84 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// often than the track set actually changes.
   private var lastEmittedAudioTrackSignature: String?
 
+  // MARK: - Published track state
+  //
+  // The track state above lives on the main thread, and JS reads it through getters. A
+  // getter that hops to the main thread blocks the JS thread for as long as the main thread
+  // is busy (#4820). So the main thread publishes a copy here whenever the state changes,
+  // and the getters read the copy.
+
+  private struct PublishedTracks {
+    var videoRenditions: [VideoRendition] = []
+    var selectedVideoTrackId: String?
+    /// `selectVideoTrack` calls made from JS that the main thread has not applied yet.
+    /// While there are any, `selectedVideoTrackId` is what JS asked for last.
+    var pendingVideoSelections = 0
+
+    var audioTracks: [AudioTrack] = []
+    var selectedAudioTrackId: String?
+    /// Same as `pendingVideoSelections`, for `selectAudioTrack`.
+    var pendingAudioSelections = 0
+  }
+
+  private let publishedTracksLock = NSLock()
+  private var publishedTracks = PublishedTracks()
+
+  private func withPublishedTracks<T>(_ body: (inout PublishedTracks) -> T) -> T {
+    publishedTracksLock.lock()
+    defer { publishedTracksLock.unlock() }
+    return body(&publishedTracks)
+  }
+
+  /// Main thread only.
+  private func publishVideoTracks() {
+    withPublishedTracks {
+      $0.videoRenditions = cachedVideoRenditions
+      if $0.pendingVideoSelections == 0 {
+        $0.selectedVideoTrackId = requestedVideoTrackId
+      }
+    }
+  }
+
+  /// Main thread only.
+  private func publishAudioTracks(_ tracks: [AudioTrack], selectedTrackId: String?) {
+    withPublishedTracks {
+      $0.audioTracks = tracks
+      if $0.pendingAudioSelections == 0 {
+        $0.selectedAudioTrackId = selectedTrackId
+      }
+    }
+  }
+
   var isCurrentlyBuffering: Bool = false
+
+  /// The value the last `onBuffer` event carried, so the event is sent when buffering starts
+  /// or stops and not every time the playback state is re-evaluated.
+  var lastReportedBuffering: Bool?
+  var lastReportedPlaybackState: (isPlaying: Bool, isBuffering: Bool)?
+
+  /// What the last `onVolumeChange` carried, at first AVPlayer's defaults (see
+  /// `emitVolumeChangeIfChanged`).
+  var reportedVolume: (volume: Float, muted: Bool) = (1, false)
+  let reportedVolumeLock = NSLock()
+
+  // Set while redrawPausedTextCue() moves the paused position, so that step is not reported as buffering
+  var isRedrawingTextCue = false
+
+  // A style change alone only reaches the next cue: moving the paused position by 1/90000 s
+  // redraws the one on screen. Re-selecting the track does it too, but hides the cue on HLS.
+  func redrawPausedTextCue() {
+    guard let currentItem = player.currentItem, player.rate == 0 else { return }
+    let step = CMTime(value: 1, timescale: 90000)
+    var target = CMTimeAdd(currentItem.currentTime(), step)
+    if currentItem.duration.isNumeric && target > currentItem.duration {
+      target = CMTimeSubtract(currentItem.currentTime(), step)
+    }
+    isRedrawingTextCue = true
+    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+      DispatchQueue.main.async { self?.isRedrawingTextCue = false }
+    }
+  }
 
   var isPlaying: Bool {
     // An ad break counts as playing: the content player is deliberately paused
@@ -524,6 +786,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     requestedAudioTrackId = nil
     lastEmittedAudioTrackSignature = nil
+    publishAudioTracks([], selectedTrackId: nil)
 
     playerObserver?.invalidatePlayerItemObservers()
     playerObserver?.invalidatePlayerObservers()
@@ -543,7 +806,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         self.storedPlayerItem = loadedPlayerItem.item
       }
 
-      if let bufferConfig = loadedPlayerItem.context.source.config.bufferConfig {
+      let bufferConfig = loadedPlayerItem.context.source.config.bufferConfig
+      if let bufferConfig {
         loadedPlayerItem.item.setBufferConfig(config: bufferConfig)
       }
 
@@ -551,6 +815,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // gate so the list is ready when content starts; the caps target the
       // committed `playerItem`, which is set above even while an ad holds the gate.
       self.beginVideoRenditionLoad(for: loadedPlayerItem.context.source)
+      // The audio tracks of the previous source are gone; the new ones are published once
+      // the item is ready (`applyAudioTrackSelectionIfReady`).
+      self.publishAudioTracks([], selectedTrackId: self.requestedAudioTrackId)
 
       // ===================================================================
       // THE GATE. This is the only place in the library that attaches a
@@ -564,6 +831,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
       self.pendingContentItem = nil
       self.player.replaceCurrentItem(with: loadedPlayerItem.item)
+      self.applyStallingPolicy(bufferConfig)
       self.applyLatchedPlaybackIntent()
     }
   }
@@ -582,6 +850,17 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard userWantsToPlay else { return }
     player.play()
     applyRequestedRateIfNeeded()
+  }
+
+  /// `automaticallyWaitsToMinimizeStalling` is a player property, not an item one: set for
+  /// every source so a source without the option gets the AVPlayer default back. Applied once
+  /// the new item is in place (also when an ad gate attaches it later) and only when the value
+  /// changes, because the setter makes AVPlayer publish `timeControlStatus` again.
+  private func applyStallingPolicy(_ bufferConfig: BufferConfig?) {
+    let waitsToMinimizeStalling = bufferConfig?.automaticallyWaitsToMinimizeStalling ?? true
+    if player.automaticallyWaitsToMinimizeStalling != waitsToMinimizeStalling {
+      player.automaticallyWaitsToMinimizeStalling = waitsToMinimizeStalling
+    }
   }
 
   /// An ad plays in the ad SDK's own player: give it the content player's new audio level.
@@ -653,7 +932,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Every JS- and lifecycle-initiated request to start playback funnels
   /// through here. Nothing else in the library may call `player.play()`.
   func play() throws {
-    runOnMainThreadSync {
+    // Main-thread state (the ad gate, the latched intent). Queued in call order, never waited
+    // for from JS (#5296).
+    runOnMainThread { [self] in
       userWantsToPlay = true
 
       if let adController {
@@ -684,7 +965,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Every JS- and lifecycle-initiated request to stop playback funnels through
   /// here. Nothing else in the library may call `player.pause()`.
   func pause() throws {
-    runOnMainThreadSync {
+    runOnMainThread { [self] in
       wasPlayingInBackground = false
       userWantsToPlay = false
 
@@ -702,13 +983,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   func activateAds() throws -> Promise<Void> {
     let promise = Promise<Void>()
 
-    guard let adController else {
-      // No ad SDK linked, or no ads configured: nothing gates content.
-      promise.resolve(withResult: ())
-      return promise
-    }
-
-    runOnMainThread {
+    // On the main thread, after any ad setup still queued by init or a source change.
+    runOnMainThread { [weak self] in
+      guard let adController = self?.adController else {
+        // No ad SDK linked, or no ads configured: nothing gates content.
+        promise.resolve(withResult: ())
+        return
+      }
       // Never rejects - the gate always fails open, and the promise resolves
       // as soon as the ad decision is known (the same moment `onAdsResolved`
       // fires), including via the fail-open watchdog.
@@ -737,13 +1018,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       throw PlayerError.notInitialized.error()
     }
 
-    let currentItemTime = currentItem.currentTime()
-
     // Duration is NaN for live streams
     let fixedDurration = duration.isNaN ? Double.infinity : duration
 
     // Clap by <0, duration>
-    let newTime = max(0, min(currentItemTime.seconds + time, fixedDurration))
+    let newTime = max(0, min(currentItem.croppedCurrentTime + time, fixedDurration))
 
     currentTime = newTime
   }
@@ -752,18 +1031,30 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     currentTime = time
   }
 
+  /// Emits `onSeek` with the position the player is at, kept within the duration once it
+  /// is known.
+  func reportSeekPosition() {
+    var position = currentTime
+    if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
+      position = min(position, croppedDuration)
+    }
+    _eventEmitter?.onSeek(position)
+  }
+
   func replaceSourceAsync(
-    source: Variant_NullType__any_HybridVideoPlayerSourceSpec_?
+    source: Variant__any_HybridVideoPlayerSourceSpec__NullType?
   ) throws
     -> Promise<Void>
   {
     let promise = Promise<Void>()
+    // A seek made before the old source was ready neither runs nor reports for the new one.
+    clearPendingSeek()
 
     /**
      @frozen
-     public indirect enum Variant_NullType__any_HybridVideoPlayerSourceSpec_ {
-       case first(NullType)
-       case second((any HybridVideoPlayerSourceSpec))
+     public indirect enum Variant__any_HybridVideoPlayerSourceSpec__NullType {
+       case first((any HybridVideoPlayerSourceSpec))
+       case second(NullType)
      }
      */
 
@@ -776,17 +1067,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     switch source {
-    case .first(_):
+    case .second(_):
       release()
       promise.resolve(withResult: ())
       return promise
-    case .second(let newSource):
+    case .first(let newSource):
       // Re-arm the ad session for the new source before anything can load.
       // `configure` destroys the previous IMAAdsManager and bumps the
       // generation token, so a late ad response for the old source is dropped.
-      runOnMainThreadSync {
-        pendingContentItem = nil
-        configureAdController(with: newSource.config.ads)
+      // Queued, not waited for (#5296); it runs before the new item is committed (MainActor.run).
+      let ads = newSource.config.ads
+      runOnMainThread { [weak self] in
+        self?.pendingContentItem = nil
+        self?.configureAdController(with: ads)
       }
 
       let replacementContext: LoadContext
@@ -830,6 +1123,34 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return try await loadPlayerItem(for: context).item
   }
 
+  /// Creates the item for `asset` with the source's external subtitles, crop and start
+  /// position. `AVPlayerItem` belongs to the main actor in current SDKs, so the item is built
+  /// and configured there; the external subtitles path already created its item there.
+  @MainActor
+  private static func makePlayerItem(
+    asset: AVAsset,
+    config: NativeVideoConfig
+  ) async throws -> AVPlayerItem {
+    // Returns a plain `AVPlayerItem(asset:)` when the source has no external subtitles.
+    let playerItem = try await AVPlayerItem.withExternalSubtitles(for: asset, config: config)
+
+    playerItem.setCrop(start: config.cropStart, end: config.cropEnd)
+
+    // Seeking an item that has no player yet sets where its playback starts.
+    // `startPosition` counts from `cropStart`.
+    let startSeconds = playerItem.cropStartSeconds + max(0, config.startPosition ?? 0) / 1000
+    if startSeconds > 0 {
+      playerItem.seek(
+        to: CMTime(seconds: startSeconds, preferredTimescale: 1000),
+        toleranceBefore: .zero,
+        toleranceAfter: .zero,
+        completionHandler: nil
+      )
+    }
+
+    return playerItem
+  }
+
   private func initializePlayerItem(
     source: any HybridVideoPlayerSourceSpec,
     context: LoadContext
@@ -862,18 +1183,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     try ensureCurrentLoad(context)
 
-    let playerItem: AVPlayerItem
-
-    if let externalSubtitles = source.config.externalSubtitles,
-      externalSubtitles.isEmpty == false
-    {
-      playerItem = try await AVPlayerItem.withExternalSubtitles(
-        for: asset,
-        config: source.config
-      )
-    } else {
-      playerItem = AVPlayerItem(asset: asset)
-    }
+    let playerItem = try await Self.makePlayerItem(asset: asset, config: source.config)
     try ensureCurrentLoad(context)
 
     if let metadata = source.config.metadata {
@@ -999,7 +1309,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     // If textTrack is nil, deselect any selected track
     guard let textTrack = textTrack else {
-      currentItem.select(nil, in: mediaSelection)
+      selectLegibleOption(nil, in: mediaSelection, of: currentItem)
       selectedExternalTrackIndex = nil
       emitSelectedTextTrackIfChanged()
       return
@@ -1007,14 +1317,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     switch textTrack {
     case .first(_):
-      currentItem.select(nil, in: mediaSelection)
+      selectLegibleOption(nil, in: mediaSelection, of: currentItem)
       selectedExternalTrackIndex = nil
       emitSelectedTextTrackIfChanged()
       return
     case .second(let textTrack):
       // If textTrack id is empty, deselect any selected track
       if textTrack.id.isEmpty {
-        currentItem.select(nil, in: mediaSelection)
+        selectLegibleOption(nil, in: mediaSelection, of: currentItem)
         selectedExternalTrackIndex = nil
         emitSelectedTextTrackIfChanged()
         return
@@ -1026,7 +1336,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           trackIndex < mediaSelection.options.count
         {
           let option = mediaSelection.options[trackIndex]
-          currentItem.select(option, in: mediaSelection)
+          selectLegibleOption(option, in: mediaSelection, of: currentItem)
           selectedExternalTrackIndex = trackIndex
           emitSelectedTextTrackIfChanged()
         }
@@ -1035,7 +1345,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           let optionId =
             "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
           if optionId == textTrack.id {
-            currentItem.select(option, in: mediaSelection)
+            selectLegibleOption(option, in: mediaSelection, of: currentItem)
             selectedExternalTrackIndex = nil
             emitSelectedTextTrackIfChanged()
             return
@@ -1050,6 +1360,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let track = selectedTrack
     guard track?.id != emittedTextTrackId else { return }
     emittedTextTrackId = track?.id
+    // The legible output goes quiet when the track is turned off, so clear what it showed.
+    clearTextTrackDataIfShown()
     _eventEmitter?.onTrackChange(track.map { .second($0) })
   }
 
@@ -1147,21 +1459,32 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   // (`selectedTrackId`) from what is actually *playing* (`activeTrackId`).
 
   func getAvailableVideoTracks() throws -> [VideoTrack] {
-    runOnMainThreadSync { videoTracksSnapshot() }
+    let (renditions, selectedTrackId) = withPublishedTracks {
+      ($0.videoRenditions, $0.selectedVideoTrackId)
+    }
+    return renditions.map { $0.videoTrack(selected: $0.id == selectedTrackId) }
   }
 
   var selectedVideoTrackId: String? {
-    runOnMainThreadSync { requestedVideoTrackId }
+    withPublishedTracks { $0.selectedVideoTrackId }
   }
 
   func selectVideoTrack(trackId: String?) throws {
-    runOnMainThreadSync {
-      requestedVideoTrackId = trackId
+    // Published first, so a getter called right after this returns what was just selected.
+    withPublishedTracks {
+      $0.selectedVideoTrackId = trackId
+      $0.pendingVideoSelections += 1
+    }
+
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      self.withPublishedTracks { $0.pendingVideoSelections -= 1 }
+      self.requestedVideoTrackId = trackId
       // Applied right now if the item is already ready; otherwise the
       // `.readyToPlay` hook in HybridVideoPlayer+Events.swift picks it up, since
       // AVFoundation ignores these properties before then.
-      applyVideoQualityCaps()
-      emitVideoTrackChange()
+      self.applyVideoQualityCaps()
+      self.emitVideoTrackChange()
     }
   }
 
@@ -1212,7 +1535,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       }
       guard !Task.isCancelled else { return }
 
-      await MainActor.run {
+      await MainActor.run { [weak self, renditions] in
         guard let self, self.cachedVideoRenditionsURL == url,
           self.cachedVideoRenditionsHeaders == headers
         else { return }
@@ -1371,7 +1694,22 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   // this is a real selection, not a preference the player may ignore.
 
   func getAvailableAudioTracks() throws -> [AudioTrack] {
-    runOnMainThreadSync { audioTracksSnapshot() }
+    let (tracks, selectedTrackId, pending) = withPublishedTracks {
+      ($0.audioTracks, $0.selectedAudioTrackId, $0.pendingAudioSelections)
+    }
+    // A selection JS has just made and the main thread has not applied yet is shown as
+    // selected, like `selectedAudioTrackId` reports it.
+    guard pending > 0, let selectedTrackId, tracks.contains(where: { $0.id == selectedTrackId })
+    else { return tracks }
+    return tracks.map {
+      AudioTrack(
+        id: $0.id,
+        label: $0.label,
+        language: $0.language,
+        selected: $0.id == selectedTrackId,
+        channels: $0.channels
+      )
+    }
   }
 
   var selectedAudioTrackId: String? {
@@ -1380,18 +1718,30 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     // report, and under automatic selection AVFoundation still picks a concrete
     // option (system language / accessibility settings) that callers want to
     // see reflected in their menu.
-    runOnMainThreadSync { currentAudioTrackId() ?? requestedAudioTrackId }
+    withPublishedTracks { $0.selectedAudioTrackId }
   }
 
   func selectAudioTrack(trackId: String?) throws {
-    runOnMainThreadSync {
-      requestedAudioTrackId = trackId
+    withPublishedTracks {
+      // Published first when it names a track of this source (or the list is not known
+      // yet), so a getter called right after this returns it. Automatic (nil) and an id
+      // of another source are resolved by the main thread below.
+      if let trackId, $0.audioTracks.isEmpty || $0.audioTracks.contains(where: { $0.id == trackId }) {
+        $0.selectedAudioTrackId = trackId
+      }
+      $0.pendingAudioSelections += 1
+    }
+
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      self.withPublishedTracks { $0.pendingAudioSelections -= 1 }
+      self.requestedAudioTrackId = trackId
       // Takes effect immediately when the asset's media selection groups are
       // already loaded, which is the normal case; otherwise it is replayed by
       // `applyAudioTrackSelectionIfReady()` from the `.readyToPlay` hook in
       // HybridVideoPlayer+Events.swift.
-      applyAudioTrackSelection()
-      emitAudioTrackChange(force: true)
+      self.applyAudioTrackSelection()
+      self.emitAudioTrackChange(force: true)
     }
   }
 
@@ -1530,6 +1880,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private func emitAudioTrackChange(force: Bool = false) {
     let tracks = audioTracksSnapshot()
     let selectedTrackId = currentAudioTrackId() ?? requestedAudioTrackId
+    publishAudioTracks(tracks, selectedTrackId: selectedTrackId)
 
     let signature =
       tracks
@@ -1588,6 +1939,7 @@ extension HybridVideoPlayer: VideoAdControllerDelegate {
     if let pendingContentItem {
       self.pendingContentItem = nil
       player.replaceCurrentItem(with: pendingContentItem)
+      applyStallingPolicy(sourceLoader.withState { storedSource }.config.bufferConfig)
     }
     applyLatchedPlaybackIntent()
   }

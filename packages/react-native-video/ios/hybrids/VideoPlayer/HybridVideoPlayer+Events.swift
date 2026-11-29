@@ -51,12 +51,22 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onVolumeChanged(volume: Float) {
-    _eventEmitter?.onVolumeChange(
-      onVolumeChangeData(
-        volume: Double(volume),
-        muted: muted
-      )
-    )
+    emitVolumeChangeIfChanged()
+  }
+
+  /// AVPlayer's KVO on `volume` and `isMuted` also fires for a write of the same value, and on
+  /// `volume` when the item is replaced. Report only a changed pair.
+  /// `volume` and `muted` are set on the JS thread and KVO runs on the writing thread, hence the lock.
+  func emitVolumeChangeIfChanged() {
+    reportedVolumeLock.lock()
+    let volume = player.volume
+    let muted = player.isMuted
+    let changed = reportedVolume.volume != volume || reportedVolume.muted != muted
+    reportedVolume = (volume, muted)
+    reportedVolumeLock.unlock()
+
+    guard changed else { return }
+    _eventEmitter?.onVolumeChange(onVolumeChangeData(volume: Double(volume), muted: muted))
   }
 
   /// A failed item can still fire buffer callbacks. They must not move the status out of
@@ -66,16 +76,47 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onPlaybackBufferEmpty() {
-    guard !hasFailed else { return }
+    guard !hasFailed, !isRedrawingTextCue else { return }
     isCurrentlyBuffering = true
     status = .loading
     updateAndEmitPlaybackState()
   }
 
   func onProgressUpdate(currentTime: Double, bufferDuration: Double) {
+    // Safety net for #5155: the status must not depend on one KVO callback. A player that
+    // AVFoundation reports as playing a ready item is ready to play, so catch up here.
+    if reconcileStatusWhilePlaying() {
+      updateAndEmitPlaybackState()
+    }
+
+    // The observer reports the item's own time; a cropped source counts from `cropStart`
+    let cropStart = player.currentItem?.cropStartSeconds ?? 0
     _eventEmitter?.onProgress(
-      .init(currentTime: currentTime, bufferDuration: bufferDuration)
+      .init(currentTime: max(0, currentTime - cropStart), bufferDuration: bufferDuration)
     )
+    // AVFoundation can change the subtitle selection after load (for example when playback
+    // starts) without `mediaSelectionDidChangeNotification`. Check again, so `onTrackChange`
+    // follows what is actually selected and drawn. Deduped: emits only on a change.
+    // A choice from `selectTextTrack` made before playback started is put back first.
+    reapplyPendingTextTrackSelection()
+    emitSelectedTextTrackIfChanged()
+  }
+
+  /// Returns true when the status or the buffering flag had to be corrected.
+  private func reconcileStatusWhilePlaying() -> Bool {
+    guard !hasFailed,
+      playerItem?.status == .readyToPlay,
+      player.timeControlStatus == .playing,
+      status != .readytoplay || isCurrentlyBuffering
+    else { return false }
+
+    #if DEBUG
+      // Means the timeControlStatus observer missed a change (#5155); shows up in e2e device.log
+      NSLog("[ReactNativeVideo] status caught up to readyToPlay from the progress tick")
+    #endif
+    isCurrentlyBuffering = false
+    status = .readytoplay
+    return true
   }
 
   func onPlaybackLikelyToKeepUp() {
@@ -100,9 +141,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if player.status == .failed || playerItem?.status == .failed {
       reportAsyncError(playerItem?.error ?? player.error)
       isCurrentlyBuffering = false
-      _eventEmitter?.onPlaybackStateChange(
-        .init(isPlaying: false, isBuffering: false)
-      )
+      emitPlaybackStateIfChanged(isPlaying: false, isBuffering: false)
       return
     }
 
@@ -119,7 +158,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
     case .paused:
       isCurrentlyBuffering = false
-      self.status = .readytoplay
+      // AVPlayer also reports paused when an item is assigned, long before it can play
+      if playerItem?.status == .readyToPlay {
+        self.status = .readytoplay
+      }
       break
 
     @unknown default:
@@ -127,6 +169,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     }
 
     updateAndEmitPlaybackState()
+    // A paused player has no progress ticks, and starting playback is when the subtitle
+    // selection can change, so check it here as well (see `onProgressUpdate`).
+    reapplyPendingTextTrackSelection()
+    emitSelectedTextTrackIfChanged()
 
     // Keep the audio session in sync with playback: starting/stopping changes whether we hold
     // the session and the mix mode (mix-with-others vs interrupt), which is otherwise only
@@ -179,6 +225,15 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
         .init(currentTime, duration, height, width, orientation)
       )
 
+      // A seek asked for before there was an item runs now, and reports when it is done.
+      // Otherwise a seek made before the item was ready reports where it landed now.
+      let pendingSeek = takePendingSeek()
+      if let target = pendingSeek.target {
+        currentTime = target
+      } else if pendingSeek.report {
+        reportSeekPosition()
+      }
+
       // AVFoundation ignores preferredPeakBitRate/preferredMaximumResolution
       // written before the item is ready to play, so a quality pin made earlier
       // - or carried over from the previous source - is (re)written here.
@@ -188,6 +243,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       // both where an audio pick made earlier gets replayed and where the
       // available audio renditions are first published.
       applyAudioTrackSelectionIfReady()
+      commitInitialTextTrackSelection(of: playerItem)
+      emitSelectedTextTrackIfChanged()
 
       if playerItem.isPlaybackLikelyToKeepUp
         && !playerItem.isPlaybackBufferEmpty
@@ -208,7 +265,23 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onTextTrackDataChanged(texts: [NSAttributedString]) {
-    _eventEmitter?.onTextTrackDataChanged(texts.map { $0.string })
+    // One event per subtitle that appears, with its lines, and one `[]` when it goes away
+    // (same on Android and the web). The legible output also sends empty updates while no
+    // subtitle is shown; only the first one after a subtitle is reported.
+    let strings = texts.map { $0.string }.filter { !$0.isEmpty }
+    guard !strings.isEmpty else {
+      clearTextTrackDataIfShown()
+      return
+    }
+    isTextTrackDataShown = true
+    _eventEmitter?.onTextTrackDataChanged(strings)
+  }
+
+  /// Reports `[]` if the last `onTextTrackDataChanged` had text, so the app can clear it.
+  func clearTextTrackDataIfShown() {
+    guard isTextTrackDataShown else { return }
+    isTextTrackDataShown = false
+    _eventEmitter?.onTextTrackDataChanged([])
   }
 
   func onMediaSelectionChanged() {
@@ -253,6 +326,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onPlayerItemWillChange(hasNewPlayerItem: Bool) {
+    // The old item's outputs are gone, so a subtitle it showed will not be cleared by them.
+    clearTextTrackDataIfShown()
     if hasNewPlayerItem {
       // Set initial buffering state when playerItem is assigned
       isCurrentlyBuffering = true
@@ -284,9 +359,39 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
     let isPlaying = player.rate > 0 && !isCurrentlyBuffering
 
-    _eventEmitter?.onPlaybackStateChange(
-      .init(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
-    )
-    _eventEmitter?.onBuffer(isCurrentlyBuffering)
+    emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
+    if lastReportedBuffering != isCurrentlyBuffering {
+      lastReportedBuffering = isCurrentlyBuffering
+      _eventEmitter?.onBuffer(isCurrentlyBuffering)
+    }
+  }
+
+  /// The state is recomputed on many callbacks (rate, item status, buffer KVO, among them
+  /// `isPlaybackBufferFull`, which flips while a long source plays). Report only changes.
+  private func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
+    if let last = lastReportedPlaybackState, last.isPlaying == isPlaying,
+      last.isBuffering == isBuffering
+    {
+      return
+    }
+    lastReportedPlaybackState = (isPlaying, isBuffering)
+    _eventEmitter?.onPlaybackStateChange(.init(isPlaying: isPlaying, isBuffering: isBuffering))
+  }
+}
+
+extension HybridVideoPlayer {
+  /// At `.readyToPlay` an HLS item reports the manifest's default subtitle (`DEFAULT=YES`) as
+  /// selected, but that selection is only provisional: when playback starts right away,
+  /// AVFoundation drops it and nothing is drawn, while the library has already reported the
+  /// track as selected. Selecting the reported option explicitly makes it stick, so what is
+  /// reported is what is drawn, whenever `play()` is called. Nothing changes when no option is
+  /// selected (no default in the manifest, or the system settings chose none) or for
+  /// sideloaded subtitles on non-HLS sources, which manage their own selection.
+  func commitInitialTextTrackSelection(of item: AVPlayerItem) {
+    guard item.sideloadedTextTracks == nil,
+      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible),
+      let option = item.currentMediaSelection.selectedMediaOption(in: group)
+    else { return }
+    item.select(option, in: group)
   }
 }

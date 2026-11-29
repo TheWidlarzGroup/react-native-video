@@ -48,7 +48,9 @@ export const AdsManager = ({
     async (id: string, url: string) => {
       setAdTagId(id);
       try {
-        await player.replaceSourceAsync(getVideoSource(videoType, url));
+        await player.replaceSourceAsync(
+          getVideoSource(videoType, undefined, url)
+        );
         await player.activateAds();
         // Ads (like content) only start once playback is requested.
         player.play();

@@ -131,7 +131,45 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
     }
   }
   
-  var resizeMode: ResizeMode {
+  var fullscreenOrientation: FullscreenOrientation {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return .all
+      }
+
+      return view.fullscreenOrientation
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.fullscreenOrientation = newValue
+    }
+  }
+
+  var fullscreenAutorotate: Bool {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return true
+      }
+
+      return view.fullscreenAutorotate
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.fullscreenAutorotate = newValue
+    }
+  }
+
+  var resizeMode: VideoResizeMode {
     get {
       guard let view else {
         print(DEALOCATED_WARNING)
@@ -171,6 +209,43 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   
   // Android only - no-op on iOS
   var surfaceType: SurfaceType = .surface
+
+  // Android only: AVPlayerViewController has no API to hide single controls
+  var controlsStyles: NativeControlsStyles = NativeControlsStyles(
+    hideSeekBar: false,
+    hideDuration: false,
+    hidePosition: false,
+    hidePlayPause: false,
+    hideForward: false,
+    hideRewind: false,
+    hideNext: false,
+    hidePrevious: false,
+    hideFullscreen: false,
+    hideSettingButton: false,
+    hideNavigationBarOnFullScreenMode: true,
+    hideNotificationBarOnFullScreenMode: true
+  )
+
+  var subtitleStyle: SubtitleStyle {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return SubtitleStyle(
+          fontScale: nil, foregroundColor: nil, backgroundColor: nil, windowColor: nil, edgeType: nil, edgeColor: nil, bottomPadding: nil
+        )
+      }
+
+      return view.subtitleStyle
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.subtitleStyle = newValue
+    }
+  }
   
   func enterFullscreen() throws {
     guard let view else {

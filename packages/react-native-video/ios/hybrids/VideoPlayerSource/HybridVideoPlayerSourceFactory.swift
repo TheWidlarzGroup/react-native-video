@@ -19,11 +19,20 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec {
       uri: uri,
       externalSubtitles: nil,
       drm: nil,
+      cmcd: nil,
       headers: nil,
       bufferConfig: nil,
       metadata: nil,
+      startPosition: nil,
+      cropStart: nil,
+      cropEnd: nil,
       initializeOnCreation: true,
-      ads: nil
+      ads: nil,
+      shouldCache: nil,
+      minLoadRetryCount: nil,
+      disableDisconnectError: nil,
+      type: nil,
+      textTracksAllowChunklessPreparation: nil
     )
     return try HybridVideoPlayerSource(config: config)
   }

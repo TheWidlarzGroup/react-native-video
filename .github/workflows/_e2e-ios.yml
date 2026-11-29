@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       rn-version:
-        description: 'React Native version id, matching e2e/rn-matrix (0.77 is the floor)'
+        description: 'React Native version id, matching e2e/rn-matrix (0.84 is the floor)'
         type: string
         required: true
       runner:
@@ -29,6 +29,10 @@ on:
         description: 'Maestro tag selection, e.g. --exclude-tags=flaky'
         type: string
         default: '--exclude-tags=flaky'
+      enabled:
+        description: 'false => the maestro job is skipped, which reports Success under its own name'
+        type: boolean
+        default: true
       artifact-name:
         description: 'Artifact name to upload under. The nightly orchestrator passes the name it expects to download; when empty, one is derived from rn-version/ios-runtime/tags.'
         type: string
@@ -45,8 +49,13 @@ jobs:
     # The status context GitHub shows is "<caller job name> / <this job name>", so this
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
+    # !cancelled() replaces the implicit success(), so a failed `changes` job in the caller
+    # cannot skip this one: no answer means the leg runs.
+    if: ${{ !cancelled() && inputs.enabled }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    # The iOS suite took 46-56 min at 38 flows on hosted runners; the flows added with it
+    # push a run past 60 min, so the limit has headroom again.
+    timeout-minutes: 90
     continue-on-error: ${{ !inputs.blocking }}
     steps:
       - uses: actions/checkout@v7
@@ -113,11 +122,28 @@ jobs:
       # Kept even though restore + pod install is not faster than a cold pod install:
       # a restored tree keeps the Pods sources' timestamps, which is what lets the
       # DerivedData cache below turn a 12-minute build into a ~2-minute incremental one.
+      # hashFiles() walks the whole workspace, node_modules included, whatever its pattern;
+      # on a hosted macOS runner it once gave up at its fixed 120 s on the Pods key below
+      # and failed the leg before any build (28.11). Both cache keys are computed here
+      # instead, from the named files and from git's index for the source trees, which
+      # takes well under a second. The inputs are the ones the hashFiles() calls listed.
+      - name: Cache keys
+        id: keys
+        run: |
+          set -euo pipefail
+          pods=$(shasum -a 256 test-app/ios/Podfile.lock | cut -d' ' -f1)
+          inputs=$(shasum -a 256 test-app/ios/Podfile.lock test-app/ios/Podfile test-app/app.json test-app/rnv-e2e-plugin.mjs)
+          sources=$(git ls-files -s -- packages/react-native-video/ios packages/react-native-video/nitrogen/generated/ios packages/react-native-video/nitrogen/generated/shared packages/react-native-video/cpp)
+          test -n "$sources" || { echo "::error::no iOS sources in git's index for the DerivedData key" >&2; exit 1; }
+          deriveddata=$(printf '%s\n%s\n' "$inputs" "$sources" | shasum -a 256 | cut -d' ' -f1)
+          echo "pods=${pods}" >> "$GITHUB_OUTPUT"
+          echo "deriveddata=${deriveddata}" >> "$GITHUB_OUTPUT"
+
       - name: Cache Pods
         uses: actions/cache@v6
         with:
           path: test-app/ios/Pods
-          key: pods-${{ inputs.runner }}-rn${{ inputs.rn-version }}-${{ hashFiles('test-app/ios/Podfile.lock') }}
+          key: pods-${{ inputs.runner }}-rn${{ inputs.rn-version }}-${{ steps.keys.outputs.pods }}
           restore-keys: pods-${{ inputs.runner }}-rn${{ inputs.rn-version }}-
 
       - name: Install pods
@@ -137,7 +163,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build
-          key: deriveddata-${{ inputs.runner }}-rn${{ inputs.rn-version }}-${{ hashFiles('test-app/ios/Podfile.lock', 'test-app/ios/Podfile', 'test-app/app.json', 'test-app/rnv-e2e-plugin.mjs', 'packages/react-native-video/ios/**', 'packages/react-native-video/nitrogen/generated/ios/**', 'packages/react-native-video/nitrogen/generated/shared/**', 'packages/react-native-video/cpp/**') }}
+          key: deriveddata-${{ inputs.runner }}-rn${{ inputs.rn-version }}-${{ steps.keys.outputs.deriveddata }}
           restore-keys: deriveddata-${{ inputs.runner }}-rn${{ inputs.rn-version }}-
 
       # pipefail: without it xcbeautify's exit code would mask a failed xcodebuild.
@@ -220,7 +246,7 @@ jobs:
           fi
           mkdir -p post-mortem
           xcrun simctl io booted screenshot post-mortem/last-screen.png || true
-          xcrun simctl spawn booted log show --last 60m \
+          xcrun simctl spawn booted log show --last 90m \
             --predicate 'process CONTAINS "RNVideoE2E" OR process == "ReactTestApp"' > device.log
 
       - name: Job summary

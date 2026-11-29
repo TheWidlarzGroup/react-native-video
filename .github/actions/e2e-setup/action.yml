@@ -3,13 +3,13 @@ description: Swap RN version, install frozen, bundle the test app's JS, install 
 
 inputs:
   rn-version:
-    description: 'React Native version id, matching e2e/rn-matrix (0.77 is the floor)'
+    description: 'React Native version id, matching e2e/rn-matrix (0.84 is the floor)'
     required: true
   platform:
     description: 'android or ios — selects which JS bundle to build'
     required: true
   fixture-port:
-    description: 'Port for the local media fixture server'
+    description: 'Port for the local media fixture server. A leg that changes it also passes -e FIXTURE_PORT=<port> to maestro'
     default: '8090'
     required: false
 

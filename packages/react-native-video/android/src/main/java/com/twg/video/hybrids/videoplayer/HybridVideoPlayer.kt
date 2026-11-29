@@ -1,10 +1,13 @@
 package com.margelo.nitro.video
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.MainThread
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Metadata
@@ -17,9 +20,11 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.metadata.emsg.EventMessage
 import androidx.media3.extractor.metadata.id3.Id3Frame
@@ -36,7 +41,7 @@ import com.twg.video.core.ads.VideoAdsController
 import com.twg.video.core.ads.VideoAdsControllerFactory
 import com.twg.video.core.ads.VideoAdsHost
 import com.twg.video.core.extensions.updateService
-import com.twg.video.core.player.OnAudioFocusChangedListener
+import com.twg.video.core.player.BufferingStrategyLoadControl
 import com.twg.video.core.recivers.AudioBecomingNoisyReceiver
 import com.twg.video.core.services.playback.VideoPlaybackService
 import com.twg.video.core.services.playback.VideoPlaybackServiceConnection
@@ -69,7 +74,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var eventEmitter = HybridVideoPlayerEventEmitter()
     set(value) {
       if (field != value) {
-        audioFocusChangedListener.setEventEmitter(value)
         audioBecomingNoisyReceiver.setEventEmitter(value)
       }
       field = value
@@ -90,6 +94,53 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private val releaseStarted = AtomicBoolean(false)
   internal val isReleaseStarted: Boolean
     get() = releaseStarted.get()
+
+  /**
+   * The promise of the load in flight (`initialize()`, `preload()`, `replaceSourceAsync()`),
+   * main thread only. It resolves once that source has loaded (`onLoad`), and also when it ends,
+   * fails or is stopped first: a failure is reported once, through `onError`, as before. A newer load or
+   * `release()` that comes first rejects it with `player/cancelled`, as on iOS, so a superseded
+   * load does not report success.
+   */
+  private var pendingLoad: Promise<Unit>? = null
+
+  @MainThread
+  private fun beginPendingLoad(promise: Promise<Unit>) {
+    pendingLoad?.reject(PlayerError.Cancelled)
+    pendingLoad = promise
+  }
+
+  @MainThread
+  private fun settlePendingLoad() {
+    val promise = pendingLoad ?: return
+    pendingLoad = null
+    promise.resolve(Unit)
+  }
+
+  @MainThread
+  private fun cancelPendingLoad() {
+    val promise = pendingLoad ?: return
+    pendingLoad = null
+    promise.reject(PlayerError.Cancelled)
+  }
+
+  /**
+   * Runs the main-thread part of a load and returns its promise. The part is posted, not run
+   * through `Promise.async`: posts from the JS thread keep their order, so a
+   * `replaceSourceAsync()` called right after `initialize()` always finds that load in flight.
+   */
+  private fun startLoad(body: (Promise<Unit>) -> Unit): Promise<Unit> {
+    val promise = Promise<Unit>()
+    runOnMainThread {
+      try {
+        body(promise)
+      } catch (error: Throwable) {
+        if (pendingLoad === promise) pendingLoad = null
+        promise.reject(error)
+      }
+    }
+    return promise
+  }
   private var currentPlayerView: WeakReference<PlayerView>? = null
 
   var wasAutoPaused = false
@@ -102,8 +153,40 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private val progressHandler = Handler(Looper.getMainLooper())
   private var progressRunnable: Runnable? = null
 
+  /**
+   * Whether `onLoad` was already emitted for the source the player currently holds. The player
+   * returns to `STATE_READY` after every rebuffer and every seek, and `onLoad` must not follow
+   * it there: it is a once-per-source event, as on iOS and in v6.
+   */
+  private var loadReportedForSource = false
+
+  /**
+   * Whether `onReadyToDisplay` was already emitted for the current source. It describes the
+   * first frame of a source, so it comes once, and not again after a seek, a rebuffer or a new
+   * surface (fullscreen, picture-in-picture).
+   */
+  private var readyToDisplayReportedForSource = false
+
+  /**
+   * Whether the video renderer has drawn a frame of the current source. Media3 can draw it
+   * before `STATE_READY`, so it is kept until `onLoad` has gone out.
+   */
+  private var firstFrameRenderedForSource = false
+
+  /**
+   * Emits `onReadyToDisplay` once the source is loaded and its first frame is on screen. A
+   * source without video never draws a frame and never gets it, as on iOS, so a poster can
+   * stay up as artwork.
+   */
+  private fun reportReadyToDisplayIfDue() {
+    if (readyToDisplayReportedForSource || !loadReportedForSource || !firstFrameRenderedForSource) {
+      return
+    }
+    readyToDisplayReportedForSource = true
+    eventEmitter.onReadyToDisplay()
+  }
+
   // Listeners
-  private val audioFocusChangedListener = OnAudioFocusChangedListener()
   private val audioBecomingNoisyReceiver = AudioBecomingNoisyReceiver()
 
   // Service Connection
@@ -113,6 +196,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private var selectedExternalTrackIndex: Int? = null
   // The text track last reported by onTrackChange, null for none.
   private var emittedTextTrackId: String? = null
+  // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
+  private var isTextTrackDataShown = false
 
   // Video track (quality) selection state. The whole VideoTrack is kept, not just its id, so the
   // pick can be resolved again by resolution/bitrate after the track set changes and ids shift.
@@ -140,7 +225,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   private companion object {
-    const val PROGRESS_UPDATE_INTERVAL_MS = 250L
+    const val DEFAULT_PROGRESS_UPDATE_INTERVAL_MS = 250L
     const val AUDIO_SWITCH_ACK_TIMEOUT_MS = 300L
 
     /**
@@ -187,11 +272,35 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
+  // Last onPlaybackStateChange sent. ExoPlayer reports the same state through both
+  // onPlaybackStateChanged and onIsPlayingChanged (e.g. at the end of a clip); send changes only.
+  private var lastPlaybackState: Pair<Boolean, Boolean>? = null
+
+  private fun emitPlaybackStateIfChanged(isPlaying: Boolean, isBuffering: Boolean) {
+    val state = isPlaying to isBuffering
+    if (state == lastPlaybackState) return
+    lastPlaybackState = state
+    eventEmitter.onPlaybackStateChange(onPlaybackStateChangeData(isPlaying = isPlaying, isBuffering = isBuffering))
+  }
+
+  // What the last onVolumeChange carried. A write is reported by the setter (the player that
+  // initialize() replaces has no listener) and by onVolumeChanged; send changes only.
+  private var reportedVolume: Pair<Double, Boolean> = 1.0 to false
+
+  @MainThread
+  private fun emitVolumeChangeIfChanged() {
+    val current = volume to muted
+    if (current == reportedVolume) return
+    reportedVolume = current
+    eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
+  }
+
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
       userVolume = value
       player.volume = value.toFloat()
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -225,10 +334,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       } else {
         player.volume = userVolume.toFloat()
       }
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = player.volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -241,8 +347,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override var mixAudioMode: MixAudioMode = MixAudioMode.AUTO
     set(value) {
-      VideoManager.audioFocusManager.requestAudioFocusUpdate()
       field = value
+      VideoManager.audioFocusManager.requestAudioFocusUpdate()
     }
 
   // iOS only property
@@ -250,6 +356,37 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   // iOS only property - no-op on Android
   override var disableAudioSessionManagement: Boolean = false
+
+  // iOS only property - no-op on Android
+  override var usesExternalPlaybackWhileExternalScreenIsActive: Boolean = false
+
+  override var allowsExternalPlayback: Boolean = true
+
+  override var audioOutput: AudioOutput = AudioOutput.SPEAKER
+    set(value) {
+      field = value
+      runOnMainThread {
+        applyAudioOutput()
+        VideoManager.audioFocusManager.requestAudioOutputUpdate()
+      }
+    }
+
+  /**
+   * Routes this player's audio like a call (earpiece) or like media (speaker). The player is
+   * rebuilt in [initializePlayer], so this runs again there.
+   */
+  @MainThread
+  private fun applyAudioOutput() {
+    val attributes = if (audioOutput == AudioOutput.EARPIECE) {
+      AudioAttributes.Builder()
+        .setUsage(C.USAGE_VOICE_COMMUNICATION)
+        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+        .build()
+    } else {
+      AudioAttributes.DEFAULT
+    }
+    player.setAudioAttributes(attributes, false)
+  }
 
   override var playInBackground: Boolean = false
     get() = runOnMainThreadSync { field }
@@ -261,6 +398,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
   override var playWhenInactive: Boolean = false
+
+  // Read on the main thread by the progress runnable, written from JS.
+  @Volatile
+  private var progressUpdateIntervalMs: Long = DEFAULT_PROGRESS_UPDATE_INTERVAL_MS
+
+  override var progressUpdateInterval: Double
+    get() = progressUpdateIntervalMs.toDouble()
+    set(value) {
+      if (value.isNaN() || value.isInfinite() || value < 1.0) return
+      progressUpdateIntervalMs = value.toLong()
+    }
 
   override var isPlaying: Boolean by mainThreadProperty(
     get = { player.isPlaying == true }
@@ -441,7 +589,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       // AdsLoader.start() happens during prepare(). This ordering is mandatory.
       controller.attachPlayer(player)
 
-      player.setMediaSource(hybridSource.createMediaSource(controller.mediaSourceWrapper))
+      setMediaSource(hybridSource, hybridSource.createMediaSource(controller.mediaSourceWrapper))
       setAdState(VideoAdState.REQUESTING)
       player.prepare()
       armAdsWatchdog(generation, ads)
@@ -481,10 +629,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           // state. stop() first, because ExoPlayer implicitly re-prepares on setMediaSource
           // when it isn't already idle - which would render a content frame.
           player.stop()
-          player.setMediaSource(hybridSource.mediaSource)
+          setMediaSource(hybridSource)
         } else {
-          // Content was already allowed to play; keep it playing, just without ads.
-          player.setMediaSource(hybridSource.mediaSource)
+          // Content was already allowed to play; keep it playing, just without ads, from where
+          // it is (setMediaSource would otherwise restart it from the beginning).
+          player.setMediaSource(hybridSource.mediaSource, player.contentPosition)
           player.prepare()
         }
       }
@@ -654,7 +803,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         // stop() releases the AdsMediaSource (and the IMA AdTagLoader with it) before the
         // content source takes its place.
         player.stop()
-        player.setMediaSource(hybridSource.mediaSource)
+        setMediaSource(hybridSource)
         player.prepare()
       }
     }
@@ -678,22 +827,47 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
 
     // Create a LoadControl with the allocator
-    val loadControl = DefaultLoadControl.Builder()
-      .setAllocator(allocator!!)
-      .setBufferDurationsMs(
-        bufferConfig?.minBufferMs?.toInt() ?: DEFAULT_MIN_BUFFER_DURATION_MS, // minBufferMs
-        bufferConfig?.maxBufferMs?.toInt() ?: DEFAULT_MAX_BUFFER_DURATION_MS, // maxBufferMs
-        bufferConfig?.bufferForPlaybackMs?.toInt()
-          ?: DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS, // bufferForPlaybackMs
-        bufferConfig?.bufferForPlaybackAfterRebufferMs?.toInt()
-          ?: DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS // bufferForPlaybackAfterRebufferMs
+    val minBufferMs = bufferConfig?.minBufferMs?.toInt() ?: DEFAULT_MIN_BUFFER_DURATION_MS
+    val maxBufferMs = bufferConfig?.maxBufferMs?.toInt() ?: DEFAULT_MAX_BUFFER_DURATION_MS
+    val bufferForPlaybackMs = bufferConfig?.bufferForPlaybackMs?.toInt()
+      ?: DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS
+    val bufferForPlaybackAfterRebufferMs = bufferConfig?.bufferForPlaybackAfterRebufferMs?.toInt()
+      ?: DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS
+    val backBufferDurationMs = bufferConfig?.backBufferDurationMs?.toInt()
+      ?: DEFAULT_BACK_BUFFER_DURATION_MS
+    val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
+
+    val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {
+      DefaultLoadControl.Builder()
+        .setAllocator(allocator!!)
+        .setBufferDurationsMs(
+          minBufferMs,
+          maxBufferMs,
+          bufferForPlaybackMs,
+          bufferForPlaybackAfterRebufferMs
+        )
+        .setBackBuffer(
+          backBufferDurationMs,
+          false // retainBackBufferFromKeyframe
+        )
+        .build()
+    } else {
+      val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+      BufferingStrategyLoadControl(
+        bufferAllocator = allocator!!,
+        minBufferMs = minBufferMs,
+        maxBufferMs = maxBufferMs,
+        bufferForPlaybackMs = bufferForPlaybackMs,
+        bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
+        backBufferDurationMs = backBufferDurationMs,
+        strategy = bufferingStrategy,
+        maxHeapAllocationPercent = bufferConfig?.maxHeapAllocationPercent
+          ?: BufferingStrategyLoadControl.DEFAULT_MAX_HEAP_ALLOCATION_PERCENT,
+        minBufferMemoryReservePercent = bufferConfig?.minBufferMemoryReservePercent
+          ?: BufferingStrategyLoadControl.DEFAULT_MIN_BUFFER_MEMORY_RESERVE_PERCENT,
+        memoryClassMb = activityManager.memoryClass
       )
-      .setBackBuffer(
-        bufferConfig?.backBufferDurationMs?.toInt()
-          ?: DEFAULT_BACK_BUFFER_DURATION_MS, // backBufferDurationMs,
-        false // retainBackBufferFromKeyframe
-      )
-      .build()
+    }
 
     val renderersFactory = DefaultRenderersFactory(context)
       .forceEnableMediaCodecAsynchronousQueueing()
@@ -706,6 +880,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .setLooper(Looper.getMainLooper())
       .setRenderersFactory(renderersFactory)
       .build()
+    // loop, volume and rate set before initialize() live on the previous player
+    player.repeatMode = previousPlayer.repeatMode
+    player.volume = previousPlayer.volume
+    player.playbackParameters = previousPlayer.playbackParameters
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
     // doesn't report an error on this player.
@@ -713,23 +891,33 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     previousPlayer.removeListener(playerListener)
     previousPlayer.removeAnalyticsListener(analyticsListener)
     previousPlayer.release()
+    // A media session created before initialize() still holds the previous player
+    VideoPlaybackService.updateService(videoPlaybackServiceConnection)
 
     loadedWithSource = true
 
     applyVideoQualityConstraints()
+    applyAudioOutput()
 
     player.addListener(playerListener)
     player.addAnalyticsListener(analyticsListener)
-    player.setMediaSource(hybridSource.mediaSource)
+    // The volume was copied above, before the listener was added: send it if it was not reported yet.
+    emitVolumeChangeIfChanged()
+    setMediaSource(hybridSource)
     ensureNotReleased()
 
-    // Emit onLoadStart
+    emitLoadStart(hybridSource)
+    ensureNotReleased()
+    startProgressUpdates()
+  }
+
+  // A new source starts loading: reported the same way for the first source and for one set
+  // by replaceSourceAsync().
+  private fun emitLoadStart(hybridSource: HybridVideoPlayerSource) {
     val sourceType = if (hybridSource.uri.startsWith("http")) SourceType.NETWORK else SourceType.LOCAL
     eventEmitter.onLoadStart(onLoadStartData(sourceType = sourceType, source = hybridSource))
     ensureNotReleased()
     status = VideoPlayerStatus.LOADING
-    ensureNotReleased()
-    startProgressUpdates()
   }
 
   /**
@@ -763,21 +951,35 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .build()
   }
 
+  // Sets the source on the player, starting at `startPosition` (milliseconds) when it is given.
+  // `mediaSource` is the source's own one, or the ads-wrapped one built from it on activation.
+  private fun setMediaSource(
+    hybridSource: HybridVideoPlayerSource,
+    mediaSource: MediaSource = hybridSource.mediaSource
+  ) {
+    val startPositionMs = hybridSource.config.startPosition?.toLong() ?: 0L
+
+    if (startPositionMs > 0) {
+      player.setMediaSource(mediaSource, startPositionMs)
+    } else {
+      player.setMediaSource(mediaSource)
+    }
+  }
+
   private fun ensureNotReleased() {
     if (releaseStarted.get()) {
       throw PlayerError.Cancelled
     }
   }
 
-  override fun initialize(): Promise<Unit> {
-    return Promise.async {
-      return@async runOnMainThreadSync {
-        ensureNotReleased()
-        initializePlayer()
-        prepareUnlessAdsDeferred()
-        ensureNotReleased()
-      }
-    }
+  override fun initialize(): Promise<Unit> = startLoad { promise ->
+    ensureNotReleased()
+    // Before the player is rebuilt: the load in flight belongs to the player that goes away,
+    // which reports nothing more, also when building the new one throws.
+    beginPendingLoad(promise)
+    initializePlayer()
+    prepareUnlessAdsDeferred()
+    ensureNotReleased()
   }
 
   constructor(source: HybridVideoPlayerSource) : this() {
@@ -816,46 +1018,55 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     currentTime = time.coerceIn(0.0, duration)
   }
 
-  override fun replaceSourceAsync(source: Variant_NullType_HybridVideoPlayerSourceSpec?): Promise<Unit> {
-    return Promise.async {
-      val source = source?.asSecondOrNull()
-
-      if (source == null) {
+  override fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit> {
+    val newSource = source?.asFirstOrNull()
+      ?: return Promise.async {
+        // release() rejects the load in flight, if any.
         release()
-        return@async
       }
 
-      runOnMainThreadSync {
-        ensureNotReleased()
-        val hybridSource = source as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
-        val oldSource = this.source as? HybridVideoPlayerSource
-        oldSource?.sourceLoader?.cancel()
+    return startLoad { promise ->
+      ensureNotReleased()
+      val hybridSource = newSource as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
+      // Before initialize() the player is a placeholder: nothing is loading, and there is no
+      // listener to report the new source's load (initialize() will load it).
+      val loading = loadedWithSource
+      if (loading) beginPendingLoad(promise)
+      val oldSource = this.source as? HybridVideoPlayerSource
+      oldSource?.sourceLoader?.cancel()
 
-        // A new source means a new ad session: invalidate the old generation so any in-flight
-        // IMA callback/watchdog from the previous source can no longer touch state, and tear
-        // the previous ads loader down.
-        teardownAdsSessionForSourceChange()
+      // A new source means a new ad session: invalidate the old generation so any in-flight
+      // IMA callback/watchdog from the previous source can no longer touch state, and tear
+      // the previous ads loader down.
+      teardownAdsSessionForSourceChange()
 
-        this.source = source
-        // Audio selection state describes the old source: its default track id and any switch
-        // still waiting for onTracksChanged mean nothing for the new one.
-        defaultAudioTrackId = null
-        audioSwitchPending = false
-        audioSwitchFromId = null
-        progressHandler.removeCallbacks(audioSwitchAckRunnable)
+      this.source = newSource
+      // Audio selection state describes the old source: its default track id and any switch
+      // still waiting for onTracksChanged mean nothing for the new one.
+      defaultAudioTrackId = null
+      audioSwitchPending = false
+      audioSwitchFromId = null
+      progressHandler.removeCallbacks(audioSwitchAckRunnable)
 
-        if (shouldDeferPrepare) {
-          // ExoPlayer implicitly re-prepares on setMediaSource when it isn't idle. Force it
-          // idle first so the new, ad-gated source cannot render a content frame.
-          player.stop()
-        }
+      if (shouldDeferPrepare) {
+        // ExoPlayer implicitly re-prepares on setMediaSource when it isn't idle. Force it
+        // idle first so the new, ad-gated source cannot render a content frame.
+        player.stop()
+      }
 
-        player.setMediaSource(hybridSource.mediaSource)
-        ensureNotReleased()
+      setMediaSource(hybridSource)
+      ensureNotReleased()
 
-        prepareUnlessAdsDeferred()
+      // Before initialize() the player is a placeholder without listeners, and
+      // initializePlayer() reports the load start itself.
+      if (loadedWithSource) {
+        emitLoadStart(hybridSource)
         ensureNotReleased()
       }
+
+      prepareUnlessAdsDeferred()
+      ensureNotReleased()
+      if (!loading) promise.resolve(Unit)
     }
   }
 
@@ -884,22 +1095,21 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     resolvePendingActivationPromises()
   }
 
-  override fun preload(): Promise<Unit> {
-    return Promise.async {
-      runOnMainThreadSync {
-        ensureNotReleased()
-        if (!loadedWithSource) {
-          initializePlayer()
-        }
-
-        if (player.playbackState != Player.STATE_IDLE) {
-          return@runOnMainThreadSync
-        }
-
-        prepareUnlessAdsDeferred()
-        ensureNotReleased()
-      }
+  override fun preload(): Promise<Unit> = startLoad { promise ->
+    ensureNotReleased()
+    if (!loadedWithSource) {
+      initializePlayer()
     }
+
+    // Already loading or loaded: nothing to start, as on iOS.
+    if (player.playbackState != Player.STATE_IDLE) {
+      promise.resolve(Unit)
+      return@startLoad
+    }
+
+    beginPendingLoad(promise)
+    prepareUnlessAdsDeferred()
+    ensureNotReleased()
   }
 
   override fun release() {
@@ -917,6 +1127,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   @MainThread
   private fun completeRelease() {
+    cancelPendingLoad()
     VideoPlaybackService.updateService(videoPlaybackServiceConnection)
 
     try {
@@ -938,6 +1149,16 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
       player.removeListener(playerListener)
       player.removeAnalyticsListener(analyticsListener)
+      // Unbind the view before releasing. The released player stays in memory until JS
+      // collects this hybrid object, and its image renderer would keep the last PlayerView
+      // and with it the whole VideoView alive (about 40 views per player). A released player
+      // no longer processes the message that clears the image output, so it must go first.
+      // Only while the view still shows this player: a VideoView that has moved on to another
+      // player (a pool, a list, a swapped `player` prop) keeps that one.
+      currentPlayerView?.get()?.let { view ->
+        if (view.player === player) view.player = null
+      }
+      currentPlayerView = null
 
       // Media3's documented teardown order for an ad-enabled player, all on the main thread:
       // ImaAdsLoader.setPlayer(null) -> player.release() -> ImaAdsLoader.release().
@@ -948,7 +1169,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       applyAdState(VideoAdState.IDLE)
 
       // Clean Listeners
-      audioFocusChangedListener.removeEventEmitter()
       audioBecomingNoisyReceiver.removeEventEmitter()
 
       // Update status
@@ -972,6 +1192,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun dispose() {
     release()
+    // Nitro (>= 0.35.7) frees the C++ part here; required by @CallSuper.
+    super.dispose()
   }
 
   override fun close() {
@@ -984,6 +1206,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   @MainThread
   private fun emitOnLoad() {
+    // Once per source, like any load: STATE_READY comes again after every rebuffer.
+    if (loadReportedForSource) return
+    loadReportedForSource = true
+
     val generalVideoFormat = player.videoFormat
     val currentTracks = player.currentTracks
 
@@ -1052,7 +1278,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
               )
             )
           }
-          progressHandler.postDelayed(this, PROGRESS_UPDATE_INTERVAL_MS)
+          progressHandler.postDelayed(this, progressUpdateIntervalMs)
         }
       }
     }
@@ -1095,8 +1321,20 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   private val playerListener = object : Player.Listener {
+    override fun onRenderedFirstFrame() {
+      // Called for the first frame after the source, the surface or the renderer changes, so
+      // also after a seek or when the view moves to fullscreen; only the first one counts.
+      firstFrameRenderedForSource = true
+      reportReadyToDisplayIfDue()
+    }
+
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-      super.onTimelineChanged(timeline, reason)
+      // A media source was set (first source or replaceSourceAsync()): a new load begins.
+      if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+        loadReportedForSource = false
+        readyToDisplayReportedForSource = false
+        firstFrameRenderedForSource = false
+      }
       maybeResolveAdDecisionFromTimeline(timeline, reason)
     }
 
@@ -1104,17 +1342,26 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val isPlayingUpdate = player.isPlaying
       val isBufferingUpdate = playbackState == Player.STATE_BUFFERING
 
-      eventEmitter.onPlaybackStateChange(
-        onPlaybackStateChangeData(
-          isPlaying = isPlayingUpdate,
-          isBuffering = isBufferingUpdate
-        )
-      )
+      // The focus follows the source too: it is taken when a playing player starts loading and
+      // given up when playback ends or the player goes idle.
+      VideoManager.audioFocusManager.requestAudioFocusUpdate()
+
+      emitPlaybackStateIfChanged(isPlayingUpdate, isBufferingUpdate)
 
       when (playbackState) {
         Player.STATE_IDLE -> {
-          status = VideoPlayerStatus.IDLE
+          // ExoPlayer goes idle right after a failure: keep `error` until a source loads again.
+          if (player.playerError == null) {
+            status = VideoPlayerStatus.IDLE
+          }
+          // Stopped while the source was loading (a media session controller, the media stop
+          // key): nothing reports that load any more, so its promise must not stay pending.
+          settlePendingLoad()
           eventEmitter.onBuffer(false)
+          // Stopped or failed: the next prepare() loads the source again.
+          loadReportedForSource = false
+          readyToDisplayReportedForSource = false
+          firstFrameRenderedForSource = false
         }
         Player.STATE_BUFFERING -> {
           status = VideoPlayerStatus.LOADING
@@ -1132,15 +1379,19 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
             contentLoadPending = false
             emitOnLoad()
           }
+          settlePendingLoad()
           // If player becomes ready and is set to play, start progress updates
           if (player.playWhenReady) {
             startProgressUpdates()
           }
 
-          eventEmitter.onReadyToDisplay()
+          // After onLoad: the first frame may already be on screen, or comes later.
+          reportReadyToDisplayIfDue()
         }
         Player.STATE_ENDED -> {
-          status = VideoPlayerStatus.IDLE // Or a specific 'COMPLETED' status if you add one
+          // The source is still loaded at the end: it can be seeked and played again.
+          status = VideoPlayerStatus.READYTOPLAY
+          settlePendingLoad()
           eventEmitter.onEnd()
           eventEmitter.onBuffer(false)
           stopProgressUpdates()
@@ -1150,12 +1401,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
       super.onIsPlayingChanged(isPlaying)
-      eventEmitter.onPlaybackStateChange(
-        onPlaybackStateChangeData(
-          isPlaying = isPlaying,
-          isBuffering = player.playbackState == Player.STATE_BUFFERING
-        )
-      )
+      emitPlaybackStateIfChanged(isPlaying, player.playbackState == Player.STATE_BUFFERING)
       // Backstop for the (rare) case where the timeline said a pre-roll was scheduled but IMA
       // never reported the break - once real content is actually playing, the ad gate is open.
       if (isPlaying &&
@@ -1189,16 +1435,24 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
       // playWhenReady can change without isPlaying (pause while buffering), so refresh here too.
       VideoManager.refreshPictureInPictureParams()
+      // Request audio focus when the player is asked to play and release it on pause, so another
+      // app's playback pauses or ducks this player. Buffering keeps the focus.
+      VideoManager.audioFocusManager.requestAudioFocusUpdate()
     }
 
     override fun onPlayerError(error: PlaybackException) {
       // Emit onError only on the transition into ERROR, so one failure is reported once.
-      // Load promises reject instead and never set the error status here.
+      // An error thrown by a load method itself (an invalid source, a released player) rejects
+      // that method's promise instead and never sets the error status here.
       val wasError = status == VideoPlayerStatus.ERROR
       status = VideoPlayerStatus.ERROR
       if (!wasError) {
-        eventEmitter.onError(PlayerError.PlaybackFailed(error.errorCodeName, error.message).message!!)
+        val failure = PlayerError.PlaybackFailed(error.errorCodeName, error.message)
+        eventEmitter.onError(PlayerErrorEvent(failure.code, failure.detail))
       }
+      // The load is over; its promise resolves, because rejecting it would report the failure
+      // to onError a second time (from JS, see VideoPlayer.wrapLoad).
+      settlePendingLoad()
       stopProgressUpdates()
     }
 
@@ -1247,17 +1501,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
 
       VideoManager.audioFocusManager.requestAudioFocusUpdate()
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged()
     }
 
     override fun onCues(cueGroup: CueGroup) {
-      val texts = cueGroup.cues.mapNotNull { it.text?.toString() }
-      if (texts.isNotEmpty()) {
-        eventEmitter.onTextTrackDataChanged(texts.toTypedArray())
-      }
+      // One event per subtitle that appears, with its lines, and one `[]` when it goes away
+      // (same on iOS and the web). Media3 also sends empty cue groups while no subtitle is
+      // shown (seeks, track changes); only the first one after a subtitle is reported.
+      val texts = cueGroup.cues.mapNotNull { it.text?.toString() }.filter { it.isNotEmpty() }
+      if (texts.isEmpty() && !isTextTrackDataShown) return
+      isTextTrackDataShown = texts.isNotEmpty()
+      eventEmitter.onTextTrackDataChanged(texts.toTypedArray())
     }
 
     override fun onMetadata(metadata: Metadata) {

@@ -1,9 +1,12 @@
 import { Platform } from 'react-native';
 import type { VideoConfig } from 'react-native-video';
 import {
+  type SourceOptions,
+  defaultSourceOptions,
+} from '../types/videoSettings';
+import {
   enable as enableDRMPlugin,
   disable as disableDRMPlugin,
-  isEnabled as isDRMPluginEnabled,
 } from '@react-native-video/drm';
 
 const getDRMSource = (): VideoConfig => {
@@ -116,6 +119,25 @@ export const AD_TAGS: AdTag[] = [
 
 export type VideoType = 'hls' | 'mp4' | 'drm';
 
+/** The source options that are set, in the shape of the config. */
+const sourceOptionsConfig = (options: SourceOptions): Partial<VideoConfig> => {
+  const config: Partial<VideoConfig> = {};
+  if (options.shouldCache) config.shouldCache = true;
+  if (options.startPosition != null)
+    config.startPosition = options.startPosition;
+  if (options.cropStart != null) config.cropStart = options.cropStart;
+  if (options.cropEnd != null) config.cropEnd = options.cropEnd;
+  if (options.minLoadRetryCount != null)
+    config.minLoadRetryCount = options.minLoadRetryCount;
+  if (options.disableDisconnectError) config.disableDisconnectError = true;
+  if (options.type != null) config.type = options.type;
+  if (options.cmcd !== 'off') config.cmcd = { mode: options.cmcd };
+  if (options.bufferingStrategy !== 'default') {
+    config.bufferConfig = { bufferingStrategy: options.bufferingStrategy };
+  }
+  return config;
+};
+
 /**
  * `adTagUrl` is only passed when an ad format is picked in the Ads panel: the app opens
  * (and the Video Type buttons switch) without any ad session, so every ad test starts
@@ -123,18 +145,17 @@ export type VideoType = 'hls' | 'mp4' | 'drm';
  */
 export const getVideoSource = (
   type: VideoType,
+  options: SourceOptions = defaultSourceOptions,
   adTagUrl?: string
 ): VideoConfig => {
   if (type === 'drm') {
-    if (!isDRMPluginEnabled) {
-      enableDRMPlugin();
-    }
-    return getDRMSource();
+    // enable() and disable() do nothing when the plugin is already in that state. The
+    // exported isEnabled is read once at import, so it cannot tell which state that is.
+    enableDRMPlugin();
+    return { ...getDRMSource(), ...sourceOptionsConfig(options) };
   }
 
-  if (isDRMPluginEnabled) {
-    disableDRMPlugin();
-  }
+  disableDRMPlugin();
 
   const HLS = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
   const MP4 =
@@ -144,14 +165,17 @@ export const getVideoSource = (
     // autoActivate is left at its default (false): the Ads panel calls
     // activateAds()/deactivateAds() explicitly so its buttons have something to show.
     ...(adTagUrl ? { ads: { adTagUrl } } : {}),
-    externalSubtitles: [
-      {
-        label: 'External',
-        uri: 'https://gist.githubusercontent.com/samdutton/ca37f3adaf4e23679957b8083e061177/raw/e19399fbccbc069a2af4266e5120ae6bad62699a/sample.vtt',
-        language: 'en',
-        type: 'vtt',
-      },
-    ],
+    ...(options.externalSubtitles && {
+      externalSubtitles: [
+        {
+          label: 'External',
+          uri: 'https://gist.githubusercontent.com/samdutton/ca37f3adaf4e23679957b8083e061177/raw/e19399fbccbc069a2af4266e5120ae6bad62699a/sample.vtt',
+          language: 'en',
+          type: 'vtt',
+        },
+      ],
+    }),
+    ...sourceOptionsConfig(options),
     metadata: {
       title: 'Big Buck Bunny',
       artist: 'Blender Foundation',

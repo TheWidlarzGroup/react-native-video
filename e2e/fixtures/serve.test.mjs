@@ -46,10 +46,62 @@ test('serves a fixture with the right content type', async () => {
   expect(res.headers.get('content-type')).toBe('video/mp4');
 });
 
+test('serves a WebVTT subtitle file as text/vtt', async () => {
+  const res = await fetch(`${BASE}/subs-en.vtt`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('text/vtt');
+  expect((await res.text()).startsWith('WEBVTT')).toBe(true);
+});
+
+test('?delay=<ms> holds the response back, and only a whole number of milliseconds does', async () => {
+  const timed = async (query) => {
+    const started = Date.now();
+    const res = await fetch(`${BASE}/subs-en.vtt${query}`);
+    await res.arrayBuffer();
+    return { status: res.status, ms: Date.now() - started };
+  };
+  const delayed = await timed('?delay=400');
+  expect(delayed.status).toBe(200);
+  expect(delayed.ms).toBeGreaterThanOrEqual(390);
+  for (const query of ['', '?delay=abc', '?delay=-400', '?delay=1.5']) {
+    const plain = await timed(query);
+    expect(plain.status).toBe(200);
+    expect(plain.ms).toBeLessThan(390);
+  }
+});
+
 test('serves the HLS manifest from a subdirectory', async () => {
   const res = await fetch(`${BASE}/hls/index.m3u8`);
   expect(res.status).toBe(200);
   expect(res.headers.get('content-type')).toBe('application/vnd.apple.mpegurl');
+});
+
+test('a token cut off with /__go-offline loses the connection; other requests do not', async () => {
+  expect((await fetch(`${BASE}/short.mp4?token=t1`)).status).toBe(200);
+  expect((await fetch(`${BASE}/__go-offline?token=t1`)).status).toBe(200);
+  await expect(fetch(`${BASE}/short.mp4?token=t1`)).rejects.toThrow();
+  expect((await fetch(`${BASE}/short.mp4?token=t2`)).status).toBe(200);
+  expect((await fetch(`${BASE}/short.mp4`)).status).toBe(200);
+  expect((await fetch(`${BASE}/__go-offline`)).status).toBe(400);
+});
+
+test('serves a playlist without an extension as HLS, by its first bytes', async () => {
+  const res = await fetch(`${BASE}/hls-noext/stream`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('application/vnd.apple.mpegurl');
+});
+
+test('counts the requests of a token', async () => {
+  expect(await (await fetch(`${BASE}/__requests?token=c1`)).json()).toEqual({ count: 0 });
+  await fetch(`${BASE}/does-not-exist.mp4?token=c1`);
+  await fetch(`${BASE}/short.mp4?token=c1`);
+  await fetch(`${BASE}/short.mp4?token=c2`);
+  expect(await (await fetch(`${BASE}/__requests?token=c1`)).json()).toEqual({ count: 2 });
+  expect((await fetch(`${BASE}/__requests`)).status).toBe(400);
+});
+
+test('answers 503 under /__unavailable/', async () => {
+  expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
 });
 
 test('honours Range requests', async () => {
@@ -106,6 +158,69 @@ test('handles open-ended ranges correctly (bytes=N-)', async () => {
 });
 
 const openLinkUrl = (link) => `${BASE}/__open-link?url=${encodeURIComponent(link)}`;
+
+const elapsedMs = async (url, init) => {
+  const start = performance.now();
+  const res = await fetch(url, init);
+  await res.arrayBuffer();
+  return { res, ms: performance.now() - start };
+};
+
+test('?hold keeps a request waiting, then serves the file', async () => {
+  const { res, ms } = await elapsedMs(`${BASE}/short.mp4?hold=300`, {
+    headers: { Range: 'bytes=0-99' },
+  });
+  expect(res.status).toBe(206);
+  expect(ms).toBeGreaterThanOrEqual(290);
+});
+
+test('?hold with holdId holds every request of the id until one moment, then none', async () => {
+  const url = `${BASE}/short.mp4?hold=400&holdId=serve-test-1`;
+  // Two parallel requests (AVPlayer's range requests) end together, not one hold apart.
+  const [a, b] = await Promise.all([elapsedMs(url), elapsedMs(url, { headers: { Range: 'bytes=0-1' } })]);
+  expect(a.res.status).toBe(200);
+  expect(b.res.status).toBe(206);
+  for (const { ms } of [a, b]) {
+    expect(ms).toBeGreaterThanOrEqual(390);
+    expect(ms).toBeLessThan(700);
+  }
+  // After that moment the id is not held again.
+  expect((await elapsedMs(url)).ms).toBeLessThan(250);
+  // Another id waits again.
+  expect((await elapsedMs(`${BASE}/short.mp4?hold=300&holdId=serve-test-2`)).ms).toBeGreaterThanOrEqual(290);
+});
+
+test('?hold ignores a value that is not a positive number', async () => {
+  for (const hold of ['0', '-5', 'abc', '', 'NaN', '-Infinity']) {
+    const { res, ms } = await elapsedMs(`${BASE}/short.mp4?hold=${hold}`);
+    expect(res.status).toBe(200);
+    expect(ms).toBeLessThan(250);
+  }
+});
+
+test('?hold above the cap is still held (capped at MAX_HOLD_MS), not answered at once', async () => {
+  for (const hold of ['1e12', 'Infinity']) {
+    const controller = new AbortController();
+    let answered = false;
+    const pending = fetch(`${BASE}/short.mp4?hold=${hold}`, { signal: controller.signal }).then((res) => {
+      answered = true;
+      return res;
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(answered).toBe(false);
+    controller.abort();
+    await expect(pending).rejects.toThrow();
+  }
+});
+
+test('a held request whose client went away is dropped, and the server keeps serving', async () => {
+  const controller = new AbortController();
+  const pending = fetch(`${BASE}/short.mp4?hold=60000`, { signal: controller.signal });
+  await new Promise((r) => setTimeout(r, 50));
+  controller.abort();
+  await expect(pending).rejects.toThrow();
+  expect((await fetch(`${BASE}/short.mp4`, { method: 'HEAD' })).status).toBe(200);
+});
 
 test('/__open-link opens a scenario link on the simulator, retrying a failed attempt', async () => {
   const res = await fetch(openLinkUrl('rnvtest://scenario/mp4'), { method: 'POST' });

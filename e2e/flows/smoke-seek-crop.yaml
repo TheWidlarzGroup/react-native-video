@@ -1,0 +1,22 @@
+# Seeks on a cropped source (scenario mp4-seek-crop: cropStart 2000, cropEnd 5000, so the
+# clip is 3 s long and time counts from cropStart): seekTo(1), seekTo(100), seekBy(-10),
+# seekTo(Infinity). Past the end must stop at 3, before the start at 0, and onSeek must report
+# the same. Judged like smoke-seek-events.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-seek-crop
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-positions-ok"
+    timeout: 40000            # load, 1 s of playback, then 4 steps of 1.2 s
+- assertNotVisible:
+    id: "evt-seek-position-mismatch"
+- assertVisible:
+    id: "evt-seek-events-ok"

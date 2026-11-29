@@ -58,9 +58,22 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   var playerTimeControlStatusObserver: NSKeyValueObservation?
   var playerExternalPlaybackActiveObserver: NSKeyValueObservation?
   var playerVolumeObserver: NSKeyValueObservation?
+  var playerMutedObserver: NSKeyValueObservation?
   var playerTimedMetadataObserver: NSKeyValueObservation?
   var playerStatusObserver: NSKeyValueObservation?
   var playerProgressPeriodicObserver: Any?
+
+  /// The v7 default on iOS. Android uses 250 ms.
+  static let defaultProgressUpdateInterval: Double = 500
+
+  /// Time between two onProgress events, in milliseconds.
+  var progressUpdateInterval: Double = VideoPlayerObserver.defaultProgressUpdateInterval {
+    didSet {
+      guard progressUpdateInterval != oldValue, playerProgressPeriodicObserver != nil, let player else { return }
+      removeProgressObserver()
+      addProgressObserver(player: player)
+    }
+  }
 
   // Player item observers
   var playbackEndedObserver: NSObjectProtocol?
@@ -73,6 +86,9 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   
   var metadataOutput: AVPlayerItemMetadataOutput?
   var legibleOutput: AVPlayerItemLegibleOutput?
+  // The item the outputs were added to. By the time the observers are invalidated for an
+  // item change, `player.currentItem` is already the new item.
+  private weak var outputsItem: AVPlayerItem?
   
   init(delegate: HybridVideoPlayer) {
     self.delegate = delegate
@@ -125,13 +141,21 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
       guard let volume = change.newValue else { return }
       self?.delegate?.onVolumeChanged(volume: volume)
     }
+
+    // The native controls mute the player without the library's `muted` setter.
+    playerMutedObserver = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+      self?.delegate?.onVolumeChanged(volume: player.volume)
+    }
     
     playerStatusObserver = player.observe(\.status, options: [.new]) { [weak self] player, _ in
       self?.delegate?.onPlayerStatusChanged(status: player.status)
     }
     
-    // 500ms interval TODO: Make this configurable
-    let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+    addProgressObserver(player: player)
+  }
+
+  private func addProgressObserver(player: AVPlayer) {
+    let interval = CMTime(seconds: progressUpdateInterval / 1000, preferredTimescale: 600)
     playerProgressPeriodicObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
       guard let self, let player = self.player, let delegate = self.delegate else { return }
       // No progress without an attached item (for example while a pre-roll ad plays): the
@@ -141,6 +165,14 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
 
       delegate.onProgressUpdate(currentTime: time.seconds, bufferDuration: player.currentItem?.getbufferDuration() ?? 0)
     }
+  }
+
+  private func removeProgressObserver() {
+    // A time observer has to be removed from the player that created it
+    if let player = player, let periodicObserver = playerProgressPeriodicObserver {
+      player.removeTimeObserver(periodicObserver)
+    }
+    playerProgressPeriodicObserver = nil
   }
   
   private func initializePlayerItemObservers(player: AVPlayer, playerItem: AVPlayerItem) {
@@ -181,10 +213,16 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     let metadataOutput = AVPlayerItemMetadataOutput()
     playerItem.add(metadataOutput)
     metadataOutput.setDelegate(self, queue: .global(qos: .userInteractive))
-    
+    self.metadataOutput = metadataOutput
+
+    // Reports the subtitle text on screen (`onTextTrackDataChanged`). It does not take over
+    // rendering: the player keeps drawing the subtitles itself.
     let legibleOutput = AVPlayerItemLegibleOutput()
     playerItem.add(legibleOutput)
-    metadataOutput.setDelegate(self, queue: .global(qos: .userInteractive))
+    legibleOutput.setDelegate(self, queue: .main)
+    self.legibleOutput = legibleOutput
+
+    outputsItem = playerItem
   }
   
   func invalidatePlayerItemObservers() {
@@ -205,18 +243,21 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     clearBufferObservers()
     playerItemStatusObserver?.invalidate()
     playerItemStatusObserver = nil
-    // Remove outputs if needed
-    // (Assumes outputs are not shared between items)
-    if let playerItem = player?.currentItem {
-      if let metadataOutput = metadataOutput {
+    // Remove the outputs from the item they were added to, so a replaced source does not keep
+    // reporting through them.
+    metadataOutput?.setDelegate(nil, queue: nil)
+    legibleOutput?.setDelegate(nil, queue: nil)
+    if let playerItem = outputsItem {
+      if let metadataOutput, playerItem.outputs.contains(metadataOutput) {
         playerItem.remove(metadataOutput)
       }
-      if let legibleOutput = legibleOutput {
+      if let legibleOutput, playerItem.outputs.contains(legibleOutput) {
         playerItem.remove(legibleOutput)
       }
     }
     metadataOutput = nil
     legibleOutput = nil
+    outputsItem = nil
   }
   
   func invalidatePlayerObservers() {
@@ -233,6 +274,8 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     playerExternalPlaybackActiveObserver = nil
     playerVolumeObserver?.invalidate()
     playerVolumeObserver = nil
+    playerMutedObserver?.invalidate()
+    playerMutedObserver = nil
     playerStatusObserver?.invalidate()
     playerStatusObserver = nil
     // Remove periodic time observer from player
