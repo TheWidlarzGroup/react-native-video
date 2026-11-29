@@ -136,6 +136,14 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
+  'mp4-seek-events': fixture('short.mp4'),
+  'mp4-seek-edges': fixture('short.mp4'),
+  'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
+  'mp4-seek-before-load': fixture('short.mp4'),
+  // Held, so the seek lands while the player cannot know the duration yet. A local file
+  // reports its duration before onLoad on iOS, and the seek is then clamped already.
+  'mp4-seek-before-load-held': heldFixture('short.mp4', 2000),
+  'mp4-seek-newer-before-ready': heldFixture('short.mp4', 2000),
   'mp4-external-subs': {
     ...fixture('short.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],

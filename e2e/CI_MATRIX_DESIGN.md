@@ -53,8 +53,10 @@ RN 0.87 needed three changes, all in place:
    - `ios/view/paper/RCTVideoViewViewManager.m` — `<React/RCTEventDispatcher.h>`
    - `ios/view/fabric/RCTVideoViewComponentView.mm` — `<React/RCTFabricComponentsPlugins.h>`
 3. `react-native-nitro-modules` is `0.37.2` on the floor and in the 0.87 overlay, the same version
-   as the library. With 0.35.0 the app builds and launches, then red-screens with `Failed to
-   install Nitro: installJSIBindingsWithRuntime: was not called`.
+   as the library. RN 0.87 on iOS only calls `installJSIBindingsWithRuntime:callInvoker:`, which
+   Nitro has had since 0.36.2: with 0.35.0 the app builds and launches, then red-screens with
+   `Failed to install Nitro: installJSIBindingsWithRuntime: was not called`. RN 0.84 still falls
+   back to the method 0.35.0 has.
 
 Verified locally (Xcode 26.6): the full Maestro suite passes on RN 0.87.1 on an iOS 26.5
 simulator and an Android API 36 emulator, and on RN 0.77 on iOS with changes 1 and 2
@@ -96,6 +98,10 @@ per PR, so five simultaneous PRs still fit; a sixth queues only its iOS job, not
 gate. A symmetric 3×2 gate would consume 3 macOS jobs per PR and queue from the second PR
 onward. Orchestrator-level `concurrency` with `cancel-in-progress` frees the macOS slot
 immediately on a new push to a pull request.
+
+Draft pull requests take no Mac: the iOS leg and the Xcode 16.4 build start with "Ready for
+review" (Android runs on drafts too). To see iOS earlier, run the `e2e` workflow by hand on the
+branch; a fork has no branch here, so it has to be marked ready.
 
 Nightly stays within the macOS limit (4–5 macOS jobs, 5 at a time).
 `timeout-minutes` is measured from when a job starts on a runner, so a queued job gets its
