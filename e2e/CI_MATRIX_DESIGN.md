@@ -14,8 +14,8 @@ measured by regressions caught before merge, not by matrix size.
 
 ## Decisions (D8–D13)
 
-- **D8 — Three RN versions:** floor (0.77), middle (0.82), latest (0.87). Wide enough to
-  catch mid-range breaks, narrow enough to fit the macOS concurrency limit.
+- **D8 — Two RN versions:** floor (0.84) and latest (0.87). The floor is the library's
+  minimum React Native; a middle version comes back once the range is wider.
 - **D9 — Asymmetric gate.** Per PR: Android × every RN version, iOS × one RN version.
   Nightly: the full grid plus older OS versions. Rationale in "Why this is not a
   bottleneck" below.
@@ -33,9 +33,8 @@ measured by regressions caught before merge, not by matrix size.
 
 ## RN 0.87 support
 
-The version swap works: bun nests `test-app/node_modules/{react-native,react,
-react-native-nitro-modules}` while the root stays on 0.77 / nitro 0.35 for the library,
-and CocoaPods follows the nested copy. RNTA 5.4.9 declares `react-native: 0.76 - 0.87`, so
+The version swap works: bun nests `test-app/node_modules/{react-native,react}` while the root
+stays on 0.84 for the library, and CocoaPods follows the nested copy. RNTA 5.4.9 declares `react-native: 0.76 - 0.87`, so
 the pinned version (with the deep-link patch in `test-app/patches/`) covers the whole
 matrix.
 
@@ -56,39 +55,37 @@ RN 0.87 needed three changes, all in place:
 
    These files are gone since `VideoView` became a Nitro Hybrid View: nitrogen generates the
    component (`nitrogen/generated/ios/c++/views/`).
-3. `react-native-nitro-modules` is `0.37.2` in the 0.82 and 0.87 overlays, the same version
-   as the library and the floor. With 0.35.0 the app builds and launches on RN 0.82+, then
-   red-screens with `Failed to install Nitro: installJSIBindingsWithRuntime: was not called`.
+3. `react-native-nitro-modules` is `0.37.2` on the floor and in the 0.87 overlay, the same version
+   as the library. With 0.35.0 the app builds and launches, then red-screens with `Failed to
+   install Nitro: installJSIBindingsWithRuntime: was not called`.
 
 Verified locally (Xcode 26.6): the full Maestro suite passes on RN 0.87.1 on an iOS 26.5
 simulator and an Android API 36 emulator, and on RN 0.77 on iOS with changes 1 and 2
 applied. The library's generated files come from nitrogen 0.37.2, the version every
 variant runs, so the overlays only pin the runtime the root workspace already uses.
 
-RN 0.82 passes on Android in the PR gate; its iOS rows run in nightly only.
 
 ## Matrix
 
-### PR gate — 4 parallel jobs
+### PR gate — 3 parallel jobs
 
 | Job | Runner | RN | Device |
 |---|---|---|---|
-| `android (0.77) / maestro` | `ubuntu-latest` | 0.77 | API 36 |
-| `android (0.82) / maestro` | `ubuntu-latest` | 0.82 | API 36 |
+| `android (0.84) / maestro` | `ubuntu-latest` | 0.84 | API 36 |
 | `android (0.87) / maestro` | `ubuntu-latest` | 0.87 | API 36 |
 | `ios / maestro` | `macos-26` | 0.87 | iOS 26 |
 
-### Nightly — 15 coverage jobs, none blocking
+### Nightly — 10 coverage jobs, none blocking
 
-- Android: 3 RN × API 36 / 35 / 34 = 9 jobs on `ubuntu-latest`.
-- iOS: 3 RN × iOS 26 (`macos-26`) + 3 RN × iOS 18 (`macos-15`) = 6 jobs. `macos-26`
+- Android: 2 RN × API 36 / 35 / 34 = 6 jobs on `ubuntu-latest`.
+- iOS: 2 RN × iOS 26 (`macos-26`) + 2 RN × iOS 18 (`macos-15`) = 4 jobs. `macos-26`
   carries iOS 26 only; `macos-15` carries both iOS 18.x and 26.x.
 - Quarantine: when at least one flow is tagged `flaky`, one extra job per platform runs
   `--include-tags=flaky` at the floor RN version (Android API 36, iOS 26). Maestro refuses
   a tag filter that matches nothing, so the plan only schedules these legs when the tag
   is actually in use.
   Currently none: `smoke-status-order.yaml` (iOS sometimes never reported
-  `readyToPlay`, #5155) left quarantine with the fix, so nightly runs 15 jobs.
+  `readyToPlay`, #5155) left quarantine with the fix, so nightly runs 10 jobs.
   `scripts/e2e/matrix-plan.test.mjs` lists every quarantined flow with its issue and
   fails when the two drift.
 
@@ -103,9 +100,9 @@ gate. A symmetric 3×2 gate would consume 3 macOS jobs per PR and queue from the
 onward. Orchestrator-level `concurrency` with `cancel-in-progress` frees the macOS slot
 immediately on a new push to a pull request.
 
-Nightly exceeds the macOS limit (6–7 macOS jobs, 5 at a time) and runs in two waves.
-`timeout-minutes` is measured from when a job starts on a runner, so the second wave gets
-its own full budget; worst case is about two hours, which is acceptable overnight.
+Nightly stays within the macOS limit (4–5 macOS jobs, 5 at a time).
+`timeout-minutes` is measured from when a job starts on a runner, so a queued job gets its
+own full budget; worst case is about two hours, which is acceptable overnight.
 `cancel-in-progress: false` queues a run that spills into the next trigger rather than
 overlapping it.
 
@@ -114,12 +111,11 @@ overlapping it.
 ```
 e2e/rn-matrix/
   README.md
-  0.82/  overlay.json  bun.lock
   0.87/  overlay.json  bun.lock
 scripts/e2e/use-rn-version.mjs
 ```
 
-The floor has no directory: `test-app/package.json` in the repo **is** the 0.77 variant and
+The floor has no directory: `test-app/package.json` in the repo **is** the 0.84 variant and
 the root `bun.lock` is its lockfile. The default state of the repo is therefore always a
 working test app.
 
@@ -244,9 +240,6 @@ depend on `@react-native-video/drm`, and `example/` is not built in CI. Adding t
 
 ## Open risks
 
-- **RN 0.82 on iOS is unverified.** It may need its own fixes, discovered when the nightly
-  row first runs.
-- **Nitro 0.35-generated code against a 0.37 runtime is observed to work, not guaranteed.**
 - **API 36 emulator images on GitHub runners are assumed available and KVM-accelerated.**
   If boot times prove unstable, the PR Android device drops to API 35.
 - **Nightly issues need a human owner,** or a deduplicated issue simply stays open forever.

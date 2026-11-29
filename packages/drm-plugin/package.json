@@ -66,15 +66,15 @@
   },
   "devDependencies": {
     "@react-native/babel-preset": "0.79.2",
-    "@types/react": "^18.3.0",
+    "@types/react": "^19.2.0",
     "del-cli": "^5.1.0",
     "eslint": "^8.51.0",
     "eslint-config-prettier": "9.0.0",
     "eslint-plugin-prettier": "^5.0.1",
     "nitrogen": "0.37.2",
     "prettier": "^3.0.3",
-    "react": "18.3.1",
-    "react-native": "^0.77.0",
+    "react": "19.2.3",
+    "react-native": "^0.84.0",
     "react-native-builder-bob": "^0.40.13",
     "react-native-nitro-modules": "0.37.2",
     "typescript": "^5.8.3",
@@ -82,7 +82,7 @@
   },
   "peerDependencies": {
     "react": "*",
-    "react-native": "*",
+    "react-native": ">=0.84.0",
     "react-native-video": ">=7.0.0-alpha.3",
     "react-native-nitro-modules": ">=0.37.2"
   },
