@@ -129,6 +129,5 @@ final class HybridReactNativeVideoView: HybridReactNativeVideoViewSpec {
     willExitFullscreen = nil
     willEnterPictureInPicture = nil
     willExitPictureInPicture = nil
-    view.viewWasDropped()
   }
 }

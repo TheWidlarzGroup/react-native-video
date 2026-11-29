@@ -190,13 +190,13 @@ import UIKit
     return true
   }
 
-  /// React dropped the view. JS can hold the Hybrid View, and with it this view, until its garbage
-  /// collector runs, so the clean-up in `deinit` is done here.
-  func viewWasDropped() {
-    // In the next turn: React takes the view out of the hierarchy after this call, and
-    // `willMove(toSuperview:)` needs the controller to leave fullscreen.
+  /// The view left the hierarchy. JS can hold the Hybrid View, and with it this view, until its
+  /// garbage collector runs, so the clean-up in `deinit` is done here.
+  private func letGoOfPlayerViewController() {
+    // Not from `onDropView()`: the component view may be released only after the next turn, and
+    // leaving fullscreen (`exitFullscreenBeforeUnmount()`) needs the controller until then.
     DispatchQueue.main.async { [weak self] in
-      guard let self, self.detachPlayerViewController() else { return }
+      guard let self, self.superview == nil, self.detachPlayerViewController() else { return }
       VideoManager.shared.unregister(view: self)
       self.currentItemObservation = nil
       self.observer?.removePlayerViewControllerObservers()
@@ -318,7 +318,10 @@ import UIKit
         !VideoManager.shared.isShown(player, outside: self) {
         player.player.preventsDisplaySleepDuringVideoPlayback = false
       }
+
+      letGoOfPlayerViewController()
     } else {
+      VideoManager.shared.register(view: self)
       PluginsRegistry.shared.notifyVideoViewCreated(view: self)
 
       // We want to restore keepScreenAwake after component remount
