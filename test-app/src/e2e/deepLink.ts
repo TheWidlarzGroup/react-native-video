@@ -4,6 +4,7 @@ export const SCENARIO_NAMES = [
   'mp4-preload', // same clip, started with preload() instead of initialize()+play()
   'mp4-release-mid-playback', // same clip; replaceSourceAsync(null) once progress > 2 s
   'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load
+  'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
@@ -17,6 +18,9 @@ export const SCENARIO_NAMES = [
   'hls',
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
+  'error-404-loader', // the same missing source, with VideoView's renderLoader
+  'error-404-loader-retry', // the same, then replaceSourceAsync() with the mp4 after onError
+  'error-404-loader-late', // the same, with the VideoView mounted only after onError
   'error-503-retry', // a source that answers 503, with minLoadRetryCount: 1 and a request counter
   'error-503-retry-offline', // the same with disableDisconnectError: a 503 is not a lost connection
   'broken-manifest',
@@ -25,6 +29,18 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
+  'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
+  // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
+  'hls-subtitles-late-view', // VideoView mounted only 5 s after play()
+  'hls-subtitles-bg', // playInBackground and showNotificationControls on before the load
+  'hls-subtitles-controls', // native controls shown
+  'hls-subtitles-example', // all of the above, plus picture in picture props, as in example
+  'hls-subtitles-de', // the subtitle rendition in German, not the device language
+  'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
+  'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
+  'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
+  'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
