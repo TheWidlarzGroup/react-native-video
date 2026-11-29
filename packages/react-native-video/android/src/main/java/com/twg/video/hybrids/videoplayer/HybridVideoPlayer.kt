@@ -90,8 +90,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   /**
    * The promise of the load in flight (`initialize()`, `preload()`, `replaceSourceAsync()`),
-   * main thread only. It resolves once that source has loaded (`onLoad`), and also when it ends
-   * or fails first: a failure is reported once, through `onError`, as before. A newer load or
+   * main thread only. It resolves once that source has loaded (`onLoad`), and also when it ends,
+   * fails or is stopped first: a failure is reported once, through `onError`, as before. A newer load or
    * `release()` that comes first rejects it with `player/cancelled`, as on iOS, so a superseded
    * load does not report success.
    */
@@ -517,8 +517,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun initialize(): Promise<Unit> = startLoad { promise ->
     ensureNotReleased()
-    initializePlayer()
+    // Before the player is rebuilt: the load in flight belongs to the player that goes away,
+    // which reports nothing more, also when building the new one throws.
     beginPendingLoad(promise)
+    initializePlayer()
     player.prepare()
     ensureNotReleased()
   }
@@ -777,6 +779,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           if (player.playerError == null) {
             status = VideoPlayerStatus.IDLE
           }
+          // Stopped while the source was loading (a media session controller, the media stop
+          // key): nothing reports that load any more, so its promise must not stay pending.
+          settlePendingLoad()
           eventEmitter.onBuffer(false)
           // Stopped or failed: the next prepare() loads the source again.
           loadReportedForSource = false
