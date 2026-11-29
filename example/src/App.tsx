@@ -235,12 +235,14 @@ const VideoDemo = () => {
     [addEvent]
   );
 
-  const player = useVideoPlayer(
-    getVideoSource(defaultSettings.videoType),
-    (_player) => {
-      player.seekTo(1);
-    }
+  // Built once: getVideoSource() also switches the DRM plugin, and a call on every render
+  // switched it off again right after the DRM source had switched it on.
+  const [initialSource] = React.useState(() =>
+    getVideoSource(defaultSettings.videoType)
   );
+  const player = useVideoPlayer(initialSource, (_player) => {
+    player.seekTo(1);
+  });
 
   useEvent(player, 'onEnd', handlePlayerEnd);
   useEvent(player, 'onLoad', handlePlayerLoad);
