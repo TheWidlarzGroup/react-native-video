@@ -53,6 +53,12 @@ export const MARKER_IDS = [
   'evt-loader-hidden',
   'evt-loader-before-load', // the loader was up before onLoad and before any progress
   'evt-loader-held', // it stayed up for at least LOADER_HELD_MIN_MS of the held load
+  // error-404-loader-retry (#5321): the loader went away after onError, mounted again for
+  // the next load, and went away again once that load showed its video.
+  'evt-loader-back',
+  'evt-loader-back-hidden',
+  // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
+  'evt-late-view-mounted',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -115,6 +121,14 @@ export const MARKER_IDS = [
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
   'evt-fullscreen-turned-portrait', // ...and later portrait while still in fullscreen (lock lost)
   'evt-portrait-after-exit', // portrait again once fullscreen closed (the app's own setting back)
+  // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
+  'evt-text-track-en', // onTrackChange reported the English subtitle selected
+  'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
+  'evt-default-text-track-dropped', // ...or no longer the default's language then
+  'evt-text-track-report-matches', // ...and the last onTrackChange said the same
+  'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
+  'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
+  'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -143,6 +157,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
@@ -177,10 +192,28 @@ export type PlayerEvent =
       type: 'onAudioTrackChange';
       tracks: readonly { language?: string; selected: boolean }[];
     }
+  // onTrackChange: the selected text track's language, null when none is selected.
+  | { type: 'onTrackChange'; language: string | null }
+  // hls-subtitles: player.selectedTrack read TEXT_TRACK_CHECK_MS after play() (the drop
+  // #5302 fixes came without an onTrackChange, so it is read, not listened for).
+  // `expected`: the language the scenario's manifest marks DEFAULT=YES (SUBTITLE_LANGUAGE
+  // when absent); `label`: the selected track's label, logged to tell renditions apart.
+  | {
+      type: 'textTrackAfterPlay';
+      language: string | null;
+      expected?: string;
+      label?: string | null;
+    }
   | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' };
 
+// The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
+export const SUBTITLE_LANGUAGE = 'en';
+export const FIRST_CUE_TEXT = 'Subtitle cue one';
+// How long after play() hls-subtitles reads selectedTrack: AVFoundation dropped the
+// default within about 0.5 s of playback starting (W121).
+export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
 export const PROGRESS_MARKER_SECONDS = 2;
@@ -241,6 +274,10 @@ type State = {
   loadCount: number;
   // When the loader element mounted, or null while it is not up.
   loaderShownAt: number | null;
+  // A loader went away after an onError: the next one to mount is back for a new load.
+  loaderGoneAfterError: boolean;
+  // The loader that is up is such a loader.
+  loaderBack: boolean;
   // Status order: only the first readyToPlay is judged against an earlier loading.
   loadingSeen: boolean;
   readySeen: boolean;
@@ -248,6 +285,8 @@ type State = {
   // replacement loading/ending (before #5268, Android re-emitted onLoad on every re-buffer,
   // seek and replay).
   replaceRequested: boolean;
+  // The language of the last onTrackChange (null: none; undefined: no event yet).
+  lastTrackLanguage: string | null | undefined;
   // onLoadStart events since that request.
   replacementLoadStarts: number;
   // The next onProgress tells where the replacement source started (see onLoad).
@@ -284,9 +323,12 @@ const initialState = (): State => ({
   lastProgress: null,
   loadCount: 0,
   loaderShownAt: null,
+  loaderGoneAfterError: false,
+  loaderBack: false,
   loadingSeen: false,
   readySeen: false,
   replaceRequested: false,
+  lastTrackLanguage: undefined,
   replacementLoadStarts: 0,
   reloadPending: false,
   lastBuffering: null,
@@ -471,6 +513,10 @@ function apply(event: PlayerEvent) {
       if (event.shown) {
         mark('evt-loader-shown');
         state.loaderShownAt = event.at;
+        // Only after it went away: an onError that comes just before the first loader
+        // mounts says nothing about the loader coming back.
+        state.loaderBack = state.loaderGoneAfterError;
+        if (state.loaderBack) mark('evt-loader-back');
         // Android reports progress at 0 s while the source is still loading, so only
         // progress past the start says that playback began before the loader appeared.
         const playbackMoved =
@@ -489,10 +535,18 @@ function apply(event: PlayerEvent) {
       const shownMs = event.at - state.loaderShownAt;
       state.loaderShownAt = null;
       mark('evt-loader-hidden');
+      if (state.loaderBack) mark('evt-loader-back-hidden');
+      state.loaderBack = false;
+      if (state.errorCount > 0) state.loaderGoneAfterError = true;
       if (shownMs >= LOADER_HELD_MIN_MS) mark('evt-loader-held');
       append(`loader hidden after ${shownMs} ms`);
       return;
     }
+
+    case 'lateViewMounted':
+      mark('evt-late-view-mounted');
+      append('view mounted after the failure');
+      return;
 
     case 'windowOrientation':
       if (event.fullscreen && event.landscape) mark('evt-fullscreen-landscape');
@@ -699,7 +753,43 @@ function apply(event: PlayerEvent) {
       return;
     }
 
+    case 'onTrackChange':
+      state.lastTrackLanguage = event.language;
+      if (event.language?.startsWith(SUBTITLE_LANGUAGE))
+        mark('evt-text-track-en');
+      append(`onTrackChange ${event.language ?? 'none'}`);
+      return;
+
+    case 'textTrackAfterPlay':
+      // What onTrackChange last said against what is selected now: a selection AVFoundation
+      // dropped without telling (W121) shows up as a mismatch.
+      mark(
+        (state.lastTrackLanguage ?? null) === event.language
+          ? 'evt-text-track-report-matches'
+          : 'evt-text-track-report-mismatch'
+      );
+      if (
+        event.expected === 'none'
+          ? event.language === null
+          : event.language?.startsWith(event.expected ?? SUBTITLE_LANGUAGE)
+      ) {
+        mark('evt-default-text-track-kept');
+      } else {
+        mark('evt-default-text-track-dropped');
+      }
+      append(
+        `textTrackAfterPlay ${event.language ?? 'none'}${event.label ? ` (${event.label})` : ''}`
+      );
+      return;
+
     case 'onTextTrackDataChanged': {
+      // Both readings of the same event: text shown / cleared (subtitles), and any text or
+      // the first cue's text (hls-subtitles-text).
+      const texts = event.texts.filter((text) => text.trim() !== '');
+      if (texts.length > 0) mark('evt-text-track-data');
+      if (texts.some((text) => text.includes(FIRST_CUE_TEXT))) {
+        mark('evt-text-track-data-first-cue');
+      }
       if (event.texts.length > 0) {
         mark('evt-text-shown');
       } else if (state.textShown !== true) {
