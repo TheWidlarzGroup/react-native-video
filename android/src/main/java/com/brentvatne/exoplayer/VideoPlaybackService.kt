@@ -247,11 +247,19 @@ class VideoPlaybackService : MediaSessionService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            // The system restarts this sticky service with a null intent after the process was
+            // killed (#5086). There is no player to show, and Android 12+ does not allow
+            // startForeground() from the background.
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForeground(PLACEHOLDER_NOTIFICATION_ID, createPlaceholderNotification())
         }
 
-        intent?.let {
+        intent.let {
             val playerId = it.getIntExtra("PLAYER_ID", -1)
             val actionCommand = it.getStringExtra("ACTION")
 
