@@ -1146,7 +1146,10 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 if let playerViewController = _playerViewController {
                     if _controls {
                         // prevents crash https://github.com/TheWidlarzGroup/react-native-video/issues/3040
-                        self._playerViewController?.removeFromParent()
+                        playerViewController.removeFromParent()
+                        // The view goes too: while it stays in the view tree of the controller that presents it,
+                        // the responder chain is a loop and UIKit recurses until the stack overflows (#3671).
+                        playerViewController.view.removeFromSuperview()
                     }
 
                     viewController.present(playerViewController, animated: true, completion: { [weak self] in
