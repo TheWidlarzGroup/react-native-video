@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {
+  AirPlayButton,
   type ControlsStyles,
   type VideoConfig,
   type VideoLoaderProps,
@@ -362,6 +363,7 @@ const VideoDemo = () => {
             size="large"
           />
           <ControlButton icon="⏩" onPress={() => player.seekBy(10)} />
+          <AirPlayButton tintColor="#007aff" />
         </View>
         <Text style={styles.subSectionTitle}>Video Type</Text>
         <View style={styles.buttonGroup}>
