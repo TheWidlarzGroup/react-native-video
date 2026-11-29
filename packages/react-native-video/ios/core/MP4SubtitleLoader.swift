@@ -120,8 +120,7 @@ final class MP4SubtitleLoader: NSObject {
         start = data
         return
       }
-      guard let (data, response) = await Self.request(url, headers, from: 0, to: Self.chunk - 1),
-        response.statusCode == 206,
+      guard let (data, response) = await Self.firstBytes(url, headers, from: 0, to: Self.chunk - 1),
         let total = response.value(forHTTPHeaderField: "Content-Range")?
           .components(separatedBy: "/").last,
         let totalLength = Int64(total)
@@ -166,8 +165,10 @@ final class MP4SubtitleLoader: NSObject {
         else { return nil }
         data = try? handle.read(upToCount: Int(count))
       } else {
-        let answer = await Self.request(url, headers, from: offset, to: end - 1)
-        data = answer?.1.statusCode == 206 ? answer?.0 : nil
+        // The server has answered with a range before, so it does not send the whole file
+        let request = MP4SubtitleLoader.rangeRequest(url, headers, from: offset, to: end - 1)
+        let answer = try? await URLSession.shared.data(for: request)
+        data = (answer?.1 as? HTTPURLResponse)?.statusCode == 206 ? answer?.0 : nil
       }
       return data.flatMap { Int64($0.count) == count ? $0 : nil }
     }
@@ -182,7 +183,7 @@ final class MP4SubtitleLoader: NSObject {
       return data
     }
 
-    private static func request(
+    private static func firstBytes(
       _ url: URL, _ headers: [String: String], from: Int64, to: Int64
     ) async -> (Data, HTTPURLResponse)? {
       let request = MP4SubtitleLoader.rangeRequest(url, headers, from: from, to: to)
