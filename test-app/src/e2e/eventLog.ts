@@ -526,6 +526,8 @@ export const BG_HELD_MAX_SECONDS = 0.5;
 // ...or back by at most one keyframe interval of the fixture (2 s). iOS 26 rebuilds its
 // pipeline while the app is suspended and puts a paused player on the keyframe before it.
 export const BG_HELD_MAX_BACK_SECONDS = 2;
+// ...and while it plays on, a step back by more than this is a loop pass, not a correction.
+export const BG_LOOP_STEP_BACK_SECONDS = FIXTURE_DURATION_SECONDS / 2;
 // mp4-seek-events: how far an onSeek value or a position may be from the expected time.
 export const SEEK_CHECK_TOLERANCE_SECONDS = 0.3;
 
@@ -593,7 +595,14 @@ type State = {
   pausedSinceUnmount: boolean;
   remountPending: boolean;
   // mp4-bg-*: the moment and position when the app went to the background.
-  background: { at: number; currentTime: number; endCount: number } | null;
+  // `last` and `played` follow its position while it is away.
+  background: {
+    at: number;
+    currentTime: number;
+    endCount: number;
+    last: number;
+    played: number;
+  } | null;
   // mp4-bg-*: the stretches in which the player was stopped; `to` is null while one lasts.
   stops: readonly { from: number; to: number | null }[];
   // mp4-seek-events: steps seen and how many matched.
@@ -691,6 +700,19 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
+// mp4-bg-*: adds what played since the last position seen while the app is away. A step back
+// by more than half the clip is a loop pass; a shorter one is not playback.
+function followBackground(position: number) {
+  const background = state.background;
+  if (background === null) return;
+  const step = position - background.last;
+  if (step >= 0) background.played += step;
+  else if (step < -BG_LOOP_STEP_BACK_SECONDS) {
+    background.played += step + FIXTURE_DURATION_SECONDS;
+  }
+  background.last = position;
+}
+
 function mark(id: MarkerId) {
   if (!state.markers.has(id)) {
     state.markers = new Set(state.markers).add(id);
@@ -775,6 +797,7 @@ function apply(event: PlayerEvent) {
     case 'onProgress': {
       mark('evt-onProgress');
       const t = event.currentTime;
+      followBackground(t);
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
       // Only in a scenario that read its properties after initialize() (propsRead): there
@@ -1482,6 +1505,8 @@ function apply(event: PlayerEvent) {
             at: event.at,
             currentTime: event.currentTime,
             endCount: state.endCount,
+            last: event.currentTime,
+            played: 0,
           };
         }
         if (!event.isPlaying) startStop(event.at);
@@ -1492,7 +1517,13 @@ function apply(event: PlayerEvent) {
         // the leave, or one wrap when the position went back before onEnd arrived.
         const ends = state.endCount - state.background.endCount;
         const wraps = Math.max(ends, advanced < 0 ? 1 : 0);
-        const played = advanced + wraps * FIXTURE_DURATION_SECONDS;
+        followBackground(event.currentTime);
+        // Android sends no onEnd for a loop pass, so the two positions alone lose a whole
+        // pass once the app is away for longer than the clip: take what onProgress showed.
+        const played = Math.max(
+          advanced + wraps * FIXTURE_DURATION_SECONDS,
+          state.background.played
+        );
         const left = state.background.at;
         const stopped =
           state.stops.reduce((sum, { from, to }) => {

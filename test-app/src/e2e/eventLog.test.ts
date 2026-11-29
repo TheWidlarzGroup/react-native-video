@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import {
+  BG_LOOP_STEP_BACK_SECONDS,
   eventLog,
   LOOP_WRAP_FROM_SECONDS,
   LOOP_WRAP_TO_SECONDS,
@@ -2089,6 +2090,76 @@ describe('background and back', () => {
       }
     );
     expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  // The flow is away for about 10 s and the clip is 8 s: the positions at the two ends alone
+  // lose a pass, and Android sends no onEnd for it.
+  const away = (positions: number[]): PlayerEvent[] => [
+    {
+      type: 'appState',
+      state: 'background',
+      at: 0,
+      currentTime: 3,
+      isPlaying: true,
+    },
+    ...positions.map(
+      (currentTime): PlayerEvent => ({
+        type: 'onProgress',
+        currentTime,
+        bufferDuration: 0,
+      })
+    ),
+    {
+      type: 'appState',
+      state: 'active',
+      at: 10_000,
+      currentTime: positions[positions.length - 1] ?? 3,
+      isPlaying: true,
+    },
+  ];
+
+  test('a loop pass longer than the clip without onEnd kept playing', () => {
+    feed(...away([4, 5, 6, 7, 7.8, 0.3, 1, 2, 3, 4, 5]));
+    expect(markers()).toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a player that reports playing but stays where it was did not', () => {
+    feed(...away([3, 3, 3]));
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('steps back by half the clip or less are not playback', () => {
+    const back = 3 + BG_LOOP_STEP_BACK_SECONDS;
+    feed(...away([4, 3, 4, 3, 4, 3]));
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+    eventLog.reset();
+    // Exactly the limit: 4 s forward count, the step back does not.
+    feed(...away([back, 3]));
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a step back by just over half the clip is a loop pass', () => {
+    // 4.1 s forward and 8 - 4.1 s of the pass: 8 of the 10 s.
+    feed(...away([3 + BG_LOOP_STEP_BACK_SECONDS + 0.1, 3]));
+    expect(markers()).toContain('evt-bg-kept-playing');
+  });
+
+  test('a pass whose first position after the wrap is late still counts', () => {
+    feed(...away([5.9, 1.4, 3.2]));
+    expect(markers()).toContain('evt-bg-kept-playing');
+  });
+
+  test('a player paused in the background, with no progress, is not playing', () => {
+    const [left, back] = away([]) as [PlayerEvent, PlayerEvent];
+    feed(
+      left,
+      { type: 'backgroundPlayback', isPlaying: false, at: 50 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 9900 },
+      back
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
   });
 
   test('a player stopped while away and back where it was is paused', () => {
