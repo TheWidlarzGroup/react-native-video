@@ -28,6 +28,14 @@ runs:
         frozen: 'true'
         cache: ${{ runner.os == 'macOS' && 'false' || 'true' }}
 
+    # react-native-test-app keeps the autolinking config in node_modules/.cache, keyed by
+    # test-app/package.json and the lockfile, not by the library it describes. Restored with
+    # node_modules from a run where the library was autolinked differently (another codegen
+    # name), it makes the Android build look for a codegen target that does not exist.
+    - name: Drop the cached autolinking config
+      run: rm -rf test-app/node_modules/.cache/rnx-kit
+      shell: bash
+
     # Fail before any native build if the install did not yield the requested version.
     - name: Verify resolved React Native version
       working-directory: test-app
