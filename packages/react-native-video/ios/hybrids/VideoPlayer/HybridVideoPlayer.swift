@@ -233,14 +233,30 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let previous = try? sourceLoader.commit(context.token, update: { () -> VideoPlayerStatus in
       let previous = storedStatus
       storedStatus = .error
+      storedPlayerItem = nil
       return previous
     }) else { return PlayerError.cancelled.error() }
+    dropItemOfPreviousSource(context)
     guard previous != .error else { return videoError }
     _eventEmitter?.onStatusChange(.error)
     if emitOnError {
       _eventEmitter?.onError(PlayerErrorEvent(videoError))
     }
     return videoError
+  }
+
+  /// After a replacement that failed before its item existed, the player still has the item
+  /// of the previous source. It must not play on: its progress would take the status back
+  /// to ready, and a later `initialize()` or `preload()` would find an item and load nothing.
+  private func dropItemOfPreviousSource(_ context: LoadContext) {
+    DispatchQueue.main.async { [weak self] in
+      // A newer load installs its own item, on this thread too.
+      guard let self, self.sourceLoader.isCurrent(context.token),
+        self.playerItem == nil, self.player.currentItem != nil
+      else { return }
+      self.player.replaceCurrentItem(with: nil)
+      self._eventEmitter?.onPlaybackStateChange(.init(isPlaying: false, isBuffering: false))
+    }
   }
 
   var isReleased: Bool { sourceLoader.isClosed }

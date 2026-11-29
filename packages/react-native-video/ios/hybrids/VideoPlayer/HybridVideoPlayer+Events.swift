@@ -67,7 +67,13 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   /// A failed item can still fire buffer callbacks. They must not move the status out of
   /// `.error`, or the next failure callback would report the same failure again.
   private var hasFailed: Bool {
-    player.status == .failed || playerItem?.status == .failed
+    player.status == .failed || playerItem?.status == .failed || hasFailedWithoutItem
+  }
+
+  /// The load failed before its item existed. `play()` makes AVPlayer wait for an item, and
+  /// nothing is coming: the status stays `.error` until a source is loaded again.
+  private var hasFailedWithoutItem: Bool {
+    status == .error && playerItem == nil
   }
 
   func onPlaybackBufferEmpty() {
@@ -137,6 +143,11 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       reportAsyncError(playerItem?.error ?? player.error)
       isCurrentlyBuffering = false
       emitPlaybackStateIfChanged(isPlaying: false, isBuffering: false)
+      return
+    }
+
+    if hasFailedWithoutItem {
+      isCurrentlyBuffering = false
       return
     }
 
