@@ -2,20 +2,24 @@ import Foundation
 
 /// Adds subtitle tracks to a progressive MP4/MOV without touching its media data.
 ///
-/// AVKit fills its "Subtitles" menu from the subtitle tracks (`sbtl`) of the asset. WebVTT files
-/// added to a composition are not such tracks, so the file is presented with a new `moov` and the
-/// subtitle samples appended after its last byte, and the old `moov` renamed to `free`. Every
-/// original byte keeps its offset, so the chunk offsets in the old `moov` stay valid.
+/// AVKit fills its "Subtitles" menu from the media selection group of the asset, which a composition
+/// with WebVTT files does not have. So the file is presented with a new `moov` and the subtitle
+/// samples appended after its last byte, and the old `moov` renamed to `free`. Every original byte
+/// keeps its offset, so the chunk offsets in the old `moov` stay valid. The samples are WebVTT
+/// (ISO 14496-30): the player's text styling does not reach other formats.
 enum MP4SubtitleMuxer {
   struct Cue: Equatable {
     var start: Int  // milliseconds
     var end: Int
     var text: String
+    var settings = ""
   }
 
   struct Track {
     let label: String
     let language: String
+    /// What a WebVTT file has before its cues (styles and regions).
+    let header: String
     let cues: [Cue]
   }
 
@@ -60,7 +64,6 @@ enum MP4SubtitleMuxer {
     mvhd.replaceSubrange((mvhd.count - 4)..<mvhd.count, with: uint32(firstID + UInt32(tracks.count)))
     children[mvhdIndex].data = mvhd
 
-    let size = videoSize(children) ?? (width: 1280, height: 720)
     let milliseconds = Double(duration) / Double(timescale) * 1000
     let end = milliseconds < Double(UInt32.max) ? Int(milliseconds) : 0
     let samples = tracks.map { makeSamples($0.cues, until: end) }
@@ -73,8 +76,7 @@ enum MP4SubtitleMuxer {
         body.append(
           makeTrak(
             track, samples: samples[index], id: firstID + UInt32(index), chunkOffset: offset,
-            movieTimescale: timescale, width: size.width, height: size.height,
-            isFirst: index == 0))
+            movieTimescale: timescale, isFirst: index == 0))
         offset += samples[index].reduce(0) { $0 + Int64($1.data.count) }
       }
       return box("moov", body)
@@ -89,6 +91,13 @@ enum MP4SubtitleMuxer {
 
   // MARK: - WebVTT
 
+  static func webVTTHeader(_ text: String) -> String {
+    let blocks = text.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n\n")
+    let header = blocks.prefix { !$0.contains("-->") }.joined(separator: "\n\n")
+    return header.replacingOccurrences(of: "\u{feff}", with: "")
+  }
+
   static func parseWebVTT(_ text: String) -> [Cue] {
     let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
       .replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
@@ -98,16 +107,21 @@ enum MP4SubtitleMuxer {
       defer { index += 1 }
       let parts = lines[index].components(separatedBy: "-->")
       guard parts.count == 2, let start = milliseconds(parts[0]),
-        let endText = parts[1].split(whereSeparator: { $0 == " " || $0 == "\t" }).first,
-        let end = milliseconds(String(endText)), end > start
+        case let endAndSettings = parts[1].split(whereSeparator: { $0 == " " || $0 == "\t" }),
+        let endText = endAndSettings.first, let end = milliseconds(String(endText)), end > start
       else { continue }
       var payload: [String] = []
       while index + 1 < lines.count, !lines[index + 1].isEmpty {
         index += 1
-        payload.append(plainText(lines[index]))
+        payload.append(lines[index])
       }
       let text = payload.joined(separator: "\n")
-      if !text.isEmpty { cues.append(Cue(start: start, end: end, text: text)) }
+      if !text.isEmpty {
+        cues.append(
+          Cue(
+            start: start, end: end, text: text,
+            settings: endAndSettings.dropFirst().joined(separator: " ")))
+      }
     }
     return cues.sorted { $0.start < $1.start }
   }
@@ -123,15 +137,6 @@ enum MP4SubtitleMuxer {
     guard let hours, [hours, minutes, whole, fraction].allSatisfy({ (0...limit).contains($0) })
     else { return nil }
     return ((hours * 60 + minutes) * 60 + whole) * 1000 + fraction
-  }
-
-  private static func plainText(_ line: String) -> String {
-    line.replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression)
-      .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-      .replacingOccurrences(of: "&nbsp;", with: "\u{00a0}")
-      .replacingOccurrences(of: "&lrm;", with: "\u{200e}")
-      .replacingOccurrences(of: "&rlm;", with: "\u{200f}")
-      .replacingOccurrences(of: "&amp;", with: "&")
   }
 
   // MARK: - Samples
@@ -150,7 +155,7 @@ enum MP4SubtitleMuxer {
       end == 0
       ? cues
       : cues.filter { $0.start < end }
-        .map { Cue(start: $0.start, end: min($0.end, end), text: $0.text) }
+        .map { Cue(start: $0.start, end: min($0.end, end), text: $0.text, settings: $0.settings) }
     let edges = Set([0, end] + cues.flatMap { [$0.start, $0.end] }).sorted()
     var next = 0
     var shown: [Cue] = []
@@ -160,10 +165,14 @@ enum MP4SubtitleMuxer {
         shown.append(cues[next])
         next += 1
       }
-      let text = shown.map(\.text).joined(separator: "\n")
-      var bytes = Data(text.utf8)
-      if bytes.count > Int(UInt16.max) { bytes = Data() }
-      return Sample(duration: end - start, data: uint16(UInt16(bytes.count)) + bytes)
+      let data =
+        shown.isEmpty
+        ? box("vtte", Data())
+        : shown.reduce(into: Data()) { data, cue in
+          let settings = cue.settings.isEmpty ? Data() : box("sttg", Data(cue.settings.utf8))
+          data.append(box("vttc", settings + box("payl", Data(cue.text.utf8))))
+        }
+      return Sample(duration: end - start, data: data)
     }
   }
 
@@ -171,31 +180,25 @@ enum MP4SubtitleMuxer {
 
   private static func makeTrak(
     _ track: Track, samples: [Sample], id: UInt32, chunkOffset: Int64, movieTimescale: Int,
-    width: Int, height: Int, isFirst: Bool
+    isFirst: Bool
   ) -> Data {
     let duration = samples.reduce(0) { $0 + $1.duration }
     let movieDuration = UInt32(min(Double(duration) / 1000 * Double(movieTimescale), Double(UInt32.max)))
-    let subtitleHeight = max(height / 6, 1)
 
     // enabled (first only), in movie, in preview
     var tkhd = fullBoxHeader(flags: isFirst ? 7 : 6) + zeros(8) + uint32(id) + zeros(4)
     tkhd += uint32(movieDuration) + zeros(8) + uint16(0) + uint16(subtitleAlternateGroup) + zeros(4)
-    tkhd += matrix(translateY: height - subtitleHeight)
-    tkhd += uint32(UInt32(width) << 16) + uint32(UInt32(subtitleHeight) << 16)
+    tkhd += uint32(0x10000) + zeros(12) + uint32(0x10000) + zeros(12) + uint32(0x4000_0000)  // matrix
+    tkhd += zeros(8)  // no size of its own: the cues are laid out over the video
 
     let mdhd =
       fullBoxHeader() + zeros(8) + uint32(1000) + uint32(UInt32(clamping: duration))
       + uint16(packedLanguage(track.language)) + zeros(2)
-    let hdlr = fullBoxHeader() + zeros(4) + fourCC("sbtl") + zeros(12) + Data("SubtitleHandler\0".utf8)
+    let hdlr = fullBoxHeader() + zeros(4) + fourCC("text") + zeros(12) + Data("SubtitleHandler\0".utf8)
     let dref = fullBoxHeader() + uint32(1) + box("url ", fullBoxHeader(flags: 1))
 
-    var entry = zeros(6) + uint16(1)
-    entry += uint32(0) + Data([1, 0xff]) + zeros(4)  // display flags, centered, bottom, background
-    entry += uint16(0) + uint16(0) + uint16(UInt16(clamping: subtitleHeight)) + uint16(UInt16(clamping: width))
-    entry += uint16(0) + uint16(0) + uint16(1) + Data([0, UInt8(clamping: max(subtitleHeight / 3, 12))])
-    entry += Data([255, 255, 255, 255])
-    entry += box("ftab", uint16(1) + uint16(1) + Data([10]) + Data("Sans-Serif".utf8))
-    let stsd = fullBoxHeader() + uint32(1) + box("tx3g", entry)
+    let entry = zeros(6) + uint16(1) + box("vttC", Data(track.header.utf8))
+    let stsd = fullBoxHeader() + uint32(1) + box("wvtt", entry)
 
     var stts = fullBoxHeader() + uint32(UInt32(samples.count))
     var stsz = fullBoxHeader() + uint32(0) + uint32(UInt32(samples.count))
@@ -240,16 +243,6 @@ enum MP4SubtitleMuxer {
     return offset + 4 <= tkhd.count ? readUInt32(tkhd, offset) : nil
   }
 
-  private static func videoSize(_ children: [(type: String, data: Data)]) -> (width: Int, height: Int)? {
-    for trak in children where trak.type == "trak" {
-      guard let tkhd = child("tkhd", of: trak.data), tkhd.count >= 8 else { continue }
-      let width = Int(readUInt32(tkhd, tkhd.count - 8) >> 16)
-      let height = Int(readUInt32(tkhd, tkhd.count - 4) >> 16)
-      if width > 0, height > 0 { return (width, height) }
-    }
-    return nil
-  }
-
   private static func child(_ type: String, of parent: Data) -> Data? {
     guard let header = boxHeader(parent, 0) else { return nil }
     var position = header.headerSize
@@ -290,11 +283,6 @@ enum MP4SubtitleMuxer {
   private static func uint16(_ value: UInt16) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
   private static func uint32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
   private static func uint64(_ value: UInt64) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
-
-  private static func matrix(translateY: Int) -> Data {
-    uint32(0x10000) + zeros(12) + uint32(0x10000) + zeros(4) + zeros(4)
-      + uint32(UInt32(max(translateY, 0)) << 16) + uint32(0x4000_0000)
-  }
 
   private static func readUInt64(_ data: Data, _ offset: Int) -> UInt64 {
     UInt64(readUInt32(data, offset)) << 32 | UInt64(readUInt32(data, offset + 4))

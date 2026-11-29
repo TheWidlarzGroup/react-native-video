@@ -78,7 +78,10 @@ final class MP4SubtitleLoader: NSObject {
       else { return nil }
       let cues = MP4SubtitleMuxer.parseWebVTT(text)
       guard !cues.isEmpty else { return nil }
-      tracks.append(.init(label: subtitle.label, language: subtitle.language, cues: cues))
+      tracks.append(
+        .init(
+          label: subtitle.label, language: subtitle.language,
+          header: MP4SubtitleMuxer.webVTTHeader(text), cues: cues))
     }
 
     guard
@@ -215,15 +218,6 @@ final class MP4SubtitleLoader: NSObject {
 
   static func title(of option: AVMediaSelectionOption) -> String? {
     option.commonMetadata.first { $0.commonKey == .commonKeyTitle }?.stringValue
-  }
-
-  /// The text track options of an item. AVFoundation offers every subtitle track of a file a
-  /// second time as its forced cues only; subtitles added here have none.
-  static func textTrackOptions(
-    in group: AVMediaSelectionGroup, of asset: AVAsset
-  ) -> [AVMediaSelectionOption] {
-    guard isServing(asset) else { return group.options }
-    return group.options.filter { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }
   }
 
   static func isServing(_ asset: AVAsset) -> Bool {

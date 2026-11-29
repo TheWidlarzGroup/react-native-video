@@ -80,9 +80,8 @@ enum ExternalSubtitlesUtils {
       let muxedAsset = await MP4SubtitleLoader.makeAsset(
         url: url, headers: headers, subtitles: subtitles),
       let group = try? await muxedAsset.loadMediaSelectionGroup(for: .legible),
-      let first = group.options.first(where: { option in
-        option.mediaType == .subtitle && !option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
-          && MP4SubtitleLoader.title(of: option) == subtitles.first?.label
+      let first = group.options.first(where: {
+        $0.mediaType == .text && MP4SubtitleLoader.title(of: $0) == subtitles.first?.label
       })
     else { return nil }
 

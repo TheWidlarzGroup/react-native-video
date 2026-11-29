@@ -950,8 +950,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       forMediaCharacteristic: .legible
     ) {
       let selectedOption = currentItem.currentMediaSelection.selectedMediaOption(in: mediaSelection)
-      let options = MP4SubtitleLoader.textTrackOptions(in: mediaSelection, of: currentItem.asset)
-      for (index, option) in options.enumerated() {
+      for (index, option) in mediaSelection.options.enumerated() {
         tracks.append(
           textTrack(for: option, index: index, of: currentItem, selected: option == selectedOption))
       }
@@ -1003,9 +1002,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
       if textTrack.id.hasPrefix("external-") {
         let trackIndexStr = String(textTrack.id.dropFirst("external-".count))
-        let options = MP4SubtitleLoader.textTrackOptions(in: mediaSelection, of: currentItem.asset)
-        if let trackIndex = Int(trackIndexStr), trackIndex < options.count {
-          let option = options[trackIndex]
+        if let trackIndex = Int(trackIndexStr),
+          trackIndex < mediaSelection.options.count
+        {
+          let option = mediaSelection.options[trackIndex]
           selectLegibleOption(option, in: mediaSelection, of: currentItem)
           selectedExternalTrackIndex = trackIndex
           emitSelectedTextTrackIfChanged()
@@ -1091,8 +1091,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return nil
     }
 
-    let options = MP4SubtitleLoader.textTrackOptions(in: mediaSelection, of: currentItem.asset)
-    guard let index = options.firstIndex(of: selectedOption) else {
+    guard let index = mediaSelection.options.firstIndex(of: selectedOption)
+    else {
       return nil
     }
 
