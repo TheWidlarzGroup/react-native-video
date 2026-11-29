@@ -51,10 +51,12 @@ enum MP4SubtitleMuxer {
     let duration =
       isVersion1 ? readUInt64(mvhd, mvhdHeader + 24) : UInt64(readUInt32(mvhd, mvhdHeader + 16))
     let nextTrackID = readUInt32(mvhd, mvhd.count - 4)
-    guard timescale > 0, nextTrackID != UInt32.max else { return nil }
+    guard timescale > 0 else { return nil }
     // The header states the next free id, but it is not always right
     let usedIDs = children.filter { $0.type == "trak" }.compactMap { trackID($0.data) }
-    let firstID = max(nextTrackID, (usedIDs.max() ?? 0) + 1)
+    let lastUsedID = max(nextTrackID, 1) - 1
+    let (firstID, overflow) = max(lastUsedID, usedIDs.max() ?? 0).addingReportingOverflow(1)
+    guard !overflow, firstID < UInt32.max - UInt32(tracks.count) else { return nil }
     mvhd.replaceSubrange((mvhd.count - 4)..<mvhd.count, with: uint32(firstID + UInt32(tracks.count)))
     children[mvhdIndex].data = mvhd
 
@@ -117,7 +119,9 @@ enum MP4SubtitleMuxer {
       let fraction = Int(seconds[seconds.index(after: dot)...]), let minutes = Int(parts[parts.count - 2])
     else { return nil }
     let hours = parts.count == 3 ? Int(parts[0]) : 0
-    guard let hours else { return nil }
+    let limit = 1000 * 60 * 60  // hours, far above any file
+    guard let hours, [hours, minutes, whole, fraction].allSatisfy({ (0...limit).contains($0) })
+    else { return nil }
     return ((hours * 60 + minutes) * 60 + whole) * 1000 + fraction
   }
 
@@ -141,10 +145,22 @@ enum MP4SubtitleMuxer {
   /// after the last one, which would otherwise stay on screen. Cues that overlap are shown
   /// together.
   static func makeSamples(_ cues: [Cue], until end: Int) -> [Sample] {
+    // As in a composition, nothing is shown after the end of the movie
+    let cues =
+      end == 0
+      ? cues
+      : cues.filter { $0.start < end }
+        .map { Cue(start: $0.start, end: min($0.end, end), text: $0.text) }
     let edges = Set([0, end] + cues.flatMap { [$0.start, $0.end] }).sorted()
+    var next = 0
+    var shown: [Cue] = []
     return zip(edges, edges.dropFirst()).map { start, end in
-      let text = cues.filter { $0.start <= start && $0.end >= end }.map(\.text)
-        .joined(separator: "\n")
+      shown.removeAll { $0.end <= start }
+      while next < cues.count, cues[next].start <= start {
+        shown.append(cues[next])
+        next += 1
+      }
+      let text = shown.map(\.text).joined(separator: "\n")
       var bytes = Data(text.utf8)
       if bytes.count > Int(UInt16.max) { bytes = Data() }
       return Sample(duration: end - start, data: uint16(UInt16(bytes.count)) + bytes)
@@ -158,7 +174,7 @@ enum MP4SubtitleMuxer {
     width: Int, height: Int, isFirst: Bool
   ) -> Data {
     let duration = samples.reduce(0) { $0 + $1.duration }
-    let movieDuration = UInt32(clamping: duration * movieTimescale / 1000)
+    let movieDuration = UInt32(min(Double(duration) / 1000 * Double(movieTimescale), Double(UInt32.max)))
     let subtitleHeight = max(height / 6, 1)
 
     // enabled (first only), in movie, in preview
@@ -219,6 +235,7 @@ enum MP4SubtitleMuxer {
   private static func trackID(_ trak: Data) -> UInt32? {
     guard let tkhd = child("tkhd", of: trak) else { return nil }
     let start = boxHeader(tkhd, 0)!.headerSize
+    guard start < tkhd.count else { return nil }
     let offset = start + (tkhd[start] == 1 ? 20 : 12)
     return offset + 4 <= tkhd.count ? readUInt32(tkhd, offset) : nil
   }
@@ -246,6 +263,9 @@ enum MP4SubtitleMuxer {
     return nil
   }
 
+  // Far above any file, and small enough for the sums
+  private static let maxBoxSize: UInt64 = 1 << 48
+
   /// `size` is 0 for a box that reaches to the end of the file.
   static func boxHeader(_ data: Data, _ offset: Int) -> (type: String, size: Int, headerSize: Int)? {
     guard offset + 8 <= data.count else { return nil }
@@ -254,7 +274,7 @@ enum MP4SubtitleMuxer {
     if size == 1 {
       guard offset + 16 <= data.count else { return nil }
       let large = readUInt64(data, offset + 8)
-      guard large <= UInt64(Int.max) else { return nil }
+      guard large <= maxBoxSize else { return nil }
       return (type, Int(large), 16)
     }
     return (type, size, 8)
