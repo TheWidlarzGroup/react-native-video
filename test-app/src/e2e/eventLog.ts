@@ -77,6 +77,9 @@ export const MARKER_IDS = [
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
+  'evt-external-screen-default', // usesExternalPlaybackWhileExternalScreenIsActive reads false before it is set (#5299)
+  'evt-external-screen-on', // ...then reads back true once set
+  'evt-external-screen-kept', // ...and still true once a replacement source has loaded
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
   // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
@@ -151,6 +154,9 @@ export type PlayerEvent =
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
   | { type: 'onPlaybackRateChange'; rate: number }
+  // usesExternalPlaybackWhileExternalScreenIsActive read back from the player (#5299).
+  // value is String(read value): 'false' before it is set, 'undefined' without the property.
+  | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
@@ -695,6 +701,17 @@ function apply(event: PlayerEvent) {
       append(
         `seek checks: events ${state.seekEventsOk}/${state.seekChecks}, positions ${state.seekPositionsOk}/${state.seekChecks}`
       );
+      return;
+
+    case 'externalScreen':
+      if (event.phase === 'default' && event.value === 'false') {
+        mark('evt-external-screen-default');
+      } else if (event.phase === 'read' && event.value === 'true') {
+        mark('evt-external-screen-on');
+        if (state.markers.has('evt-replacement-loaded'))
+          mark('evt-external-screen-kept');
+      }
+      append(`externalScreen ${event.phase} ${event.value}`);
       return;
 
     case 'onAudioFocusChange':
