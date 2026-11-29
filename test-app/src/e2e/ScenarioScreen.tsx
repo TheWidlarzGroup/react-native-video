@@ -357,12 +357,16 @@ function runSettingsReplace(player: VideoPlayer) {
   const read = () => {
     if (stage !== 'replacing') return;
     stage = 'read';
+    const { rate, muted, loop } = player;
+    // Android has no mute of its own: while muted its volume reads 0. Unmuted, it must be
+    // the volume set before the replacement, as on iOS.
+    player.muted = false;
     eventLog.handle({
       type: 'settingsRead',
-      rate: player.rate,
-      muted: player.muted,
+      rate,
+      muted,
       volume: player.volume,
-      loop: player.loop,
+      loop,
     });
     player.play();
   };
@@ -373,8 +377,9 @@ function runSettingsReplace(player: VideoPlayer) {
     if (stage === 'first' && currentTime > 0) {
       stage = 'set';
       player.rate = SETTINGS_FOR_REPLACE.rate;
-      player.muted = SETTINGS_FOR_REPLACE.muted;
+      // Volume first: on Android, setting it on a muted player unmutes the player.
       player.volume = SETTINGS_FOR_REPLACE.volume;
+      player.muted = SETTINGS_FOR_REPLACE.muted;
       player.loop = SETTINGS_FOR_REPLACE.loop;
       return;
     }
@@ -724,7 +729,23 @@ function useAppStateLog(enabled: boolean, player: VideoPlayer) {
         isPlaying: player.isPlaying,
       });
     });
-    return () => sub.remove();
+    const playback = player.addEventListener(
+      'onPlaybackStateChange',
+      ({ isPlaying }) =>
+        eventLog.handle({
+          type: 'backgroundPlayback',
+          isPlaying,
+          at: Date.now(),
+        })
+    );
+    return () => {
+      sub.remove();
+      try {
+        playback.remove();
+      } catch {
+        // The player was released first (the screen is going away): nothing to remove.
+      }
+    };
   }, [enabled, player]);
 }
 

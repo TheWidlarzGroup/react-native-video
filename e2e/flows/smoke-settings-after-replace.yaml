@@ -1,7 +1,7 @@
 # Player settings after replaceSourceAsync() (scenario mp4-settings-replace). On the first
-# progress of the mp4 the app sets rate 0.5, muted, volume 0.3 and loop, and after 1.5 s of
+# progress of the mp4 the app sets rate 0.5, volume 0.3, muted and loop, and after 1.5 s of
 # the clip it replaces the source with the HLS VOD from JS. Once the replacement has loaded it reads
-# the four settings back, before anything calls play() again:
+# the four settings back (the volume after unmuting), before anything calls play() again:
 # - evt-replacement-loaded, then evt-settings-kept-after-replace;
 # - evt-settings-lost-after-replace must not appear. The log line shows which one changed.
 #

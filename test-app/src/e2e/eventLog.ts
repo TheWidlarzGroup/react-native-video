@@ -182,8 +182,8 @@ export const MARKER_IDS = [
   'evt-props-lost-after-init',
   'evt-restarted-after-end', // progress near the start after an onEnd (loop did its job)
   // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
-  'evt-bg-kept-playing', // playback advanced at least half the time the app was away
-  'evt-bg-paused', // playback advanced less than BG_HELD_MAX_SECONDS while the app was away
+  'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
+  'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -250,6 +250,7 @@ export type PlayerEvent =
     }
   // AppState left active (inactive or background) or came back to active; `at` is a
   // millisecond clock reading.
+  | { type: 'backgroundPlayback'; isPlaying: boolean; at: number }
   | {
       type: 'appState';
       state: 'inactive' | 'background' | 'active';
@@ -396,8 +397,14 @@ export const SETTINGS_FOR_REPLACE = {
 } as const;
 // mp4-props-before-init: progress at most this far into the clip after an onEnd.
 export const RESTART_AFTER_END_SECONDS = 2;
-// mp4-bg-*: playback that advanced less than this while away counts as held.
+// mp4-bg-*: the player held if it was stopped for at least this part of the time away...
+export const BG_HELD_MIN_SHARE = 0.75;
+// ...and came back at the position it had: at most this much ahead, not counting what it
+// played between its resume and the moment JS heard that the app is active...
 export const BG_HELD_MAX_SECONDS = 0.5;
+// ...or back by at most one keyframe interval of the fixture (2 s). iOS 26 rebuilds its
+// pipeline while the app is suspended and puts a paused player on the keyframe before it.
+export const BG_HELD_MAX_BACK_SECONDS = 2;
 
 const MAX_ENTRIES = 50;
 
@@ -452,6 +459,8 @@ type State = {
   remountPending: boolean;
   // mp4-bg-*: the moment and position when the app went to the background.
   background: { at: number; currentTime: number; endCount: number } | null;
+  // mp4-bg-*: the stretches in which the player was stopped; `to` is null while one lasts.
+  stops: readonly { from: number; to: number | null }[];
   // mp4-props-before-init: set by propsRead, so a restart after the end counts as loop's.
   restartWatch: boolean;
   // Text tracks: ids from the reported list, and the request a control made last. Only an
@@ -505,6 +514,7 @@ const initialState = (): State => ({
   pausedSinceUnmount: false,
   remountPending: false,
   background: null,
+  stops: [],
   restartWatch: false,
   listedTextTrackIds: new Set(),
   textTrackRequest: 'none',
@@ -542,6 +552,18 @@ function append(line: string) {
     text: `${new Date().toISOString().slice(11, 23)} ${line}`,
   };
   state.entries = [...state.entries, entry].slice(-MAX_ENTRIES);
+}
+
+function startStop(at: number) {
+  const last = state.stops[state.stops.length - 1];
+  if (last !== undefined && last.to === null) return;
+  state.stops = [...state.stops, { from: at, to: null }];
+}
+
+function endStop(at: number) {
+  const last = state.stops[state.stops.length - 1];
+  if (last === undefined || last.to !== null) return;
+  state.stops = [...state.stops.slice(0, -1), { ...last, to: at }];
 }
 
 // 'en-US', 'en_US' and 'EN' are all 'en': the platforms report language tags differently.
@@ -1219,6 +1241,11 @@ function apply(event: PlayerEvent) {
       return;
     }
 
+    case 'backgroundPlayback':
+      if (event.isPlaying) endStop(event.at);
+      else startStop(event.at);
+      return;
+
     case 'appState':
       // The first state that leaves active is the moment the app left: iOS reports
       // inactive before background, and JS may not run again until the app is back.
@@ -1230,6 +1257,7 @@ function apply(event: PlayerEvent) {
             endCount: state.endCount,
           };
         }
+        if (!event.isPlaying) startStop(event.at);
       } else if (state.background !== null) {
         const away = (event.at - state.background.at) / 1000;
         const advanced = event.currentTime - state.background.currentTime;
@@ -1238,9 +1266,32 @@ function apply(event: PlayerEvent) {
         const ends = state.endCount - state.background.endCount;
         const wraps = Math.max(ends, advanced < 0 ? 1 : 0);
         const played = advanced + wraps * FIXTURE_DURATION_SECONDS;
-        if (away > 0 && played >= away / 2) mark('evt-bg-kept-playing');
-        // Held while away; it may play again once back, so isPlaying is only logged.
-        if (Math.abs(played) < BG_HELD_MAX_SECONDS) mark('evt-bg-paused');
+        const left = state.background.at;
+        const stopped =
+          state.stops.reduce((sum, { from, to }) => {
+            const overlap =
+              Math.min(to ?? event.at, event.at) - Math.max(from, left);
+            return sum + Math.max(0, overlap);
+          }, 0) / 1000;
+        const held = away > 0 && stopped >= away * BG_HELD_MIN_SHARE;
+        if (!held && away > 0 && played >= away / 2) {
+          mark('evt-bg-kept-playing');
+        }
+        // It may play again once back, so isPlaying is only logged. A step back without an
+        // onEnd is not a wrap here: the player was stopped.
+        const resumedAt = state.stops[state.stops.length - 1]?.to ?? event.at;
+        const sinceResume = Math.max(0, event.at - resumedAt) / 1000;
+        const moved = advanced + ends * FIXTURE_DURATION_SECONDS;
+        if (
+          held &&
+          moved <= sinceResume + BG_HELD_MAX_SECONDS &&
+          moved >= -BG_HELD_MAX_BACK_SECONDS
+        ) {
+          mark('evt-bg-paused');
+        }
+        append(
+          `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s`
+        );
         state.background = null;
       }
       append(

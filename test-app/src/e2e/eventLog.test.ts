@@ -1933,7 +1933,7 @@ describe('background and back', () => {
     expect(markers()).toEqual(['evt-bg-kept-playing']);
   });
 
-  test('a held position is paused, whether or not it plays again on return', () => {
+  test('a player stopped while away and back where it was is paused', () => {
     feed(
       {
         type: 'appState',
@@ -1942,15 +1942,171 @@ describe('background and back', () => {
         currentTime: 2.2,
         isPlaying: true,
       },
+      { type: 'backgroundPlayback', isPlaying: false, at: 50 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 4900 },
       {
         type: 'appState',
         state: 'active',
-        at: 5_000,
+        at: 5000,
         currentTime: 2.3,
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-paused']);
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a stop reported before the app state is counted from the leave', () => {
+    feed(
+      { type: 'backgroundPlayback', isPlaying: false, at: 9860 },
+      {
+        type: 'appState',
+        state: 'background',
+        at: 10000,
+        currentTime: 3.28,
+        isPlaying: false,
+      },
+      { type: 'backgroundPlayback', isPlaying: true, at: 19980 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 20360,
+        currentTime: 3.86,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('the state read at the leave is enough when no stop was reported', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 2,
+        isPlaying: false,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 2,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a paused player put back on the keyframe before it is paused, not a wrap', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7.465,
+        isPlaying: false,
+      },
+      { type: 'backgroundPlayback', isPlaying: true, at: 10600 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 10900,
+        currentTime: 5.97,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a stopped player further back than one keyframe interval is not paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7,
+        isPlaying: false,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 4.5,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a stopped player that comes back ahead is not paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 2,
+        isPlaying: false,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 4,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a position that held without a stop is not paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 2,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 2.1,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a short stop at the loop point does not make a playing clip held', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 6,
+        isPlaying: true,
+      },
+      { type: 'backgroundPlayback', isPlaying: false, at: 2000 },
+      { type: 'onEnd' },
+      { type: 'backgroundPlayback', isPlaying: true, at: 2100 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 3,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
   });
 
   test('the leave moment is the first non-active state: inactive, then background', () => {
