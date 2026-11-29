@@ -45,7 +45,7 @@ Both are maintained. **Lean toward v7 for new apps** — it's beta but already s
 | New architecture (native Fabric), best startup/perf | **v7** |
 | Plugin-based DRM / extensibility | **v7** |
 | Conservative/existing production, minimal change | v6 (current stable 6.x) |
-| **React Native < 0.75** | v6 (v7 needs RN ≥ 0.75) |
+| **React Native < 0.84** or the Old Architecture | v6 (v7 needs RN ≥ 0.84, which is New Architecture only) |
 | **Ads / Google IMA** | v6 (v7 core has no ads yet) |
 
 Full decision guide: `references/choosing-version.md`. Migration: `references/migration-v6-to-v7.md`.
