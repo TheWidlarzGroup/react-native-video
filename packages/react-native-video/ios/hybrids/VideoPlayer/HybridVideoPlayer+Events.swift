@@ -357,7 +357,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
   /// The state is recomputed on many callbacks (rate, item status, buffer KVO, among them
   /// `isPlaybackBufferFull`, which flips while a long source plays). Report only changes.
-  private func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
+  func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
     if let last = lastReportedPlaybackState, last.isPlaying == isPlaying,
       last.isBuffering == isBuffering
     {

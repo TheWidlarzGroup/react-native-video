@@ -255,7 +255,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         self.playerItem == nil, self.player.currentItem != nil
       else { return }
       self.player.replaceCurrentItem(with: nil)
-      self._eventEmitter?.onPlaybackStateChange(.init(isPlaying: false, isBuffering: false))
+      self.isCurrentlyBuffering = false
+      self.emitPlaybackStateIfChanged(isPlaying: false, isBuffering: false)
     }
   }
 
