@@ -526,6 +526,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// The value the last `onBuffer` event carried, so the event is sent when buffering starts
   /// or stops and not every time the playback state is re-evaluated.
   var lastReportedBuffering: Bool?
+  var lastReportedPlaybackState: (isPlaying: Bool, isBuffering: Bool)?
 
   /// What the last `onVolumeChange` carried, at first AVPlayer's defaults (see
   /// `emitVolumeChangeIfChanged`).

@@ -207,6 +207,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
+  // Last onPlaybackStateChange sent. ExoPlayer reports the same state through both
+  // onPlaybackStateChanged and onIsPlayingChanged (e.g. at the end of a clip); send changes only.
+  private var lastPlaybackState: Pair<Boolean, Boolean>? = null
+
+  private fun emitPlaybackStateIfChanged(isPlaying: Boolean, isBuffering: Boolean) {
+    val state = isPlaying to isBuffering
+    if (state == lastPlaybackState) return
+    lastPlaybackState = state
+    eventEmitter.onPlaybackStateChange(onPlaybackStateChangeData(isPlaying = isPlaying, isBuffering = isBuffering))
+  }
+
   // What the last onVolumeChange carried. A write is reported by the setter (the player that
   // initialize() replaces has no listener) and by onVolumeChanged; send changes only.
   private var reportedVolume: Pair<Double, Boolean> = 1.0 to false
@@ -736,12 +747,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       // given up when playback ends or the player goes idle.
       VideoManager.audioFocusManager.requestAudioFocusUpdate()
 
-      eventEmitter.onPlaybackStateChange(
-        onPlaybackStateChangeData(
-          isPlaying = isPlayingUpdate,
-          isBuffering = isBufferingUpdate
-        )
-      )
+      emitPlaybackStateIfChanged(isPlayingUpdate, isBufferingUpdate)
 
       when (playbackState) {
         Player.STATE_IDLE -> {
@@ -809,12 +815,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
       super.onIsPlayingChanged(isPlaying)
-      eventEmitter.onPlaybackStateChange(
-        onPlaybackStateChangeData(
-          isPlaying = isPlaying,
-          isBuffering = player.playbackState == Player.STATE_BUFFERING
-        )
-      )
+      emitPlaybackStateIfChanged(isPlaying, player.playbackState == Player.STATE_BUFFERING)
       if (isPlaying) {
         VideoManager.setLastPlayedPlayer(this@HybridVideoPlayer)
         startProgressUpdates()

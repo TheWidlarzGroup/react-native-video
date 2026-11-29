@@ -43,6 +43,10 @@ export const MARKER_IDS = [
   // ready state and the end of the clip with false. The marker is here so the same flow can
   // assert it once Android reports changes only.
   'evt-onBuffer-false-repeated',
+  // onPlaybackStateChange with the same isPlaying and isBuffering as the one before it: the
+  // event is meant for changes only. iOS re-sent it on every state recomputation, also every
+  // few seconds of steady playback (smoke-playback-state-once.yaml).
+  'evt-playback-state-repeated',
   // VideoView's renderLoader (#5264): the loader mounted, and later unmounted because the
   // video was ready to display (smoke-loader.yaml).
   'evt-loader-shown',
@@ -221,7 +225,7 @@ export type PlayerEvent =
   // How many requests the fixture server saw for the scenario's source (error-503-retry*).
   | { type: 'requestCount'; count: number }
   | { type: 'onStatusChange'; status: VideoPlayerStatus }
-  | { type: 'onPlaybackStateChange'; isPlaying: boolean }
+  | { type: 'onPlaybackStateChange'; isPlaying: boolean; isBuffering: boolean }
   | { type: 'onBuffer'; buffering: boolean }
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
@@ -468,6 +472,8 @@ type State = {
   reloadPending: boolean;
   // The value of the last onBuffer, null before the first one.
   lastBuffering: boolean | null;
+  // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
+  lastPlaybackState: string | null;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
@@ -530,6 +536,7 @@ const initialState = (): State => ({
   replacementLoadStarts: 0,
   reloadPending: false,
   lastBuffering: null,
+  lastPlaybackState: null,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
   sparseGaps: 0,
@@ -888,7 +895,16 @@ function apply(event: PlayerEvent) {
       } else if (state.markers.has('evt-playing')) {
         mark('evt-paused');
       }
-      append(`playbackState isPlaying=${event.isPlaying}`);
+      {
+        const playbackState = `${event.isPlaying}/${event.isBuffering}`;
+        if (state.lastPlaybackState === playbackState) {
+          mark('evt-playback-state-repeated');
+        }
+        state.lastPlaybackState = playbackState;
+      }
+      append(
+        `playbackState isPlaying=${event.isPlaying} isBuffering=${event.isBuffering}`
+      );
       return;
 
     case 'onBuffer':
