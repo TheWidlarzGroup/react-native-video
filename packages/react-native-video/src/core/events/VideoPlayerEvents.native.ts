@@ -28,7 +28,7 @@ export class VideoPlayerEvents extends VideoPlayerEventsBase {
           ({ code, message }) => {
             // Native sends the code and the message as fields, nothing to parse. An
             // error without a code is still a failure: report it rather than drop it,
-            // so `onError` never stays silent. Native only sends `player/*` codes here.
+            // so `onError` never stays silent. The code is passed on as native sent it.
             const error = new VideoRuntimeError(
               (code || 'player/playback-failed') as VideoRuntimeError['code'],
               message

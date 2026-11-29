@@ -35,7 +35,6 @@ export interface ListenerSubscription {
 /**
  * An asynchronous native error, as the native player reports it to `onError` listeners.
  * The JS player turns it into a `VideoRuntimeError`.
- * @internal
  */
 export interface PlayerErrorEvent {
   /** The error code, e.g. `player/playback-failed`. */
