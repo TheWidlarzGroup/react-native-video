@@ -12,6 +12,10 @@ on:
       - '.github/workflows/check-ios.yml'
       - 'ios/**'
 
+concurrency:
+  group: check-ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   Swift-Lint:
     runs-on: ubuntu-latest
@@ -24,15 +28,18 @@ jobs:
         env:
           WORKING_DIRECTORY: ios
   Swift-Format:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: ./ios
     steps:
       - uses: actions/checkout@v4
 
+      # Homebrew comes with the Ubuntu image, but is not on its PATH.
       - name: Install SwiftFormat
-        run: brew install swiftformat
+        run: |
+          /home/linuxbrew/.linuxbrew/bin/brew install swiftformat
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
 
       - name: Format Swift code
         run: swiftformat --verbose .
