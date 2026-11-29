@@ -29,6 +29,10 @@ on:
         description: 'Maestro tag selection, e.g. --exclude-tags=flaky'
         type: string
         default: '--exclude-tags=flaky'
+      enabled:
+        description: 'false => the maestro job is skipped, which reports Success under its own name'
+        type: boolean
+        default: true
       artifact-name:
         description: 'Artifact name to upload under. The nightly orchestrator passes the name it expects to download; when empty, one is derived from rn-version/ios-runtime/tags.'
         type: string
@@ -45,6 +49,7 @@ jobs:
     # The status context GitHub shows is "<caller job name> / <this job name>", so this
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
+    if: ${{ inputs.enabled }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     continue-on-error: ${{ !inputs.blocking }}
