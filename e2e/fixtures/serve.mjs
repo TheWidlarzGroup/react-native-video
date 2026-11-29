@@ -15,6 +15,7 @@ const TYPES = {
   '.mp4': 'video/mp4',
   '.ts': 'video/mp2t',
   '.m3u8': 'application/vnd.apple.mpegurl',
+  '.vtt': 'text/vtt',
 };
 
 // Tokens whose media requests now fail as a lost connection would (the socket is closed

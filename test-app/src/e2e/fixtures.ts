@@ -95,6 +95,25 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
+  'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
+  'hls-subtitles-late-view': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-bg': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-controls': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-example': fixture('hls-subtitles/index.m3u8'),
+  'hls-subtitles-de': fixture('hls-subtitles-de/index.m3u8'), // German WebVTT, DEFAULT=YES
+  'hls-subtitles-forced': fixture('hls-subtitles-forced/index.m3u8'), // + a FORCED=YES rendition
+  'hls-external-subtitles-only': {
+    ...fixture('hls/index.m3u8'),
+    externalSubtitles: [
+      {
+        uri: `${FIXTURE_BASE}/hls-subtitles/sub_en.vtt`,
+        label: 'External',
+        language: 'en',
+        type: 'vtt',
+      },
+    ],
+  },
+  'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)
@@ -115,6 +134,13 @@ export function setFixturePort(port: number) {
 
   rebaseFixtureSources(
     [...fixtureSources, ...Object.values(SCENARIO_SOURCES)],
+    FIXTURE_BASE,
+    base
+  );
+  rebaseFixtureSources(
+    Object.values(SCENARIO_SOURCES).flatMap(
+      (source) => source.externalSubtitles ?? []
+    ),
     FIXTURE_BASE,
     base
   );

@@ -28,6 +28,17 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
+  'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
+  // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
+  'hls-subtitles-late-view', // VideoView mounted only 5 s after play()
+  'hls-subtitles-bg', // playInBackground and showNotificationControls on before the load
+  'hls-subtitles-controls', // native controls shown
+  'hls-subtitles-example', // all of the above, plus picture in picture props, as in example
+  'hls-subtitles-de', // the subtitle rendition in German, not the device language
+  'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
+  'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
+  'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 

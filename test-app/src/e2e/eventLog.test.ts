@@ -20,6 +20,7 @@ import {
   RELOAD_START_SECONDS,
   LOADER_HELD_MIN_MS,
   LOADER_SOURCE_HOLD_MS,
+  FIRST_CUE_TEXT,
   type MarkerId,
   type PlayerEvent,
 } from './eventLog';
@@ -1130,6 +1131,60 @@ describe('request count', () => {
   });
 });
 
+describe('text tracks', () => {
+  test('onTrackChange with the English subtitle marks evt-text-track-en; none does not', () => {
+    feed({ type: 'onTrackChange', language: null });
+    expect(markers()).not.toContain('evt-text-track-en');
+    feed({ type: 'onTrackChange', language: 'en' });
+    expect(markers()).toContain('evt-text-track-en');
+    expect(lines()).toEqual(['onTrackChange none', 'onTrackChange en']);
+  });
+
+  test('the default kept after play() marks evt-default-text-track-kept; a dropped one does not', () => {
+    feed({ type: 'textTrackAfterPlay', language: null });
+    expect(markers()).not.toContain('evt-default-text-track-kept');
+    expect(lines()).toEqual(['textTrackAfterPlay none']);
+    feed({ type: 'textTrackAfterPlay', language: 'en-US' });
+    expect(markers()).toContain('evt-default-text-track-kept');
+  });
+
+  test('a variant checks its own default language and logs the label', () => {
+    feed({
+      type: 'textTrackAfterPlay',
+      language: 'en',
+      expected: 'de',
+      label: 'English',
+    });
+    expect(markers()).toContain('evt-default-text-track-dropped');
+    expect(markers()).not.toContain('evt-default-text-track-kept');
+    feed({
+      type: 'textTrackAfterPlay',
+      language: 'de',
+      expected: 'de',
+      label: 'Deutsch',
+    });
+    expect(markers()).toContain('evt-default-text-track-kept');
+    expect(lines()).toEqual([
+      'textTrackAfterPlay en (English)',
+      'textTrackAfterPlay de (Deutsch)',
+    ]);
+  });
+
+  test('subtitle text marks evt-text-track-data, the first cue its own marker', () => {
+    feed({ type: 'onTextTrackDataChanged', texts: [] });
+    feed({ type: 'onTextTrackDataChanged', texts: ['', '  '] });
+    expect(markers()).not.toContain('evt-text-track-data');
+    feed({ type: 'onTextTrackDataChanged', texts: ['Subtitle cue two'] });
+    expect(markers()).toContain('evt-text-track-data');
+    expect(markers()).not.toContain('evt-text-track-data-first-cue');
+    feed({ type: 'onTextTrackDataChanged', texts: [FIRST_CUE_TEXT] });
+    expect(markers()).toContain('evt-text-track-data-first-cue');
+    expect(lines()).toContain(
+      `onTextTrackDataChanged ${JSON.stringify([FIRST_CUE_TEXT])}`
+    );
+  });
+});
+
 describe('onTextTrackDataChanged', () => {
   const text = (...texts: string[]): PlayerEvent => ({
     type: 'onTextTrackDataChanged',
@@ -1137,10 +1192,15 @@ describe('onTextTrackDataChanged', () => {
   });
 
   test('a cue that appears and ends marks shown, then cleared', () => {
+    // evt-text-track-data is hls-subtitles-text's reading of the same event.
     feed(text('Cue A'));
-    expect(markers()).toEqual(['evt-text-shown']);
+    expect(markers()).toEqual(['evt-text-shown', 'evt-text-track-data']);
     feed(text());
-    expect(markers()).toEqual(['evt-text-cleared', 'evt-text-shown']);
+    expect(markers()).toEqual([
+      'evt-text-cleared',
+      'evt-text-shown',
+      'evt-text-track-data',
+    ]);
   });
 
   test('a [] after the track was turned off is marked apart from a cue end', () => {
@@ -1151,6 +1211,7 @@ describe('onTextTrackDataChanged', () => {
       'evt-text-cleared',
       'evt-text-cleared-after-off',
       'evt-text-shown',
+      'evt-text-track-data',
     ]);
   });
 
