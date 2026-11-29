@@ -1262,8 +1262,8 @@ SurfaceView is more efficient and provides better performance but has two limita
 
 useTextureView can only be set at the same time you're setting the source.
 
-- **true (default)** - Use a TextureView
-- **false** - Use a SurfaceView
+- **true** - Use a TextureView
+- **false (default)** - Use a SurfaceView
 
 ### `viewType`
 
@@ -1271,12 +1271,18 @@ useTextureView can only be set at the same time you're setting the source.
 
 Allows explicitly specifying the view type.
 This flag replaces `useSecureView` and `useTextureView` fields.
-There are 3 available values:
+Pass one of the values of the `ViewType` enum exported from `react-native-video`:
 
-- 'textureView': The video is rendered in a texture view. It allows mapping the view on a texture (useful for 3D).
-  DRM playback is not supported on textureView. If the DRM prop is provided, the surface will be transformed into a SurfaceView.
-- 'surfaceView' (default): The video is rendered in a surface, taking fewer resources to render.
-- 'secureView': The video is rendered in a surface that prevents screenshots from being taken.
+- `ViewType.TEXTURE`: The video is rendered in a texture view. It allows mapping the view on a texture (useful for 3D).
+  DRM playback is not supported on a TextureView. If the DRM prop is provided, a SurfaceView is used instead.
+- `ViewType.SURFACE` (default): The video is rendered in a surface, taking fewer resources to render.
+- `ViewType.SURFACE_SECURE`: The video is rendered in a surface that prevents screenshots from being taken.
+
+```jsx
+import Video, {ViewType} from 'react-native-video';
+
+<Video viewType={ViewType.TEXTURE} />;
+```
 
 ### `volume`
 
