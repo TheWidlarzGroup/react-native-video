@@ -94,3 +94,134 @@ test('an unknown event name is refused', () => {
     ref.current!.addEventListener('onNothing' as any, () => {})
   ).toThrow('Unsupported event');
 });
+
+test('a view hidden by Activity and shown again keeps its native view and listeners', () => {
+  const ref = React.createRef<VideoViewRef>();
+  const calls: string[] = [];
+  const tree = (mode: 'visible' | 'hidden') =>
+    React.createElement(
+      React.Activity,
+      { mode, children: undefined },
+      React.createElement(VideoView as any, {
+        player,
+        ref,
+        onFullscreenChange: (fullscreen: boolean) =>
+          calls.push(`prop:${fullscreen}`),
+      })
+    );
+  let renderer!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    renderer = TestRenderer.create(tree('visible'));
+  });
+  // Native calls hybridRef once, when it mounts the view.
+  act(() =>
+    native(renderer).hybridRef.f({
+      enterFullscreen: () => calls.push('enterFullscreen'),
+    })
+  );
+  ref.current!.addEventListener('onFullscreenChange', (fullscreen) =>
+    calls.push(`listener:${fullscreen}`)
+  );
+
+  act(() => renderer.update(tree('hidden')));
+  act(() => renderer.update(tree('visible')));
+
+  act(() => native(renderer).onFullscreenChange.f(true));
+  ref.current!.enterFullscreen();
+  expect(calls).toEqual(['prop:true', 'listener:true', 'enterFullscreen']);
+});
+
+test('a suspended (frozen) screen still gets the events of its view', async () => {
+  const calls: string[] = [];
+  const never = new Promise(() => {});
+  let frozen = false;
+  const Freeze = ({ children }: { children: React.ReactNode }) => {
+    if (frozen) throw never;
+    return children;
+  };
+  const tree = () =>
+    React.createElement(
+      React.Suspense,
+      { fallback: null },
+      React.createElement(
+        Freeze,
+        null,
+        React.createElement(VideoView as any, {
+          player,
+          onPictureInPictureChange: (active: boolean) =>
+            calls.push(`pip:${active}`),
+        })
+      )
+    );
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(tree());
+  });
+  const event = native(renderer).onPictureInPictureChange.f;
+
+  frozen = true;
+  await act(async () => renderer.update(tree()));
+  await act(async () => event(false));
+  expect(calls).toEqual(['pip:false']);
+});
+
+test('a listener added twice is called twice, and each subscription removes its own', () => {
+  const { renderer, ref } = mount();
+  let count = 0;
+  const listener = () => {
+    count += 1;
+  };
+  const first = ref.current!.addEventListener('willEnterFullscreen', listener);
+  ref.current!.addEventListener('willEnterFullscreen', listener);
+
+  act(() => native(renderer).willEnterFullscreen.f());
+  expect(count).toBe(2);
+
+  first.remove();
+  act(() => native(renderer).willEnterFullscreen.f());
+  expect(count).toBe(3);
+});
+
+test('null props reach native as the defaults', () => {
+  const names = [
+    'controls',
+    'pictureInPicture',
+    'autoEnterPictureInPicture',
+    'resizeMode',
+    'keepScreenAwake',
+    'surfaceType',
+    'fullscreenOrientation',
+    'fullscreenAutorotate',
+  ];
+  const { renderer } = mount(
+    Object.fromEntries(names.map((name) => [name, null]))
+  );
+  const props = native(renderer);
+  expect(names.map((name) => props[name])).toEqual([
+    false,
+    false,
+    false,
+    'none',
+    true,
+    'surface',
+    'all',
+    true,
+  ]);
+});
+
+test('a listener that throws does not stop the others', () => {
+  const calls: string[] = [];
+  const { renderer, ref } = mount({
+    willExitFullscreen: () => {
+      throw new Error('from the prop');
+    },
+  });
+  ref.current!.addEventListener('willExitFullscreen', () => {
+    calls.push('listener');
+  });
+
+  expect(() => native(renderer).willExitFullscreen.f()).toThrow(
+    'from the prop'
+  );
+  expect(calls).toEqual(['listener']);
+});

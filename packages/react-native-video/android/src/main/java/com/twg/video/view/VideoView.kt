@@ -41,7 +41,6 @@ import com.twg.video.core.utils.PictureInPictureUtils.safeEnterPictureInPictureM
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.extensions.toAspectRatioFrameLayout
 import com.twg.video.core.utils.PictureInPictureUtils
-import com.twg.video.core.utils.PictureInPictureUtils.createDisabledPictureInPictureParams
 import com.twg.video.core.utils.ControlsStylesUtils
 import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.core.utils.SubtitleStyleUtils
@@ -63,7 +62,12 @@ class VideoView @JvmOverloads constructor(
 
       field = value
 
-      field?.movePlayerToVideoView(this)
+      // React Native creates views ahead of mounting and also ones it never mounts (a suspended
+      // render). Such a view must not take the player from the one on screen;
+      // onAttachedToWindow() moves it.
+      if (isAttachedToWindow) {
+        field?.movePlayerToVideoView(this)
+      }
     }
 
   // Set once by HybridReactNativeVideoView from nextNitroId(); VideoManager keys views by it.
@@ -83,11 +87,9 @@ class VideoView @JvmOverloads constructor(
     set(value) {
       field = value
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        PictureInPictureUtils.safeSetPictureInPictureParams(
-          if (value) createPictureInPictureParams(this)
-          else createDisabledPictureInPictureParams()
-        )
+      // A view that is not on screen yet leaves the activity alone; onAttachedToWindow() does it.
+      if (isAttachedToWindow) {
+        updatePictureInPictureParams()
       }
     }
 
@@ -109,6 +111,13 @@ class VideoView @JvmOverloads constructor(
     }
 
   var pictureInPictureEnabled: Boolean = false
+    set(value) {
+      field = value
+
+      if (isAttachedToWindow) {
+        updatePictureInPictureParams()
+      }
+    }
 
   var surfaceType: SurfaceType = SurfaceType.SURFACE
     set(value) {
@@ -116,10 +125,17 @@ class VideoView @JvmOverloads constructor(
       field = value
 
       runOnMainThread {
+        val keepScreenOn = playerView.keepScreenOn
         removeView(playerView)
         playerView.player = null
         playerView = createPlayerView()
-        playerView.player = hybridPlayer?.player
+        // These props are sent only when they change, so the new PlayerView takes them over.
+        playerView.useController = useController
+        playerView.keepScreenOn = keepScreenOn
+        if (isAttachedToWindow) {
+          // Not just `playerView.player`: the player also keeps the PlayerView it is shown in.
+          hybridPlayer?.movePlayerToVideoView(this)
+        }
         addView(playerView)
         setupFullscreenButton()
         applyControlsStyles()
@@ -621,12 +637,8 @@ class VideoView @JvmOverloads constructor(
     removePipHelper()
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      PictureInPictureUtils.safeSetPictureInPictureParams(
-        createDisabledPictureInPictureParams()
-      )
-    }
+    // Turns auto-enter off, unless another view drives it.
+    VideoManager.refreshPictureInPictureParams()
 
     super.onDetachedFromWindow()
   }
@@ -635,6 +647,28 @@ class VideoView @JvmOverloads constructor(
     hybridPlayer?.movePlayerToVideoView(this)
     setupPipHelper()
     super.onAttachedToWindow()
+
+    // After the layout, which the parameters are calculated from.
+    post {
+      if (isAttachedToWindow) {
+        updatePictureInPictureParams()
+      }
+    }
+  }
+
+  /**
+   * The activity has one set of picture in picture parameters, for the video played last. A view
+   * whose player is not playing must not take them over: every view sets its props only once, so
+   * the view that did drive them would not set them again.
+   */
+  private fun updatePictureInPictureParams() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+    if (autoEnterPictureInPicture && hybridPlayer?.player?.playWhenReady == true) {
+      PictureInPictureUtils.safeSetPictureInPictureParams(createPictureInPictureParams(this))
+    } else {
+      VideoManager.refreshPictureInPictureParams()
+    }
   }
 
   private fun PlayerView.configureForSmallPlayer() {

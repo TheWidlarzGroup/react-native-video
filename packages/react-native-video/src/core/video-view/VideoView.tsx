@@ -17,8 +17,9 @@ import {
 import type { VideoViewProps, VideoViewRef } from './VideoViewProps';
 
 type ViewEventName = keyof VideoViewEvents;
-// Listeners are kept untyped per event; addEventListener() is typed at the boundary.
-type ViewListeners = Partial<Record<ViewEventName, Set<unknown>>>;
+// Listeners are kept untyped per event; addEventListener() is typed at the boundary. One entry
+// per addEventListener() call, so a listener added twice is called twice, as before Nitro views.
+type ViewListeners = Partial<Record<ViewEventName, Set<{ listener: unknown }>>>;
 
 const VIEW_EVENTS: readonly ViewEventName[] = [
   'onPictureInPictureChange',
@@ -69,15 +70,15 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
   (
     {
       player,
-      controls = false,
-      pictureInPicture = false,
-      autoEnterPictureInPicture = false,
-      resizeMode = 'none',
-      keepScreenAwake = true,
-      surfaceType = 'surface',
+      controls,
+      pictureInPicture,
+      autoEnterPictureInPicture,
+      resizeMode,
+      keepScreenAwake,
+      surfaceType,
       controlsStyles,
-      fullscreenOrientation = 'all',
-      fullscreenAutorotate = true,
+      fullscreenOrientation,
+      fullscreenAutorotate,
       subtitleStyle,
       onPictureInPictureChange,
       onFullscreenChange,
@@ -117,12 +118,22 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
 
     // Cleared before React removes the native view, so an event the native side still sends
     // while it goes away (fullscreen closing because of the unmount) reaches no callback,
-    // as before Nitro views.
+    // as before Nitro views. Listeners added through the ref end with the view, too.
+    //
+    // An insertion effect, because its cleanup runs only when React deletes the view. Layout and
+    // passive effects are also undone when React hides it (a frozen screen, `Activity`), and a
+    // hidden view keeps its native view: it still gets events (picture in picture closed from
+    // another screen), and native does not call `hybridRef` again when it is shown. React skips
+    // the cleanup for a view it deletes while hidden; native drops the callbacks then, too.
     const mounted = React.useRef(true);
-    React.useLayoutEffect(() => {
+    React.useInsertionEffect(() => {
       mounted.current = true;
+      const viewListeners = listeners;
+      const viewRef = nativeView;
       return () => {
         mounted.current = false;
+        viewListeners.current = {};
+        viewRef.current = null;
       };
     }, []);
 
@@ -135,10 +146,24 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
           ...handlerArgs: Parameters<VideoViewEvents[Event]>
         ) => void;
         if (!mounted.current) return;
-        (latestEventProps.current[event] as Handler | undefined)?.(...args);
-        listeners.current[event]?.forEach((listener) =>
-          (listener as Handler)(...args)
-        );
+        // A copy: a listener may add or remove listeners.
+        const handlers = [
+          latestEventProps.current[event] as Handler | undefined,
+          ...Array.from(
+            listeners.current[event] ?? [],
+            ({ listener }) => listener as Handler
+          ),
+        ];
+        // One that throws does not stop the others; the first error goes to native, as before.
+        const errors: unknown[] = [];
+        handlers.forEach((handler) => {
+          try {
+            handler?.(...args);
+          } catch (error) {
+            errors.push(error);
+          }
+        });
+        if (errors.length > 0) throw errors[0];
       };
 
       return {
@@ -195,27 +220,18 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
           }
 
           const eventListeners = (listeners.current[event] ??= new Set());
-          eventListeners.add(listener);
+          const entry = { listener };
+          eventListeners.add(entry);
 
           return {
             remove: () => {
-              eventListeners.delete(listener);
+              eventListeners.delete(entry);
             },
           };
         },
       }),
       []
     );
-
-    // Listeners added through the ref end with the view.
-    React.useEffect(() => {
-      const viewListeners = listeners;
-      const viewRef = nativeView;
-      return () => {
-        viewListeners.current = {};
-        viewRef.current = null;
-      };
-    }, []);
 
     // A new `controlsStyles` object with the same content is not a change for native.
     const controlsStylesKey = JSON.stringify(controlsStyles ?? null);
@@ -253,15 +269,17 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
             {...viewProps}
             {...layoutProps}
             player={nativePlayer}
-            controls={controls}
-            pictureInPicture={pictureInPicture}
-            autoEnterPictureInPicture={autoEnterPictureInPicture}
-            resizeMode={resizeMode}
-            keepScreenAwake={keepScreenAwake}
-            surfaceType={surfaceType}
+            // `??` and not default parameters: those don't cover null, which an untyped app may
+            // pass and Nitro refuses with an error during the render.
+            controls={controls ?? false}
+            pictureInPicture={pictureInPicture ?? false}
+            autoEnterPictureInPicture={autoEnterPictureInPicture ?? false}
+            resizeMode={resizeMode ?? 'none'}
+            keepScreenAwake={keepScreenAwake ?? true}
+            surfaceType={surfaceType ?? 'surface'}
             controlsStyles={nativeControlsStyles}
-            fullscreenOrientation={fullscreenOrientation}
-            fullscreenAutorotate={fullscreenAutorotate}
+            fullscreenOrientation={fullscreenOrientation ?? 'all'}
+            fullscreenAutorotate={fullscreenAutorotate ?? true}
             subtitleStyle={nativeSubtitleStyle}
             {...nativeCallbacks}
           />

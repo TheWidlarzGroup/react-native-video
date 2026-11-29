@@ -1,0 +1,29 @@
+# Native controls with surfaceType 'texture' (Android only): a surface type other than the default
+# makes the view build a new PlayerView, after `controls` and `keepScreenAwake` were set. Once the
+# clip has ended, Media3 must show the same controller as in smoke-controls-default, which checks
+# the ids. iOS ignores surfaceType and only plays the clip.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-controls-texture
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- runFlow: ../shared/wait-for-end.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: ".*exo_play_pause"
+          timeout: 55000
+      - assertVisible:
+          id: ".*exo_position"
+- assertNotVisible:
+    id: "evt-onError"

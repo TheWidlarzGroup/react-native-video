@@ -19,6 +19,13 @@ final class HybridReactNativeVideoView: HybridReactNativeVideoViewSpec {
     view.delegate = VideoViewDelegate(hybridView: self)
   }
 
+  deinit {
+    // JS holds this object through `hybridRef` and may release it on its own thread. The view
+    // goes away on the main thread.
+    let view = view
+    DispatchQueue.main.async { withExtendedLifetime(view) {} }
+  }
+
   // MARK: - Props
 
   var player: (any HybridVideoPlayerSpec)? {
@@ -122,5 +129,6 @@ final class HybridReactNativeVideoView: HybridReactNativeVideoViewSpec {
     willExitFullscreen = nil
     willEnterPictureInPicture = nil
     willExitPictureInPicture = nil
+    view.viewWasDropped()
   }
 }
