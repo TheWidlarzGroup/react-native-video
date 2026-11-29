@@ -1568,7 +1568,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     /// leave the presented controller behind: a black screen that swallows every touch (#5023).
     private func dismissPresentedPlayer(_ playerViewController: AVPlayerViewController) {
         guard let coordinator = playerViewController.transitionCoordinator else {
-            playerViewController.dismiss(animated: true)
+            playerViewController.presentingViewController?.dismiss(animated: true)
             return
         }
         // Opening, or being closed by the user (the app may remove the video in
@@ -1576,7 +1576,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         // over, a finished opening or a swipe the user let go still has to be closed.
         coordinator.animate(alongsideTransition: nil) { _ in
             if playerViewController.presentingViewController != nil {
-                playerViewController.dismiss(animated: true)
+                playerViewController.presentingViewController?.dismiss(animated: true)
             }
         }
     }
