@@ -164,6 +164,23 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  // #5321: after the failed load, load a source that works into the same player. The
+  // second wait lets the loader go away for the failure first.
+  if (scenario === 'error-404-loader-retry') {
+    let retried = false;
+    player.addEventListener('onError', () => {
+      if (retried) return;
+      retried = true;
+      setTimeout(() => {
+        eventLog.log('retry: replaceSourceAsync(mp4)');
+        player.replaceSourceAsync(scenarioSource('mp4')).then(
+          () => player.play(),
+          (error) => eventLog.log(`retry rejected: ${String(error)}`)
+        );
+      }, 1000);
+    });
+  }
+
   if (scenario === 'mp4-release-mid-playback') {
     let released = false;
     player.addEventListener('onProgress', ({ currentTime }) => {
@@ -639,25 +656,37 @@ const LATE_VIEW_MS = 8000;
  */
 export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const viewRef = useRef<VideoViewRef>(null);
-  const lateView =
+  const subtitlesLateView =
     scenario === 'hls-subtitles-late-view' ||
     scenario === 'hls-subtitles-example';
-  const [viewShown, setViewShown] = useState(!lateView);
+  const [viewShown, setViewShown] = useState(!subtitlesLateView);
   useEffect(() => {
-    if (!lateView) return;
+    if (!subtitlesLateView) return;
     // Past TEXT_TRACK_CHECK_MS after play(), so the selection is read before there is a view.
     const timer = setTimeout(() => {
       eventLog.log('VideoView mounted');
       setViewShown(true);
     }, LATE_VIEW_MS);
     return () => clearTimeout(timer);
-  }, [lateView]);
+  }, [subtitlesLateView]);
+  // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
+  const lateView = scenario === 'error-404-loader-late';
+  const [viewMounted, setViewMounted] = useState(!lateView);
   const player = useVideoPlayer(scenarioSource(scenario), (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
     logPlayerEvents(p);
+    if (lateView) {
+      p.addEventListener('onError', () => {
+        setTimeout(() => setViewMounted(true), 500);
+      });
+    }
     startScenario(scenario, p);
   });
+  // A child's effects run first: a loader the new view mounts is logged before this.
+  useEffect(() => {
+    if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
+  }, [lateView, viewMounted]);
 
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
@@ -670,6 +699,24 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     eventLog.handle({ type: 'onFullscreenChange', fullscreen: isFullscreen });
     setFullscreen(isFullscreen);
   };
+
+  if (lateView) {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        {viewMounted ? (
+          <VideoView
+            player={player}
+            style={styles.video}
+            renderLoader={<LoaderProbe />}
+          />
+        ) : (
+          <View style={styles.video} />
+        )}
+        <EventLogPanel />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
@@ -690,7 +737,12 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           // Android only (#5272): the smoke-controls-* flows check the native controls.
           controlsStyles={CONTROLS_STYLES[scenario]}
           onFullscreenChange={onFullscreenChange}
-          renderLoader={scenario === 'mp4-loader' ? <LoaderProbe /> : undefined}
+          renderLoader={
+            scenario === 'mp4-loader' ||
+            scenario.startsWith('error-404-loader') ? (
+              <LoaderProbe />
+            ) : undefined
+          }
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
           pictureInPicture={scenario === 'hls-subtitles-example'}
