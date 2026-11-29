@@ -78,6 +78,7 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `playInBackground` | Read/Write | `boolean` | Whether playback should continue when the app goes to the background. |
 | `playWhenInactive` | Read/Write | `boolean` | Whether playback should continue when the app is inactive (e.g., during a phone call). |
 | `allowsExternalPlayback` | Read/Write | `boolean` | iOS-only. Whether the video can be sent to an AirPlay device. Defaults to `true`. With `false` the video stays on the device. |
+| `usesExternalPlaybackWhileExternalScreenIsActive` | Read/Write | `boolean` | iOS-only. While the screen is mirrored to a TV (AirPlay or cable), play the video full screen on the TV instead of inside the mirrored app. Defaults to `false`. Has no effect while `allowsExternalPlayback` is `false`. |
 | `audioOutput` | Read/Write | `'speaker' \| 'earpiece'` | Where the audio plays on a phone. `'earpiece'` uses the receiver, as in a phone call. Defaults to `'speaker'`. On iOS `'earpiece'` is ignored while any `VideoView` has `pictureInPicture` on, also before Picture in Picture starts, and while any player uses `playInBackground` or `showNotificationControls`. On Android, add the `MODIFY_AUDIO_SETTINGS` permission to your manifest so the player can switch the audio mode; the app's audio mode is then set to communication, as in a call, as long as any player has `'earpiece'`, also a paused one. No effect on web. |
 | `isPlaying` | Read-only | `boolean` | Returns `true` if the video is currently playing. |
 | `selectedTrack` | Read-only | `TextTrack \| undefined` | Currently selected text track, or `undefined` when no track is selected. |
@@ -323,7 +324,7 @@ By default, the player initializes automatically after construction. If you need
 
 -   `pause()`: Pauses playback. `isPlaying` becomes `false`; `status` does not change.
 -   `seekTo(time)`, `seekBy(time)`: Changes the current playback position. `onSeek` is fired when the seek operation completes.
--   `set volume(value)`, `set muted(value)`, `set loop(value)`, `set rate(value)`: Modify player properties. Corresponding events like `onVolumeChange` or `onPlaybackRateChange` might be fired.
+-   `set volume(value)`, `set muted(value)`, `set loop(value)`, `set rate(value)`: Modify player properties. Corresponding events like `onVolumeChange` or `onPlaybackRateChange` might be fired. `onVolumeChange` is fired only when `volume` or `muted` changes, so read `player.volume` and `player.muted` for the starting values.
 
 ### Changing Source
 

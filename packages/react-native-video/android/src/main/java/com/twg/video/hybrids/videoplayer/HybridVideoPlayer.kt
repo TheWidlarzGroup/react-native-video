@@ -189,6 +189,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private var selectedExternalTrackIndex: Int? = null
   // The text track last reported by onTrackChange, null for none.
   private var emittedTextTrackId: String? = null
+  // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
+  private var isTextTrackDataShown = false
 
   // Video track (quality) selection state. The whole VideoTrack is kept, not just its id, so the
   // pick can be resolved again by resolution/bitrate after the track set changes and ids shift.
@@ -252,11 +254,24 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
+  // What the last onVolumeChange carried. A write is reported by the setter (the player that
+  // initialize() replaces has no listener) and by onVolumeChanged; send changes only.
+  private var reportedVolume: Pair<Double, Boolean> = 1.0 to false
+
+  @MainThread
+  private fun emitVolumeChangeIfChanged() {
+    val current = volume to muted
+    if (current == reportedVolume) return
+    reportedVolume = current
+    eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
+  }
+
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
       userVolume = value
       player.volume = value.toFloat()
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -290,10 +305,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       } else {
         player.volume = userVolume.toFloat()
       }
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = player.volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -317,6 +329,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var disableAudioSessionManagement: Boolean = false
 
   // iOS only property - no-op on Android
+  override var usesExternalPlaybackWhileExternalScreenIsActive: Boolean = false
+
   override var allowsExternalPlayback: Boolean = true
 
   override var audioOutput: AudioOutput = AudioOutput.SPEAKER
@@ -450,6 +464,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     player.addListener(playerListener)
     player.addAnalyticsListener(analyticsListener)
+    // The new player has its own volume, which may differ from the one reported for the previous.
+    emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
     ensureNotReleased()
 
@@ -561,8 +577,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     currentTime = time.coerceIn(0.0, duration)
   }
 
-  override fun replaceSourceAsync(source: Variant_NullType_HybridVideoPlayerSourceSpec?): Promise<Unit> {
-    val newSource = source?.asSecondOrNull()
+  override fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit> {
+    val newSource = source?.asFirstOrNull()
       ?: return Promise.async {
         // release() rejects the load in flight, if any.
         release()
@@ -673,6 +689,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun dispose() {
     release()
+    // Nitro (>= 0.35.7) frees the C++ part here; required by @CallSuper.
+    super.dispose()
   }
 
   override fun close() {
@@ -923,17 +941,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
 
       VideoManager.audioFocusManager.requestAudioFocusUpdate()
-      eventEmitter.onVolumeChange(onVolumeChangeData(
-        volume = volume.toDouble(),
-        muted = muted
-      ))
+      emitVolumeChangeIfChanged()
     }
 
     override fun onCues(cueGroup: CueGroup) {
-      val texts = cueGroup.cues.mapNotNull { it.text?.toString() }
-      if (texts.isNotEmpty()) {
-        eventEmitter.onTextTrackDataChanged(texts.toTypedArray())
-      }
+      // One event per subtitle that appears, with its lines, and one `[]` when it goes away
+      // (same on iOS and the web). Media3 also sends empty cue groups while no subtitle is
+      // shown (seeks, track changes); only the first one after a subtitle is reported.
+      val texts = cueGroup.cues.mapNotNull { it.text?.toString() }.filter { it.isNotEmpty() }
+      if (texts.isEmpty() && !isTextTrackDataShown) return
+      isTextTrackDataShown = texts.isNotEmpty()
+      eventEmitter.onTextTrackDataChanged(texts.toTypedArray())
     }
 
     override fun onMetadata(metadata: Metadata) {
