@@ -10,6 +10,8 @@ export type { ResizeMode } from './core/types/ResizeMode';
 export type { AudioTrack } from './core/types/AudioTrack';
 export type {
   ThumbnailOptions,
+  ThumbnailSizeOptions,
+  ThumbnailsOptions,
   VideoThumbnail,
 } from './core/types/VideoThumbnail';
 export type { TextTrack } from './core/types/TextTrack';

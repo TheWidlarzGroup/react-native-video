@@ -137,6 +137,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-thumbnails': fixture('short.mp4'),
   'hls-thumbnails': fixture('hls/index.m3u8'),
   'mp4-thumbnails-many': fixture('short.mp4'),
+  'mp4-thumbnail-cover': fixture('short.mp4'),
   'mp4-crop-thumbnails': {
     ...fixture('short.mp4'),
     cropStart: 2000,

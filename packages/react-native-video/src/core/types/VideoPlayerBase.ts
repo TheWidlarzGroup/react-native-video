@@ -2,7 +2,11 @@ import type { AudioOutput } from './AudioOutput';
 import type { ListenerSubscription } from './EventEmitter';
 import type { AllPlayerEvents } from './Events';
 import type { AudioTrack } from './AudioTrack';
-import type { ThumbnailOptions, VideoThumbnail } from './VideoThumbnail';
+import type {
+  ThumbnailOptions,
+  ThumbnailsOptions,
+  VideoThumbnail,
+} from './VideoThumbnail';
 import type { IgnoreSilentSwitchMode } from './IgnoreSilentSwitchMode';
 import type { MixAudioMode } from './MixAudioMode';
 import type { TextTrack } from './TextTrack';
@@ -347,25 +351,42 @@ export interface VideoPlayerBase extends VideoPlayerSpecBase {
   ): ListenerSubscription;
 
   /**
-   * Takes frames from the current source and saves them as JPEG files. Works without playing
-   * or initializing the player; the source's headers are used.
+   * Takes one frame from the current source and saves it as a JPEG file: a cover, a poster
+   * or a chapter image. Works without playing or initializing the player; the source's
+   * headers are used. For many frames (a seek-bar preview) use
+   * {@link VideoPlayerBase.generateThumbnails}, which decodes them in one pass.
    *
    * ```ts
-   * const [first] = await player.generateThumbnails(); // the first frame
+   * const cover = await player.generateThumbnail(); // the first frame
+   * const atTen = await player.generateThumbnail({ time: 10, maxWidth: 320 });
+   * ```
+   *
+   * @param options - `time` (seconds, default `0`), `maxWidth`, `maxHeight`, `exact`
+   * (default `true`; `false` takes the nearest keyframe). On a source with
+   * `cropStart`/`cropEnd`, the time counts from `cropStart`, like `currentTime`.
+   * @throws `player/thumbnail-failed` when the frame cannot be taken, for example from an
+   * HLS or DASH stream on iOS and Android, or a DRM-protected source. The promise rejects;
+   * it is not reported to `onError`, and playback is not affected.
+   * @note The file is deleted when the player is released.
+   */
+  generateThumbnail(options?: ThumbnailOptions): Promise<VideoThumbnail>;
+
+  /**
+   * Takes one frame per time from the current source and saves them as JPEG files, in one
+   * pass: the way to build a seek-bar preview. For a single frame use
+   * {@link VideoPlayerBase.generateThumbnail}.
+   *
+   * ```ts
    * const strip = await player.generateThumbnails({ times: [1, 5, 10], maxWidth: 160 });
    * ```
    *
-   * @param options - `times` (seconds, one number or a list; default `0`, the first frame),
-   * `maxWidth`, `maxHeight`, `exact` (default `true`; `false` takes the nearest keyframe,
-   * fast enough for a seek-bar preview) and `onThumbnailReady` (each thumbnail as soon as it is
-   * saved, with its index in `times`). On a source with `cropStart`/`cropEnd`, times count
-   * from `cropStart`, like `currentTime`.
-   * @returns Always an array: one {@link VideoThumbnail} per time, in order (one item for a
-   * single time).
-   * @throws `player/thumbnail-failed` when a frame cannot be taken, for example from an HLS
-   * or DASH stream on iOS and Android, or a DRM-protected source. The promise rejects; it is
-   * not reported to `onError`, and playback is not affected.
+   * @param options - `times` (seconds, required), `maxWidth`, `maxHeight`, `exact` (default
+   * `true`; `false` takes the nearest keyframe, fast enough for a seek-bar preview) and
+   * `onThumbnailReady` (each thumbnail as soon as it is saved, with its index in `times`).
+   * On a source with `cropStart`/`cropEnd`, times count from `cropStart`.
+   * @returns One {@link VideoThumbnail} per time, in the order of `times`.
+   * @throws `player/thumbnail-failed`, as {@link VideoPlayerBase.generateThumbnail}.
    * @note The files are deleted when the player is released.
    */
-  generateThumbnails(options?: ThumbnailOptions): Promise<VideoThumbnail[]>;
+  generateThumbnails(options: ThumbnailsOptions): Promise<VideoThumbnail[]>;
 }

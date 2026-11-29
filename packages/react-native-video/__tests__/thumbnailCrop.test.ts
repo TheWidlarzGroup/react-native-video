@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
 import {
-  toThumbnailTimes,
   fromSourceThumbnail,
   toSourceTime,
   toThumbnailCrop,
@@ -55,11 +54,4 @@ test('results are reported from cropStart again, with the time that was asked fo
       crop
     ).actualTime
   ).toBe(0);
-});
-
-test('times: none is the first frame, one number a list of one, a list stays', () => {
-  expect(toThumbnailTimes()).toEqual([0]);
-  expect(toThumbnailTimes(4)).toEqual([4]);
-  expect(toThumbnailTimes([1, 2])).toEqual([1, 2]);
-  expect(toThumbnailTimes([])).toEqual([]);
 });

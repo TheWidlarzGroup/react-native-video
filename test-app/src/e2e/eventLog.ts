@@ -97,6 +97,9 @@ export const MARKER_IDS = [
   // mp4-thumbnails-many: MANY_THUMBNAIL_COUNT times with exact: false and onThumbnailReady.
   'evt-thumbnails-callbacks-ok', // one onThumbnailReady per time, each index once, matching the result
   'evt-thumbnails-inexact-ok', // every keyframe thumbnail came back, within the size limit
+  // mp4-thumbnail-cover: generateThumbnail() resolved one file:// thumbnail of the first frame
+  // at the video's own size (no limits given).
+  'evt-thumbnail-cover-ok',
   // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
   // cropped part) gives a frame from its end.
   'evt-thumbnails-crop-ok',
@@ -267,6 +270,15 @@ export type PlayerEvent =
       }[];
     }
   | { type: 'thumbnailsFailed'; code: string; message: string }
+  // mp4-thumbnail-cover: what generateThumbnail() resolved (one object, not an array).
+  | {
+      type: 'thumbnailCover';
+      isArray: boolean;
+      uri: string;
+      width: number;
+      height: number;
+      requestedTime: number;
+    }
   // mp4-thumbnails-many: the resolved array and the (index, requestedTime) of each callback.
   | {
       type: 'thumbnailsMany';
@@ -454,6 +466,9 @@ export const THUMBNAIL_MAX_WIDTH = 160;
 // mp4-thumbnails-many: how many times, spread over the clip, and their size limit.
 export const MANY_THUMBNAIL_COUNT = 20;
 export const MANY_THUMBNAIL_MAX_WIDTH = 80;
+// The fixture's size: a cover without limits keeps it.
+const COVER_WIDTH = 640;
+const COVER_HEIGHT = 360;
 // mp4-crop-thumbnails (cropStart 2 s, cropEnd 5 s): the last time is past the cropped part.
 export const CROP_THUMBNAIL_TIMES = [0, 1, 10];
 // A frame within this of the expected time is the right one (30 fps, exact frames).
@@ -1149,6 +1164,22 @@ function apply(event: PlayerEvent) {
       );
       return;
     }
+
+    case 'thumbnailCover':
+      if (
+        !event.isArray &&
+        event.uri.startsWith('file://') &&
+        event.requestedTime === 0 &&
+        event.width === COVER_WIDTH &&
+        event.height === COVER_HEIGHT
+      ) {
+        mark('evt-thumbnail-cover-ok');
+      }
+      state.thumbnailsPending = 1;
+      append(
+        `thumbnail cover ${event.isArray ? 'array' : 'object'} ${event.width}x${event.height} at ${event.requestedTime}s`
+      );
+      return;
 
     case 'thumbnailsFailed':
       mark('evt-thumbnails-failed');

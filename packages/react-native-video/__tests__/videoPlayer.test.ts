@@ -174,7 +174,7 @@ test('a failed generateThumbnails rejects with the parsed error and is not deliv
     encoded('player/thumbnail-failed', 'HLS has no frames to read')
   );
   const err = await player
-    .generateThumbnails({ times: 1 })
+    .generateThumbnail({ time: 1 })
     .catch((e: unknown) => e);
   expect(err).toBeInstanceOf(VideoRuntimeError);
   expect((err as VideoRuntimeError).code).toBe('player/thumbnail-failed');
@@ -215,25 +215,53 @@ test('usesExternalPlaybackWhileExternalScreenIsActive is passed to the native pl
   );
 });
 
-test('generateThumbnails() with no options takes the first frame, as an array of one', async () => {
+test('generateThumbnail() with no options takes the first frame and resolves one thumbnail', async () => {
   const player = new VideoPlayer('https://x/a.mp4');
-  const thumbnails = await player.generateThumbnails();
+  const thumbnail = await player.generateThumbnail();
   expect(native.thumbnailCalls).toEqual([{ times: [0], options: {} }]);
-  expect(thumbnails.length).toBe(1);
-  expect(thumbnails[0]?.requestedTime).toBe(0);
+  expect(Array.isArray(thumbnail)).toBe(false);
+  expect(thumbnail.requestedTime).toBe(0);
 });
 
-test('a single time is sent as a list and resolves an array of one', async () => {
-  const player = new VideoPlayer('https://x/a.mp4');
-  const thumbnails = await player.generateThumbnails({
-    times: 3,
+test('generateThumbnail({ time }) sends one time with the size options', async () => {
+  const player = new VideoPlayer({
+    uri: 'https://x/a.mp4',
+    cropStart: 2000,
+  });
+  const thumbnail = await player.generateThumbnail({
+    time: 3,
     maxHeight: 90,
+    exact: false,
   });
   expect(native.thumbnailCalls).toEqual([
-    { times: [3], options: { maxHeight: 90 } },
+    { times: [5], options: { maxHeight: 90, exact: false } },
   ]);
+  expect([thumbnail.requestedTime, thumbnail.actualTime]).toEqual([3, 3]);
+});
+
+test('generateThumbnails with one time still resolves an array', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const thumbnails = await player.generateThumbnails({ times: [3] });
   expect(thumbnails.map((t) => t.requestedTime)).toEqual([3]);
 });
+
+// Type checks (run by `tsc -p tsconfig.test.json`): the result follows the method.
+async function typeChecks(player: InstanceType<typeof VideoPlayer>) {
+  const one: { uri: string } = await player.generateThumbnail();
+  const many: { uri: string }[] = await player.generateThumbnails({
+    times: [1],
+  });
+  // @ts-expect-error generateThumbnail resolves one thumbnail, not an array
+  const notMany: unknown[] = await player.generateThumbnail({ time: 1 });
+  // @ts-expect-error generateThumbnails needs times
+  await player.generateThumbnails({});
+  // @ts-expect-error times is a list
+  await player.generateThumbnails({ times: 1 });
+  // @ts-expect-error onThumbnailReady belongs to generateThumbnails only
+  await player.generateThumbnail({ onThumbnailReady: () => {} });
+  return [one, many, notMany];
+}
+void typeChecks;
 
 test('a failed generateThumbnails does not touch the player: no onError, no status change', async () => {
   const player = new VideoPlayer('https://x/a.mp4');
@@ -245,6 +273,7 @@ test('a failed generateThumbnails does not touch the player: no onError, no stat
     encoded('player/thumbnail-failed', 'no frame')
   );
   await player.generateThumbnails({ times: [1, 2] }).catch(() => {});
+  await player.generateThumbnail().catch(() => {});
   expect(errors).toEqual([]);
   expect(statuses).toEqual([]);
 });

@@ -2,67 +2,66 @@
 title: Thumbnails — Frames from the Video as Images
 sidebar_position: 6
 sidebar_label: Thumbnails
-description: Generate thumbnail images from a video at given times with player.generateThumbnails in React Native Video, for seek previews and covers.
+description: Generate thumbnail images from a video with player.generateThumbnail and player.generateThumbnails in React Native Video, for covers and seek-bar previews.
 keywords: [thumbnails, video thumbnail, frame, preview, seek preview, cover, react native video]
 ---
 
 # Thumbnails
 
-`player.generateThumbnails(options)` takes frames from the player's current source and saves them as JPEG images, one per time. Use them for a preview strip above a seek bar, a cover image, or a chapter list.
+Two methods take frames from the player's current source and save them as JPEG images:
 
-The player does not have to play or even be initialized: the frames are read from the source directly, with the source's headers, and playback is not affected.
+- `player.generateThumbnail(options)`: one frame, for a cover, a poster or a chapter image.
+- `player.generateThumbnails(options)`: one frame per time, decoded in one pass, for a preview strip above a seek bar.
 
-## Quick start
+Both share one implementation. The player does not have to play or even be initialized: the frames are read from the source directly, with the source's headers, and playback is not affected.
+
+## Quick start: a cover
 
 ```tsx
 import React from 'react';
-import { Image, View } from 'react-native';
-import { useVideoPlayer, VideoView, type VideoThumbnail } from 'react-native-video';
+import { Image } from 'react-native';
+import { useVideoPlayer, type VideoThumbnail } from 'react-native-video';
 
-export function Player() {
+export function Cover() {
   const player = useVideoPlayer('https://example.com/video.mp4');
-  const [thumbnails, setThumbnails] = React.useState<VideoThumbnail[]>([]);
+  const [cover, setCover] = React.useState<VideoThumbnail>();
 
   React.useEffect(() => {
     player
-      .generateThumbnails({ times: [1, 5, 10], maxWidth: 160 })
-      .then(setThumbnails)
+      .generateThumbnail() // the first frame
+      .then(setCover)
       .catch((error) => console.warn(error.code, error.message));
   }, [player]);
 
-  return (
-    <View>
-      <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9 }} />
-      <View style={{ flexDirection: 'row' }}>
-        {thumbnails.map((t) => (
-          <Image key={t.uri} source={{ uri: t.uri }} style={{ width: t.width, height: t.height }} />
-        ))}
-      </View>
-    </View>
-  );
+  return cover ? (
+    <Image source={{ uri: cover.uri }} style={{ width: '100%', aspectRatio: cover.width / cover.height }} />
+  ) : null;
 }
+```
+
+```ts
+const thumb = await player.generateThumbnail(); // one VideoThumbnail
+const atTen = await player.generateThumbnail({ time: 10, maxWidth: 320 });
+const thumbs = await player.generateThumbnails({ times: [1, 4] }); // VideoThumbnail[]
 ```
 
 ## API
 
 ```ts
-generateThumbnails(options?: ThumbnailOptions): Promise<VideoThumbnail[]>
+generateThumbnail(options?: ThumbnailOptions): Promise<VideoThumbnail>
+generateThumbnails(options: ThumbnailsOptions): Promise<VideoThumbnail[]>
 ```
 
-| Option | Type | Description |
-|---|---|---|
-| `times` | `number \| number[]` | Time or times in seconds. Default `0`, the first frame. One thumbnail per time, in the same order. A time at or past the end gives the last frame. For a source with `cropStart`/`cropEnd`, times count from `cropStart` (like `currentTime` and `seekTo`), and a time past `cropEnd` gives the last frame before it. |
-| `maxWidth` | `number` | Largest width in pixels. |
-| `maxHeight` | `number` | Largest height in pixels. |
-| `exact` | `boolean` | Default `true`: the frame at each time. `false`: the nearest keyframe, much faster on long videos whose keyframes are far apart, and good enough for a seek-bar preview. `actualTime` tells which frame it is (on Android it stays the requested time, because the platform does not say). |
-| `onThumbnailReady` | `(thumbnail, index) => void` | Called with each thumbnail as soon as it is saved. Calls come in the order frames finish, not always the order of `times`: `index` is the position in `times`. The promise still resolves with the whole array. |
+| Option | Method | Type | Description |
+|---|---|---|---|
+| `time` | `generateThumbnail` | `number` | Time in seconds. Default `0`, the first frame. |
+| `times` | `generateThumbnails` | `number[]` | Required. One thumbnail per time; the result is in the same order. |
+| `maxWidth` | both | `number` | Largest width in pixels. |
+| `maxHeight` | both | `number` | Largest height in pixels. |
+| `exact` | both | `boolean` | Default `true`: the frame at the time. `false`: the nearest keyframe, much faster on long videos whose keyframes are far apart, and good enough for a seek-bar preview. `actualTime` tells which frame it is (on Android it stays the requested time, because the platform does not say). |
+| `onThumbnailReady` | `generateThumbnails` | `(thumbnail, index) => void` | Called with each thumbnail as soon as it is saved. Calls come in the order frames finish, not always the order of `times`: `index` is the position in `times`. The promise still resolves with the whole array. |
 
-The promise always resolves to an array, also for a single time:
-
-```ts
-const [cover] = await player.generateThumbnails(); // the first frame
-const [atTen] = await player.generateThumbnails({ times: 10 });
-```
+A time at or past the end gives the last frame. For a source with `cropStart`/`cropEnd`, times count from `cropStart` (like `currentTime` and `seekTo`), and a time past `cropEnd` gives the last frame before it.
 
 The image keeps the aspect ratio of the video and is scaled down until it fits both limits; it is never scaled up. Without limits it has the size of the video.
 

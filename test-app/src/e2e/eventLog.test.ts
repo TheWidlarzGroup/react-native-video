@@ -2385,3 +2385,26 @@ describe('many thumbnails with onThumbnailReady', () => {
     expect(markers()).not.toContain('evt-thumbnails-callbacks-ok');
   });
 });
+
+describe('cover thumbnail', () => {
+  const cover = {
+    type: 'thumbnailCover' as const,
+    isArray: false,
+    uri: 'file:///c/0.jpg',
+    width: 640,
+    height: 360,
+    requestedTime: 0,
+  };
+
+  test('one first-frame object at the video size marks cover-ok', () => {
+    feed(cover);
+    expect(markers()).toEqual(['evt-thumbnail-cover-ok']);
+  });
+
+  test('an array, another time or a scaled image is not', () => {
+    feed({ ...cover, isArray: true });
+    feed({ ...cover, requestedTime: 1 });
+    feed({ ...cover, width: 160, height: 90 });
+    expect(markers()).not.toContain('evt-thumbnail-cover-ok');
+  });
+});

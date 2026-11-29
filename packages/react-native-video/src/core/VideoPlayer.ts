@@ -5,12 +5,15 @@ import type { VideoPlayerSource } from '../spec/nitro/VideoPlayerSource.nitro';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { AudioTrack } from './types/AudioTrack';
-import type { ThumbnailOptions, VideoThumbnail } from './types/VideoThumbnail';
+import type {
+  ThumbnailOptions,
+  ThumbnailsOptions,
+  VideoThumbnail,
+} from './types/VideoThumbnail';
 import {
   fromSourceThumbnail,
   toSourceTime,
   toThumbnailCrop,
-  toThumbnailTimes,
 } from './utils/thumbnailCrop';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
@@ -486,15 +489,34 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   /**
-   * Takes frames from the current source and saves them as JPEG files. See
-   * {@link VideoPlayerBase.generateThumbnails}. A failure rejects the promise and is not
-   * reported to `onError`: playback is not affected.
+   * One frame as a JPEG file. See {@link VideoPlayerBase.generateThumbnail}: the same path
+   * as {@link generateThumbnails} with one time.
+   */
+  async generateThumbnail(
+    options: ThumbnailOptions = {}
+  ): Promise<VideoThumbnail> {
+    const { time = 0, ...size } = options;
+    const [thumbnail] = await this.generateThumbnails({
+      ...size,
+      times: [time],
+    });
+    if (!thumbnail) {
+      throw new VideoRuntimeError(
+        'player/thumbnail-failed',
+        'Could not generate a thumbnail: no frame was returned'
+      );
+    }
+    return thumbnail;
+  }
+
+  /**
+   * Frames as JPEG files, one per time. See {@link VideoPlayerBase.generateThumbnails}. A
+   * failure rejects the promise and is not reported to `onError`: playback is not affected.
    */
   async generateThumbnails(
-    options: ThumbnailOptions = {}
+    options: ThumbnailsOptions
   ): Promise<VideoThumbnail[]> {
-    const { times: requested, onThumbnailReady, ...nativeOptions } = options;
-    const times = toThumbnailTimes(requested);
+    const { times, onThumbnailReady, ...nativeOptions } = options;
     const { cropStart, cropEnd } = this.player.source.config;
     const crop = toThumbnailCrop(cropStart, cropEnd);
     try {

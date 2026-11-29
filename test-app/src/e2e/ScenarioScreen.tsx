@@ -1247,10 +1247,12 @@ function ThumbnailStrip({
   player,
   cropped,
   many,
+  cover,
 }: {
   player: VideoPlayer;
   cropped: boolean;
   many: boolean;
+  cover: boolean;
 }) {
   const [thumbnails, setThumbnails] = useState<VideoThumbnail[]>([]);
   useEffect(() => {
@@ -1293,6 +1295,29 @@ function ThumbnailStrip({
         await runMany();
         return;
       }
+      if (cover) {
+        try {
+          const thumbnail = await player.generateThumbnail();
+          if (cancelled) return;
+          eventLog.handle({
+            type: 'thumbnailCover',
+            isArray: Array.isArray(thumbnail),
+            uri: thumbnail.uri,
+            width: thumbnail.width,
+            height: thumbnail.height,
+            requestedTime: thumbnail.requestedTime,
+          });
+          setThumbnails([thumbnail]);
+        } catch (e) {
+          const error = e as { code?: string; message?: string };
+          eventLog.handle({
+            type: 'thumbnailsFailed',
+            code: error.code ?? 'unknown',
+            message: error.message ?? String(e),
+          });
+        }
+        return;
+      }
       try {
         const results = await player.generateThumbnails({
           times: cropped ? CROP_THUMBNAIL_TIMES : THUMBNAIL_TIMES,
@@ -1314,7 +1339,7 @@ function ThumbnailStrip({
     return () => {
       cancelled = true;
     };
-  }, [player, cropped, many]);
+  }, [player, cropped, many, cover]);
 
   return (
     <View style={styles.thumbnails}>
@@ -1486,11 +1511,13 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
       {(scenario === 'mp4-thumbnails' ||
         scenario === 'mp4-crop-thumbnails' ||
         scenario === 'hls-thumbnails' ||
-        scenario === 'mp4-thumbnails-many') && (
+        scenario === 'mp4-thumbnails-many' ||
+        scenario === 'mp4-thumbnail-cover') && (
         <ThumbnailStrip
           player={player}
           cropped={scenario === 'mp4-crop-thumbnails'}
           many={scenario === 'mp4-thumbnails-many'}
+          cover={scenario === 'mp4-thumbnail-cover'}
         />
       )}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}

@@ -59,9 +59,3 @@ export function fromSourceThumbnail(
     actualTime: Math.max(0, thumbnail.actualTime - crop.start),
   };
 }
-
-/** `times` from the options as a list: one number becomes a list of one, none is `[0]`. */
-export function toThumbnailTimes(times?: number | number[]): number[] {
-  if (times === undefined) return [0];
-  return Array.isArray(times) ? times : [times];
-}
