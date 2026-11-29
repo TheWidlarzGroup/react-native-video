@@ -1157,6 +1157,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           controls={
             scenario === 'mp4-fullscreen-rotate' ||
             scenario === 'hls-subtitles-controls' ||
+            scenario === 'mp4-subs-native-menu' ||
             scenario in CONTROLS_STYLES
           }
           // Android only (#5272): the smoke-controls-* flows check the native controls.
@@ -1170,7 +1171,10 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           }
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
-          pictureInPicture={scenario === 'hls-subtitles-example'}
+          pictureInPicture={
+            scenario === 'hls-subtitles-example' ||
+            scenario === 'mp4-subs-native-menu'
+          }
           autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
         />
       ) : (

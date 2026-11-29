@@ -1325,6 +1325,7 @@ describe('external subtitles', () => {
     expect(markers()).toEqual([
       'evt-selected-id-matches-list',
       'evt-text-track-default-none',
+      'evt-text-track-es',
       'evt-text-track-languages-ok',
       'evt-text-track-languages-present',
       'evt-text-tracks-listed',
@@ -1429,7 +1430,7 @@ describe('external subtitles', () => {
         selectedId: 'external-1',
       }
     );
-    expect(markers()).toEqual([]);
+    expect(markers()).toEqual(['evt-text-track-es']);
     expect(lines()[0]).toBe('selectTextTrack no match in the list');
   });
 });
@@ -1912,9 +1913,18 @@ describe('text tracks', () => {
       selectedId: 'text-0',
     });
     expect(markers()).toContain('evt-text-track-en');
+    expect(markers()).not.toContain('evt-text-track-es');
+    feed({
+      type: 'onTrackChange',
+      id: 'text-1',
+      language: 'es',
+      selectedId: 'text-1',
+    });
+    expect(markers()).toContain('evt-text-track-es');
     expect(lines()).toEqual([
       'onTrackChange none (selectedTrack=none)',
       'onTrackChange text-0:en (selectedTrack=text-0)',
+      'onTrackChange text-1:es (selectedTrack=text-1)',
     ]);
   });
 
