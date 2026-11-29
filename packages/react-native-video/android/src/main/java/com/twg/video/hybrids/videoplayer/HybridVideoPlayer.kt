@@ -423,7 +423,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     player.addListener(playerListener)
     player.addAnalyticsListener(analyticsListener)
-    // The new player has its own volume, which may differ from the one reported for the previous.
+    // The volume was copied above, before the listener was added: send it if it was not reported yet.
     emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
     ensureNotReleased()
