@@ -22,7 +22,10 @@ class HybridVideoCacheManager: HybridVideoCacheManagerSpec {
     // JS checks the value; anything that still is not a finite number keeps the limit as it is.
     guard bytes.isFinite else { return run {} }
     let limit = bytes >= Double(Int64.max) ? Int64.max : Int64(max(0, bytes))
-    return run { VideoCache.shared.setMaxSize(limit) }
+    // Set here and not on the queue: a player created right after the call must not trim the
+    // cache to the old limit first.
+    VideoCache.shared.maxSize = limit
+    return run { VideoCache.shared.trim() }
   }
 
   func getSize() throws -> Promise<Double> {

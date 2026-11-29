@@ -29,8 +29,10 @@ final class VideoCache {
   private var loaders: [String: WeakLoader] = [:]
   // Files a loader is writing or reading right now; trimming leaves them alone.
   private var keysInUse: [String: Int] = [:]
-  // Guarded by `lock`. Not persisted: every launch starts with the default.
-  private var maxSize: Int64 = VideoCache.defaultMaxSize
+  // Not persisted: every launch starts with the default. Its own lock, held only for the read
+  // or the write: the limit is set on the JS thread, which must not wait for the disk.
+  private let maxSizeLock = NSLock()
+  private var storedMaxSize: Int64 = VideoCache.defaultMaxSize
   private let trimQueue = DispatchQueue(label: "com.twg.video.cache.trim", qos: .utility)
   private static var loaderKey: UInt8 = 0
   private static var useKey: UInt8 = 0
@@ -166,12 +168,27 @@ final class VideoCache {
     lock.unlock()
   }
 
+  /// The size limit in bytes. A change takes effect with the next trim.
+  var maxSize: Int64 {
+    get {
+      maxSizeLock.lock()
+      defer { maxSizeLock.unlock() }
+      return storedMaxSize
+    }
+    set {
+      maxSizeLock.lock()
+      storedMaxSize = max(0, newValue)
+      maxSizeLock.unlock()
+    }
+  }
+
   fileprivate func trimSoon() {
     trimQueue.async { [weak self] in self?.trim() }
   }
 
-  /// Deletes the least recently used files until the cache fits in `maxSize`.
-  private func trim() {
+  /// Deletes the least recently used files until the cache fits in `maxSize`. Files in use are
+  /// trimmed once they are free.
+  func trim() {
     lock.lock()
     defer { lock.unlock() }
     evict(above: maxSize)
@@ -180,7 +197,11 @@ final class VideoCache {
   /// Every cached file grouped by its key. A partial file, its index and the "last used" marker
   /// belong to their file: they are counted and deleted as one.
   private func entries() -> [String: (urls: [URL], size: Int64, date: Date)] {
-    let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+    // The space a file takes, not its length: the player reads the end of many MP4 files first,
+    // so a partial file of a few megabytes can be as long as the whole video.
+    let keys: [URLResourceKey] = [
+      .totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey,
+    ]
     guard
       let files = try? FileManager.default.contentsOfDirectory(
         at: directory, includingPropertiesForKeys: keys)
@@ -192,7 +213,7 @@ final class VideoCache {
       let key = file.deletingPathExtension().lastPathComponent
       var entry = entries[key] ?? ([], 0, .distantPast)
       entry.urls.append(file)
-      entry.size += Int64(values.fileSize ?? 0)
+      entry.size += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
       entry.date = max(entry.date, values.contentModificationDate ?? .distantPast)
       entries[key] = entry
     }
@@ -217,14 +238,6 @@ final class VideoCache {
   // MARK: - Managing the cache from JS (`setVideoCacheSizeAsync` and the others)
   // All of them block on the lock and on the disk: call them off the main thread.
 
-  /// Sets the size limit and trims to it right away. Files in use are trimmed once they are free.
-  func setMaxSize(_ bytes: Int64) {
-    lock.lock()
-    defer { lock.unlock() }
-    maxSize = max(0, bytes)
-    evict(above: maxSize)
-  }
-
   /// Bytes on disk: complete files, partial files and their indexes.
   func size() -> Int64 {
     lock.lock()
@@ -246,8 +259,13 @@ final class VideoCache {
     lock.lock()
     defer { lock.unlock() }
     guard keysInUse[key] == nil, let entry = entries()[key] else { return false }
+    // A source that failed to load leaves an empty partial file and its index: no video.
+    let hadVideo = entry.urls.contains {
+      !["index", "used"].contains($0.pathExtension)
+        && ((try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0
+    }
     entry.urls.forEach { try? FileManager.default.removeItem(at: $0) }
-    return true
+    return hadVideo
   }
 }
 
@@ -866,6 +884,8 @@ private final class KeyUse {
 
   deinit {
     cache.release(key: key)
+    // The limit may have been lowered while the file was in use.
+    cache.trimSoon()
   }
 }
 
