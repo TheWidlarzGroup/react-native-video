@@ -60,3 +60,4 @@ jobs:
       rn-version: '0.87'
       runner: 'macos-26'
       ios-runtime: '26'
+      simulators: 2

@@ -86,3 +86,6 @@ lib/
 
 # TypeScript
 *.tsbuildinfo
+
+# Per-simulator copies of e2e/flows (scripts/e2e/ios-run-flows.sh removes them on exit)
+e2e/flows-shard-*/
