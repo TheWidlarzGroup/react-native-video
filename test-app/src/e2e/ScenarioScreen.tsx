@@ -19,12 +19,14 @@ import {
   type VideoViewRef,
 } from 'react-native-video';
 import {
+  cueInterval,
   eventLog,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
+  SUBTITLE_PROBE_SECONDS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
@@ -214,6 +216,102 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         released = true;
         replaceSource(player, 'null');
       }
+    });
+  }
+
+  if (scenario === 'hls-subs-offset' || scenario === 'hls-zero-subs-offset') {
+    // Turn the external track on once the source is loaded, as an app does from its menu, and
+    // log each cue with the position at which it arrived. After the first cue, pause at
+    // SUBTITLE_PROBE_SECONDS: the cue left on screen there depends only on how the file is
+    // placed on the stream's timeline, not on how late events reach JS.
+    let selected = false;
+    let probing = false;
+    let probed = false;
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    // While paused, the legible output does not always deliver the cue of a new position.
+    // Play a moment and pause again until it does; the cue left then must hold the position.
+    const nudge = (attempt: number) => {
+      setTimeout(() => {
+        if (probed || attempt >= SUBTITLE_PROBE_NUDGES) return;
+        player.play();
+        setTimeout(() => {
+          player.pause();
+          nudge(attempt + 1);
+        }, SUBTITLE_PROBE_NUDGE_MS);
+      }, SUBTITLE_PROBE_WAIT_MS);
+    };
+    player.addEventListener('onLoad', () => {
+      if (selected) return;
+      const track = player
+        .getAvailableTextTracks()
+        .find((candidate) => candidate.label === 'English');
+      if (!track) {
+        eventLog.log('external subtitle track not listed');
+        return;
+      }
+      selected = true;
+      player.selectTextTrack(track);
+      eventLog.log(`selectTextTrack ${track.label}`);
+    });
+    let restored = false;
+    player.addEventListener('onTrackChange', (track) => {
+      eventLog.log(`onTrackChange ${track ? track.label : 'none'}`);
+      if (track || !selected) return;
+      // The app's selection is gone without the app asking for it. Recorded as a marker of its
+      // own, so that choosing the track again does not hide it: on iOS it can happen when
+      // playback starts and on a pause and seek. Where the cues are placed, which is what this
+      // scenario checks, can only be seen with the track on.
+      eventLog.handle({ type: 'subtitleSelectionLost' });
+      if (probing || restored) return;
+      restored = true;
+      setTimeout(() => {
+        if (probing) return;
+        const english = player
+          .getAvailableTextTracks()
+          .find((candidate) => candidate.label === 'English');
+        if (!english) return;
+        player.selectTextTrack(english);
+        eventLog.log('selectTextTrack English again');
+      }, SUBTITLE_RESELECT_MS);
+    });
+    player.addEventListener('onTextTrackDataChanged', (texts) => {
+      eventLog.handle({
+        type: 'subtitleText',
+        texts,
+        currentTime: player.currentTime,
+      });
+      const isCue = texts.some((text) => cueInterval(text));
+      if (probing) {
+        // AVFoundation can deliver the cues between the old position and the new one first.
+        if (settling !== undefined) clearTimeout(settling);
+        if (isCue) {
+          settling = setTimeout(() => {
+            probed = true;
+            eventLog.handle({
+              type: 'subtitleProbe',
+              texts,
+              currentTime: player.currentTime,
+            });
+          }, SUBTITLE_PROBE_SETTLE_MS);
+        }
+      } else if (isCue) {
+        probing = true;
+        player.pause();
+        player.seekTo(SUBTITLE_PROBE_SECONDS);
+        nudge(0);
+      }
+    });
+    // On iOS a pause and a seek can make AVFoundation apply its own selection again, which
+    // turns the external track off (seen with #5302). The check is about where the cue is
+    // placed, so the track is chosen again once the seek is done.
+    let reselected = false;
+    player.addEventListener('onSeek', () => {
+      if (!probing || reselected) return;
+      reselected = true;
+      const track = player
+        .getAvailableTextTracks()
+        .find((candidate) => candidate.label === 'English');
+      if (track) player.selectTextTrack(track);
     });
   }
 
@@ -1061,8 +1159,10 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener('onStatusChange', (status) =>
     handle({ type: 'onStatusChange', status })
   );
-  player.addEventListener('onPlaybackStateChange', ({ isPlaying }) =>
-    handle({ type: 'onPlaybackStateChange', isPlaying })
+  player.addEventListener(
+    'onPlaybackStateChange',
+    ({ isPlaying, isBuffering }) =>
+      handle({ type: 'onPlaybackStateChange', isPlaying, isBuffering })
   );
   player.addEventListener('onBuffer', (buffering) =>
     handle({ type: 'onBuffer', buffering })
@@ -1111,6 +1211,17 @@ const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
 };
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
+
+// hls-subs-offset and hls-zero-subs-offset: how often and how long the paused clip is nudged
+// until the cue of the probe position has been delivered.
+const SUBTITLE_PROBE_WAIT_MS = 1500;
+const SUBTITLE_PROBE_NUDGE_MS = 200;
+const SUBTITLE_PROBE_NUDGES = 4;
+// How long the text must stay the same for its cue to count as the one left on screen. Longer
+// than a nudge, so the player is paused when the position is read.
+const SUBTITLE_PROBE_SETTLE_MS = 700;
+// How long after a selection lost before the first cue the track is chosen again, once.
+const SUBTITLE_RESELECT_MS = 300;
 
 /**
  * One screen per scenario; App.tsx keys it on the scenario, so each one gets a fresh

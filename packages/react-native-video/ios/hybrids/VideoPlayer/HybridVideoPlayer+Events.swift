@@ -46,12 +46,22 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onVolumeChanged(volume: Float) {
-    _eventEmitter?.onVolumeChange(
-      onVolumeChangeData(
-        volume: Double(volume),
-        muted: muted
-      )
-    )
+    emitVolumeChangeIfChanged()
+  }
+
+  /// AVPlayer's KVO on `volume` and `isMuted` also fires for a write of the same value, and on
+  /// `volume` when the item is replaced. Report only a changed pair.
+  /// `volume` and `muted` are set on the JS thread and KVO runs on the writing thread, hence the lock.
+  func emitVolumeChangeIfChanged() {
+    reportedVolumeLock.lock()
+    let volume = player.volume
+    let muted = player.isMuted
+    let changed = reportedVolume.volume != volume || reportedVolume.muted != muted
+    reportedVolume = (volume, muted)
+    reportedVolumeLock.unlock()
+
+    guard changed else { return }
+    _eventEmitter?.onVolumeChange(onVolumeChangeData(volume: Double(volume), muted: muted))
   }
 
   /// A failed item can still fire buffer callbacks. They must not move the status out of
@@ -126,9 +136,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if player.status == .failed || playerItem?.status == .failed {
       reportAsyncError(playerItem?.error ?? player.error)
       isCurrentlyBuffering = false
-      _eventEmitter?.onPlaybackStateChange(
-        .init(isPlaying: false, isBuffering: false)
-      )
+      emitPlaybackStateIfChanged(isPlaying: false, isBuffering: false)
       return
     }
 
@@ -329,13 +337,23 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   func updateAndEmitPlaybackState() {
     let isPlaying = player.rate > 0 && !isCurrentlyBuffering
 
-    _eventEmitter?.onPlaybackStateChange(
-      .init(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
-    )
+    emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
     if lastReportedBuffering != isCurrentlyBuffering {
       lastReportedBuffering = isCurrentlyBuffering
       _eventEmitter?.onBuffer(isCurrentlyBuffering)
     }
+  }
+
+  /// The state is recomputed on many callbacks (rate, item status, buffer KVO, among them
+  /// `isPlaybackBufferFull`, which flips while a long source plays). Report only changes.
+  private func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
+    if let last = lastReportedPlaybackState, last.isPlaying == isPlaying,
+      last.isBuffering == isBuffering
+    {
+      return
+    }
+    lastReportedPlaybackState = (isPlaying, isBuffering)
+    _eventEmitter?.onPlaybackStateChange(.init(isPlaying: isPlaying, isBuffering: isBuffering))
   }
 }
 

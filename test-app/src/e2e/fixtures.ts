@@ -25,6 +25,8 @@ export let FIXTURE_BASE = fixtureBase(DEFAULT_FIXTURE_PORT);
 
 // Every source `fixture()` has handed out, so `setFixturePort` can move them too.
 const fixtureSources: VideoConfig[] = [];
+// The same for the external subtitle files of the subtitle scenarios.
+const subtitleFiles: { uri: string }[] = [];
 
 // mp4-cache: a token per app launch, so the fixture server can cut off exactly this source
 // (`/__go-offline?token=`), and a fresh launch (cleared app data, empty cache) starts online.
@@ -51,6 +53,18 @@ const heldFixture = (path: string, holdMs: number): VideoConfig =>
   fixture(
     `${path}?hold=${holdMs}&holdId=${Date.now()}-${Math.round(Math.random() * 1e9)}`
   );
+
+// An HLS fixture with the cues.vtt subtitle file as its only external subtitle track.
+const withExternalSubtitles = (path: string): VideoConfig => {
+  const subtitle = {
+    uri: `${FIXTURE_BASE}/subs/cues.vtt`,
+    label: 'English',
+    language: 'en',
+    type: 'vtt' as const,
+  };
+  subtitleFiles.push(subtitle);
+  return { ...fixture(path), externalSubtitles: [subtitle] };
+};
 
 // Built for the default port; `setFixturePort` moves every entry when a run uses another
 // one, so `SCENARIO_SOURCES[name]` and `scenarioSource(name)` give the same source.
@@ -162,6 +176,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ],
   },
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
+  'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
+  'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),
 };
 
 // The next episode of a series: the same audio tracks (and so the same positional ids)
@@ -181,7 +197,7 @@ export function setFixturePort(port: number) {
   if (base === FIXTURE_BASE) return;
 
   rebaseFixtureSources(
-    [...fixtureSources, ...Object.values(SCENARIO_SOURCES)],
+    [...fixtureSources, ...Object.values(SCENARIO_SOURCES), ...subtitleFiles],
     FIXTURE_BASE,
     base
   );
