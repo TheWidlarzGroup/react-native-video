@@ -63,6 +63,30 @@ export const SCENARIO_NAMES = [
   'hls-zero-subs-offset',
   'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
+  // View lifecycle (no ads): unmount the VideoView while fullscreen / in PiP, and leave PiP
+  // normally (the #4852 inline-restore path).
+  'mp4-unmount-fullscreen',
+  'mp4-unmount-pip',
+  'mp4-pip-restore',
+  // Ads that can never load: content must still start (fail-open). Need no network, so
+  // they run with or without the IMA build flag.
+  'ads-timeout', // ad tag on an unroutable address: the ad request times out
+  'ads-refused', // ad tag on a closed local port: the ad request fails at once
+  // Real ads (Google's public sample tag), so they need the network and the IMA build
+  // flag. Local only: e2e/ads-network/, never e2e/flows/.
+  'ads-preroll',
+  'ads-preroll-muted', // the player is muted before the ad: the ad must play muted too
+  'ads-preroll-fullscreen',
+  'ads-preroll-fullscreen-unmount', // fullscreen during the ad, then the VideoView unmounts
+  'ads-preroll-pip',
+  'ads-preroll-unmount',
+  // Ad playback itself (real ads): the ad's clock and state getters, pause and resume,
+  // skipping, a post-roll, and the source replaced or released while an ad is on screen.
+  'ads-preroll-pause',
+  'ads-preroll-skip',
+  'ads-postroll',
+  'ads-preroll-replace',
+  'ads-preroll-release',
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

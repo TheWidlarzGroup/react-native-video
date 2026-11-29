@@ -1,0 +1,22 @@
+# Like smoke-ads-timeout, but the ad request fails at once (connection refused on a closed
+# local port) instead of timing out: the fast failure path must open the gate too.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: ads-refused
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onEnded"
+    timeout: 50000
+- assertNotVisible:
+    id: "evt-onError"
+- assertNotVisible:
+    id: "evt-ad-started"

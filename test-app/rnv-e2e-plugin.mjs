@@ -36,6 +36,18 @@ export function applyAndroidManifest(manifest) {
     );
   }
 
+  // The scenario screens run in ComponentActivity (singleApp mode). Picture in Picture is
+  // refused for an activity that does not declare it, so the PiP flows need this; its
+  // configChanges already cover the size changes, so PiP does not recreate it.
+  const component = (app.activity ?? []).find(
+    (a) =>
+      a.$["android:name"] ===
+      "com.microsoft.reacttestapp.component.ComponentActivity"
+  );
+  if (component) {
+    component.$["android:supportsPictureInPicture"] = "true";
+  }
+
   const filters = (launcher["intent-filter"] ??= []);
   const hasUrlScheme = filters.some((f) =>
     (f.data ?? []).some((d) => d.$["android:scheme"] === URL_SCHEME)

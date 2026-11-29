@@ -6,6 +6,11 @@ require "#{ws_dir}/node_modules/react-native-test-app/test_app.rb"
 
 workspace 'RNVideoE2E.xcworkspace'
 
+# Google IMA ads, off by default like in any app. `RNV_E2E_IMA=1 pod install` builds the
+# test app with them, for the ad flows in e2e/ads-network/ and to run the smoke flows
+# against an IMA build. A defined `false` must leave IMA out (see ReactNativeVideo.podspec).
+$RNVideoUseGoogleIMA = ENV['RNV_E2E_IMA'] == '1'
+
 use_test_app!(
   :hermes_enabled => true,
   :fabric_enabled => true
