@@ -151,6 +151,10 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
     @objc
     func _onPictureInPictureExit() {
+        // The controller also starts picture in picture when the app goes to the background.
+        if !_enterPictureInPictureOnLeave {
+            _pip?.deinitPipController()
+        }
         handlePictureInPictureExit()
     }
 
@@ -1988,9 +1992,8 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         _pip?.exitPictureInPicture()
         if _enterPictureInPictureOnLeave {
             initPictureinPicture()
-        } else {
-            _pip?.deinitPipController()
         }
+        // Otherwise the controller goes away in _onPictureInPictureExit(): AVKit reports the stop to its delegate.
     }
 
     /// Workaround for #3418 - https://github.com/TheWidlarzGroup/react-native-video/issues/3418#issuecomment-2043508862
