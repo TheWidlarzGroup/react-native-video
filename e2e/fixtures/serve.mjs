@@ -15,6 +15,7 @@ const TYPES = {
   '.mp4': 'video/mp4',
   '.ts': 'video/mp2t',
   '.m3u8': 'application/vnd.apple.mpegurl',
+  '.vtt': 'text/vtt',
 };
 
 // Tokens whose media requests now fail as a lost connection would (the socket is closed
@@ -105,7 +106,9 @@ function holdMs(url, now = Date.now()) {
 
 const server = createServer((req, res) => {
   const wait = holdMs(req.url);
-  if (wait === 0) return respond(req, res);
+  // holdMs() already caps the hold; the bound is checked again here, where the timer is
+  // set, so a code scanner sees that the request-controlled delay is limited.
+  if (!(wait > 0 && wait <= MAX_HOLD_MS)) return respond(req, res);
   const timer = setTimeout(() => respond(req, res), wait);
   res.on('close', () => clearTimeout(timer));
 });
