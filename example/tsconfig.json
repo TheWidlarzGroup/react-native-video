@@ -1,6 +1,6 @@
 {
   "extends": [
-    "@react-native/typescript-config/tsconfig.json",
+    "@react-native/typescript-config",
     "../config/tsconfig.json"
   ],
   "include": ["src", "index.js", "app.json"],
