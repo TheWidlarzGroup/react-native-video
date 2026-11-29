@@ -16,7 +16,9 @@ final class MP4SubtitleLoader: NSObject {
 
   private static let scheme = "rnv-mp4-subtitles"
   private static let maxMoovSize: Int64 = 32 << 20
-  private static let queue = DispatchQueue(
+  // Far above any file; each one outside the first bytes is a request
+  private static let maxBoxes = 64
+  private let queue = DispatchQueue(
     label: "com.nitro.MP4SubtitleLoader.queue", qos: .userInitiated)
 
   private let url: URL
@@ -31,6 +33,8 @@ final class MP4SubtitleLoader: NSObject {
     var position: Int64
     let end: Int64
     var task: URLSessionDataTask?
+    /// Since when the network has given nothing for this job.
+    var failingSince: Date?
 
     init(request: AVAssetResourceLoadingRequest, position: Int64, end: Int64) {
       self.request = request
@@ -71,10 +75,16 @@ final class MP4SubtitleLoader: NSObject {
       let source = await Source(url: url, headers: headers), let moov = await source.findMoov()
     else { return nil }
 
+    let files = await withTaskGroup(of: (Int, Data?).self) { group in
+      for (index, subtitle) in subtitles.enumerated() {
+        group.addTask { (index, await source.load(subtitle.url)) }
+      }
+      return await group.reduce(into: [Int: Data]()) { $0[$1.0] = $1.1 }
+    }
     var tracks: [MP4SubtitleMuxer.Track] = []
-    for subtitle in subtitles {
-      guard let data = await source.load(subtitle.url),
-        let text = String(data: data, encoding: .utf8), text.contains("WEBVTT")
+    for (index, subtitle) in subtitles.enumerated() {
+      guard let data = files[index], let text = String(data: data, encoding: .utf8),
+        text.contains("WEBVTT")
       else { return nil }
       let cues = MP4SubtitleMuxer.parseWebVTT(text)
       guard !cues.isEmpty else { return nil }
@@ -96,7 +106,7 @@ final class MP4SubtitleLoader: NSObject {
       url: url, headers: headers, fileLength: source.length, isQuickTime: moov.isQuickTime,
       result: result)
     let asset = AVURLAsset(url: customURL)
-    asset.resourceLoader.setDelegate(loader, queue: queue)
+    asset.resourceLoader.setDelegate(loader, queue: loader.queue)
     // The resource loader holds its delegate weakly
     objc_setAssociatedObject(
       asset, &MP4SubtitleLoaderAssociatedKey, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -138,8 +148,11 @@ final class MP4SubtitleLoader: NSObject {
       let isQuickTime = start.subdata(in: 8..<12) == Data("qt  ".utf8)
       var offset: Int64 = 0
       var found: (data: Data, offset: Int64)?
+      var boxes = 0
       // The last box must end with the file, or the appended ones would become part of it
       while offset < length {
+        boxes += 1
+        guard boxes <= MP4SubtitleLoader.maxBoxes else { return nil }
         guard let head = await read(from: offset, count: min(16, length - offset)),
           let box = MP4SubtitleMuxer.boxHeader(head, 0), box.size >= box.headerSize
         else { return nil }
@@ -197,7 +210,11 @@ final class MP4SubtitleLoader: NSObject {
       var data = Data()
       data.reserveCapacity(Int(to - from + 1))
       do {
-        for try await byte in bytes { data.append(byte) }
+        for try await byte in bytes {
+          data.append(byte)
+          // A server may answer with more than it was asked for
+          if data.count > to - from { break }
+        }
       } catch {
         return nil
       }
@@ -257,7 +274,7 @@ final class MP4SubtitleLoader: NSObject {
         throw URLError(.cannotParseResponse)
       }
       respond(job, with: data)
-      Self.queue.async { [weak self] in self?.advance(job) }
+      queue.async { [weak self] in self?.advance(job) }
     } catch {
       finish(job, error: error)
     }
@@ -291,7 +308,7 @@ final class MP4SubtitleLoader: NSObject {
   private func networkSession() -> URLSession {
     if let session { return session }
     let operationQueue = OperationQueue()
-    operationQueue.underlyingQueue = Self.queue
+    operationQueue.underlyingQueue = queue
     operationQueue.maxConcurrentOperationCount = 1
     let configuration = URLSessionConfiguration.default
     configuration.urlCache = nil
@@ -305,7 +322,21 @@ final class MP4SubtitleLoader: NSObject {
 
   fileprivate func received(_ response: URLResponse, for task: URLSessionDataTask) -> Bool {
     guard let job = jobs.first(where: { $0.task === task }) else { return false }
-    guard (response as? HTTPURLResponse)?.statusCode == 206 else {
+    let http = response as? HTTPURLResponse
+    let isAnswer: Bool
+    if http?.statusCode == 206 {
+      // "bytes 0-65535/1234567": the part asked for, of the file that was read before
+      let range = http?.value(forHTTPHeaderField: "Content-Range") ?? ""
+      isAnswer =
+        range.lowercased().hasPrefix("bytes \(job.position)-")
+        && (range.hasSuffix("/\(fileLength)") || range.hasSuffix("/*"))
+    } else {
+      // Some servers answer so when the range is the whole file
+      isAnswer =
+        http?.statusCode == 200 && job.position == 0 && job.end >= fileLength
+        && response.expectedContentLength == fileLength
+    }
+    guard isAnswer else {
       finish(job, error: URLError(.badServerResponse))
       return false
     }
@@ -314,18 +345,28 @@ final class MP4SubtitleLoader: NSObject {
 
   fileprivate func received(_ data: Data, for task: URLSessionDataTask) {
     guard let job = jobs.first(where: { $0.task === task }) else { return }
+    job.failingSince = nil
     respond(job, with: data)
   }
 
   fileprivate func completed(_ task: URLSessionTask, error: Error?) {
     guard let job = jobs.first(where: { $0.task === task }) else { return }
     job.task = nil
-    if let error {
-      finish(job, error: error)
-    } else if job.position < min(job.end, fileLength) {
-      finish(job, error: URLError(.networkConnectionLost))
-    } else {
+    if job.position >= min(job.end, fileLength) {
       advance(job)
+    } else {
+      retry(job)
+    }
+  }
+
+  /// AVFoundation stops asking for a file after a few failed requests and then waits forever, so a
+  /// request stays open until the network is back or AVFoundation cancels it.
+  private func retry(_ job: Job) {
+    let since = job.failingSince ?? Date()
+    job.failingSince = since
+    let elapsed = Date().timeIntervalSince(since)
+    queue.asyncAfter(deadline: .now() + min(max(elapsed, 0.5), 5)) { [weak self] in
+      self?.advance(job)
     }
   }
 }

@@ -92,10 +92,15 @@ enum MP4SubtitleMuxer {
   // MARK: - WebVTT
 
   static func webVTTHeader(_ text: String) -> String {
-    let blocks = text.replacingOccurrences(of: "\r\n", with: "\n")
-      .replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n\n")
-    let header = blocks.prefix { !$0.contains("-->") }.joined(separator: "\n\n")
-    return header.replacingOccurrences(of: "\u{feff}", with: "")
+    var lines = text.replacingOccurrences(of: "\u{feff}", with: "")
+      .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+      .components(separatedBy: "\n")
+    lines = Array(lines.prefix { !$0.contains("-->") })
+    // The name of the first cue
+    if lines.count > 1, lines.last?.isEmpty == false { lines.removeLast() }
+    lines.removeAll { $0.hasPrefix("X-TIMESTAMP-MAP") }
+    let header = lines.joined(separator: "\n").trimmingCharacters(in: .newlines)
+    return header.hasPrefix("WEBVTT") ? header : "WEBVTT"
   }
 
   static func parseWebVTT(_ text: String) -> [Cue] {

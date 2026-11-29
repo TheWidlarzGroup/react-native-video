@@ -79,10 +79,14 @@ enum ExternalSubtitlesUtils {
     guard
       let muxedAsset = await MP4SubtitleLoader.makeAsset(
         url: url, headers: headers, subtitles: subtitles),
-      let group = try? await muxedAsset.loadMediaSelectionGroup(for: .legible),
-      let first = group.options.first(where: {
-        $0.mediaType == .text && MP4SubtitleLoader.title(of: $0) == subtitles.first?.label
-      })
+      let group = try? await muxedAsset.loadMediaSelectionGroup(for: .legible)
+    else { return nil }
+    // The file may have subtitles of the same name; the ones added to it come last
+    let label = subtitles.first?.label
+    let sameLabel = group.options.filter {
+      $0.mediaType == .text && MP4SubtitleLoader.title(of: $0) == label
+    }
+    guard let first = sameLabel.suffix(subtitles.filter { $0.label == label }.count).first
     else { return nil }
 
     let playerItem = AVPlayerItem(asset: muxedAsset)
