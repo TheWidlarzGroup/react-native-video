@@ -1,19 +1,21 @@
 # @react-native-video/drm
 
-DRM plugin for react-native-video. It adds Widevine (Android) and FairPlay (iOS, visionOS) playback support via the react-native-video plugin system.
+DRM plugin for react-native-video. It adds Widevine (Android) and FairPlay (iOS) playback support via the react-native-video plugin system.
 
 ## Requirements
 
 - react-native-video >= 7.0.0-alpha.3
-- react-native-nitro-modules >= 0.35.0
+- react-native-nitro-modules >= 0.37.2
 
 ## Installation
 
 ```sh
-npm install @react-native-video/drm react-native-video react-native-nitro-modules
+npm install @react-native-video/drm@beta react-native-video@beta react-native-nitro-modules
 # then for iOS
 npx pod-install
 ```
+
+Use the `@beta` tag for both packages while v7 is in beta: `latest` of `react-native-video` is still v6, and `latest` of this plugin still points to an old beta (7.0.0-beta.7), which does not build with the Nitro Modules version that `react-native-video` v7 needs.
 
 Notes
 - This library uses Nitro Modules; autolinking is supported. No manual native changes are needed besides running CocoaPods on iOS.

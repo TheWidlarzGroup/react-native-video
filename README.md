@@ -33,7 +33,7 @@ The most battle-tested open-source video player component for React Native with 
 |---------|-------|--------------|
 | **v5 and lower** | ❌ End-of-life [Commercial Support Available](https://www.thewidlarzgroup.com/blog/react-native-video-upgrade-challenges-custom-maintenance-support#how-we-can-help?utm_source=rnv&utm_medium=readme&utm_id=upgradev5) | Old Architecture |
 | **v6** | 🛠 Maintained (community + TWG) | Old + New (Interop Layer) |
-| **v7** | 🚀 Active Development | Old + New (Full Support) |
+| **v7** | 🚀 Active Development | New Architecture only |
 
 `react-native-video` v7 introduces full support for the new React Native architecture, unlocking better performance, improved consistency, and modern native modules.
 
@@ -50,12 +50,13 @@ The most battle-tested open-source video player component for React Native with 
 
 ### Requirements
 
-- React Native 0.75 or higher
-- `react-native-nitro-modules` (>=0.31.10) - Please see [nitro requirements](https://nitro.margelo.com/docs/minimum-requirements)
+- React Native 0.84 or higher (the Old Architecture is not supported)
+- Xcode 16.4 or higher for iOS (required by Nitro Modules; on Xcode 16.1 Release builds crash the Swift compiler)
+- `react-native-nitro-modules` (>=0.37.2) - Please see [nitro requirements](https://nitro.margelo.com/docs/minimum-requirements)
 
 ### Install
 
-`react-native-video` requires `react-native-nitro-modules` (>=0.31.10) in your project.
+`react-native-video` requires `react-native-nitro-modules` (>=0.37.2) in your project.
 ```bash
 npm install react-native-nitro-modules
 ```
@@ -69,17 +70,6 @@ npm install react-native-video@beta
 # Install pods
 cd ios && pod install
 ```
-
-<details>
-<summary>For react-native < 0.80</summary>
-`react-native` < 0.80 have bug that prevents to properly handle errors by nitro modules on Android.
-We highly recommend to apply bellow patch for `react-native-nitro-modules` to fix this issue.
-You can apply it using `patch-package`.
-
-Without this patch you won't be able "recognize" errors, all will be thrown as unknown errors.
-
-see [installation guide](https://docs.thewidlarzgroup.com/react-native-video/docs/v7/installation#patch-for-react-native--080)
-</details>
 
 ### Usage
 ```tsx
