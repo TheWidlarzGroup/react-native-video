@@ -218,7 +218,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var muted: Bool {
     set {
       player.isMuted = newValue
-      emitVolumeChangeIfChanged()
     }
     get {
       return player.isMuted

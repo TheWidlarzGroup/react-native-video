@@ -49,8 +49,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     emitVolumeChangeIfChanged()
   }
 
-  /// AVPlayer's KVO on `volume` also fires for a write of the same value and when the item is
-  /// replaced, and the `muted` setter reports every write. Report only a changed pair.
+  /// AVPlayer's KVO on `volume` and `isMuted` also fires for a write of the same value, and on
+  /// `volume` when the item is replaced. Report only a changed pair.
   /// `volume` and `muted` are set on the JS thread and KVO runs on the writing thread, hence the lock.
   func emitVolumeChangeIfChanged() {
     reportedVolumeLock.lock()

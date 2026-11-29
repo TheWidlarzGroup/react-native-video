@@ -58,6 +58,7 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   var playerTimeControlStatusObserver: NSKeyValueObservation?
   var playerExternalPlaybackActiveObserver: NSKeyValueObservation?
   var playerVolumeObserver: NSKeyValueObservation?
+  var playerMutedObserver: NSKeyValueObservation?
   var playerTimedMetadataObserver: NSKeyValueObservation?
   var playerStatusObserver: NSKeyValueObservation?
   var playerProgressPeriodicObserver: Any?
@@ -136,6 +137,11 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     playerVolumeObserver = player.observe(\.volume, options: [.new]) { [weak self] _, change in
       guard let volume = change.newValue else { return }
       self?.delegate?.onVolumeChanged(volume: volume)
+    }
+
+    // The native controls mute the player without the library's `muted` setter.
+    playerMutedObserver = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+      self?.delegate?.onVolumeChanged(volume: player.volume)
     }
     
     playerStatusObserver = player.observe(\.status, options: [.new]) { [weak self] player, _ in
@@ -252,6 +258,8 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     playerExternalPlaybackActiveObserver = nil
     playerVolumeObserver?.invalidate()
     playerVolumeObserver = nil
+    playerMutedObserver?.invalidate()
+    playerMutedObserver = nil
     playerStatusObserver?.invalidate()
     playerStatusObserver = nil
     // Remove periodic time observer from player
