@@ -19,12 +19,15 @@ import {
   type VideoViewRef,
 } from 'react-native-video';
 import {
+  cueInterval,
   eventLog,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
+  PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
+  SUBTITLE_PROBE_SECONDS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
@@ -160,6 +163,33 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = 1000;
   }
 
+  // Set before initialize(), as an app does in the useVideoPlayer setup callback.
+  if (scenario === 'mp4-props-before-init') {
+    player.loop = true;
+    player.volume = PROPS_BEFORE_INIT.volume;
+    // Android only: on iOS setting rate also starts AVPlayer, which is another scenario.
+    if (Platform.OS === 'android') player.rate = PROPS_BEFORE_INIT.rate;
+    player.playInBackground = true;
+    player.showNotificationControls = true;
+    let read = false;
+    player.addEventListener('onLoad', () => {
+      if (read) return;
+      read = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'propsRead',
+            loop: player.loop,
+            volume: player.volume,
+            rate: Platform.OS === 'android' ? player.rate : null,
+            playInBackground: player.playInBackground,
+            showNotificationControls: player.showNotificationControls,
+          }),
+        300
+      );
+    });
+  }
+
   // iOS only: elsewhere the setter logs a dev warning, which LogBox shows over the controls.
   if (scenario === 'mp4-external-screen' && Platform.OS === 'ios') {
     reportExternalScreen(player, 'default');
@@ -217,6 +247,106 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (
+    scenario === 'hls-subs-offset' ||
+    scenario === 'hls-zero-subs-offset' ||
+    scenario === 'hls-subs-huge-time'
+  ) {
+    // Turn the external track on once the source is loaded, as an app does from its menu, and
+    // log each cue with the position at which it arrived. After the first cue, pause at
+    // SUBTITLE_PROBE_SECONDS: the cue left on screen there depends only on how the file is
+    // placed on the stream's timeline, not on how late events reach JS.
+    let selected = false;
+    let probing = false;
+    let probed = false;
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    // While paused, the legible output does not always deliver the cue of a new position.
+    // Play a moment and pause again until it does; the cue left then must hold the position.
+    const nudge = (attempt: number) => {
+      setTimeout(() => {
+        if (probed || attempt >= SUBTITLE_PROBE_NUDGES) return;
+        player.play();
+        setTimeout(() => {
+          player.pause();
+          nudge(attempt + 1);
+        }, SUBTITLE_PROBE_NUDGE_MS);
+      }, SUBTITLE_PROBE_WAIT_MS);
+    };
+    player.addEventListener('onLoad', () => {
+      if (selected) return;
+      const track = player
+        .getAvailableTextTracks()
+        .find((candidate) => candidate.label === 'English');
+      if (!track) {
+        eventLog.log('external subtitle track not listed');
+        return;
+      }
+      selected = true;
+      player.selectTextTrack(track);
+      eventLog.log(`selectTextTrack ${track.label}`);
+    });
+    let restored = false;
+    player.addEventListener('onTrackChange', (track) => {
+      eventLog.log(`onTrackChange ${track ? track.label : 'none'}`);
+      if (track || !selected) return;
+      // The app's selection is gone without the app asking for it. Recorded as a marker of its
+      // own, so that choosing the track again does not hide it: on iOS it can happen when
+      // playback starts and on a pause and seek. Where the cues are placed, which is what this
+      // scenario checks, can only be seen with the track on.
+      eventLog.handle({ type: 'subtitleSelectionLost' });
+      if (probing || restored) return;
+      restored = true;
+      setTimeout(() => {
+        if (probing) return;
+        const english = player
+          .getAvailableTextTracks()
+          .find((candidate) => candidate.label === 'English');
+        if (!english) return;
+        player.selectTextTrack(english);
+        eventLog.log('selectTextTrack English again');
+      }, SUBTITLE_RESELECT_MS);
+    });
+    player.addEventListener('onTextTrackDataChanged', (texts) => {
+      eventLog.handle({
+        type: 'subtitleText',
+        texts,
+        currentTime: player.currentTime,
+      });
+      const isCue = texts.some((text) => cueInterval(text));
+      if (probing) {
+        // AVFoundation can deliver the cues between the old position and the new one first.
+        if (settling !== undefined) clearTimeout(settling);
+        if (isCue) {
+          settling = setTimeout(() => {
+            probed = true;
+            eventLog.handle({
+              type: 'subtitleProbe',
+              texts,
+              currentTime: player.currentTime,
+            });
+          }, SUBTITLE_PROBE_SETTLE_MS);
+        }
+      } else if (isCue) {
+        probing = true;
+        player.pause();
+        player.seekTo(SUBTITLE_PROBE_SECONDS);
+        nudge(0);
+      }
+    });
+    // On iOS a pause and a seek can make AVFoundation apply its own selection again, which
+    // turns the external track off (seen with #5302). The check is about where the cue is
+    // placed, so the track is chosen again once the seek is done.
+    let reselected = false;
+    player.addEventListener('onSeek', () => {
+      if (!probing || reselected) return;
+      reselected = true;
+      const track = player
+        .getAvailableTextTracks()
+        .find((candidate) => candidate.label === 'English');
+      if (track) player.selectTextTrack(track);
+    });
+  }
+
   if (scenario === 'subtitles') {
     // Select the subtitle track as soon as it is listed (on iOS the manifest's default is
     // only provisional when playback starts at once), and turn it off TEXT_OFF_DELAY_MS
@@ -263,6 +393,17 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
+  if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
+  if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
+  if (
+    scenario === 'mp4-seek-before-load' ||
+    scenario === 'mp4-seek-before-load-held'
+  ) {
+    runSeekBeforeLoad(player);
+  }
+  if (scenario === 'mp4-seek-newer-before-ready')
+    runNewerSeekBeforeReady(player);
   if (scenario === 'mp4-loop-toggle') {
     // loop switched from JS while the clip plays: on during the first pass, off once the
     // wrap was seen (the marker is derived before this listener runs: it was added first),
@@ -393,6 +534,151 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         : player.initialize().then(() => player.play());
   load.catch(() => {
     // Surfaced by the onError listener.
+  });
+}
+
+const SEEK_STEP_MS = 1200;
+const SEEK_READ_AFTER_MS = 700;
+
+/**
+ * mp4-seek-events: once the clip has loaded and played a second, it is paused and sought
+ * from JS, one step every SEEK_STEP_MS. Each step is judged on the onSeek it produced and on
+ * the position SEEK_READ_AFTER_MS later. Past the end and before the start the expected time
+ * is the clip's end and 0.
+ */
+type SeekStep = [
+  string,
+  (player: VideoPlayer) => void,
+  (player: VideoPlayer) => number,
+];
+
+// mp4-seek-events: inside the clip, then past the end and before the start.
+const SEEK_EVENTS_STEPS: SeekStep[] = [
+  ['seekTo(3)', (p) => p.seekTo(3), () => 3],
+  ['seekBy(2)', (p) => p.seekBy(2), () => 5],
+  ['seekBy(-1)', (p) => p.seekBy(-1), () => 4],
+  ['seekTo(100)', (p) => p.seekTo(100), (p) => p.duration],
+  ['seekTo(-5)', (p) => p.seekTo(-5), () => 0],
+];
+
+// mp4-seek-edges: the limits reached by other routes: Infinity, a seekBy far past either end,
+// and the currentTime setter, which seekTo goes through on iOS but not on Android.
+const SEEK_EDGES_STEPS: SeekStep[] = [
+  ['seekTo(Infinity)', (p) => p.seekTo(Infinity), (p) => p.duration],
+  ['seekTo(2)', (p) => p.seekTo(2), () => 2],
+  ['seekBy(1000)', (p) => p.seekBy(1000), (p) => p.duration],
+  ['seekBy(-1000)', (p) => p.seekBy(-1000), () => 0],
+  ['currentTime = 100', (p) => (p.currentTime = 100), (p) => p.duration],
+  ['currentTime = -5', (p) => (p.currentTime = -5), () => 0],
+];
+
+// mp4-seek-crop: cropStart 2000, cropEnd 5000, so the clip is 3 s long and time counts from
+// cropStart: past the end stops at cropEnd (3), before the start at cropStart (0).
+const SEEK_CROP_STEPS: SeekStep[] = [
+  ['seekTo(1)', (p) => p.seekTo(1), () => 1],
+  ['seekTo(100)', (p) => p.seekTo(100), () => 3],
+  ['seekBy(-10)', (p) => p.seekBy(-10), () => 0],
+  ['seekTo(Infinity)', (p) => p.seekTo(Infinity), () => 3],
+];
+
+/**
+ * mp4-seek-before-load: seekTo(100) right after the load starts, before onLoad. Judged after
+ * onLoad: the position and the last onSeek must be the end of the clip.
+ */
+function runSeekBeforeLoad(player: VideoPlayer) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  // Past the end: before onLoad the duration is not known yet, so only the player can
+  // tell where this seek lands (#5315).
+  setTimeout(() => player.seekTo(100), 0);
+  let checked = false;
+  player.addEventListener('onLoad', () => {
+    if (checked) return;
+    checked = true;
+    setTimeout(() => {
+      player.pause();
+      eventLog.handle({
+        type: 'seekCheck',
+        label: 'seekTo(100) before onLoad',
+        eventTime: lastSeek,
+        position: player.currentTime,
+        expected: player.duration,
+      });
+      eventLog.handle({ type: 'seekChecksDone' });
+    }, SEEK_READ_AFTER_MS);
+  });
+}
+
+function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  let started = false;
+  player.addEventListener('onLoad', () => {
+    if (started) return;
+    started = true;
+    setTimeout(() => player.pause(), 1000);
+    steps.forEach(([label, run, expected], index) => {
+      const at = 1500 + index * SEEK_STEP_MS;
+      setTimeout(() => {
+        lastSeek = null;
+        run(player);
+      }, at);
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'seekCheck',
+            label,
+            eventTime: lastSeek,
+            position: player.currentTime,
+            expected: expected(player),
+          }),
+        at + SEEK_READ_AFTER_MS
+      );
+    });
+    setTimeout(
+      () => eventLog.handle({ type: 'seekChecksDone' }),
+      1500 + steps.length * SEEK_STEP_MS
+    );
+  });
+}
+
+/**
+ * mp4-seek-newer-before-ready: the file is held, so seekTo(100) comes before the player has
+ * an item and waits for it. seekTo(2) follows once the item exists (status loading), before
+ * it is ready. The newer seek must win: position and last onSeek 2, not the clip's end.
+ */
+function runNewerSeekBeforeReady(player: VideoPlayer) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  setTimeout(() => player.seekTo(100), 0);
+  let newerSent = false;
+  player.addEventListener('onStatusChange', (status) => {
+    if (status !== 'loading' || newerSent) return;
+    newerSent = true;
+    player.seekTo(2);
+  });
+  let checked = false;
+  player.addEventListener('onLoad', () => {
+    if (checked) return;
+    checked = true;
+    // Stopped at once, so the position read later is where the seek left it
+    player.pause();
+    setTimeout(() => {
+      eventLog.handle({
+        type: 'seekCheck',
+        label: 'seekTo(100), then seekTo(2) before ready',
+        eventTime: lastSeek,
+        position: player.currentTime,
+        expected: 2,
+      });
+      eventLog.handle({ type: 'seekChecksDone' });
+    }, SEEK_READ_AFTER_MS);
   });
 }
 
@@ -905,8 +1191,10 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener('onStatusChange', (status) =>
     handle({ type: 'onStatusChange', status })
   );
-  player.addEventListener('onPlaybackStateChange', ({ isPlaying }) =>
-    handle({ type: 'onPlaybackStateChange', isPlaying })
+  player.addEventListener(
+    'onPlaybackStateChange',
+    ({ isPlaying, isBuffering }) =>
+      handle({ type: 'onPlaybackStateChange', isPlaying, isBuffering })
   );
   player.addEventListener('onBuffer', (buffering) =>
     handle({ type: 'onBuffer', buffering })
@@ -955,6 +1243,17 @@ const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
 };
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
+
+// hls-subs-offset and hls-zero-subs-offset: how often and how long the paused clip is nudged
+// until the cue of the probe position has been delivered.
+const SUBTITLE_PROBE_WAIT_MS = 1500;
+const SUBTITLE_PROBE_NUDGE_MS = 200;
+const SUBTITLE_PROBE_NUDGES = 4;
+// How long the text must stay the same for its cue to count as the one left on screen. Longer
+// than a nudge, so the player is paused when the position is read.
+const SUBTITLE_PROBE_SETTLE_MS = 700;
+// How long after a selection lost before the first cue the track is chosen again, once.
+const SUBTITLE_RESELECT_MS = 300;
 
 /**
  * One screen per scenario; App.tsx keys it on the scenario, so each one gets a fresh

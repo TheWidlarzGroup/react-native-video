@@ -241,6 +241,8 @@ Fullscreen and Picture-in-Picture events are props of `VideoView`:
 
 See [Player events](./player/events.md) and [VideoView events](./video-view/events.md) for the full reference.
 
+Payload types are exported under PascalCase names, as in v6: `OnLoadData`, `OnLoadStartData`, `OnProgressData`, `OnVolumeChangeData` and `OnPlaybackStateChangeData` (v6: `OnPlaybackStateChangedData`). An import of the first four compiles as in v6, but the shape follows the table above, so TypeScript points at the fields that changed. The other v6 payload types, such as `OnBufferData` and `OnSeekData`, are gone: remove the import and let TypeScript infer the argument in `useEvent`. Up to `7.0.0-beta.15` these types were named `onLoadData`, `onLoadStartData`, `onProgressData`, `onVolumeChangeData` and `onPlaybackStateChangeData`; those names still work and are marked deprecated.
+
 ### Ref methods
 
 The methods of `videoRef.current` are divided between the player and a ref to `VideoView`.
@@ -321,14 +323,6 @@ Without Expo, the v6 Podfile flags `$RNVideoUseGoogleIMA` and `$RNVideoUseVideoC
 
 This is the state after `7.0.0-beta.15`, with what comes in the release after `7.0.0-beta.15`. v7 runs on iOS, Android and web.
 
-#### Being worked on
-
-These have no pull request yet, but work on them has started:
-
-| Area | v6 API |
-| :--- | :--- |
-| Content start time | `contentStartTime` (Android, DASH with server-side ads) |
-
 #### Planned after v7 stable
 
 These are in open pull requests and are planned for after the stable release:
@@ -358,6 +352,7 @@ These will not come back in v7:
 | v6 API | Why | Instead |
 | :--- | :--- | :--- |
 | `debug`, `filter`, `filterEnabled` | Removed | |
+| `contentStartTime` | Android and DASH only; it changed which video tracks `onLoad` reported, not where playback starts | `startPosition` to start at a given time, `getAvailableVideoTracks()` for the tracks of the period that is playing |
 | `chapters` | It worked on tvOS only in v6 | The [Chapters](./video-view/chapters.md) plugin |
 | `onRestoreUserInterfaceForPictureInPictureStop`, `restoreUserInterfaceForPictureInPictureStopCompleted()` | Not needed | v7 restores the interface natively |
 | `onAspectRatio` | Not needed | `onLoad` reports `width`, `height` and `orientation` |

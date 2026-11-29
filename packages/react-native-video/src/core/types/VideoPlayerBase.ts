@@ -187,6 +187,10 @@ export interface VideoPlayerSpecBase {
 
   /**
    * Manually initialize the player. You don't need to call this method manually, unless you set `initializeOnCreation` to false in {@link VideoConfig}
+   * @note A load that a newer `initialize()`, `preload()` or `replaceSourceAsync()` call replaces
+   * before it has finished rejects with `player/cancelled`, which is not reported to `onError`.
+   * iOS resolves once the new item is set up on the player, Android once the source has loaded
+   * (`onLoad`).
    */
   initialize(): Promise<void>;
 
@@ -194,6 +198,11 @@ export interface VideoPlayerSpecBase {
    * Preload the video.
    * This is useful to avoid delay when the user plays the video.
    * Preloading too many videos can lead to memory issues or performance issues.
+   * Resolves at once when the source is already loading or loaded.
+   * @note A load that a newer `initialize()`, `preload()` or `replaceSourceAsync()` call replaces
+   * before it has finished rejects with `player/cancelled`, which is not reported to `onError`.
+   * iOS resolves once the new item is set up on the player, Android once the source has loaded
+   * (`onLoad`).
    */
   preload(): Promise<void>;
 
@@ -229,6 +238,10 @@ export interface VideoPlayerSpecBase {
    * @note Passing null unloads the source. On iOS and Android this releases the native player
    * like {@link release}: a later load rejects with `player/cancelled` (also reported to `onError`)
    * and no native events are delivered. On web the player can load a new source afterwards.
+   * @note A load that a newer `initialize()`, `preload()` or `replaceSourceAsync()` call replaces
+   * before it has finished rejects with `player/cancelled`, which is not reported to `onError`.
+   * iOS resolves once the new item is set up on the player, Android once the source has loaded
+   * (`onLoad`).
    * see {@link VideoPlayerSourceBase}
    */
   replaceSourceAsync(
