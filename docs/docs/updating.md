@@ -26,7 +26,8 @@ Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWi
 ### Before you start
 
 *   Read [Not in v7 yet](#not-in-v7-yet) first. Subtitle styling, start position and trimming, caching, the loading and buffering options, the poster props, `controlsStyles`, the fullscreen orientation props, audio output and secure output, and `progressUpdateInterval` come with the release after `7.0.0-beta.15`. Ads and TV platforms are planned after v7 stable. A few v6 props are removed for good. v6 is still maintained, so you can stay on it until the feature you need lands.
-*   v7 needs React Native 0.75 or newer and iOS 15 or newer. See [Installation](./fundamentals/installation.md) for all requirements.
+*   v7 needs React Native 0.84 or newer, iOS 15.1 or newer and Android 7.0 or newer. Unlike v6, it does not run on the Old Architecture: React Native 0.84 only has the New Architecture. If your app is on an older React Native, upgrade React Native first or stay on v6. See [Installation](./fundamentals/installation.md) for all requirements.
+*   v7 needs Xcode 16.4 or newer to build for iOS, the minimum of [Nitro Modules](https://nitro.margelo.com/docs/minimum-requirements); v6 also built with older Xcode versions. An older Xcode can build Debug and still fail in Release (Xcode 16.1 does), so update Xcode, and the Xcode your CI selects, before you switch.
 *   Time values keep the units of v6. Positions and lengths are in seconds: `player.currentTime`, `player.duration`, `seekTo()`, `seekBy()`, and the times in `onProgress`, `onLoad` and `onSeek`. Options are in milliseconds: `bufferConfig`, and `startPosition`, `cropStart` and `cropEnd`, from the release after `7.0.0-beta.15`. The one exception is `preferredForwardBufferDuration`, which was in seconds in v6 and is `bufferConfig.preferredForwardBufferDurationMs` in v7.
 
 ### 1. Install
@@ -240,6 +241,8 @@ Fullscreen and Picture-in-Picture events are props of `VideoView`:
 
 See [Player events](./player/events.md) and [VideoView events](./video-view/events.md) for the full reference.
 
+Payload types are exported under PascalCase names, as in v6: `OnLoadData`, `OnLoadStartData`, `OnProgressData`, `OnVolumeChangeData` and `OnPlaybackStateChangeData` (v6: `OnPlaybackStateChangedData`). An import of the first four compiles as in v6, but the shape follows the table above, so TypeScript points at the fields that changed. The other v6 payload types, such as `OnBufferData` and `OnSeekData`, are gone: remove the import and let TypeScript infer the argument in `useEvent`. Up to `7.0.0-beta.15` these types were named `onLoadData`, `onLoadStartData`, `onProgressData`, `onVolumeChangeData` and `onPlaybackStateChangeData`; those names still work and are marked deprecated.
+
 ### Ref methods
 
 The methods of `videoRef.current` are divided between the player and a ref to `VideoView`.
@@ -320,14 +323,6 @@ Without Expo, the v6 Podfile flags `$RNVideoUseGoogleIMA` and `$RNVideoUseVideoC
 
 This is the state after `7.0.0-beta.15`, with what comes in the release after `7.0.0-beta.15`. v7 runs on iOS, Android and web.
 
-#### Being worked on
-
-These have no pull request yet, but work on them has started:
-
-| Area | v6 API |
-| :--- | :--- |
-| Content start time | `contentStartTime` (Android, DASH with server-side ads) |
-
 #### Planned after v7 stable
 
 These are in open pull requests and are planned for after the stable release:
@@ -357,6 +352,7 @@ These will not come back in v7:
 | v6 API | Why | Instead |
 | :--- | :--- | :--- |
 | `debug`, `filter`, `filterEnabled` | Removed | |
+| `contentStartTime` | Android and DASH only; it changed which video tracks `onLoad` reported, not where playback starts | `startPosition` to start at a given time, `getAvailableVideoTracks()` for the tracks of the period that is playing |
 | `chapters` | It worked on tvOS only in v6 | The [Chapters](./video-view/chapters.md) plugin |
 | `onRestoreUserInterfaceForPictureInPictureStop`, `restoreUserInterfaceForPictureInPictureStopCompleted()` | Not needed | v7 restores the interface natively |
 | `onAspectRatio` | Not needed | `onLoad` reports `width`, `height` and `orientation` |

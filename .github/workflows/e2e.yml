@@ -31,8 +31,7 @@ permissions:
 
 # These are the EXACT status-context strings branch protection will require once the
 # suite has a green streak (e2e/CONTEXT.md, "Practical rules"); nothing is required yet:
-#   android (0.77) / maestro
-#   android (0.82) / maestro
+#   android (0.84) / maestro
 #   android (0.87) / maestro
 #   ios / maestro
 # GitHub composes them as "<caller job name here> / <callee job name>", where the
@@ -43,13 +42,13 @@ permissions:
 # by nightly.
 jobs:
   android:
-    # Explicit name so the check renders as "android (0.77)" rather than listing every
+    # Explicit name so the check renders as "android (0.84)" rather than listing every
     # matrix key.
     name: android (${{ matrix.rn }})
     strategy:
       fail-fast: false
       matrix:
-        rn: ['0.77', '0.82', '0.87']
+        rn: ['0.84', '0.87']
     uses: ./.github/workflows/_e2e-android.yml
     with:
       rn-version: ${{ matrix.rn }}

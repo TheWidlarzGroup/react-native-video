@@ -53,16 +53,16 @@ export interface VideoPlayerEvents {
    * Called when the video is loaded.
    * @note onLoadStart -> initialize the player -> onLoad
    */
-  onLoad: (data: onLoadData) => void;
+  onLoad: (data: OnLoadData) => void;
   /**
    * Called when the video starts loading.
    * @note onLoadStart -> initialize the player -> onLoad
    */
-  onLoadStart: (data: onLoadStartData) => void;
+  onLoadStart: (data: OnLoadStartData) => void;
   /**
    * Called when the player playback state changes.
    */
-  onPlaybackStateChange: (data: onPlaybackStateChangeData) => void;
+  onPlaybackStateChange: (data: OnPlaybackStateChangeData) => void;
   /**
    * Called when the player playback rate changes.
    */
@@ -70,7 +70,7 @@ export interface VideoPlayerEvents {
   /**
    * Called when the player progress changes.
    */
-  onProgress: (data: onProgressData) => void;
+  onProgress: (data: OnProgressData) => void;
   /**
    * Called when the first frame of the video can be shown. On Android once per source, not
    * for audio only. On iOS once per source for every `VideoView` that shows the player, not
@@ -87,7 +87,9 @@ export interface VideoPlayerEvents {
    */
   onTimedMetadata: (metadata: TimedMetadata) => void;
   /**
-   * Called when the text track (currently displayed subtitle) data changes.
+   * Called when a subtitle appears on screen, with its text (one string per line or cue),
+   * and with an empty array when it goes away: the cue ends or the track is turned off (on
+   * Android and iOS also when the source is replaced).
    * @platform Android, Ios
    */
   onTextTrackDataChanged: (texts: string[]) => void;
@@ -114,7 +116,7 @@ export interface VideoPlayerEvents {
   /**
    * Called when the volume of the player changes.
    */
-  onVolumeChange: (data: onVolumeChangeData) => void;
+  onVolumeChange: (data: OnVolumeChangeData) => void;
   /**
    * Called when the player status changes.
    */
@@ -173,7 +175,7 @@ export interface BandwidthData {
   height?: number;
 }
 
-export interface onLoadData {
+export interface OnLoadData {
   /**
    * The current time of the video in seconds.
    */
@@ -225,7 +227,7 @@ export interface AudioTrackChangeData {
 
 export type SourceType = 'local' | 'network';
 
-export interface onLoadStartData {
+export interface OnLoadStartData {
   /**
    * The type of the source.
    * @note `local` for local files, `network` for network sources.
@@ -237,7 +239,7 @@ export interface onLoadStartData {
   source: VideoPlayerSourceBase;
 }
 
-export interface onPlaybackStateChangeData {
+export interface OnPlaybackStateChangeData {
   /**
    * Whether the video is playing.
    */
@@ -248,7 +250,7 @@ export interface onPlaybackStateChangeData {
   isBuffering: boolean;
 }
 
-export interface onProgressData {
+export interface OnProgressData {
   /**
    * The current time of the video in seconds.
    */
@@ -271,7 +273,7 @@ export interface TimedMetadata {
   metadata: Array<TimedMetadataObject>;
 }
 
-export interface onVolumeChangeData {
+export interface OnVolumeChangeData {
   /**
    * The volume of the player (0.0 = 0%, 1.0 = 100%).
    */
@@ -281,6 +283,19 @@ export interface onVolumeChangeData {
    */
   muted: boolean;
 }
+
+// Old names of the payload types (before 7.0.0 stable), kept so code that imports them
+// still compiles.
+/** @deprecated Use {@link OnLoadData}. */
+export type onLoadData = OnLoadData;
+/** @deprecated Use {@link OnLoadStartData}. */
+export type onLoadStartData = OnLoadStartData;
+/** @deprecated Use {@link OnPlaybackStateChangeData}. */
+export type onPlaybackStateChangeData = OnPlaybackStateChangeData;
+/** @deprecated Use {@link OnProgressData}. */
+export type onProgressData = OnProgressData;
+/** @deprecated Use {@link OnVolumeChangeData}. */
+export type onVolumeChangeData = OnVolumeChangeData;
 
 type CheckAllAndOnly<T, A extends readonly (keyof T)[]> =
   // Missing keys?

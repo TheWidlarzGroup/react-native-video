@@ -4,6 +4,7 @@ export const SCENARIO_NAMES = [
   'mp4-preload', // same clip, started with preload() instead of initialize()+play()
   'mp4-release-mid-playback', // same clip; replaceSourceAsync(null) once progress > 2 s
   'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load
+  'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
@@ -17,6 +18,9 @@ export const SCENARIO_NAMES = [
   'hls',
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
+  'error-404-loader', // the same missing source, with VideoView's renderLoader
+  'error-404-loader-retry', // the same, then replaceSourceAsync() with the mp4 after onError
+  'error-404-loader-late', // the same, with the VideoView mounted only after onError
   'error-503-retry', // a source that answers 503, with minLoadRetryCount: 1 and a request counter
   'error-503-retry-offline', // the same with disableDisconnectError: a 503 is not a lost connection
   'broken-manifest',
@@ -25,6 +29,32 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
+  'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
+  'mp4-replace-while-loading',
+  'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
+  'mp4-seek-by', // short.mp4; seekBy(+3), seekBy(-2), seekBy(-100) from JS during playback
+  'mp4-resize-modes', // short.mp4; the VideoView resizeMode prop changes four times while it plays
+  'mp4-loop-toggle', // short.mp4; loop set to true during the first pass and to false after the wrap
+  'mp4-release-reuse', // short.mp4; release() mid-playback, then a new VideoPlayer on the same view
+  // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
+  'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
+  // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
+  'hls-subtitles-late-view', // VideoView mounted only 5 s after play()
+  'hls-subtitles-bg', // playInBackground and showNotificationControls on before the load
+  'hls-subtitles-controls', // native controls shown
+  'hls-subtitles-example', // all of the above, plus picture in picture props, as in example
+  'hls-subtitles-de', // the subtitle rendition in German, not the device language
+  'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
+  'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
+  'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
+  // External WebVTT subtitles on HLS (cues every 2 s, each naming its own interval). The hls
+  // fixture's segments start at 1.4 s (ffmpeg's default), hls-zero's at 0: the cues must follow
+  // the playback position in both (W124).
+  'hls-subs-offset',
+  'hls-zero-subs-offset',
+  'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
@@ -74,17 +104,23 @@ export function rebaseFixtureUri(
 }
 
 /**
- * Points every source in the list at another fixture server, in place. A source listed
+ * Points every source in the list at another fixture server, in place, together with its
+ * external subtitles (their files are on the same server). A source or subtitle listed
  * twice is moved once, and a `uri` that is not a string (a bundled asset) is left alone.
  */
 export function rebaseFixtureSources(
-  sources: { uri: unknown }[],
+  sources: { uri: unknown; externalSubtitles?: { uri: unknown }[] }[],
   fromBase: string,
   toBase: string
 ): void {
-  for (const source of new Set(sources)) {
-    if (typeof source.uri === 'string') {
-      source.uri = rebaseFixtureUri(source.uri, fromBase, toBase);
+  const all = new Set<{ uri: unknown }>();
+  for (const source of sources) {
+    all.add(source);
+    source.externalSubtitles?.forEach((subtitle) => all.add(subtitle));
+  }
+  for (const entry of all) {
+    if (typeof entry.uri === 'string') {
+      entry.uri = rebaseFixtureUri(entry.uri, fromBase, toBase);
     }
   }
 }

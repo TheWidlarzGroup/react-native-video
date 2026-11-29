@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       rn-version:
-        description: 'React Native version id, matching e2e/rn-matrix (0.77 is the floor)'
+        description: 'React Native version id, matching e2e/rn-matrix (0.84 is the floor)'
         type: string
         required: true
       api-level:
