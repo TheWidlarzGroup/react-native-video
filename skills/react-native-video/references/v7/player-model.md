@@ -36,6 +36,9 @@ const player = useVideoPlayer(
 | `externalSubtitles` | `{ uri; label; type?; language? }[]` | Sidecar subs (iOS: `.vtt` only). |
 | `startPosition` | `number` (**milliseconds**) | Start playback of this source at that position (v6 `source.startPosition`). Ignored when not > 0. |
 | `cropStart` / `cropEnd` | `number` (**milliseconds**) | Play only that part of the source (iOS, Android). Time and `duration` are then relative to the part; `startPosition` counts from `cropStart`. |
+| `shouldCache` | `boolean` | Keep a progressive file on disk (iOS, Android, 100 MB for all players). Not for HLS, DASH, DRM or sources with `externalSubtitles`. |
+| `minLoadRetryCount`, `disableDisconnectError` | `number`, `boolean` | Android: retries of a failed load; keep retrying without a connection. |
+| `type`, `textTracksAllowChunklessPreparation`, `cmcd` | `string`, `boolean`, `boolean \| object` | Android: stream type as a file extension (`'m3u8'`), HLS preparation, Common Media Client Data. |
 | `initializeOnCreation` | `boolean` (default `true`) | If `false`, call `player.initialize()` yourself. |
 
 ## `useVideoPlayer` (hook) vs `new VideoPlayer` (class)
@@ -56,9 +59,9 @@ player.release();
 
 ## `VideoPlayer` properties
 
-**Read/write:** `volume` (0–1), `currentTime` (seconds), `muted`, `loop`, `rate` (1 = normal, 0 = pause), `playInBackground`, `playWhenInactive` (iOS), `allowsExternalPlayback` (iOS, AirPlay video, default `true`), `usesExternalPlaybackWhileExternalScreenIsActive` (iOS, full-screen video on a mirrored TV, default `false`), `audioOutput` (`'speaker'|'earpiece'`), `showNotificationControls`, `mixAudioMode` (`'mixWithOthers'|'doNotMix'|'duckOthers'|'auto'`), `ignoreSilentSwitchMode` (iOS: `'auto'|'ignore'|'obey'`).
+**Read/write:** `volume` (0–1), `currentTime` (seconds), `muted`, `loop`, `rate` (1 = normal, 0 = pause), `playInBackground`, `playWhenInactive` (iOS), `allowsExternalPlayback` (iOS, AirPlay video, default `true`), `usesExternalPlaybackWhileExternalScreenIsActive` (iOS, full-screen video on a mirrored TV, default `false`), `audioOutput` (`'speaker'|'earpiece'`), `showNotificationControls`, `progressUpdateInterval` (ms, default 250, on iOS 500), `disableAudioSessionManagement` (iOS), `mixAudioMode` (`'mixWithOthers'|'doNotMix'|'duckOthers'|'auto'`), `ignoreSilentSwitchMode` (iOS: `'auto'|'ignore'|'obey'`).
 
-**Read-only:** `status` (`'idle'|'loading'|'readyToPlay'|'error'`), `duration` (seconds, `NaN` if unknown), `isPlaying`, `source`, `selectedTrack`.
+**Read-only:** `status` (`'idle'|'loading'|'readyToPlay'|'error'`), `duration` (seconds, `NaN` if unknown), `isPlaying`, `source`, `selectedTrack`, `selectedAudioTrackId`, `selectedVideoTrackId`.
 
 ## `VideoView` props
 
@@ -72,7 +75,10 @@ Extends RN `ViewProps`, plus:
 | `pictureInPicture` | `boolean` | `false` | Show the PiP button. |
 | `autoEnterPictureInPicture` | `boolean` | `false` | Auto-enter PiP on background. |
 | `keepScreenAwake` | `boolean` | `true` | Keep screen on while mounted. |
-| `surfaceType` | `'surface'\|'texture'` | `'surface'` | Android only: `texture` is animatable, `surface` is more performant. |
+| `surfaceType` | `'surface'\|'texture'\|'secureSurface'` | `'surface'` | Android only: `texture` is animatable, `surface` is more performant, `secureSurface` keeps the video out of screenshots. |
+| `fullscreenOrientation` | `'all'\|'landscape'\|'portrait'` | `'all'` | Orientation of native fullscreen (iOS, Android). |
+| `fullscreenAutorotate` | `boolean` | `true` | Whether fullscreen may leave that orientation. |
+| `subtitleStyle` | `SubtitleStyle` | - | See `tracks-subtitles.md`. |
 | `poster` | `string \| VideoPoster` | — | Image shown from load start until the first frame. A URL, or `Image` props with a `source`. |
 | `posterResizeMode` | `'contain'\|'cover'\|'stretch'\|'center'\|'repeat'\|'none'` | `'contain'` | `poster.resizeMode` wins when both are set. |
 | `renderLoader` | `ReactNode \| (props) => ReactNode` | — | Custom view instead of the poster while loading. |

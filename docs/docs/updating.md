@@ -216,6 +216,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onTimedMetadata` | `onTimedMetadata` | Unchanged. |
 | `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. |
 | `onAudioTracks` | `onAudioTrackChange` | `{ audioTracks }` is now `{ availableTracks, selectedTrackId }`. It also fires when the selected track changes. |
+| `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
 | `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Android only in v7. |
 | `onAudioFocusChanged` | `onAudioFocusChange` | `{ hasAudioFocus }` is now a `boolean`. Up to `7.0.0-beta.15` it never fires; from the release after it, on Android when the focus is lost and comes back, and also on iOS, for an audio session interruption. |
