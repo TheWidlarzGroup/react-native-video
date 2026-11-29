@@ -1257,10 +1257,10 @@ function ThumbnailStrip({
       }
       if (cancelled) return;
       try {
-        const results = await player.generateThumbnails(
-          cropped ? CROP_THUMBNAIL_TIMES : THUMBNAIL_TIMES,
-          { maxWidth: THUMBNAIL_MAX_WIDTH }
-        );
+        const results = await player.generateThumbnails({
+          times: cropped ? CROP_THUMBNAIL_TIMES : THUMBNAIL_TIMES,
+          maxWidth: THUMBNAIL_MAX_WIDTH,
+        });
         if (cancelled) return;
         eventLog.handle({ type: 'thumbnails', results, cropped });
         setThumbnails(results);
@@ -1447,7 +1447,8 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         ))}
       </View>
       {(scenario === 'mp4-thumbnails' ||
-        scenario === 'mp4-crop-thumbnails') && (
+        scenario === 'mp4-crop-thumbnails' ||
+        scenario === 'hls-thumbnails') && (
         <ThumbnailStrip
           player={player}
           cropped={scenario === 'mp4-crop-thumbnails'}

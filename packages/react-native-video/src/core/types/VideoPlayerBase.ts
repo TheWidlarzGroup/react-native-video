@@ -330,25 +330,6 @@ export interface VideoPlayerSpecBase {
   readonly selectedAudioTrackId?: string | undefined;
 
   /**
-   * Takes frames from the current source and saves them as JPEG files, one per time in
-   * `times` (seconds), in the same order. Works without playing or initializing the
-   * player; the source's headers are used.
-   *
-   * @param times - Times in seconds. A time past the end gives the last frame. On a source
-   * with `cropStart`/`cropEnd` they count from `cropStart`, like `currentTime`.
-   * @param options - Largest width and height of a thumbnail.
-   * @returns One {@link VideoThumbnail} per time.
-   * @throws `player/thumbnail-failed` when a frame cannot be taken, for example from an
-   * HLS or DASH stream on Android, an HLS stream on iOS, or a DRM-protected source.
-   * Not reported to `onError`: playback is not affected.
-   * @note The files are deleted when the player is released.
-   */
-  generateThumbnails(
-    times: number[],
-    options?: ThumbnailOptions
-  ): Promise<VideoThumbnail[]>;
-
-  /**
    * Whether to show notification controls (lock screen / control center).
    */
   showNotificationControls: boolean;
@@ -364,4 +345,25 @@ export interface VideoPlayerBase extends VideoPlayerSpecBase {
     event: Event,
     callback: AllPlayerEvents[Event]
   ): ListenerSubscription;
+
+  /**
+   * Takes frames from the current source and saves them as JPEG files. Works without playing
+   * or initializing the player; the source's headers are used.
+   *
+   * ```ts
+   * const [first] = await player.generateThumbnails(); // the first frame
+   * const strip = await player.generateThumbnails({ times: [1, 5, 10], maxWidth: 160 });
+   * ```
+   *
+   * @param options - `times` (seconds, one number or a list; default `0`, the first frame),
+   * `maxWidth` and `maxHeight`. On a source with `cropStart`/`cropEnd`, times count from
+   * `cropStart`, like `currentTime`.
+   * @returns Always an array: one {@link VideoThumbnail} per time, in order (one item for a
+   * single time).
+   * @throws `player/thumbnail-failed` when a frame cannot be taken, for example from an HLS
+   * or DASH stream on iOS and Android, or a DRM-protected source. The promise rejects; it is
+   * not reported to `onError`, and playback is not affected.
+   * @note The files are deleted when the player is released.
+   */
+  generateThumbnails(options?: ThumbnailOptions): Promise<VideoThumbnail[]>;
 }

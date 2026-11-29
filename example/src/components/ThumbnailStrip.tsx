@@ -20,7 +20,8 @@ export const ThumbnailStrip = ({ player }: { player: VideoPlayer }) => {
     setStatus('Generating...');
     const start = Date.now();
     try {
-      const result = await player.generateThumbnails(TIMES, {
+      const result = await player.generateThumbnails({
+        times: TIMES,
         maxWidth: MAX_WIDTH,
       });
       setThumbnails(result);

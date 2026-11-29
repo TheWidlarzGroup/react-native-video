@@ -94,6 +94,7 @@ namespace margelo::nitro::video {
     std::shared_ptr<Promise<void>> replaceSourceAsync(const std::optional<std::variant<std::shared_ptr<HybridVideoPlayerSourceSpec>, nitro::NullType>>& source) override;
     std::vector<TextTrack> getAvailableTextTracks() override;
     void selectTextTrack(const std::optional<std::variant<nitro::NullType, TextTrack>>& textTrack) override;
+    std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options) override;
     void release() override;
     std::shared_ptr<Promise<void>> initialize() override;
     std::shared_ptr<Promise<void>> preload() override;
@@ -105,7 +106,6 @@ namespace margelo::nitro::video {
     void selectVideoTrack(const std::optional<std::string>& trackId) override;
     std::vector<AudioTrack> getAvailableAudioTracks() override;
     void selectAudioTrack(const std::optional<std::string>& trackId) override;
-    std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<ThumbnailOptions>& options) override;
 
   private:
     jni::global_ref<JHybridVideoPlayerSpec::JavaPart> _javaPart;

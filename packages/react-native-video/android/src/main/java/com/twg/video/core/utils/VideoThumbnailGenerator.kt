@@ -6,7 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.webkit.URLUtil
 import androidx.core.net.toUri
-import com.margelo.nitro.video.ThumbnailOptions
+import com.margelo.nitro.video.NativeThumbnailOptions
 import com.margelo.nitro.video.VideoThumbnail
 import com.twg.video.core.PlayerError
 import java.io.File
@@ -37,7 +37,7 @@ object VideoThumbnailGenerator {
     uri: String,
     headers: Map<String, String>?,
     times: DoubleArray,
-    options: ThumbnailOptions?,
+    options: NativeThumbnailOptions?,
     directory: File
   ): Array<VideoThumbnail> {
     times.firstOrNull { !it.isFinite() || it < 0 }?.let {

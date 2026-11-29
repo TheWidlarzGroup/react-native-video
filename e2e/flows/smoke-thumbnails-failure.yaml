@@ -1,0 +1,25 @@
+# A failed generateThumbnails() leaves the player alone: on the HLS fixture, which iOS and
+# Android cannot take frames from, the promise rejects (evt-thumbnails-failed), onError is
+# not called, and playback runs on to the end of the clip.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-thumbnails
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000            # HLS: first load is the slow one
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnails-failed"
+    timeout: 50000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onEnded"
+    timeout: 70000
+- assertNotVisible:
+    id: "evt-onError"

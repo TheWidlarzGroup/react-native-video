@@ -657,7 +657,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun generateThumbnails(
     times: DoubleArray,
-    options: ThumbnailOptions?
+    options: NativeThumbnailOptions?
   ): Promise<Array<VideoThumbnail>> {
     return Promise.async {
       ensureNotReleased()

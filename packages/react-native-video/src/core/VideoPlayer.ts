@@ -10,6 +10,7 @@ import {
   fromSourceThumbnail,
   toSourceTime,
   toThumbnailCrop,
+  toThumbnailTimes,
 } from './utils/thumbnailCrop';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
@@ -490,15 +491,16 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
    * reported to `onError`: playback is not affected.
    */
   async generateThumbnails(
-    times: number[],
-    options?: ThumbnailOptions
+    options: ThumbnailOptions = {}
   ): Promise<VideoThumbnail[]> {
+    const { times: requested, ...limits } = options;
+    const times = toThumbnailTimes(requested);
     const { cropStart, cropEnd } = this.player.source.config;
     const crop = toThumbnailCrop(cropStart, cropEnd);
     try {
       const thumbnails = await this.player.generateThumbnails(
         times.map((time) => toSourceTime(time, crop)),
-        options
+        limits
       );
       return thumbnails.map((thumbnail, i) =>
         fromSourceThumbnail(

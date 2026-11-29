@@ -155,7 +155,10 @@ test('replaceSourceAsync(null) resolves', async () => {
 
 test('generateThumbnails passes times and options through and resolves with the thumbnails', async () => {
   const player = new VideoPlayer('https://x/a.mp4');
-  const thumbnails = await player.generateThumbnails([1, 4], { maxWidth: 160 });
+  const thumbnails = await player.generateThumbnails({
+    times: [1, 4],
+    maxWidth: 160,
+  });
   expect(native.thumbnailCalls).toEqual([
     { times: [1, 4], options: { maxWidth: 160 } },
   ]);
@@ -170,7 +173,9 @@ test('a failed generateThumbnails rejects with the parsed error and is not deliv
   native.thumbnailsRejects = new Error(
     encoded('player/thumbnail-failed', 'HLS has no frames to read')
   );
-  const err = await player.generateThumbnails([1]).catch((e: unknown) => e);
+  const err = await player
+    .generateThumbnails({ times: 1 })
+    .catch((e: unknown) => e);
   expect(err).toBeInstanceOf(VideoRuntimeError);
   expect((err as VideoRuntimeError).code).toBe('player/thumbnail-failed');
   expect(seen).toEqual([]);
@@ -182,7 +187,7 @@ test('generateThumbnails on a cropped source asks for file times and reports tim
     cropStart: 2000,
     cropEnd: 5000,
   });
-  const thumbnails = await player.generateThumbnails([0, 1, 10]);
+  const thumbnails = await player.generateThumbnails({ times: [0, 1, 10] });
   expect(native.thumbnailCalls[0]?.times.map((t) => +t.toFixed(3))).toEqual([
     2, 3, 4.999,
   ]);
@@ -208,4 +213,38 @@ test('usesExternalPlaybackWhileExternalScreenIsActive is passed to the native pl
   expect(nativePlayer.usesExternalPlaybackWhileExternalScreenIsActive).toBe(
     false
   );
+});
+
+test('generateThumbnails() with no options takes the first frame, as an array of one', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const thumbnails = await player.generateThumbnails();
+  expect(native.thumbnailCalls).toEqual([{ times: [0], options: {} }]);
+  expect(thumbnails.length).toBe(1);
+  expect(thumbnails[0]?.requestedTime).toBe(0);
+});
+
+test('a single time is sent as a list and resolves an array of one', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const thumbnails = await player.generateThumbnails({
+    times: 3,
+    maxHeight: 90,
+  });
+  expect(native.thumbnailCalls).toEqual([
+    { times: [3], options: { maxHeight: 90 } },
+  ]);
+  expect(thumbnails.map((t) => t.requestedTime)).toEqual([3]);
+});
+
+test('a failed generateThumbnails does not touch the player: no onError, no status change', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const errors: string[] = [];
+  const statuses: string[] = [];
+  player.addEventListener('onError', (e) => errors.push(e.code));
+  player.addEventListener('onStatusChange', (s) => statuses.push(s));
+  native.thumbnailsRejects = new Error(
+    encoded('player/thumbnail-failed', 'no frame')
+  );
+  await player.generateThumbnails({ times: [1, 2] }).catch(() => {});
+  expect(errors).toEqual([]);
+  expect(statuses).toEqual([]);
 });

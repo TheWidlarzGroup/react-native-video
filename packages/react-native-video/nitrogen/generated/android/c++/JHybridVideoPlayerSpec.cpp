@@ -21,14 +21,14 @@ namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 namespace margelo::nitro::video { enum class AudioOutput; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
+// Forward declaration of `VideoThumbnail` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoThumbnail; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoTrack; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct AudioTrack; }
-// Forward declaration of `VideoThumbnail` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoThumbnail; }
-// Forward declaration of `ThumbnailOptions` to properly resolve imports.
-namespace margelo::nitro::video { struct ThumbnailOptions; }
+// Forward declaration of `NativeThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 
 #include <memory>
 #include "HybridVideoPlayerSourceSpec.hpp"
@@ -51,19 +51,19 @@ namespace margelo::nitro::video { struct ThumbnailOptions; }
 #include <NitroModules/JPromise.hpp>
 #include <NitroModules/JUnit.hpp>
 #include <vector>
+#include "VideoThumbnail.hpp"
+#include "JVideoThumbnail.hpp"
 #include "VideoTrack.hpp"
 #include "JVideoTrack.hpp"
 #include "AudioTrack.hpp"
 #include "JAudioTrack.hpp"
-#include "VideoThumbnail.hpp"
-#include "JVideoThumbnail.hpp"
 #include <NitroModules/Null.hpp>
 #include <variant>
 #include "JVariant_HybridVideoPlayerSourceSpec_NullType.hpp"
 #include <NitroModules/JNull.hpp>
 #include "JVariant_NullType_TextTrack.hpp"
-#include "ThumbnailOptions.hpp"
-#include "JThumbnailOptions.hpp"
+#include "NativeThumbnailOptions.hpp"
+#include "JNativeThumbnailOptions.hpp"
 
 namespace margelo::nitro::video {
 
@@ -305,6 +305,36 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JVariant_NullType_TextTrack> /* textTrack */)>("selectTextTrack");
     method(_javaPart, textTrack.has_value() ? JVariant_NullType_TextTrack::fromCpp(textTrack.value()) : nullptr);
   }
+  std::shared_ptr<Promise<std::vector<VideoThumbnail>>> JHybridVideoPlayerSpec::generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayDouble> /* times */, jni::alias_ref<JNativeThumbnailOptions> /* options */)>("generateThumbnails");
+    auto __result = method(_javaPart, [&]() {
+      size_t __size = times.size();
+      jni::local_ref<jni::JArrayDouble> __array = jni::JArrayDouble::newArray(__size);
+      __array->setRegion(0, __size, times.data());
+      return __array;
+    }(), options.has_value() ? JNativeThumbnailOptions::fromCpp(options.value()) : nullptr);
+    return [&]() {
+      auto __promise = Promise<std::vector<VideoThumbnail>>::create();
+      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
+        auto __result = jni::static_ref_cast<jni::JArrayClass<JVideoThumbnail>>(__boxedResult);
+        __promise->resolve([&](auto&& __input) {
+          size_t __size = __input->size();
+          std::vector<VideoThumbnail> __vector;
+          __vector.reserve(__size);
+          for (size_t __i = 0; __i < __size; __i++) {
+            auto __element = __input->getElement(__i);
+            __vector.push_back(__element->toCpp());
+          }
+          return __vector;
+        }(__result));
+      });
+      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
+        jni::JniException __jniError(__throwable);
+        __promise->reject(std::make_exception_ptr(__jniError));
+      });
+      return __promise;
+    }();
+  }
   void JHybridVideoPlayerSpec::release() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("release");
     method(_javaPart);
@@ -390,36 +420,6 @@ namespace margelo::nitro::video {
   void JHybridVideoPlayerSpec::selectAudioTrack(const std::optional<std::string>& trackId) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JString> /* trackId */)>("selectAudioTrack");
     method(_javaPart, trackId.has_value() ? jni::make_jstring(trackId.value()) : nullptr);
-  }
-  std::shared_ptr<Promise<std::vector<VideoThumbnail>>> JHybridVideoPlayerSpec::generateThumbnails(const std::vector<double>& times, const std::optional<ThumbnailOptions>& options) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayDouble> /* times */, jni::alias_ref<JThumbnailOptions> /* options */)>("generateThumbnails");
-    auto __result = method(_javaPart, [&]() {
-      size_t __size = times.size();
-      jni::local_ref<jni::JArrayDouble> __array = jni::JArrayDouble::newArray(__size);
-      __array->setRegion(0, __size, times.data());
-      return __array;
-    }(), options.has_value() ? JThumbnailOptions::fromCpp(options.value()) : nullptr);
-    return [&]() {
-      auto __promise = Promise<std::vector<VideoThumbnail>>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
-        auto __result = jni::static_ref_cast<jni::JArrayClass<JVideoThumbnail>>(__boxedResult);
-        __promise->resolve([&](auto&& __input) {
-          size_t __size = __input->size();
-          std::vector<VideoThumbnail> __vector;
-          __vector.reserve(__size);
-          for (size_t __i = 0; __i < __size; __i++) {
-            auto __element = __input->getElement(__i);
-            __vector.push_back(__element->toCpp());
-          }
-          return __vector;
-        }(__result));
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
   }
 
 } // namespace margelo::nitro::video

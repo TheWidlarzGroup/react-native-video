@@ -8,7 +8,7 @@ keywords: [thumbnails, video thumbnail, frame, preview, seek preview, cover, rea
 
 # Thumbnails
 
-`player.generateThumbnails(times, options)` takes frames from the player's current source and saves them as JPEG images, one per time. Use them for a preview strip above a seek bar, a cover image, or a chapter list.
+`player.generateThumbnails(options)` takes frames from the player's current source and saves them as JPEG images, one per time. Use them for a preview strip above a seek bar, a cover image, or a chapter list.
 
 The player does not have to play or even be initialized: the frames are read from the source directly, with the source's headers, and playback is not affected.
 
@@ -25,7 +25,7 @@ export function Player() {
 
   React.useEffect(() => {
     player
-      .generateThumbnails([1, 5, 10], { maxWidth: 160 })
+      .generateThumbnails({ times: [1, 5, 10], maxWidth: 160 })
       .then(setThumbnails)
       .catch((error) => console.warn(error.code, error.message));
   }, [player]);
@@ -46,14 +46,21 @@ export function Player() {
 ## API
 
 ```ts
-generateThumbnails(times: number[], options?: ThumbnailOptions): Promise<VideoThumbnail[]>
+generateThumbnails(options?: ThumbnailOptions): Promise<VideoThumbnail[]>
 ```
 
-| Parameter | Type | Description |
+| Option | Type | Description |
 |---|---|---|
-| `times` | `number[]` | Times in seconds. The result has one thumbnail per time, in the same order. A time at or past the end gives the last frame. For a source with `cropStart`/`cropEnd`, times count from `cropStart` (like `currentTime` and `seekTo`), and a time past `cropEnd` gives the last frame before it. |
-| `options.maxWidth` | `number` | Largest width in pixels. |
-| `options.maxHeight` | `number` | Largest height in pixels. |
+| `times` | `number \| number[]` | Time or times in seconds. Default `0`, the first frame. One thumbnail per time, in the same order. A time at or past the end gives the last frame. For a source with `cropStart`/`cropEnd`, times count from `cropStart` (like `currentTime` and `seekTo`), and a time past `cropEnd` gives the last frame before it. |
+| `maxWidth` | `number` | Largest width in pixels. |
+| `maxHeight` | `number` | Largest height in pixels. |
+
+The promise always resolves to an array, also for a single time:
+
+```ts
+const [cover] = await player.generateThumbnails(); // the first frame
+const [atTen] = await player.generateThumbnails({ times: 10 });
+```
 
 The image keeps the aspect ratio of the video and is scaled down until it fits both limits; it is never scaled up. Without limits it has the size of the video.
 

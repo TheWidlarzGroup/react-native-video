@@ -25,7 +25,7 @@ enum VideoThumbnailGenerator {
   static func generate(
     asset: AVAsset,
     times: [Double],
-    options: ThumbnailOptions?,
+    options: NativeThumbnailOptions?,
     into directory: URL
   ) async throws -> [VideoThumbnail] {
     if let invalid = times.first(where: { !$0.isFinite || $0 < 0 }) {

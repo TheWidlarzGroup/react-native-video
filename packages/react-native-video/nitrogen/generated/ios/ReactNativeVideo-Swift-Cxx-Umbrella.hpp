@@ -56,6 +56,8 @@ namespace margelo::nitro::video { struct NativeControlsStyles; }
 namespace margelo::nitro::video { struct NativeDrmParams; }
 // Forward declaration of `NativeExternalSubtitle` to properly resolve imports.
 namespace margelo::nitro::video { struct NativeExternalSubtitle; }
+// Forward declaration of `NativeThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 // Forward declaration of `NativeVideoConfig` to properly resolve imports.
 namespace margelo::nitro::video { struct NativeVideoConfig; }
 // Forward declaration of `OnGetLicensePayload` to properly resolve imports.
@@ -76,8 +78,6 @@ namespace margelo::nitro::video { enum class SubtitleType; }
 namespace margelo::nitro::video { enum class SurfaceType; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
-// Forward declaration of `ThumbnailOptions` to properly resolve imports.
-namespace margelo::nitro::video { struct ThumbnailOptions; }
 // Forward declaration of `TimedMetadataObject` to properly resolve imports.
 namespace margelo::nitro::video { struct TimedMetadataObject; }
 // Forward declaration of `TimedMetadata` to properly resolve imports.
@@ -132,6 +132,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "NativeControlsStyles.hpp"
 #include "NativeDrmParams.hpp"
 #include "NativeExternalSubtitle.hpp"
+#include "NativeThumbnailOptions.hpp"
 #include "NativeVideoConfig.hpp"
 #include "OnGetLicensePayload.hpp"
 #include "PlayerErrorEvent.hpp"
@@ -142,7 +143,6 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "SubtitleType.hpp"
 #include "SurfaceType.hpp"
 #include "TextTrack.hpp"
-#include "ThumbnailOptions.hpp"
 #include "TimedMetadata.hpp"
 #include "TimedMetadataObject.hpp"
 #include "VideoInformation.hpp"

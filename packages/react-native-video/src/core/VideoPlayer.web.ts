@@ -1,6 +1,7 @@
 import type { AudioTrack } from './types/AudioTrack';
 import type { ThumbnailOptions, VideoThumbnail } from './types/VideoThumbnail';
 import { generateWebThumbnails } from './web/thumbnails';
+import { toThumbnailTimes } from './utils/thumbnailCrop';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { MixAudioMode } from './types/MixAudioMode';
@@ -419,10 +420,14 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
    * headers.
    */
   generateThumbnails(
-    times: number[],
-    options?: ThumbnailOptions
+    options: ThumbnailOptions = {}
   ): Promise<VideoThumbnail[]> {
-    return generateWebThumbnails(this._source?.uri ?? '', times, options);
+    const { times, ...limits } = options;
+    return generateWebThumbnails(
+      this._source?.uri ?? '',
+      toThumbnailTimes(times),
+      limits
+    );
   }
 }
 

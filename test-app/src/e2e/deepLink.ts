@@ -32,6 +32,7 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
   'mp4-thumbnails', // same clip; generateThumbnails() once it is ready, shown as images
   'mp4-crop-thumbnails', // mp4-crop's source; generateThumbnails() with times from cropStart
+  'hls-thumbnails', // the hls clip; generateThumbnails() rejects (no HLS), playback goes on
   'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
   'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part

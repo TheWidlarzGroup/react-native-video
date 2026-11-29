@@ -26,14 +26,14 @@ namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 namespace margelo::nitro::video { enum class AudioOutput; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
+// Forward declaration of `VideoThumbnail` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoThumbnail; }
+// Forward declaration of `NativeThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoTrack; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct AudioTrack; }
-// Forward declaration of `VideoThumbnail` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoThumbnail; }
-// Forward declaration of `ThumbnailOptions` to properly resolve imports.
-namespace margelo::nitro::video { struct ThumbnailOptions; }
 
 #include <memory>
 #include "HybridVideoPlayerSourceSpec.hpp"
@@ -49,10 +49,10 @@ namespace margelo::nitro::video { struct ThumbnailOptions; }
 #include <NitroModules/Null.hpp>
 #include <variant>
 #include <vector>
+#include "VideoThumbnail.hpp"
+#include "NativeThumbnailOptions.hpp"
 #include "VideoTrack.hpp"
 #include "AudioTrack.hpp"
-#include "VideoThumbnail.hpp"
-#include "ThumbnailOptions.hpp"
 
 #include "ReactNativeVideo-Swift-Cxx-Umbrella.hpp"
 
@@ -248,6 +248,14 @@ namespace margelo::nitro::video {
         std::rethrow_exception(__result.error());
       }
     }
+    inline std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options) override {
+      auto __result = _swiftPart.generateThumbnails(times, options);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
     inline void release() override {
       auto __result = _swiftPart.release();
       if (__result.hasError()) [[unlikely]] {
@@ -321,14 +329,6 @@ namespace margelo::nitro::video {
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }
-    }
-    inline std::shared_ptr<Promise<std::vector<VideoThumbnail>>> generateThumbnails(const std::vector<double>& times, const std::optional<ThumbnailOptions>& options) override {
-      auto __result = _swiftPart.generateThumbnails(times, options);
-      if (__result.hasError()) [[unlikely]] {
-        std::rethrow_exception(__result.error());
-      }
-      auto __value = std::move(__result.value());
-      return __value;
     }
 
   private:

@@ -38,6 +38,7 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   func replaceSourceAsync(source: Variant__any_HybridVideoPlayerSourceSpec__NullType?) throws -> Promise<Void>
   func getAvailableTextTracks() throws -> [TextTrack]
   func selectTextTrack(textTrack: Variant_NullType_TextTrack?) throws -> Void
+  func generateThumbnails(times: [Double], options: NativeThumbnailOptions?) throws -> Promise<[VideoThumbnail]>
   func release() throws -> Void
   func initialize() throws -> Promise<Void>
   func preload() throws -> Promise<Void>
@@ -49,7 +50,6 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   func selectVideoTrack(trackId: String?) throws -> Void
   func getAvailableAudioTracks() throws -> [AudioTrack]
   func selectAudioTrack(trackId: String?) throws -> Void
-  func generateThumbnails(times: [Double], options: ThumbnailOptions?) throws -> Promise<[VideoThumbnail]>
 }
 
 public extension HybridVideoPlayerSpec_protocol {

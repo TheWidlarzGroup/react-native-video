@@ -1,11 +1,26 @@
 /**
- * Limits for {@link VideoPlayerBase.generateThumbnails}. A thumbnail keeps the aspect ratio
+ * Options for {@link VideoPlayerBase.generateThumbnails}. A thumbnail keeps the aspect ratio
  * of the video and is scaled down until it fits both limits; it is never scaled up.
  */
 export interface ThumbnailOptions {
+  /**
+   * The time, or times, in seconds to take frames at. One thumbnail per time, in the same
+   * order. A time at or past the end gives the last frame.
+   * @default 0 (the first frame)
+   */
+  times?: number | number[];
   /** Largest width of a thumbnail, in pixels. */
   maxWidth?: number;
   /** Largest height of a thumbnail, in pixels. */
+  maxHeight?: number;
+}
+
+/**
+ * The size limits as the native players take them (`times` is passed separately).
+ * @internal
+ */
+export interface NativeThumbnailOptions {
+  maxWidth?: number;
   maxHeight?: number;
 }
 

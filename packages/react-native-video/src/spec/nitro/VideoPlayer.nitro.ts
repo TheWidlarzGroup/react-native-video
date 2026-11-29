@@ -1,5 +1,9 @@
 import type { HybridObject } from 'react-native-nitro-modules';
 import type { TextTrack } from '../../core/types/TextTrack';
+import type {
+  NativeThumbnailOptions,
+  VideoThumbnail,
+} from '../../core/types/VideoThumbnail';
 import type { VideoPlayerSpecBase } from '../../core/types/VideoPlayerBase';
 import type { VideoPlayerEventEmitter } from './VideoPlayerEventEmitter.nitro';
 import type { VideoPlayerSource } from './VideoPlayerSource.nitro';
@@ -49,6 +53,15 @@ export interface VideoPlayer
    * @param textTrack - Text track to select, or null to unselect current track
    */
   selectTextTrack(textTrack: TextTrack | null): void;
+
+  /**
+   * Takes one frame per time (seconds, in the file; the JS wrapper resolves defaults and
+   * `cropStart`). See `VideoPlayerBase.generateThumbnails`.
+   */
+  generateThumbnails(
+    times: number[],
+    options?: NativeThumbnailOptions
+  ): Promise<VideoThumbnail[]>;
 
   /**
    * Releases the player's native resources and releases native state.

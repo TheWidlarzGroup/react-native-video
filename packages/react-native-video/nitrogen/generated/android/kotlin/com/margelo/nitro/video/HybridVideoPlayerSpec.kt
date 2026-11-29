@@ -165,6 +165,10 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun generateThumbnails(times: DoubleArray, options: NativeThumbnailOptions?): Promise<Array<VideoThumbnail>>
+  
+  @DoNotStrip
+  @Keep
   abstract fun release(): Unit
   
   @DoNotStrip
@@ -206,10 +210,6 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun selectAudioTrack(trackId: String?): Unit
-  
-  @DoNotStrip
-  @Keep
-  abstract fun generateThumbnails(times: DoubleArray, options: ThumbnailOptions?): Promise<Array<VideoThumbnail>>
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

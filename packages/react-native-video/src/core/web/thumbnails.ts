@@ -1,5 +1,8 @@
 import { VideoError } from '../types/VideoError';
-import type { ThumbnailOptions, VideoThumbnail } from '../types/VideoThumbnail';
+import type {
+  NativeThumbnailOptions,
+  VideoThumbnail,
+} from '../types/VideoThumbnail';
 
 const JPEG_QUALITY = 0.8;
 
@@ -34,7 +37,7 @@ function waitFor(video: HTMLVideoElement, event: string): Promise<void> {
 export async function generateWebThumbnails(
   uri: string,
   times: number[],
-  options?: ThumbnailOptions
+  options?: NativeThumbnailOptions
 ): Promise<VideoThumbnail[]> {
   const invalid = times.find((t) => !Number.isFinite(t) || t < 0);
   if (invalid !== undefined) throw fail(`Invalid time ${invalid}`);

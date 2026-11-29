@@ -665,7 +665,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Names this player's thumbnail folder; the folder is removed on release.
   private let thumbnailsId = UUID().uuidString
 
-  func generateThumbnails(times: [Double], options: ThumbnailOptions?) throws
+  func generateThumbnails(times: [Double], options: NativeThumbnailOptions?) throws
     -> NitroModules.Promise<[VideoThumbnail]>
   {
     let promise = Promise<[VideoThumbnail]>()

@@ -46,6 +46,8 @@ namespace margelo::nitro::video { struct NativeCmcdConfiguration; }
 namespace margelo::nitro::video { struct NativeDrmParams; }
 // Forward declaration of `NativeExternalSubtitle` to properly resolve imports.
 namespace margelo::nitro::video { struct NativeExternalSubtitle; }
+// Forward declaration of `NativeThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 // Forward declaration of `OnGetLicensePayload` to properly resolve imports.
 namespace margelo::nitro::video { struct OnGetLicensePayload; }
 // Forward declaration of `PlayerErrorEvent` to properly resolve imports.
@@ -60,8 +62,6 @@ namespace margelo::nitro::video { enum class SubtitleEdgeType; }
 namespace margelo::nitro::video { enum class SubtitleType; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
-// Forward declaration of `ThumbnailOptions` to properly resolve imports.
-namespace margelo::nitro::video { struct ThumbnailOptions; }
 // Forward declaration of `TimedMetadataObject` to properly resolve imports.
 namespace margelo::nitro::video { struct TimedMetadataObject; }
 // Forward declaration of `TimedMetadata` to properly resolve imports.
@@ -125,6 +125,7 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "NativeCmcdConfiguration.hpp"
 #include "NativeDrmParams.hpp"
 #include "NativeExternalSubtitle.hpp"
+#include "NativeThumbnailOptions.hpp"
 #include "OnGetLicensePayload.hpp"
 #include "PlayerErrorEvent.hpp"
 #include "Resolution.hpp"
@@ -132,7 +133,6 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "SubtitleEdgeType.hpp"
 #include "SubtitleType.hpp"
 #include "TextTrack.hpp"
-#include "ThumbnailOptions.hpp"
 #include "TimedMetadata.hpp"
 #include "TimedMetadataObject.hpp"
 #include "VideoInformation.hpp"
@@ -359,58 +359,6 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.value();
   }
   
-  // pragma MARK: std::optional<TextTrack>
-  /**
-   * Specialized version of `std::optional<TextTrack>`.
-   */
-  using std__optional_TextTrack_ = std::optional<TextTrack>;
-  inline std::optional<TextTrack> create_std__optional_TextTrack_(const TextTrack& value) noexcept {
-    return std::optional<TextTrack>(value);
-  }
-  inline bool has_value_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline TextTrack get_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
-    return optional.value();
-  }
-  
-  // pragma MARK: std::optional<double>
-  /**
-   * Specialized version of `std::optional<double>`.
-   */
-  using std__optional_double_ = std::optional<double>;
-  inline std::optional<double> create_std__optional_double_(const double& value) noexcept {
-    return std::optional<double>(value);
-  }
-  inline bool has_value_std__optional_double_(const std::optional<double>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline double get_std__optional_double_(const std::optional<double>& optional) noexcept {
-    return optional.value();
-  }
-  
-  // pragma MARK: std::vector<VideoTrack>
-  /**
-   * Specialized version of `std::vector<VideoTrack>`.
-   */
-  using std__vector_VideoTrack_ = std::vector<VideoTrack>;
-  inline std::vector<VideoTrack> create_std__vector_VideoTrack_(size_t size) noexcept {
-    std::vector<VideoTrack> vector;
-    vector.reserve(size);
-    return vector;
-  }
-  
-  // pragma MARK: std::vector<AudioTrack>
-  /**
-   * Specialized version of `std::vector<AudioTrack>`.
-   */
-  using std__vector_AudioTrack_ = std::vector<AudioTrack>;
-  inline std::vector<AudioTrack> create_std__vector_AudioTrack_(size_t size) noexcept {
-    std::vector<AudioTrack> vector;
-    vector.reserve(size);
-    return vector;
-  }
-  
   // pragma MARK: std::vector<VideoThumbnail>
   /**
    * Specialized version of `std::vector<VideoThumbnail>`.
@@ -467,19 +415,71 @@ namespace margelo::nitro::video::bridge::swift {
     return vector;
   }
   
-  // pragma MARK: std::optional<ThumbnailOptions>
+  // pragma MARK: std::optional<double>
   /**
-   * Specialized version of `std::optional<ThumbnailOptions>`.
+   * Specialized version of `std::optional<double>`.
    */
-  using std__optional_ThumbnailOptions_ = std::optional<ThumbnailOptions>;
-  inline std::optional<ThumbnailOptions> create_std__optional_ThumbnailOptions_(const ThumbnailOptions& value) noexcept {
-    return std::optional<ThumbnailOptions>(value);
+  using std__optional_double_ = std::optional<double>;
+  inline std::optional<double> create_std__optional_double_(const double& value) noexcept {
+    return std::optional<double>(value);
   }
-  inline bool has_value_std__optional_ThumbnailOptions_(const std::optional<ThumbnailOptions>& optional) noexcept {
+  inline bool has_value_std__optional_double_(const std::optional<double>& optional) noexcept {
     return optional.has_value();
   }
-  inline ThumbnailOptions get_std__optional_ThumbnailOptions_(const std::optional<ThumbnailOptions>& optional) noexcept {
+  inline double get_std__optional_double_(const std::optional<double>& optional) noexcept {
     return optional.value();
+  }
+  
+  // pragma MARK: std::optional<NativeThumbnailOptions>
+  /**
+   * Specialized version of `std::optional<NativeThumbnailOptions>`.
+   */
+  using std__optional_NativeThumbnailOptions_ = std::optional<NativeThumbnailOptions>;
+  inline std::optional<NativeThumbnailOptions> create_std__optional_NativeThumbnailOptions_(const NativeThumbnailOptions& value) noexcept {
+    return std::optional<NativeThumbnailOptions>(value);
+  }
+  inline bool has_value_std__optional_NativeThumbnailOptions_(const std::optional<NativeThumbnailOptions>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline NativeThumbnailOptions get_std__optional_NativeThumbnailOptions_(const std::optional<NativeThumbnailOptions>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<TextTrack>
+  /**
+   * Specialized version of `std::optional<TextTrack>`.
+   */
+  using std__optional_TextTrack_ = std::optional<TextTrack>;
+  inline std::optional<TextTrack> create_std__optional_TextTrack_(const TextTrack& value) noexcept {
+    return std::optional<TextTrack>(value);
+  }
+  inline bool has_value_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline TextTrack get_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::vector<VideoTrack>
+  /**
+   * Specialized version of `std::vector<VideoTrack>`.
+   */
+  using std__vector_VideoTrack_ = std::vector<VideoTrack>;
+  inline std::vector<VideoTrack> create_std__vector_VideoTrack_(size_t size) noexcept {
+    std::vector<VideoTrack> vector;
+    vector.reserve(size);
+    return vector;
+  }
+  
+  // pragma MARK: std::vector<AudioTrack>
+  /**
+   * Specialized version of `std::vector<AudioTrack>`.
+   */
+  using std__vector_AudioTrack_ = std::vector<AudioTrack>;
+  inline std::vector<AudioTrack> create_std__vector_AudioTrack_(size_t size) noexcept {
+    std::vector<AudioTrack> vector;
+    vector.reserve(size);
+    return vector;
   }
   
   // pragma MARK: std::shared_ptr<HybridVideoPlayerSpec>
@@ -521,6 +521,15 @@ namespace margelo::nitro::video::bridge::swift {
     return Result<void>::withError(error);
   }
   
+  // pragma MARK: Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>
+  using Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ = Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>;
+  inline Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ create_Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____(const std::shared_ptr<Promise<std::vector<VideoThumbnail>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ create_Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>::withError(error);
+  }
+  
   // pragma MARK: Result<std::vector<VideoTrack>>
   using Result_std__vector_VideoTrack__ = Result<std::vector<VideoTrack>>;
   inline Result_std__vector_VideoTrack__ create_Result_std__vector_VideoTrack__(const std::vector<VideoTrack>& value) noexcept {
@@ -537,15 +546,6 @@ namespace margelo::nitro::video::bridge::swift {
   }
   inline Result_std__vector_AudioTrack__ create_Result_std__vector_AudioTrack__(const std::exception_ptr& error) noexcept {
     return Result<std::vector<AudioTrack>>::withError(error);
-  }
-  
-  // pragma MARK: Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>
-  using Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ = Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>;
-  inline Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ create_Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____(const std::shared_ptr<Promise<std::vector<VideoThumbnail>>>& value) noexcept {
-    return Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>::withValue(value);
-  }
-  inline Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ create_Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____(const std::exception_ptr& error) noexcept {
-    return Result<std::shared_ptr<Promise<std::vector<VideoThumbnail>>>>::withError(error);
   }
   
   // pragma MARK: std::shared_ptr<HybridVideoPlayerFactorySpec>
