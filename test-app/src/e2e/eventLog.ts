@@ -95,6 +95,10 @@ export const MARKER_IDS = [
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
   'evt-loop-verified',
+  // Player properties set before initialize() (mp4-props-before-init):
+  'evt-props-kept-after-init',
+  'evt-props-lost-after-init',
+  'evt-restarted-after-end', // progress back near the start after the end (loop did its job)
   // Player lifecycle (smoke-mp4-happy-path, smoke-preload, smoke-replace-source,
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
@@ -248,6 +252,13 @@ export type PlayerEvent =
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
+  // Player properties read by mp4-props-before-init after initialize().
+  | {
+      type: 'propsRead';
+      loop: boolean;
+      playInBackground: boolean;
+      showNotificationControls: boolean;
+    }
   // player.status read after replaceSourceAsync(null) resolved and native teardown ran.
   // Read, not listened for: both native players detach every emitter listener during
   // release, so no onStatusChange can report the idle status (see ScenarioScreen).
@@ -366,6 +377,8 @@ export const LOOP_VERIFIED_END_COUNT = 3;
 // lands below LOOP_WRAP_TO_SECONDS, so it cannot be mistaken for a wrap.
 export const LOOP_WRAP_FROM_SECONDS = 6;
 export const LOOP_WRAP_TO_SECONDS = 0.75;
+// mp4-props-before-init: progress at most this far into the clip after an onEnd.
+export const RESTART_AFTER_END_SECONDS = 2;
 // Both fixture clips (short.mp4, hls/index.m3u8) are 8 s; HLS reports the sum of its
 // segment durations, which may differ from the mp4 by a fraction of a second.
 export const FIXTURE_DURATION_SECONDS = 8;
@@ -473,6 +486,8 @@ type State = {
   // onReadyToDisplay events since the current source started loading; a replacement source
   // (replaceSourceAsync) starts its own count.
   readyToDisplayOfSource: number;
+  // mp4-props-before-init: set by propsRead, so a restart after the end counts as loop's.
+  restartWatch: boolean;
   // Consecutive onProgress gaps of at least PROGRESS_SPARSE_MIN_GAP_SECONDS.
   sparseGaps: number;
   // onLoad events since the current source started loading. replaceSourceAsync(source)
@@ -532,6 +547,7 @@ const initialState = (): State => ({
   lastBuffering: null,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
+  restartWatch: false,
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
@@ -633,6 +649,18 @@ function apply(event: PlayerEvent) {
       const t = event.currentTime;
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
+      // Only in a scenario that read its properties after initialize() (propsRead): there
+      // nothing taps, so a restart after the end can only be loop's. iOS reports an onEnd
+      // for the pass; Android wraps silently, so there the jump back is the only trace.
+      if (
+        state.restartWatch &&
+        ((state.endCount > 0 && t < RESTART_AFTER_END_SECONDS) ||
+          (state.lastProgress !== null &&
+            state.lastProgress > LOOP_WRAP_FROM_SECONDS &&
+            t < LOOP_WRAP_TO_SECONDS))
+      ) {
+        mark('evt-restarted-after-end');
+      }
       // How far apart progress events are, in playback time. A seek or a jump (a loop
       // restart, a gap of more than two intervals) is not a gap: it restarts the count.
       const gap =
@@ -966,6 +994,17 @@ function apply(event: PlayerEvent) {
       if (event.status === 'idle') mark('evt-initial-idle');
       append(`initialStatus:${event.status}`);
       return;
+
+    case 'propsRead': {
+      state.restartWatch = true;
+      const kept =
+        event.loop && event.playInBackground && event.showNotificationControls;
+      mark(kept ? 'evt-props-kept-after-init' : 'evt-props-lost-after-init');
+      append(
+        `props after init: loop=${event.loop} playInBackground=${event.playInBackground} showNotificationControls=${event.showNotificationControls}`
+      );
+      return;
+    }
 
     case 'replaceSource':
       if (event.phase === 'requested' && event.source !== 'null') {

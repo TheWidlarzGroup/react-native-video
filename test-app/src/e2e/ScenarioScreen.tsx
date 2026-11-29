@@ -162,6 +162,28 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = 1000;
   }
 
+  // Set before initialize(), as an app does in the useVideoPlayer setup callback.
+  if (scenario === 'mp4-props-before-init') {
+    player.loop = true;
+    player.playInBackground = true;
+    player.showNotificationControls = true;
+    let read = false;
+    player.addEventListener('onLoad', () => {
+      if (read) return;
+      read = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'propsRead',
+            loop: player.loop,
+            playInBackground: player.playInBackground,
+            showNotificationControls: player.showNotificationControls,
+          }),
+        300
+      );
+    });
+  }
+
   // iOS only: elsewhere the setter logs a dev warning, which LogBox shows over the controls.
   if (scenario === 'mp4-external-screen' && Platform.OS === 'ios') {
     reportExternalScreen(player, 'default');
