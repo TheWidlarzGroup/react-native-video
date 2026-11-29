@@ -101,7 +101,7 @@ Errors are delivered through the `onError` event: subscribe with `player.addEven
 | `drm` | `DrmParams` | iOS, Android | DRM configuration; needs the DRM plugin. See [DRM](./drm.md). |
 | `bufferConfig` | `BufferConfig` | iOS, Android | Buffering and network limits. See [Buffer Config](#buffer-config). |
 | `metadata` | `CustomVideoMetadata` | all | Information shown by the system with `showNotificationControls` (on web through the Media Session API): `title`, `subtitle`, `description`, `artist` and `imageUri` (artwork URL). |
-| `externalSubtitles` | `ExternalSubtitle[]` | all | Subtitle files loaded next to the video. Each entry has `uri`, `label`, `type` (`'vtt'`, `'srt'`, `'ssa'`, `'ass'` or `'auto'`, from the file extension) and optional `language` (ISO 639-1 or 639-2, default `'und'`). On iOS only WebVTT (`.vtt`) is supported, and the player may replace `label`. |
+| `externalSubtitles` | `ExternalSubtitle[]` | all | Subtitle files loaded next to the video. Each entry has `uri`, `label`, `type` (`'vtt'`, `'srt'`, `'ssa'`, `'ass'` or `'auto'`, from the file extension) and optional `language` (ISO 639-1 or 639-2, default `'und'`). On iOS only WebVTT (`.vtt`) is supported, and the player may replace `label`. The native controls on iOS list the subtitles of HLS sources and, from the release after `7.0.0-beta.15`, of MP4 and MOV files. A file that is fragmented or that the server does not send in byte ranges plays its subtitles, but its native controls do not list them: use `getAvailableTextTracks()` and `selectTextTrack()` there. |
 | `initializeOnCreation` | `boolean` | all | Whether the native player item is created right away. Default: `true`. See [Deferred Initialization](#deferred-initialization-advanced). |
 
 ```tsx

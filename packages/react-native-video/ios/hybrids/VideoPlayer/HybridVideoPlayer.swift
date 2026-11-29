@@ -949,35 +949,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if let mediaSelection = currentItem.asset.mediaSelectionGroup(
       forMediaCharacteristic: .legible
     ) {
-      for (index, option) in mediaSelection.options.enumerated() {
-        let isSelected =
-          currentItem.currentMediaSelection.selectedMediaOption(
-            in: mediaSelection
-          ) == option
-
-        let name =
-          option.commonMetadata.first(where: { $0.commonKey == .commonKeyTitle }
-          )?.stringValue
-          ?? option.displayName
-
-        let isExternal =
-          source.config.externalSubtitles?.contains { subtitle in
-            name.contains(subtitle.label)
-          } ?? false
-
-        let trackId =
-          isExternal
-          ? "external-\(index)"
-          : "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
-
+      let selectedOption = currentItem.currentMediaSelection.selectedMediaOption(in: mediaSelection)
+      let options = MP4SubtitleLoader.textTrackOptions(in: mediaSelection, of: currentItem.asset)
+      for (index, option) in options.enumerated() {
         tracks.append(
-          TextTrack(
-            id: trackId,
-            label: option.displayName,
-            language: option.locale?.identifier,
-            selected: isSelected
-          )
-        )
+          textTrack(for: option, index: index, of: currentItem, selected: option == selectedOption))
       }
     }
 
@@ -1027,10 +1003,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
       if textTrack.id.hasPrefix("external-") {
         let trackIndexStr = String(textTrack.id.dropFirst("external-".count))
-        if let trackIndex = Int(trackIndexStr),
-          trackIndex < mediaSelection.options.count
-        {
-          let option = mediaSelection.options[trackIndex]
+        let options = MP4SubtitleLoader.textTrackOptions(in: mediaSelection, of: currentItem.asset)
+        if let trackIndex = Int(trackIndexStr), trackIndex < options.count {
+          let option = options[trackIndex]
           selectLegibleOption(option, in: mediaSelection, of: currentItem)
           selectedExternalTrackIndex = trackIndex
           emitSelectedTextTrackIfChanged()
@@ -1116,16 +1091,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return nil
     }
 
-    guard let index = mediaSelection.options.firstIndex(of: selectedOption)
-    else {
+    let options = MP4SubtitleLoader.textTrackOptions(in: mediaSelection, of: currentItem.asset)
+    guard let index = options.firstIndex(of: selectedOption) else {
       return nil
     }
 
-    // Same rule as getAvailableTextTracks(), so the id matches the one in the list
-    let name =
-      selectedOption.commonMetadata.first(where: { $0.commonKey == .commonKeyTitle })?
-      .stringValue
-      ?? selectedOption.displayName
+    return textTrack(for: selectedOption, index: index, of: currentItem, selected: true)
+  }
+
+  private func textTrack(
+    for option: AVMediaSelectionOption, index: Int, of item: AVPlayerItem, selected: Bool
+  ) -> TextTrack {
+    let title = MP4SubtitleLoader.title(of: option)
+    let name = title ?? option.displayName
 
     let isExternal =
       source.config.externalSubtitles?.contains { subtitle in
@@ -1135,13 +1113,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let trackId =
       isExternal
       ? "external-\(index)"
-      : "builtin-\(selectedOption.displayName)-\(selectedOption.locale?.identifier ?? "unknown")"
+      : "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
 
+    // displayName adds the language to the label of a subtitle that was added to a file
+    let isServedHere = MP4SubtitleLoader.isServing(item.asset)
     return TextTrack(
       id: trackId,
-      label: selectedOption.displayName,
-      language: selectedOption.locale?.identifier,
-      selected: true
+      label: isServedHere ? name : option.displayName,
+      language: isServedHere ? option.extendedLanguageTag : option.locale?.identifier,
+      selected: selected
     )
   }
 

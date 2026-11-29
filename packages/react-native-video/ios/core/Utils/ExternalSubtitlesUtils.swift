@@ -60,6 +60,38 @@ enum ExternalSubtitlesUtils {
     return false
   }
 
+  /// The file with the subtitles as tracks of its own, which the native controls list; `nil` when
+  /// that is not possible (see `MP4SubtitleLoader`). Then the composition below is used.
+  static func createItemWithSubtitleTracks(
+    for asset: AVURLAsset,
+    config: NativeVideoConfig
+  ) async -> AVPlayerItem? {
+    guard config.drm == nil else { return nil }
+    let headers = config.headers ?? [:]
+    let url = asset.url
+    var subtitles: [MP4SubtitleLoader.Subtitle] = []
+    for subtitle in config.externalSubtitles ?? [] where isSubtitleTypeSupported(subtitle: subtitle) {
+      guard let subtitleURL = URL(string: subtitle.uri) else { return nil }
+      subtitles.append(
+        .init(url: subtitleURL, label: subtitle.label, language: subtitle.language))
+    }
+
+    guard
+      let muxedAsset = await MP4SubtitleLoader.makeAsset(
+        url: url, headers: headers, subtitles: subtitles),
+      let group = try? await muxedAsset.loadMediaSelectionGroup(for: .legible),
+      let first = group.options.first(where: { option in
+        option.mediaType == .subtitle && !option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
+          && MP4SubtitleLoader.title(of: option) == subtitles.first?.label
+      })
+    else { return nil }
+
+    let playerItem = AVPlayerItem(asset: muxedAsset)
+    // The composition shows the first external subtitle as well
+    await playerItem.select(first, in: group)
+    return playerItem
+  }
+
   static func createCompositionWithExternalSubtitles(
     for asset: AVAsset,
     config: NativeVideoConfig
