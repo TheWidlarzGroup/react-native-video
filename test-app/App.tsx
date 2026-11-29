@@ -14,6 +14,10 @@ import {
 } from 'react-native';
 import { ScenarioScreen } from './src/e2e/ScenarioScreen';
 import {
+  isSharedViewsScenario,
+  SharedViewsScreen,
+} from './src/e2e/SharedViewsScreen';
+import {
   parseFixturePort,
   parseScenario,
   type ScenarioName,
@@ -97,7 +101,11 @@ export default function App(): React.JSX.Element {
       {scenario ? (
         // Keyed on the scenario so switching scenarios remounts the screen: a fresh
         // player, a fresh setup callback and a fresh event log every time.
-        <ScenarioScreen key={scenario} scenario={scenario} />
+        isSharedViewsScenario(scenario) ? (
+          <SharedViewsScreen key={scenario} scenario={scenario} />
+        ) : (
+          <ScenarioScreen key={scenario} scenario={scenario} />
+        )
       ) : ready && linked === null ? (
         // Centred on purpose: React Native's dev banner ("Connect to Metro to develop
         // JavaScript") covers the top of the screen for a few seconds after a debug
