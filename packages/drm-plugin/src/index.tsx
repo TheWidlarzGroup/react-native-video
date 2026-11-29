@@ -5,9 +5,10 @@ const PluginManager =
   NitroModules.createHybridObject<PluginManagerSpec>('PluginManager');
 
 /**
- * Whether the plugin is registered with react-native-video. The native side enables it
- * when the module loads. A live binding: it follows `enable()` and `disable()`, so read it
- * where you need it instead of copying it into a constant at import time.
+ * Whether the plugin is registered with react-native-video. On iOS the native side enables it
+ * when the module loads; on Android it is off until `enable()`. A live binding: it follows
+ * `enable()` and `disable()`, so read it where you need it instead of copying it into a
+ * constant at import time.
  */
 export let isEnabled: boolean = PluginManager.isEnabled;
 
