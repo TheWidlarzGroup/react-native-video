@@ -40,6 +40,11 @@ export const SCENARIO_NAMES = [
   'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
   'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
   'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
+  // External WebVTT subtitles on HLS (cues every 2 s, each naming its own interval). The hls
+  // fixture's segments start at 1.4 s (ffmpeg's default), hls-zero's at 0: the cues must follow
+  // the playback position in both (W124).
+  'hls-subs-offset',
+  'hls-zero-subs-offset',
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 

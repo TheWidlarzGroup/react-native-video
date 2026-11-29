@@ -128,6 +128,20 @@ export const MARKER_IDS = [
   'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
+  // External subtitles (hls-subs-offset, hls-zero-subs-offset; W124). Each cue of the fixture
+  // names its interval ("cue 2-4"); onTextTrackDataChanged is compared with the position then.
+  'evt-subtitle-shown', // a cue of the subtitle file came through onTextTrackDataChanged
+  'evt-subtitle-in-sync', // a cue came while the position was inside its interval
+  'evt-subtitle-early', // a cue came more than SUBTITLE_TOLERANCE_SECONDS before its interval
+  'evt-subtitle-late', // ...or more than that after its interval had ended
+  // The check the flows assert: paused near SUBTITLE_PROBE_SECONDS, the cue left on screen is the
+  // one whose interval holds that position. Unlike the markers above it does not depend on how
+  // late the event reaches JS, which on a loaded machine can be a second.
+  'evt-subtitle-probe-in-sync',
+  'evt-subtitle-probe-wrong', // paused there, another cue was shown (1.4 s early: "cue 6-8")
+  // The selected track was turned off (onTrackChange none) though the scenario never did that.
+  // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
+  'evt-subs-selection-lost',
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -206,9 +220,24 @@ export type PlayerEvent =
       expected?: string;
       label?: string | null;
     }
+  // onTextTrackDataChanged, with player.currentTime read when it arrived.
+  | {
+      type: 'subtitleText';
+      texts: readonly string[];
+      currentTime: number;
+    }
+  // Paused near SUBTITLE_PROBE_SECONDS: the cue left on screen once the text stopped changing.
+  // Going through the cues up to the new position, AVFoundation delivers each of them.
+  | {
+      type: 'subtitleProbe';
+      texts: readonly string[];
+      currentTime: number;
+    }
   | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
   // The scenario called selectTextTrack(null) while a subtitle was shown.
-  | { type: 'textTrackOff' };
+  | { type: 'textTrackOff' }
+  // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
+  | { type: 'subtitleSelectionLost' };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -252,6 +281,20 @@ export const STATUS_SETTLE_MS = 750;
 // after it mounted did not.
 export const LOADER_SOURCE_HOLD_MS = 4000;
 export const LOADER_HELD_MIN_MS = 2500;
+// How far from its interval a cue may arrive and still count as in sync: the position is read
+// in JS when the event arrives, after the player has drawn the cue.
+export const SUBTITLE_TOLERANCE_SECONDS = 0.5;
+// Where the subtitle scenarios pause. Inside "cue 4-6", and 1.4 s further on is "cue 6-8".
+export const SUBTITLE_PROBE_SECONDS = 5;
+// How close to SUBTITLE_PROBE_SECONDS the position must be for a cue to count as the paused one.
+const SUBTITLE_PROBE_WINDOW_SECONDS = 1;
+
+/** The interval a fixture cue names ("cue 2-4" -> [2, 4]), or null for any other text. */
+export function cueInterval(text: string): [number, number] | null {
+  const match = text.match(/cue (\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
 
@@ -783,6 +826,47 @@ function apply(event: PlayerEvent) {
       );
       return;
 
+    case 'subtitleText': {
+      const t = event.currentTime;
+      for (const text of event.texts) {
+        const interval = cueInterval(text);
+        if (!interval) continue;
+        const [from, to] = interval;
+        mark('evt-subtitle-shown');
+        if (t < from - SUBTITLE_TOLERANCE_SECONDS) {
+          mark('evt-subtitle-early');
+        } else if (t > to + SUBTITLE_TOLERANCE_SECONDS) {
+          mark('evt-subtitle-late');
+        } else if (t <= to) {
+          mark('evt-subtitle-in-sync');
+        }
+      }
+      append(`subtitle "${event.texts.join(' / ')}" at ${t.toFixed(2)} s`);
+      return;
+    }
+
+    case 'subtitleProbe': {
+      const t = event.currentTime;
+      for (const text of event.texts) {
+        const interval = cueInterval(text);
+        if (!interval) continue;
+        const [from, to] = interval;
+        if (
+          Math.abs(t - SUBTITLE_PROBE_SECONDS) <= SUBTITLE_PROBE_WINDOW_SECONDS
+        ) {
+          mark(
+            from <= t && t < to
+              ? 'evt-subtitle-probe-in-sync'
+              : 'evt-subtitle-probe-wrong'
+          );
+        }
+      }
+      append(
+        `subtitle probe "${event.texts.join(' / ')}" at ${t.toFixed(2)} s`
+      );
+      return;
+    }
+
     case 'onTextTrackDataChanged': {
       // Both readings of the same event: text shown / cleared (subtitles), and any text or
       // the first cue's text (hls-subtitles-text).
@@ -805,6 +889,11 @@ function apply(event: PlayerEvent) {
       append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
       return;
     }
+
+    case 'subtitleSelectionLost':
+      mark('evt-subs-selection-lost');
+      append('subtitle selection lost');
+      return;
 
     case 'textTrackOff':
       state.textOffRequested = true;

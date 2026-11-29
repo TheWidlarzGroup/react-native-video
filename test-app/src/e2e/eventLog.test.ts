@@ -21,6 +21,9 @@ import {
   LOADER_HELD_MIN_MS,
   LOADER_SOURCE_HOLD_MS,
   FIRST_CUE_TEXT,
+  SUBTITLE_TOLERANCE_SECONDS,
+  cueInterval,
+  SUBTITLE_PROBE_SECONDS,
   type MarkerId,
   type PlayerEvent,
 } from './eventLog';
@@ -1257,5 +1260,96 @@ describe('onTextTrackDataChanged', () => {
       'onTextTrackDataChanged []',
       'textTrackOff',
     ]);
+  });
+});
+
+describe('external subtitles', () => {
+  const cue = (text: string, currentTime: number): PlayerEvent => ({
+    type: 'subtitleText',
+    texts: [text],
+    currentTime,
+  });
+  const probe = (text: string, currentTime: number): PlayerEvent => ({
+    type: 'subtitleProbe',
+    texts: [text],
+    currentTime,
+  });
+
+  test('a fixture cue names its interval; other text has none', () => {
+    expect(cueInterval('cue 2-4')).toEqual([2, 4]);
+    expect(cueInterval('cue 0.5-1.5')).toEqual([0.5, 1.5]);
+    expect(cueInterval('Some other subtitle')).toBeNull();
+  });
+
+  test('a cue shown inside its interval is in sync', () => {
+    feed(cue('cue 2-4', 2.1), cue('cue 4-6', 4.05));
+    expect(markers()).toEqual(['evt-subtitle-in-sync', 'evt-subtitle-shown']);
+    expect(lines()).toEqual([
+      'subtitle "cue 2-4" at 2.10 s',
+      'subtitle "cue 4-6" at 4.05 s',
+    ]);
+  });
+
+  test('a cue shown 1.4 s before its interval (stream starting at 1.4 s) is early', () => {
+    feed(cue('cue 2-4', 0.6));
+    expect(markers()).toContain('evt-subtitle-early');
+    expect(markers()).not.toContain('evt-subtitle-in-sync');
+  });
+
+  test('within the tolerance before its start, a cue still counts as in sync', () => {
+    feed(cue('cue 2-4', 2 - SUBTITLE_TOLERANCE_SECONDS + 0.01));
+    expect(markers()).toEqual(['evt-subtitle-in-sync', 'evt-subtitle-shown']);
+  });
+
+  test('a cue shown well after its interval ended is late', () => {
+    feed(cue('cue 0-2', 2 + SUBTITLE_TOLERANCE_SECONDS + 0.1));
+    expect(markers()).toContain('evt-subtitle-late');
+    expect(markers()).not.toContain('evt-subtitle-in-sync');
+  });
+
+  test('paused at the probe position, the cue left on screen that holds it is in sync', () => {
+    feed(probe('cue 4-6', SUBTITLE_PROBE_SECONDS));
+    expect(markers()).toEqual(['evt-subtitle-probe-in-sync']);
+    expect(lines()).toEqual(['subtitle probe "cue 4-6" at 5.00 s']);
+  });
+
+  test('paused at the probe position, the cue 1.4 s further on is wrong', () => {
+    feed(probe('cue 6-8', SUBTITLE_PROBE_SECONDS));
+    expect(markers()).toEqual(['evt-subtitle-probe-wrong']);
+  });
+
+  test('a cue is judged at the position it is left at, which a nudge moves a little', () => {
+    feed(probe('cue 4-6', SUBTITLE_PROBE_SECONDS + 0.4));
+    expect(markers()).toEqual(['evt-subtitle-probe-in-sync']);
+  });
+
+  test('cues on the way to the probe position are not judged', () => {
+    feed(
+      cue('cue 0-2', SUBTITLE_PROBE_SECONDS),
+      cue('cue 2-4', SUBTITLE_PROBE_SECONDS),
+      probe('cue 4-6', SUBTITLE_PROBE_SECONDS)
+    );
+    expect(markers()).not.toContain('evt-subtitle-probe-wrong');
+    expect(markers()).toContain('evt-subtitle-probe-in-sync');
+  });
+
+  test('a cue left away from the probe position is not judged', () => {
+    feed(probe('cue 0-2', 0.8));
+    expect(markers()).toEqual([]);
+  });
+
+  test('a lost selection has a marker of its own, next to the result of the check', () => {
+    feed(
+      { type: 'subtitleSelectionLost' },
+      probe('cue 4-6', SUBTITLE_PROBE_SECONDS)
+    );
+    expect(markers()).toContain('evt-subs-selection-lost');
+    expect(markers()).toContain('evt-subtitle-probe-in-sync');
+    expect(lines()[0]).toBe('subtitle selection lost');
+  });
+
+  test('text that is not a fixture cue marks nothing', () => {
+    feed(cue('Hello', 1));
+    expect(markers()).toEqual([]);
   });
 });
