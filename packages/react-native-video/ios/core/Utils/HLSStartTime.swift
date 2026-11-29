@@ -136,10 +136,10 @@ enum HLSStartTime {
       guard let tkhd = boxes(named: "tkhd", in: initBytes, range: trak).first,
         let mdhd = boxes(named: "mdhd", in: initBytes, path: ["mdia"], range: trak).first
       else { continue }
-      let tkhdV1 = initBytes[tkhd.lowerBound] == 1
-      let trackID = readUInt32(initBytes, at: tkhd.lowerBound + (tkhdV1 ? 20 : 12))
-      let mdhdV1 = initBytes[mdhd.lowerBound] == 1
-      let timescale = readUInt32(initBytes, at: mdhd.lowerBound + (mdhdV1 ? 20 : 12))
+      let trackID = readUInt32(
+        initBytes, at: tkhd.lowerBound + (isVersion1(initBytes, tkhd) ? 20 : 12))
+      let timescale = readUInt32(
+        initBytes, at: mdhd.lowerBound + (isVersion1(initBytes, mdhd) ? 20 : 12))
       if let trackID, let timescale, timescale > 0 { timescaleByTrack[trackID] = timescale }
     }
 
@@ -151,12 +151,12 @@ enum HLSStartTime {
         let trackID = readUInt32(bytes, at: tfhd.lowerBound + 4),
         let timescale = timescaleByTrack[trackID]
       else { continue }
-      let v1 = bytes[tfdt.lowerBound] == 1
       let time =
-        v1
+        isVersion1(bytes, tfdt)
         ? readUInt64(bytes, at: tfdt.lowerBound + 4)
         : readUInt32(bytes, at: tfdt.lowerBound + 4).map(UInt64.init)
-      if let time { times.append(Double(time) / Double(timescale)) }
+      // A value from 2^63 up is a negative time written as unsigned, not a start to map to
+      if let time, time <= UInt64(Int64.max) { times.append(Double(time) / Double(timescale)) }
     }
     return times.min()
   }
@@ -183,17 +183,24 @@ enum HLSStartTime {
       let type = String(bytes: bytes[offset + 4..<offset + 8], encoding: .ascii)
       var header = 8
       var size = Int(size32)
-      if size32 == 1, let large = readUInt64(bytes, at: offset + 8) {
-        size = Int(large)
+      if size32 == 1 {
+        guard let large = readUInt64(bytes, at: offset + 8).flatMap(Int.init(exactly:)) else {
+          break
+        }
+        size = large
         header = 16
       } else if size32 == 0 {
         size = range.upperBound - offset
       }
-      guard size >= header, offset + size <= range.upperBound else { break }
+      guard size >= header, size <= range.upperBound - offset else { break }
       if type == name { found.append(offset + header..<offset + size) }
       offset += size
     }
     return found
+  }
+
+  private static func isVersion1(_ bytes: [UInt8], _ box: Range<Int>) -> Bool {
+    return !box.isEmpty && bytes[box.lowerBound] == 1
   }
 
   private static func readUInt32(_ bytes: [UInt8], at index: Int) -> UInt32? {
@@ -212,8 +219,10 @@ enum HLSStartTime {
   /// the stream. A file that already has one is returned unchanged.
   static func webVTT(_ vtt: String, startingAt start: Double) -> String {
     guard !vtt.contains("X-TIMESTAMP-MAP") else { return vtt }
-    // MPEG-TS timestamps are 33-bit values at 90 kHz
-    let mpegts = UInt64((start * 90_000).rounded()) % (UInt64(1) << 33)
+    // MPEG-TS timestamps are 33-bit values at 90 kHz. The start comes from the stream, so it can
+    // be too large for an integer.
+    guard let ticks = UInt64(exactly: (start * 90_000).rounded()) else { return vtt }
+    let mpegts = ticks % (UInt64(1) << 33)
     let mapLine = "X-TIMESTAMP-MAP=MPEGTS:\(mpegts),LOCAL:00:00:00.000"
     var lines = vtt.components(separatedBy: "\n")
     guard let first = lines.first, first.hasPrefix("WEBVTT") || first.hasPrefix("\u{FEFF}WEBVTT")
