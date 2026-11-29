@@ -1,13 +1,15 @@
 # The media session (Android): with showNotificationControls the player has one, and media keys
 # from outside the app (a headset, the lock screen) reach the player. Pause and play must be
-# reported to JS, and a stop while a new source loads must end that load: before #5336 the
-# replaceSourceAsync() promise stayed pending until the server answered.
+# reported to JS, and a stop while a new source loads must end that load (#5336): nothing
+# reports that load any more, so the replaceSourceAsync() promise resolves at once instead of
+# staying pending until the server answers (pendingLoad in HybridVideoPlayer.kt).
 #
 # The keys come from `cmd media_session dispatch` through the fixture server
 # (e2e/fixtures/media-key.mjs). The test app declares VideoPlaybackService (rnv-e2e-plugin.mjs),
-# as the library's own config plugin does. The new source is held back for 30 s, so a rejection
-# within 15 s can only come from the stop. The simulator has no such command, and iOS has no
-# media session service: nothing to check there.
+# as the library's own config plugin does. The new source is held back for 60 s, so a promise
+# that is pending before the stop and resolved within 15 s after it can only come from the stop.
+# The simulator has no such command, and iOS has no media session service: nothing to check
+# there.
 appId: ${APP_ID}
 tags: [smoke, android-only]
 ---
@@ -34,6 +36,14 @@ tags: [smoke, android-only]
           visible:
             id: "evt-paused"
           timeout: 45000
+      # A rebuffer reports the same, and playback then goes on by itself: the pause must last.
+      - extendedWaitUntil:
+          visible:
+            id: "evt-resumed"
+          timeout: 5000             # counted from the key
+          optional: true
+      - assertNotVisible:
+          id: "evt-resumed"
       - runScript:
           file: ../shared/media-key-android.js
           env:
@@ -48,6 +58,14 @@ tags: [smoke, android-only]
           env:
             BUTTON: btn-replace-held
             NTH: 1
+      # Still pending when the stop comes: before #5336 the promise resolved right away.
+      - extendedWaitUntil:
+          visible:
+            id: "evt-replace-resolved"
+          timeout: 5000             # counted from the press
+          optional: true
+      - assertNotVisible:
+          id: "evt-replace-resolved"
       - runScript:
           file: ../shared/media-key-android.js
           env:
@@ -55,9 +73,9 @@ tags: [smoke, android-only]
             FIXTURE_PORT: ${output.mediaKeyPort}
       - extendedWaitUntil:
           visible:
-            id: "evt-replace-rejected"
+            id: "evt-replace-resolved"
           timeout: 15000
       - assertNotVisible:
-          id: "evt-replace-resolved"
+          id: "evt-replace-rejected"
       - assertNotVisible:
           id: "evt-onError"

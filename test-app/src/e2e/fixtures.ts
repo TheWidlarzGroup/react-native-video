@@ -198,7 +198,7 @@ export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
 // mp4-media-session: held back far longer than the flow waits for the stop to end the load.
 export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(
   'short.mp4',
-  30000
+  60000
 );
 
 /**
