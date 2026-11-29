@@ -75,7 +75,7 @@ class HybridVideoPlayerEventEmitter: HybridVideoPlayerEventEmitterSpec {
     addListener(eventName: "onEnd", listener: listener)
   }
 
-  func addOnErrorListener(listener: @escaping (String) -> Void) throws -> ListenerSubscription {
+  func addOnErrorListener(listener: @escaping (PlayerErrorEvent) -> Void) throws -> ListenerSubscription {
     addListener(eventName: "onError", listener: listener)
   }
 
@@ -180,8 +180,8 @@ class HybridVideoPlayerEventEmitter: HybridVideoPlayerEventEmitterSpec {
     emitEvent(eventName: "onEnd") { (callback: () throws -> Void) in try callback() }
   }
 
-  func onError(_ error: String) {
-    emitEvent(eventName: "onError") { (callback: (String) throws -> Void) in try callback(error) }
+  func onError(_ error: PlayerErrorEvent) {
+    emitEvent(eventName: "onError") { (callback: (PlayerErrorEvent) throws -> Void) in try callback(error) }
   }
 
   func onExternalPlaybackChange(_ isExternalPlaybackActive: Bool) {

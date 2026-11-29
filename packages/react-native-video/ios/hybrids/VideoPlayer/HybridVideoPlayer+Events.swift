@@ -136,9 +136,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if player.status == .failed || playerItem?.status == .failed {
       reportAsyncError(playerItem?.error ?? player.error)
       isCurrentlyBuffering = false
-      _eventEmitter?.onPlaybackStateChange(
-        .init(isPlaying: false, isBuffering: false)
-      )
+      emitPlaybackStateIfChanged(isPlaying: false, isBuffering: false)
       return
     }
 
@@ -221,6 +219,15 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       _eventEmitter?.onLoad(
         .init(currentTime, duration, height, width, orientation)
       )
+
+      // A seek asked for before there was an item runs now, and reports when it is done.
+      // Otherwise a seek made before the item was ready reports where it landed now.
+      let pendingSeek = takePendingSeek()
+      if let target = pendingSeek.target {
+        currentTime = target
+      } else if pendingSeek.report {
+        reportSeekPosition()
+      }
 
       // AVFoundation ignores preferredPeakBitRate/preferredMaximumResolution
       // written before the item is ready to play, so a quality pin made earlier
@@ -330,13 +337,23 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   func updateAndEmitPlaybackState() {
     let isPlaying = player.rate > 0 && !isCurrentlyBuffering
 
-    _eventEmitter?.onPlaybackStateChange(
-      .init(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
-    )
+    emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
     if lastReportedBuffering != isCurrentlyBuffering {
       lastReportedBuffering = isCurrentlyBuffering
       _eventEmitter?.onBuffer(isCurrentlyBuffering)
     }
+  }
+
+  /// The state is recomputed on many callbacks (rate, item status, buffer KVO, among them
+  /// `isPlaybackBufferFull`, which flips while a long source plays). Report only changes.
+  private func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
+    if let last = lastReportedPlaybackState, last.isPlaying == isPlaying,
+      last.isBuffering == isBuffering
+    {
+      return
+    }
+    lastReportedPlaybackState = (isPlaying, isBuffering)
+    _eventEmitter?.onPlaybackStateChange(.init(isPlaying: isPlaying, isBuffering: isBuffering))
   }
 }
 

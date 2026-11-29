@@ -43,6 +43,10 @@ export const MARKER_IDS = [
   // ready state and the end of the clip with false. The marker is here so the same flow can
   // assert it once Android reports changes only.
   'evt-onBuffer-false-repeated',
+  // onPlaybackStateChange with the same isPlaying and isBuffering as the one before it: the
+  // event is meant for changes only. iOS re-sent it on every state recomputation, also every
+  // few seconds of steady playback (smoke-playback-state-once.yaml).
+  'evt-playback-state-repeated',
   // VideoView's renderLoader (#5264): the loader mounted, and later unmounted because the
   // video was ready to display (smoke-loader.yaml).
   'evt-loader-shown',
@@ -95,6 +99,10 @@ export const MARKER_IDS = [
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
   'evt-loop-verified',
+  // Player properties set before initialize() (mp4-props-before-init):
+  'evt-props-kept-after-init',
+  'evt-props-lost-after-init',
+  'evt-restarted-after-end', // progress back near the start after the end (loop did its job)
   // Player lifecycle (smoke-mp4-happy-path, smoke-preload, smoke-replace-source,
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
@@ -124,6 +132,11 @@ export const MARKER_IDS = [
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
   'evt-fullscreen-turned-portrait', // ...and later portrait while still in fullscreen (lock lost)
   'evt-portrait-after-exit', // portrait again once fullscreen closed (the app's own setting back)
+  // Seeks from JS (mp4-seek-events), each judged on its onSeek value and the position after it:
+  'evt-seek-events-ok', // every step's onSeek reported the expected time
+  'evt-seek-event-mismatch',
+  'evt-seek-positions-ok', // every step's position landed where expected
+  'evt-seek-position-mismatch',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -190,6 +203,20 @@ export const MARKER_IDS = [
   'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
+  // External subtitles (hls-subs-offset, hls-zero-subs-offset; W124). Each cue of the fixture
+  // names its interval ("cue 2-4"); onTextTrackDataChanged is compared with the position then.
+  'evt-subtitle-shown', // a cue of the subtitle file came through onTextTrackDataChanged
+  'evt-subtitle-in-sync', // a cue came while the position was inside its interval
+  'evt-subtitle-early', // a cue came more than SUBTITLE_TOLERANCE_SECONDS before its interval
+  'evt-subtitle-late', // ...or more than that after its interval had ended
+  // The check the flows assert: paused near SUBTITLE_PROBE_SECONDS, the cue left on screen is the
+  // one whose interval holds that position. Unlike the markers above it does not depend on how
+  // late the event reaches JS, which on a loaded machine can be a second.
+  'evt-subtitle-probe-in-sync',
+  'evt-subtitle-probe-wrong', // paused there, another cue was shown (1.4 s early: "cue 6-8")
+  // The selected track was turned off (onTrackChange none) though the scenario never did that.
+  // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
+  'evt-subs-selection-lost',
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -207,7 +234,7 @@ export type PlayerEvent =
   // How many requests the fixture server saw for the scenario's source (error-503-retry*).
   | { type: 'requestCount'; count: number }
   | { type: 'onStatusChange'; status: VideoPlayerStatus }
-  | { type: 'onPlaybackStateChange'; isPlaying: boolean }
+  | { type: 'onPlaybackStateChange'; isPlaying: boolean; isBuffering: boolean }
   | { type: 'onBuffer'; buffering: boolean }
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
@@ -232,8 +259,27 @@ export type PlayerEvent =
       call: 'enterFullscreen' | 'exitFullscreen';
       message: string;
     }
+  // One seek of mp4-seek-events: the onSeek value seen for it (null if none) and the
+  // position read after it, against the expected time.
+  | {
+      type: 'seekCheck';
+      label: string;
+      eventTime: number | null;
+      position: number;
+      expected: number;
+    }
+  | { type: 'seekChecksDone' }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
+  // Player properties read by mp4-props-before-init after initialize().
+  | {
+      type: 'propsRead';
+      loop: boolean;
+      volume: number;
+      rate: number | null; // null where the scenario does not set it (iOS)
+      playInBackground: boolean;
+      showNotificationControls: boolean;
+    }
   // player.status read after replaceSourceAsync(null) resolved and native teardown ran.
   // Read, not listened for: both native players detach every emitter listener during
   // release, so no onStatusChange can report the idle status (see ScenarioScreen).
@@ -304,9 +350,24 @@ export type PlayerEvent =
       expected?: string;
       label?: string | null;
     }
+  // onTextTrackDataChanged, with player.currentTime read when it arrived.
+  | {
+      type: 'subtitleText';
+      texts: readonly string[];
+      currentTime: number;
+    }
+  // Paused near SUBTITLE_PROBE_SECONDS: the cue left on screen once the text stopped changing.
+  // Going through the cues up to the new position, AVFoundation delivers each of them.
+  | {
+      type: 'subtitleProbe';
+      texts: readonly string[];
+      currentTime: number;
+    }
   | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
   // The scenario called selectTextTrack(null) while a subtitle was shown.
-  | { type: 'textTrackOff' };
+  | { type: 'textTrackOff' }
+  // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
+  | { type: 'subtitleSelectionLost' };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -337,6 +398,11 @@ export const LOOP_VERIFIED_END_COUNT = 3;
 // lands below LOOP_WRAP_TO_SECONDS, so it cannot be mistaken for a wrap.
 export const LOOP_WRAP_FROM_SECONDS = 6;
 export const LOOP_WRAP_TO_SECONDS = 0.75;
+// mp4-props-before-init: set before initialize(), expected after it. Values that a 32-bit
+// float holds exactly, so they can be compared as they are.
+export const PROPS_BEFORE_INIT = { volume: 0.5, rate: 1.5 } as const;
+// mp4-props-before-init: progress at most this far into the clip after an onEnd.
+export const RESTART_AFTER_END_SECONDS = 2;
 // Both fixture clips (short.mp4, hls/index.m3u8) are 8 s; HLS reports the sum of its
 // segment durations, which may differ from the mp4 by a fraction of a second.
 export const FIXTURE_DURATION_SECONDS = 8;
@@ -350,6 +416,19 @@ export const STATUS_SETTLE_MS = 750;
 // after it mounted did not.
 export const LOADER_SOURCE_HOLD_MS = 4000;
 export const LOADER_HELD_MIN_MS = 2500;
+// How far from its interval a cue may arrive and still count as in sync: the position is read
+// in JS when the event arrives, after the player has drawn the cue.
+export const SUBTITLE_TOLERANCE_SECONDS = 0.5;
+// Where the subtitle scenarios pause. Inside "cue 4-6", and 1.4 s further on is "cue 6-8".
+export const SUBTITLE_PROBE_SECONDS = 5;
+// How close to SUBTITLE_PROBE_SECONDS the position must be for a cue to count as the paused one.
+const SUBTITLE_PROBE_WINDOW_SECONDS = 1;
+
+/** The interval a fixture cue names ("cue 2-4" -> [2, 4]), or null for any other text. */
+export function cueInterval(text: string): [number, number] | null {
+  const match = text.match(/cue (\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
 // How far currentTime + bufferDuration may exceed the duration before it counts as a
 // position instead of an amount ahead. The two values of one onProgress are sampled a
 // moment apart, the buffered range ends on a segment or sample boundary rather than at
@@ -383,6 +462,8 @@ export const LOOP_OFF_SETTLE_MS = 2000;
 export const RESIZE_MODES = ['contain', 'cover', 'stretch', 'none'] as const;
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
+// mp4-seek-events: how far an onSeek value or a position may be from the expected time.
+export const SEEK_CHECK_TOLERANCE_SECONDS = 0.3;
 
 const MAX_ENTRIES = 50;
 
@@ -426,11 +507,15 @@ type State = {
   reloadPending: boolean;
   // The value of the last onBuffer, null before the first one.
   lastBuffering: boolean | null;
+  // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
+  lastPlaybackState: string | null;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
   // (replaceSourceAsync) starts its own count.
   readyToDisplayOfSource: number;
+  // mp4-props-before-init: set by propsRead, so a restart after the end counts as loop's.
+  restartWatch: boolean;
   // Consecutive onProgress gaps of at least PROGRESS_SPARSE_MIN_GAP_SECONDS.
   sparseGaps: number;
   // onLoad events since the current source started loading. replaceSourceAsync(source)
@@ -438,6 +523,10 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // mp4-seek-events: steps seen and how many matched.
+  seekChecks: number;
+  seekEventsOk: number;
+  seekPositionsOk: number;
   // Text tracks: ids from the reported list, and the request a control made last. Only an
   // onTrackChange after a request is judged; one before it is the platform's default.
   listedTextTrackIds: ReadonlySet<string>;
@@ -488,11 +577,16 @@ const initialState = (): State => ({
   replacementLoadStarts: 0,
   reloadPending: false,
   lastBuffering: null,
+  lastPlaybackState: null,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
+  restartWatch: false,
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  seekChecks: 0,
+  seekEventsOk: 0,
+  seekPositionsOk: 0,
   listedTextTrackIds: new Set(),
   textTrackRequest: 'none',
   requestedTextTrackId: null,
@@ -591,6 +685,18 @@ function apply(event: PlayerEvent) {
       const t = event.currentTime;
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
+      // Only in a scenario that read its properties after initialize() (propsRead): there
+      // nothing taps, so a restart after the end can only be loop's. iOS reports an onEnd
+      // for the pass; Android wraps silently, so there the jump back is the only trace.
+      if (
+        state.restartWatch &&
+        ((state.endCount > 0 && t < RESTART_AFTER_END_SECONDS) ||
+          (state.lastProgress !== null &&
+            state.lastProgress > LOOP_WRAP_FROM_SECONDS &&
+            t < LOOP_WRAP_TO_SECONDS))
+      ) {
+        mark('evt-restarted-after-end');
+      }
       // How far apart progress events are, in playback time. A seek or a jump (a loop
       // restart, a gap of more than two intervals) is not a gap: it restarts the count.
       const gap =
@@ -846,7 +952,16 @@ function apply(event: PlayerEvent) {
       } else if (state.markers.has('evt-playing')) {
         mark('evt-paused');
       }
-      append(`playbackState isPlaying=${event.isPlaying}`);
+      {
+        const playbackState = `${event.isPlaying}/${event.isBuffering}`;
+        if (state.lastPlaybackState === playbackState) {
+          mark('evt-playback-state-repeated');
+        }
+        state.lastPlaybackState = playbackState;
+      }
+      append(
+        `playbackState isPlaying=${event.isPlaying} isBuffering=${event.isBuffering}`
+      );
       return;
 
     case 'onBuffer':
@@ -899,6 +1014,33 @@ function apply(event: PlayerEvent) {
       append(`onPlaybackRateChange ${event.rate}`);
       return;
 
+    case 'seekCheck': {
+      state.seekChecks += 1;
+      const near = (value: number) =>
+        Math.abs(value - event.expected) <= SEEK_CHECK_TOLERANCE_SECONDS;
+      if (event.eventTime !== null && near(event.eventTime))
+        state.seekEventsOk += 1;
+      else mark('evt-seek-event-mismatch');
+      if (near(event.position)) state.seekPositionsOk += 1;
+      else mark('evt-seek-position-mismatch');
+      append(
+        `seek ${event.label}: onSeek=${event.eventTime ?? 'none'} position=${event.position.toFixed(2)} expected=${event.expected}`
+      );
+      return;
+    }
+
+    case 'seekChecksDone':
+      if (state.seekChecks > 0 && state.seekEventsOk === state.seekChecks) {
+        mark('evt-seek-events-ok');
+      }
+      if (state.seekChecks > 0 && state.seekPositionsOk === state.seekChecks) {
+        mark('evt-seek-positions-ok');
+      }
+      append(
+        `seek checks: events ${state.seekEventsOk}/${state.seekChecks}, positions ${state.seekPositionsOk}/${state.seekChecks}`
+      );
+      return;
+
     case 'externalScreen':
       if (event.phase === 'default' && event.value === 'false') {
         mark('evt-external-screen-default');
@@ -924,6 +1066,21 @@ function apply(event: PlayerEvent) {
       if (event.status === 'idle') mark('evt-initial-idle');
       append(`initialStatus:${event.status}`);
       return;
+
+    case 'propsRead': {
+      state.restartWatch = true;
+      const kept =
+        event.loop &&
+        event.volume === PROPS_BEFORE_INIT.volume &&
+        (event.rate === null || event.rate === PROPS_BEFORE_INIT.rate) &&
+        event.playInBackground &&
+        event.showNotificationControls;
+      mark(kept ? 'evt-props-kept-after-init' : 'evt-props-lost-after-init');
+      append(
+        `props after init: loop=${event.loop} volume=${event.volume} rate=${event.rate} playInBackground=${event.playInBackground} showNotificationControls=${event.showNotificationControls}`
+      );
+      return;
+    }
 
     case 'replaceSource':
       if (event.phase === 'requested' && event.source !== 'null') {
@@ -1173,6 +1330,47 @@ function apply(event: PlayerEvent) {
       );
       return;
 
+    case 'subtitleText': {
+      const t = event.currentTime;
+      for (const text of event.texts) {
+        const interval = cueInterval(text);
+        if (!interval) continue;
+        const [from, to] = interval;
+        mark('evt-subtitle-shown');
+        if (t < from - SUBTITLE_TOLERANCE_SECONDS) {
+          mark('evt-subtitle-early');
+        } else if (t > to + SUBTITLE_TOLERANCE_SECONDS) {
+          mark('evt-subtitle-late');
+        } else if (t <= to) {
+          mark('evt-subtitle-in-sync');
+        }
+      }
+      append(`subtitle "${event.texts.join(' / ')}" at ${t.toFixed(2)} s`);
+      return;
+    }
+
+    case 'subtitleProbe': {
+      const t = event.currentTime;
+      for (const text of event.texts) {
+        const interval = cueInterval(text);
+        if (!interval) continue;
+        const [from, to] = interval;
+        if (
+          Math.abs(t - SUBTITLE_PROBE_SECONDS) <= SUBTITLE_PROBE_WINDOW_SECONDS
+        ) {
+          mark(
+            from <= t && t < to
+              ? 'evt-subtitle-probe-in-sync'
+              : 'evt-subtitle-probe-wrong'
+          );
+        }
+      }
+      append(
+        `subtitle probe "${event.texts.join(' / ')}" at ${t.toFixed(2)} s`
+      );
+      return;
+    }
+
     case 'onTextTrackDataChanged': {
       // Both readings of the same event: text shown / cleared (subtitles), and any text or
       // the first cue's text (hls-subtitles-text).
@@ -1195,6 +1393,11 @@ function apply(event: PlayerEvent) {
       append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
       return;
     }
+
+    case 'subtitleSelectionLost':
+      mark('evt-subs-selection-lost');
+      append('subtitle selection lost');
+      return;
 
     case 'textTrackOff':
       state.textOffRequested = true;

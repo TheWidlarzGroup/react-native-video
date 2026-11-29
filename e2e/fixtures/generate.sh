@@ -21,6 +21,39 @@ ffmpeg -y -i media/short.mp4 \
   -hls_segment_filename "media/hls/seg_%03d.ts" \
   media/hls/index.m3u8
 
+# The same HLS VOD with timestamps from 0 (ffmpeg's MPEG-TS muxer starts at 1.4 s by default,
+# so hls/ does not). The pair checks that external subtitles follow the playback position
+# whatever the stream's first timestamp is (W124).
+mkdir -p media/hls-zero media/subs
+ffmpeg -y -i media/short.mp4 \
+  -c copy -muxdelay 0 -muxpreload 0 -start_number 0 \
+  -hls_time 2 -hls_list_size 0 -hls_playlist_type vod \
+  -hls_segment_filename "media/hls-zero/seg_%03d.ts" \
+  media/hls-zero/index.m3u8
+
+# External WebVTT subtitles for the 8 s clips: one cue per 2 s, each naming its own interval,
+# so a flow can compare a cue with the position at which it was shown.
+cat > media/subs/cues.vtt <<'EOF'
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+cue 0-2
+
+00:00:02.000 --> 00:00:04.000
+cue 2-4
+
+00:00:04.000 --> 00:00:06.000
+cue 4-6
+
+00:00:06.000 --> 00:00:08.000
+cue 6-8
+EOF
+
+# The same cues and one whose time does not fit an integer (valid WebVTT: any number of hours).
+{ cat media/subs/cues.vtt; printf '\n%s\n%s\n' \
+  '99999999999999999999:00:00.000 --> 99999999999999999999:00:02.000' 'never shown'; } \
+  > media/subs/huge-time.vtt
+
 # Multi-audio HLS VOD (audio-track selection): one video rendition and two alternate audio
 # renditions (EXT-X-MEDIA), English = 440 Hz and Spanish = 880 Hz, so they are distinct.
 mkdir -p media/hls-audio
