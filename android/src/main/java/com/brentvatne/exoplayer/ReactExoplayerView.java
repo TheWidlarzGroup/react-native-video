@@ -107,13 +107,10 @@ import androidx.media3.exoplayer.upstream.CmcdConfiguration;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import androidx.media3.exoplayer.util.EventLogger;
-import androidx.media3.extractor.Extractor;
-import androidx.media3.extractor.ExtractorsFactory;
 import androidx.media3.extractor.metadata.emsg.EventMessage;
 import androidx.media3.extractor.metadata.id3.Id3Frame;
 import androidx.media3.extractor.metadata.id3.TextInformationFrame;
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory;
-import androidx.media3.extractor.text.SubtitleExtractor;
 import androidx.media3.extractor.text.SubtitleParser;
 import androidx.media3.session.MediaSessionService;
 
@@ -1350,12 +1347,13 @@ public class ReactExoplayerView extends FrameLayout implements
                 DebugLog.w(TAG, "Unsupported side-loaded text track type: " + subtitleConfiguration.mimeType);
                 continue;
             }
-            ExtractorsFactory extractorsFactory = () -> new Extractor[] {
-                    new SubtitleExtractor(subtitleParserFactory.create(format), format)
-            };
-            mediaSources.add(new ProgressiveMediaSource.Factory(mediaDataSourceFactory, extractorsFactory)
-                    .setLoadErrorHandlingPolicy(config.buildLoadErrorHandlingPolicy(source.getMinLoadRetryCount()))
-                    .createMediaSource(MediaItem.fromUri(subtitleConfiguration.uri)));
+            mediaSources.add(SideLoadedTextTrackSource.create(
+                    subtitleConfiguration.uri,
+                    format,
+                    mediaDataSourceFactory,
+                    subtitleParserFactory,
+                    config.buildLoadErrorHandlingPolicy(source.getMinLoadRetryCount())
+            ));
         }
         return mediaSources.size() == 1 ? mediaSource : new MergingMediaSource(mediaSources.toArray(new MediaSource[0]));
     }
