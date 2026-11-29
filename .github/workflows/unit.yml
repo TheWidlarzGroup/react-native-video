@@ -1,8 +1,7 @@
 # Lint, typecheck and unit tests. Until this file existed those only ran from the local
-# pre-commit hook. The react-19 job re-runs the library's tests and typecheck with React
-# 19 (the version RN 0.82+ requires) without touching the committed lockfile: the
-# workspace is pinned to React 18 for the library, example and test-app, so nothing else
-# in the repo exercises React 19 outside the nightly E2E matrix.
+# pre-commit hook. The workspace is pinned to React 19.2.3 (the React of the React Native
+# 0.84 floor); the react-19 job re-runs the library's tests and typecheck with a newer
+# React 19 without touching the committed lockfile.
 name: unit
 
 # No path filter on pull_request: a workflow skipped by a path filter leaves its
@@ -30,7 +29,7 @@ concurrency:
 
 jobs:
   checks:
-    name: lint, typecheck, test (react 18)
+    name: lint, typecheck, test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -64,7 +63,7 @@ jobs:
           done
 
   react-19:
-    name: library tests and typecheck (react 19)
+    name: library tests and typecheck (newer react 19)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -74,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Not the setup-bun composite on purpose: its node_modules cache would save this
-      # job's React 19 tree under the frozen key the E2E legs and the checks job restore.
+      # job's newer React 19 tree under the frozen key the E2E legs and the checks job restore.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
