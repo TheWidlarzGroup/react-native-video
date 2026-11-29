@@ -205,15 +205,16 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
-  // What the last onVolumeChange carried. Muting changes ExoPlayer's volume, so it is reported by
-  // both the muted setter and onVolumeChanged; send changes only.
+  // What the last onVolumeChange carried. A write is reported by the setter (the player that
+  // initialize() replaces has no listener) and by onVolumeChanged; send changes only.
   private var reportedVolume: Pair<Double, Boolean> = 1.0 to false
 
-  private fun emitVolumeChangeIfChanged(volume: Double) {
-    val state = volume to muted
-    if (state == reportedVolume) return
-    reportedVolume = state
-    eventEmitter.onVolumeChange(onVolumeChangeData(volume = state.first, muted = state.second))
+  @MainThread
+  private fun emitVolumeChangeIfChanged() {
+    val current = volume to muted
+    if (current == reportedVolume) return
+    reportedVolume = current
+    eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
   }
 
   override var volume: Double by mainThreadProperty(
@@ -221,6 +222,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     set = { value ->
       userVolume = value
       player.volume = value.toFloat()
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -254,7 +256,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       } else {
         player.volume = userVolume.toFloat()
       }
-      emitVolumeChangeIfChanged(player.volume.toDouble())
+      emitVolumeChangeIfChanged()
     }
   )
 
@@ -411,6 +413,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     player.addListener(playerListener)
     player.addAnalyticsListener(analyticsListener)
+    // The new player has its own volume, which may differ from the one reported for the previous.
+    emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
     ensureNotReleased()
 
@@ -874,7 +878,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
 
       VideoManager.audioFocusManager.requestAudioFocusUpdate()
-      emitVolumeChangeIfChanged(volume.toDouble())
+      emitVolumeChangeIfChanged()
     }
 
     override fun onCues(cueGroup: CueGroup) {
