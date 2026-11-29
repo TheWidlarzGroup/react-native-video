@@ -54,6 +54,7 @@ export const SCENARIO_NAMES = [
   // the playback position in both (W124).
   'hls-subs-offset',
   'hls-zero-subs-offset',
+  'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
 ] as const;
 
