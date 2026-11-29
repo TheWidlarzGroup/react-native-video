@@ -538,6 +538,10 @@ const VideoDemo = () => {
           value={settings.audioOutput}
           onChange={(value) => updateSetting('audioOutput', value)}
         />
+        <Text style={styles.hint}>
+          iOS ignores earpiece while Show Video (its Picture in Picture is on),
+          Play in Background or Notification Controls is on.
+        </Text>
 
         <OptionGroup
           title="Progress Update Interval"
