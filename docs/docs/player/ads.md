@@ -114,7 +114,7 @@ import { VideoView, useVideoPlayer } from 'react-native-video';
 
 export function Player() {
   const player = useVideoPlayer({
-    source: { uri: 'https://example.com/video.m3u8' },
+    uri: 'https://example.com/video.m3u8',
     ads: {
       adTagUrl: 'https://pubads.g.doubleclick.net/gampad/ads?iu=...&output=vast',
       autoActivate: true,
@@ -158,7 +158,7 @@ useEffect(() => {
 
 - **`activateAds(): Promise<void>`** — activates the ad session configured via `ads` (a no-op if no `ads` config is present, or if already activated for the current source). Requests ads if not already requested, and resolves once the ad *decision* has been made (i.e. once it's known whether an ad will play) — not once ad playback finishes.
 - **`deactivateAds(): void`** — tears down the current ad session, if any. Safe to call even when no session is active. Call this when a player stops being the active one (e.g. scrolls out of view in a feed) so it doesn't hold an ad session open, or request one, while invisible.
-- **`skipAd(): void`** — skips the currently playing ad, if it's skippable and past its skip offset. A no-op otherwise.
+- **`skipAd(): void`** — asks the ads SDK to skip the currently playing ad. Google IMA ignores this call while it draws its own ad UI (the default on both platforms), so the viewer skips with IMA's own "Skip Ad" button, which still fires `onAdSkipped`. A no-op if no ad is playing.
 
 ## Ad state
 
@@ -209,7 +209,7 @@ useEvent(player, 'onAdEvent', ({ type, data }) => {
 | `onAdProgress` | `(data: AdProgressInfo) => void` | Fired periodically while an ad is playing. |
 | `onAdStart` | `(data: AdInfo) => void` | Fired when the currently playing ad starts. |
 | `onAdComplete` | `(data: AdInfo) => void` | Fired when the currently playing ad completes. |
-| `onAdSkipped` | `(data: AdInfo) => void` | Fired when the currently playing ad is skipped via `skipAd()`. |
+| `onAdSkipped` | `(data: AdInfo) => void` | Fired when the currently playing ad is skipped (by the viewer, with IMA's skip button). |
 | `onAdClicked` | `() => void` | Fired when the user clicks/taps through an ad. |
 | `onAdError` | `(data: AdErrorEvent) => void` | Fired on an ad request or ad playback error. If `fatal` is `true`, the ad break has ended and content playback will resume/start. |
 | `onAllAdsCompleted` | `() => void` | Fired when all ad breaks for the current source have completed. |

@@ -24,7 +24,7 @@ return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9 }}
 
 - `ads.adTagUrl` (required for the config to count), `autoActivate` (**default `false`**), `language`, `ppid`, `vastLoadTimeoutMs`, `mediaLoadTimeoutMs`, `adRequestTimeoutMs` (default 8000, fail-open watchdog).
 - `autoActivate: true` for a single player. In a feed keep it `false` and call `player.activateAds()` when the item becomes active and `player.deactivateAds()` when it stops (otherwise every preloaded player requests an ad).
-- `player.skipAd()` skips a skippable ad past its skip offset. `player.isPlayingAd` and `player.adState` (`idle | activating | requesting | playing | content | failed`) are read-only.
+- `player.skipAd()` is ignored by IMA while it draws its own ad UI (both platforms): the viewer skips with IMA's "Skip Ad" button, which fires `onAdSkipped`. `player.isPlayingAd` and `player.adState` (`idle | activating | requesting | playing | content | failed`) are read-only.
 - Swapping with `replaceSourceAsync(source)` starts a fresh ad session for a source that has `ads`; a source without `ads` ends it.
 
 ## Events — prefer `onAdEvent`
