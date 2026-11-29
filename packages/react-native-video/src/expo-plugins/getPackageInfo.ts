@@ -7,7 +7,7 @@ export function getPackageInfo(): { name: string; version: string } {
       name: packageJson.name,
       version: packageJson.version,
     };
-  } catch (_) {}
+  } catch {}
 
   // lib/commonjs/expo-plugins/getPackageInfo.js
   try {
@@ -17,7 +17,7 @@ export function getPackageInfo(): { name: string; version: string } {
       name: packageJson.name,
       version: packageJson.version,
     };
-  } catch (_) {}
+  } catch {}
 
   throw new Error('Failed to get (react-native-video) package info');
 }
