@@ -67,6 +67,63 @@ does-not-exist_003.ts
 #EXT-X-ENDLIST
 EOF
 
+# The same HLS VOD with an in-manifest English WebVTT rendition marked DEFAULT=YES
+# (text tracks, #5302 and #5303). Four cues, 8 s like the clip; X-TIMESTAMP-MAP ties the
+# cues to the stream's first PTS (126000, i.e. 1.4 s, ffmpeg's MPEG-TS start).
+mkdir -p media/hls-subtitles
+cat > media/hls-subtitles/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="sub_en.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",SUBTITLES="subs"
+../hls/index.m3u8
+EOF
+cat > media/hls-subtitles/sub_en.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:8
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXTINF:8.000000,
+sub_en.vtt
+#EXT-X-ENDLIST
+EOF
+cat > media/hls-subtitles/sub_en.vtt <<'EOF'
+WEBVTT
+X-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000
+
+00:00:00.200 --> 00:00:01.900
+Subtitle cue one
+
+00:00:02.200 --> 00:00:03.900
+Subtitle cue two
+
+00:00:04.200 --> 00:00:05.900
+Subtitle cue three
+
+00:00:06.200 --> 00:00:07.900
+Subtitle cue four
+EOF
+
+# #5302 review: the same subtitle as a German rendition (not the device language), and an
+# English DEFAULT=YES rendition next to an English FORCED=YES one. Both reuse the files above.
+mkdir -p media/hls-subtitles-de media/hls-subtitles-forced
+cat > media/hls-subtitles-de/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Deutsch",LANGUAGE="de",DEFAULT=YES,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",SUBTITLES="subs"
+../hls/index.m3u8
+EOF
+cat > media/hls-subtitles-forced/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English (forced)",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,FORCED=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",SUBTITLES="subs"
+../hls/index.m3u8
+EOF
+
 # The same HLS VOD behind a uri without an extension (source `type`, #5275). The server sends
 # it as a playlist because of its first bytes, as a CDN would; the player cannot tell from
 # the uri.

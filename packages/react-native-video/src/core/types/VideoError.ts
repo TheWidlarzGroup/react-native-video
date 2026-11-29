@@ -88,7 +88,14 @@ export class VideoError<TCode extends VideoErrorCode> extends Error {
     super(`[${code}]: ${message}`);
     super.name = `[ReactNativeVideo] ${code}`;
     super.message = message;
-    super.stack = stack;
+    try {
+      super.stack = stack;
+    } catch {
+      // V8 (Chrome, Node) gives every Error its own `stack` that this assignment cannot
+      // redefine ("Cannot redefine property: stack"). Without the catch the constructor
+      // threw, so no VideoError could be created on the web in Chrome. The engine's own
+      // stack stays.
+    }
     this._code = code;
     this._message = message;
     this._stack = stack;
