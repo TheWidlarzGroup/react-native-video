@@ -35,7 +35,7 @@ env:
   # Selected explicitly, so a change of the image's default Xcode does not move the job.
   # The macos-15 image (20260824.0482.1) has 16.0 to 16.4 (16.4 the default) and 26.x.
   XCODE_APP: /Applications/Xcode_16.4.app
-  RN_VERSION: '0.77'
+  RN_VERSION: '0.84'
 
 jobs:
   changes:

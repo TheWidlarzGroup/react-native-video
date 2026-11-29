@@ -12,22 +12,31 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 
 @main
-class AppDelegate: RCTAppDelegate {
-  override func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
-    self.moduleName = "VideoExample"
-    self.dependencyProvider = RCTAppDependencyProvider()
+class AppDelegate: UIResponder, UIApplicationDelegate {
+  // Set by SceneDelegate: the window is created per scene.
+  var window: UIWindow?
 
-    // You can add your custom initial props in the dictionary below.
-    // They will be passed down to the ViewController used by React Native.
-    self.initialProps = [:]
+  private(set) var reactNativeFactory: RCTReactNativeFactory?
+  private var reactNativeDelegate: ReactNativeDelegate?
+
+  func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    let delegate = ReactNativeDelegate()
+    let factory = RCTReactNativeFactory(delegate: delegate)
+    delegate.dependencyProvider = RCTAppDependencyProvider()
+
+    reactNativeDelegate = delegate
+    reactNativeFactory = factory
 
     // The window is created per scene in SceneDelegate. iOS 27 stops apps that create their
     // window here without adopting the scene lifecycle.
-    self.automaticallyLoadReactNativeWindow = false
-
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    return true
   }
+}
 
+class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
   override func sourceURL(for bridge: RCTBridge) -> URL? {
     self.bundleURL()
   }
@@ -42,8 +51,6 @@ class AppDelegate: RCTAppDelegate {
 }
 
 /// Creates the React Native window for the app's scene (Info.plist: UIApplicationSceneManifest).
-/// Does what RCTAppDelegate's loadReactNativeWindow does in React Native 0.77, but attached to a
-/// UIWindowScene.
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
 
@@ -54,25 +61,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   ) {
     guard let windowScene = scene as? UIWindowScene,
       let appDelegate = UIApplication.shared.delegate as? AppDelegate,
-      let moduleName = appDelegate.moduleName
+      let factory = appDelegate.reactNativeFactory
     else { return }
 
-    let rootView = appDelegate.rootViewFactory.view(
-      withModuleName: moduleName,
-      initialProperties: appDelegate.initialProps,
-      launchOptions: nil
-    )
-    let rootViewController = appDelegate.createRootViewController()
-    appDelegate.setRootView(rootView, toRootViewController: rootViewController)
-
     let window = UIWindow(windowScene: windowScene)
-    window.rootViewController = rootViewController
+    factory.startReactNative(withModuleName: "VideoExample", in: window, launchOptions: nil)
     appDelegate.window = window
     self.window = window
-    window.makeKeyAndVisible()
   }
 
-  // RCTAppDelegate does this when it is the scene's delegate; Dimensions depend on it.
+  // React Native's Dimensions depend on it.
   func windowScene(
     _ windowScene: UIWindowScene,
     didUpdate previousCoordinateSpace: UICoordinateSpace,
