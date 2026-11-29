@@ -15,8 +15,9 @@ import androidx.media3.common.Player
  * applied the write ([applied]). A getter right after a setter returns the new value, and an older
  * value published in between does not overwrite it.
  *
- * While the player plays, the position moves on with the clock from the last copy, the same
- * estimate ExoPlayer makes between its own position updates.
+ * While the player plays, the position moves on with the clock from the last copy. ExoPlayer itself
+ * follows its playback clock (the audio track), so right after a start the estimate can be ahead by
+ * the audio latency until the next copy (an event or a progress tick).
  */
 internal class PlayerStateCache {
   enum class Field { POSITION, PLAYING, SPEED, VOLUME, REPEAT }
