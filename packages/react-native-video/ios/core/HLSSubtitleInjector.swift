@@ -361,11 +361,12 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
         // HLS places a WebVTT segment without X-TIMESTAMP-MAP at MPEG-TS time 0, but AVPlayer
         // shows the stream from its first timestamp, so the cues would come that much too early.
         // The file goes in with a map to the stream's start, as a data URL: AVFoundation does not
-        // take a subtitle segment from the resource loader. A file with its own map, or a stream
-        // whose start could not be read, keeps the app's URL.
+        // take a subtitle segment from the resource loader. A file with its own map, a stream that
+        // starts at 0 and one whose start could not be read keep the app's URL.
         var segmentURI = subtitle.uri
-        if !vttString.contains("X-TIMESTAMP-MAP"), let start = await streamStartTask?.value {
+        if !vttString.contains("X-TIMESTAMP-MAP"), let start = await streamStartTask?.value,
           let mapped = HLSStartTime.webVTT(vttString, startingAt: start)
+        {
           segmentURI = "data:text/vtt;base64," + Data(mapped.utf8).base64EncodedString()
         }
 

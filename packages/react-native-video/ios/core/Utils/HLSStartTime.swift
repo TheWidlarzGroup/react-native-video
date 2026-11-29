@@ -289,18 +289,26 @@ enum HLSStartTime {
   // MARK: - WebVTT
 
   /// The WebVTT text with an `X-TIMESTAMP-MAP` header that puts cue time 0 at `start` seconds of
-  /// the stream. A file that already has one is returned unchanged.
-  static func webVTT(_ vtt: String, startingAt start: Double) -> String {
-    guard !vtt.contains("X-TIMESTAMP-MAP") else { return vtt }
+  /// the stream. `nil` when the file can stay as it is: it has a map, it is not WebVTT, or cue time
+  /// 0 is already the start of the stream.
+  static func webVTT(_ vtt: String, startingAt start: Double) -> String? {
+    guard !vtt.contains("X-TIMESTAMP-MAP"),
+      vtt.hasPrefix("WEBVTT") || vtt.hasPrefix("\u{FEFF}WEBVTT")
+    else { return nil }
     // MPEG-TS timestamps are 33-bit values at 90 kHz. The start comes from the stream, so it can
     // be too large for an integer.
-    guard let ticks = UInt64(exactly: (start * 90_000).rounded()) else { return vtt }
+    guard let ticks = UInt64(exactly: (start * 90_000).rounded()) else { return nil }
     let mpegts = ticks % (UInt64(1) << 33)
-    let mapLine = "X-TIMESTAMP-MAP=MPEGTS:\(mpegts),LOCAL:00:00:00.000"
-    var lines = vtt.components(separatedBy: "\n")
-    guard let first = lines.first, first.hasPrefix("WEBVTT") || first.hasPrefix("\u{FEFF}WEBVTT")
-    else { return vtt }
-    lines.insert(mapLine, at: 1)
-    return lines.joined(separator: "\n")
+    guard mpegts != 0 else { return nil }
+
+    // The map is the line after the first one; a line ends with LF, CRLF or CR
+    let scalars = vtt.unicodeScalars
+    guard let lineEnd = scalars.firstIndex(where: { $0 == "\n" || $0 == "\r" }) else { return nil }
+    var next = scalars.index(after: lineEnd)
+    if scalars[lineEnd] == "\r", next < scalars.endIndex, scalars[next] == "\n" {
+      next = scalars.index(after: next)
+    }
+    return String(scalars[..<next])
+      + "X-TIMESTAMP-MAP=MPEGTS:\(mpegts),LOCAL:00:00:00.000\n" + String(scalars[next...])
   }
 }
