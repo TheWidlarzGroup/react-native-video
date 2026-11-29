@@ -1298,13 +1298,6 @@ public class ReactExoplayerView extends FrameLayout implements
                     configBuilder.setLanguage(track.getLanguage());
                 }
                 
-                // Set selection flags - make first track default if no specific track is selected
-                if (trackIndex == 0 && (textTrackType == null || "disabled".equals(textTrackType))) {
-                    configBuilder.setSelectionFlags(C.SELECTION_FLAG_DEFAULT);
-                } else {
-                    configBuilder.setSelectionFlags(0);
-                }
-                
                 MediaItem.SubtitleConfiguration subtitleConfiguration = configBuilder.build();
                 subtitleConfigurations.add(subtitleConfiguration);
                 
