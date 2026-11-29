@@ -30,6 +30,12 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
+  'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
+  'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
+  'mp4-seek-before-load', // seekTo(100) before onLoad
+  'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
+  'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
