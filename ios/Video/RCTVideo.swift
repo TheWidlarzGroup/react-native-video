@@ -1545,9 +1545,13 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         self.removePlayerLayer()
 
         if let _playerViewController {
-            _playerViewController.view.removeFromSuperview()
-            _playerViewController.removeFromParent()
             _playerViewController.rctDelegate = nil
+            if _playerViewController.presentingViewController != nil {
+                dismissPresentedPlayer(_playerViewController)
+            } else {
+                _playerViewController.view.removeFromSuperview()
+                _playerViewController.removeFromParent()
+            }
             _playerViewController.player = nil
             self._playerViewController = nil
             _playerObserver.playerViewController = nil
@@ -1558,6 +1562,23 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         NotificationCenter.default.removeObserver(self)
 
         super.removeFromSuperview()
+    }
+
+    /// Closes a fullscreen player whose video view is being removed. Taking only its view out would
+    /// leave the presented controller behind: a black screen that swallows every touch (#5023).
+    private func dismissPresentedPlayer(_ playerViewController: AVPlayerViewController) {
+        guard let coordinator = playerViewController.transitionCoordinator else {
+            playerViewController.dismiss(animated: true)
+            return
+        }
+        // Opening, or being closed by the user (the app may remove the video in
+        // onFullscreenPlayerWillDismiss): UIKit ignores a dismissal during a transition. Once it is
+        // over, a finished opening or a swipe the user let go still has to be closed.
+        coordinator.animate(alongsideTransition: nil) { _ in
+            if playerViewController.presentingViewController != nil {
+                playerViewController.dismiss(animated: true)
+            }
+        }
     }
 
     // MARK: - Export
