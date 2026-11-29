@@ -77,14 +77,20 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     throw LibraryError.ApplicationContextNotFound
   }
 
-  var player: ExoPlayer = runOnMainThreadSync {
-    // Build Temporary player that will be replaced when source is loaded
-    return@runOnMainThreadSync ExoPlayer.Builder(context).build()
-  }
-
   // What the getters called from JS read (see PlayerStateCache), so they don't wait for the
   // main thread. Published by the main thread after every change to the player.
   private val state = PlayerStateCache()
+
+  var player: ExoPlayer = runOnMainThreadSync {
+    // Build Temporary player that will be replaced when source is loaded
+    return@runOnMainThreadSync ExoPlayer.Builder(context).build().apply {
+      // replaceSourceAsync() before initialize() loads the source into this player, which has no
+      // playerListener.
+      addListener(object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = state.publish(player)
+      })
+    }
+  }
 
   var loadedWithSource = false
   private val releaseStarted = AtomicBoolean(false)
@@ -273,6 +279,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var rate: Double
     get() = if (isMainThread()) player.playbackParameters.speed.toDouble() else state.playbackSpeed.toDouble()
     set(value) {
+      // A rate of 0 or less pauses and leaves the speed as it is (see setPlaybackRate).
+      if (value <= 0.0) {
+        pause()
+        return
+      }
       writeOnMain(PlayerStateCache.Field.SPEED, { requestSpeed(value.toFloat()) }) {
         player.setPlaybackRate(value)
       }
@@ -656,6 +667,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       }
       currentPlayerView = null
       player.release() // Release player
+      // The listeners are gone, so nothing publishes the released player's state any more.
+      state.publish(player)
 
       // Clean Listeners
       audioBecomingNoisyReceiver.removeEventEmitter()
@@ -887,6 +900,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
     override fun onPlayerError(error: PlaybackException) {
+      // Media3 reports the error before the state change that comes with it.
+      state.publish(player)
       // Emit onError only on the transition into ERROR, so one failure is reported once.
       // Load promises reject instead and never set the error status here.
       val wasError = status == VideoPlayerStatus.ERROR

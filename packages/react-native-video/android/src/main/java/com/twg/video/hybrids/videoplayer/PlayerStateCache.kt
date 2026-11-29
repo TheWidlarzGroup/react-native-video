@@ -95,7 +95,8 @@ internal class PlayerStateCache {
   /** [value] null: a write that leaves the volume as it is (an unmute while not muted). */
   fun requestVolume(value: Float?) = synchronized(lock) {
     pending[Field.VOLUME.ordinal]++
-    if (value != null) volume = value
+    // ExoPlayer keeps the volume in this range.
+    if (value != null) volume = value.coerceIn(0f, 1f)
   }
 
   fun requestRepeat(one: Boolean) = synchronized(lock) {
