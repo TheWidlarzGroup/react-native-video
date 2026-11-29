@@ -1,6 +1,9 @@
 # #5321: the VideoView with renderLoader mounts only after the load has failed (404). The
 # player will never show a frame, so the view must not put the loader up. Opens the mp4
 # scenario first, as smoke-loader-error.yaml does (cold-launch gotcha in e2e/CONTEXT.md).
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -24,7 +27,7 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-late-view-mounted"
-    timeout: 10000
+    timeout: 30000
 # A loader would mount together with the view; give the log a moment to show it.
 - extendedWaitUntil:
     visible:
