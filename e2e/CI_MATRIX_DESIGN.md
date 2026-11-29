@@ -33,9 +33,8 @@ measured by regressions caught before merge, not by matrix size.
 
 ## RN 0.87 support
 
-The version swap works: bun nests `test-app/node_modules/{react-native,react,
-react-native-nitro-modules}` while the root stays on 0.84 / nitro 0.35 for the library,
-and CocoaPods follows the nested copy. RNTA 5.4.9 declares `react-native: 0.76 - 0.87`, so
+The version swap works: bun nests `test-app/node_modules/{react-native,react}` while the root
+stays on 0.84 for the library, and CocoaPods follows the nested copy. RNTA 5.4.9 declares `react-native: 0.76 - 0.87`, so
 the pinned version (with the deep-link patch in `test-app/patches/`) covers the whole
 matrix.
 
@@ -53,15 +52,14 @@ RN 0.87 needed three changes, all in place:
    - `ios/view/fabric/RCTVideoViewViewManager.mm` — `<React/RCTBridge.h>`
    - `ios/view/paper/RCTVideoViewViewManager.m` — `<React/RCTEventDispatcher.h>`
    - `ios/view/fabric/RCTVideoViewComponentView.mm` — `<React/RCTFabricComponentsPlugins.h>`
-3. `react-native-nitro-modules` is `0.37.1` on the floor and in the 0.87 overlay. With 0.35.0 the
-   app builds and launches, then red-screens with `Failed to install Nitro:
-   installJSIBindingsWithRuntime: was not called`.
+3. `react-native-nitro-modules` is `0.37.2` on the floor and in the 0.87 overlay, the same version
+   as the library. With 0.35.0 the app builds and launches, then red-screens with `Failed to
+   install Nitro: installJSIBindingsWithRuntime: was not called`.
 
 Verified locally (Xcode 26.6): the full Maestro suite passes on RN 0.87.1 on an iOS 26.5
 simulator and an Android API 36 emulator, and on RN 0.77 on iOS with changes 1 and 2
-applied. The library's committed nitrogen-0.35 output runs against the Nitro 0.37.1
-runtime, so no regeneration is needed today; if that changes, the overlay would have to
-reach the root workspace and D12 must be revisited.
+applied. The library's generated files come from nitrogen 0.37.2, the version every
+variant runs, so the overlays only pin the runtime the root workspace already uses.
 
 
 ## Matrix
@@ -239,7 +237,6 @@ depend on `@react-native-video/drm`, and `example/` is not built in CI. Adding t
 
 ## Open risks
 
-- **Nitro 0.35-generated code against a 0.37 runtime is observed to work, not guaranteed.**
 - **API 36 emulator images on GitHub runners are assumed available and KVM-accelerated.**
   If boot times prove unstable, the PR Android device drops to API 35.
 - **Nightly issues need a human owner,** or a deduplicated issue simply stays open forever.

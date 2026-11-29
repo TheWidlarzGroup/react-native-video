@@ -46,7 +46,9 @@ jobs:
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    # The iOS suite took 46-56 min at 38 flows on hosted runners; the flows added with it
+    # push a run past 60 min, so the limit has headroom again.
+    timeout-minutes: 90
     continue-on-error: ${{ !inputs.blocking }}
     steps:
       - uses: actions/checkout@v7
@@ -237,7 +239,7 @@ jobs:
           fi
           mkdir -p post-mortem
           xcrun simctl io booted screenshot post-mortem/last-screen.png || true
-          xcrun simctl spawn booted log show --last 60m \
+          xcrun simctl spawn booted log show --last 90m \
             --predicate 'process CONTAINS "RNVideoE2E" OR process == "ReactTestApp"' > device.log
 
       - name: Job summary

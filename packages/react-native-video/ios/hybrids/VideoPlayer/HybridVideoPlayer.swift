@@ -746,7 +746,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   func replaceSourceAsync(
-    source: Variant_NullType__any_HybridVideoPlayerSourceSpec_?
+    source: Variant__any_HybridVideoPlayerSourceSpec__NullType?
   ) throws
     -> Promise<Void>
   {
@@ -754,9 +754,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     /**
      @frozen
-     public indirect enum Variant_NullType__any_HybridVideoPlayerSourceSpec_ {
-       case first(NullType)
-       case second((any HybridVideoPlayerSourceSpec))
+     public indirect enum Variant__any_HybridVideoPlayerSourceSpec__NullType {
+       case first((any HybridVideoPlayerSourceSpec))
+       case second(NullType)
      }
      */
 
@@ -769,11 +769,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     switch source {
-    case .first(_):
+    case .second(_):
       release()
       promise.resolve(withResult: ())
       return promise
-    case .second(let newSource):
+    case .first(let newSource):
       let replacementContext: LoadContext
       do {
         replacementContext = try replaceSourceAndBeginLoad(with: newSource)
