@@ -6,6 +6,7 @@ import { closeSync, createReadStream, openSync, readSync, statSync } from 'node:
 import { join, normalize, extname, resolve } from 'node:path';
 import { openLink, scenarioLink, simulatorDevice } from './open-link.mjs';
 import { gsm, gsmAction, emulatorSerial } from './gsm.mjs';
+import { mediaKey, sendMediaKey } from './media-key.mjs';
 
 const [, , rootArg = 'e2e/fixtures/media', portArg = '8090'] = process.argv;
 const root = resolve(rootArg);
@@ -95,6 +96,24 @@ async function handleGsm(req, res) {
   return json(result.ok ? 200 : 502, result);
 }
 
+// Android flows send a media key through here (see media-key.mjs). Loopback only and emulators
+// only, like gsm.
+async function handleMediaKey(req, res) {
+  const json = (status, body) =>
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+
+  if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { ok: false, error: 'loopback only' });
+  if (req.method !== 'POST') return json(405, { ok: false, error: 'POST only' });
+  const key = mediaKey(req.url);
+  if (!key) return json(400, { ok: false, error: 'expected ?key=play|pause|stop' });
+  const serial = emulatorSerial(req.url);
+  if (serial === null) return json(400, { ok: false, error: 'device must be an emulator serial' });
+
+  const result = await sendMediaKey({ key, serial: serial || process.env.E2E_ANDROID_SERIAL || undefined });
+  console.log(`[fixtures] media key ${key}: ${JSON.stringify(result)}`);
+  return json(result.ok ? 200 : 502, result);
+}
+
 // `?hold=<ms>` keeps a request waiting that long before it is answered, so a flow can
 // look at what the app shows while a source loads. With `&holdId=<id>`, every request
 // carrying the id waits until <ms> after the first one arrived, and once that moment has
@@ -167,6 +186,13 @@ function respond(req, res) {
     if (path === '/__gsm') {
       handleGsm(req, res).catch((err) => {
         console.error(`[fixtures] gsm failed: ${err.message}`);
+        res.destroy();
+      });
+      return;
+    }
+    if (path === '/__media-key') {
+      handleMediaKey(req, res).catch((err) => {
+        console.error(`[fixtures] media key failed: ${err.message}`);
         res.destroy();
       });
       return;
