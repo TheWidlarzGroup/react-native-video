@@ -180,6 +180,7 @@ public class ReactExoplayerView extends FrameLayout implements
     public static final double DEFAULT_MIN_BUFFER_MEMORY_RESERVE = 0;
 
     private static final String TAG = "ReactExoplayerView";
+    private static final String SIDE_LOADED_TEXT_TRACK_ID_PREFIX = "external-subtitle-";
 
     private static final CookieManager DEFAULT_COOKIE_MANAGER;
     private static final int SHOW_PROGRESS = 1;
@@ -1278,7 +1279,7 @@ public class ReactExoplayerView extends FrameLayout implements
         for (SideLoadedTextTrack track : source.getSideLoadedTextTracks().getTracks()) {
             try {
                 // Create a more descriptive ID that PlayerView can use
-                String trackId = "external-subtitle-" + trackIndex;
+                String trackId = SIDE_LOADED_TEXT_TRACK_ID_PREFIX + trackIndex;
                 String label = track.getTitle();
                 if (label == null || label.isEmpty()) {
                     label = "External " + (trackIndex + 1);
@@ -1891,6 +1892,16 @@ public class ReactExoplayerView extends FrameLayout implements
     }
 
     /**
+     * True for a side-loaded text track. MergingMediaSource prefixes the id of every format it merges
+     * with the index of its source ("1:external-subtitle-0"), so the id is matched after that prefix.
+     */
+    private static boolean isSideLoadedTextTrack(Format format) {
+        if (format.id == null) return false;
+        int idStart = format.id.indexOf(':') + 1;
+        return format.id.startsWith(SIDE_LOADED_TEXT_TRACK_ID_PREFIX, idStart);
+    }
+
+    /**
      * The type to report for a track. A text track parsed during extraction (side-loaded tracks, and
      * in-stream ones since Media3 1.4) has the sample type application/x-media3-cues, and its original
      * type (for example text/vtt) moves to codecs; report the original, the type the app passed in.
@@ -1936,7 +1947,7 @@ public class ReactExoplayerView extends FrameLayout implements
                 Format format = group.getFormat(trackIndex);
                 Track textTrack = exoplayerTrackToGenericTrack(format, trackIndex, selection, group);
                 
-                boolean isExternal = format.id != null && format.id.startsWith("external-subtitle-");
+                boolean isExternal = isSideLoadedTextTrack(format);
                 boolean isSelected = isTrackSelected(selection, group, trackIndex);
                 
                 textTrack.setIndex(textTracks.size());
@@ -2018,7 +2029,7 @@ public class ReactExoplayerView extends FrameLayout implements
                 if (mimeType != null) textTrack.setMimeType(mimeType);
                 if (format.language != null) textTrack.setLanguage(format.language);
 
-                boolean isExternal = format.id != null && format.id.startsWith("external-subtitle-");
+                boolean isExternal = isSideLoadedTextTrack(format);
 
                 if (format.label != null && !format.label.isEmpty()) {
                     textTrack.setTitle(format.label);
@@ -2141,8 +2152,7 @@ public class ReactExoplayerView extends FrameLayout implements
             TrackGroup group = groups.get(i);
             for (int j = 0; j < group.length; j++) {
                 Format format = group.getFormat(j);
-                // If track ID doesn't start with "external-subtitle-", it's built-in
-                if (format.id == null || !format.id.startsWith("external-subtitle-")) {
+                if (!isSideLoadedTextTrack(format)) {
                     return true;
                 }
             }
