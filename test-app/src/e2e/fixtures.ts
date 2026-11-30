@@ -36,6 +36,9 @@ export const CACHE_TOKEN = Math.random().toString(36).slice(2);
 // requests (`/__requests?token=`).
 export const RETRY_TOKEN = Math.random().toString(36).slice(2);
 
+// mp4-background-loading: the server holds this id until the app releases it.
+export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
+
 // Every scenario starts its own load after attaching listeners (see ScenarioScreen).
 const fixture = (path: string): VideoConfig => {
   const source: VideoConfig = {
@@ -104,6 +107,10 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
   'mp4-required': fixture('short.mp4'), // replaced in ScenarioScreen: unit tests load this file
+  // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
+  'mp4-background-loading': fixture(
+    `short.mp4?hold=60000&holdId=${BACKGROUND_HOLD_ID}`
+  ),
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
@@ -112,6 +119,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     shouldCache: true,
   },
   'mp4-fullscreen-rotate': fixture('short.mp4'),
+  'mp4-media-session': fixture('short.mp4'),
   'mp4-controls': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
   'mp4-controls-no-play-pause': fixture('short.mp4'),
@@ -221,6 +229,12 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
 // under another URL. audio-tracks-replace switches to it with replaceSourceAsync() (#5291).
 export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
+);
+
+// mp4-media-session: held back far longer than the flow waits for the stop to end the load.
+export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(
+  'short.mp4',
+  60000
 );
 
 /**
