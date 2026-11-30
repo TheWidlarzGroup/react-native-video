@@ -2153,6 +2153,52 @@ describe('background and back', () => {
     expect(markers()).not.toContain('evt-bg-paused');
   });
 
+  test('a clip that stopped at its end while away (a lost loop) did not keep playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 3,
+        isPlaying: true,
+      },
+      { type: 'onEnd' },
+      { type: 'backgroundPlayback', isPlaying: false, at: 5000 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 10_000,
+        currentTime: 8.01,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a loop pass with onEnd (iOS) and a short stop that ended kept playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 3,
+        isPlaying: true,
+      },
+      { type: 'onEnd' },
+      { type: 'backgroundPlayback', isPlaying: false, at: 5000 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 5100 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 10_000,
+        currentTime: 4.9,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-kept-playing');
+  });
+
   test('a player that reports playing but stays where it was did not', () => {
     feed(...away([3, 3, 3]));
     expect(markers()).not.toContain('evt-bg-kept-playing');

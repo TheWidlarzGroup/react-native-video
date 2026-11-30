@@ -1560,7 +1560,10 @@ function apply(event: PlayerEvent) {
             return sum + Math.max(0, overlap);
           }, 0) / 1000;
         const held = away > 0 && stopped >= away * BG_HELD_MIN_SHARE;
-        if (!held && away > 0 && played >= away / 2) {
+        // A clip that stopped at its end (a lost loop) also sends onEnd, which counts as a
+        // pass above: a player that is still stopped on the return did not play on.
+        const stillStopped = state.stops[state.stops.length - 1]?.to === null;
+        if (!held && !stillStopped && away > 0 && played >= away / 2) {
           mark('evt-bg-kept-playing');
         }
         // It may play again once back, so isPlaying is only logged. A step back without an

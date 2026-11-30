@@ -36,5 +36,13 @@ tags: [smoke]
     timeout: 15000
 - assertNotVisible:
     id: "evt-bg-paused"
+# Android wraps a looping clip without onEnd, so an onEnd means that it stopped at its end.
+# iOS reports every pass as onEnd; there eventLog.ts tells the two apart by the stop.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertNotVisible:
+          id: "evt-onEnded"
 - assertNotVisible:
     id: "evt-onError"
