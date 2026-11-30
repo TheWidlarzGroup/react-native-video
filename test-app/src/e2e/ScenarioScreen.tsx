@@ -693,8 +693,9 @@ function reportHeaderStats(expectSegments: boolean) {
  * first clip, then the source is replaced from JS. Not in onLoad: on the iOS 18.1 simulator
  * AVPlayer's clock sometimes never starts when the rate changes a few milliseconds after
  * playback starts (plain AVPlayer does the same), and this scenario is not about that.
- * The settings are read once the replacement has loaded (or 5 s after the request, if it never
- * does) and before anything calls play() again, so only the replacement can have changed them.
+ * The settings are read once the replacement has loaded, and before anything calls play()
+ * again, so only the replacement can have changed them. Never before it has loaded: the first
+ * clip still has the settings, so an early read would pass even if the replacement drops them.
  */
 function runSettingsReplace(player: VideoPlayer) {
   let stage: 'first' | 'set' | 'replacing' | 'read' = 'first';
@@ -748,7 +749,13 @@ function runSettingsReplace(player: VideoPlayer) {
           source: 'hls',
         })
     );
-    setTimeout(read, 5000);
+    setTimeout(() => {
+      if (stage === 'replacing') {
+        eventLog.log(
+          'settings not read yet: the replacement has not loaded after 5 s'
+        );
+      }
+    }, 5000);
   });
 }
 
