@@ -30,10 +30,12 @@ const sub = player.addEventListener('onEnd', () => {});
 | `onTimedMetadata` | `{ metadata: { value, identifier }[] }` | iOS/Android. |
 | `onTextTrackDataChanged` | `string[]` | Currently displayed subtitle text. |
 | `onTrackChange` | `TextTrack \| null` | Selected text track changed. |
+| `onAudioTrackChange` | `{ availableTracks, selectedTrackId? }` | The audio tracks became known, or the selection changed. |
+| `onVideoTrackChange` | `{ availableTracks, selectedTrackId?, activeTrackId? }` | The renditions became known, or the selected or (iOS) the playing one changed. |
 | `onBandwidthUpdate` | `{ bitrate, width?, height? }` | `width`/`height` Android-only. |
-| `onControlsVisibleChange` | `visible: boolean` | |
-| `onAudioBecomingNoisy` | — | Android. |
-| `onAudioFocusChange` | `hasAudioFocus: boolean` | Android. |
+| `onControlsVisibleChange` | `visible: boolean` | In the types, but not emitted yet. |
+| `onAudioBecomingNoisy` | — | In the types (Android), but not emitted yet. |
+| `onAudioFocusChange` | `hasAudioFocus: boolean` | Android, iOS. Not with `mixAudioMode: 'mixWithOthers'` on Android. |
 | `onExternalPlaybackChange` | `active: boolean` | iOS (AirPlay). |
 
 ## View events (on `<VideoView>` or its ref)

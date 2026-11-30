@@ -222,6 +222,15 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
         .init(currentTime, duration, height, width, orientation)
       )
 
+      // A seek asked for before there was an item runs now, and reports when it is done.
+      // Otherwise a seek made before the item was ready reports where it landed now.
+      let pendingSeek = takePendingSeek()
+      if let target = pendingSeek.target {
+        currentTime = target
+      } else if pendingSeek.report {
+        reportSeekPosition()
+      }
+
       // AVFoundation ignores preferredPeakBitRate/preferredMaximumResolution
       // written before the item is ready to play, so a quality pin made earlier
       // - or carried over from the previous source - is (re)written here.

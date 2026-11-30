@@ -18,6 +18,8 @@ class HLSSubtitleInjector: NSObject {
   private static let customScheme = "rnv-hls"
   private static let subtitleScheme = "rnv-hls-subtitles"
   private static let subtitleGroupID = "rnv-subs"
+  // A week: longer than any stream whose subtitles come in one file
+  private static let maxSubtitleDuration = 604_800.0
   // BANDWIDTH is required on a variant; the real bitrate of a bare media playlist is unknown.
   private static let wrappedVariantBandwidth = 1_000_000
   private static let resourceLoaderQueue = DispatchQueue(
@@ -405,11 +407,12 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
     return true
   }
 
+  /// The end of the last cue, for the duration of the one segment that holds the file.
   private func extractDurationFromVTT(_ vttString: String) -> Double {
-    // Extract duration from VTT timestamps (similar to the PR approach)
-    let timestampPattern = #"(?:(\d+):)?(\d+):([\d\.]+)"#
+    // Only the time after "-->" ends a cue; the text of a cue can hold times as well
+    let cueEndPattern = #"-->[ \t]*(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)"#
 
-    guard let regex = try? NSRegularExpression(pattern: timestampPattern, options: []) else {
+    guard let regex = try? NSRegularExpression(pattern: cueEndPattern, options: []) else {
       return 60.0  // Default fallback
     }
 
@@ -418,21 +421,19 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
       options: [],
       range: NSRange(location: 0, length: vttString.utf16.count)
     )
+    let ends = matches.map { match in
+      (1...3).reduce(0.0) { seconds, group in
+        let range = Range(match.range(at: group), in: vttString)
+        return seconds * 60 + (range.flatMap { Double(vttString[$0]) } ?? 0)
+      }
+    }
 
-    guard let lastMatch = matches.last,
-      let range = Range(lastMatch.range, in: vttString)
-    else {
+    guard let lastEnd = ends.max() else {
       return 60.0  // Default fallback
     }
 
-    let lastTimestampString = String(vttString[range])
-    let components = lastTimestampString.components(separatedBy: ":").reversed()
-      .compactMap { Double($0) }
-      .enumerated()
-      .map { pow(60.0, Double($0.offset)) * $0.element }
-      .reduce(0, +)
-
-    return max(components, 1.0)  // Ensure at least 1 second
+    // Any number of hours is valid WebVTT, but the duration has to fit an Int
+    return min(max(lastEnd, 1.0), Self.maxSubtitleDuration)
   }
 
   func resourceLoader(

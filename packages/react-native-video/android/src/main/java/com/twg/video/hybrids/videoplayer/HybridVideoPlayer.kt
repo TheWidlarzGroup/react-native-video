@@ -460,13 +460,22 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .setLooper(Looper.getMainLooper())
       .setRenderersFactory(renderersFactory)
       .build()
+    // loop, volume and rate set before initialize() live on the previous player
+    player.repeatMode = previousPlayer.repeatMode
+    player.volume = previousPlayer.volume
+    player.playbackParameters = previousPlayer.playbackParameters
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
     // doesn't report an error on this player.
-    currentPlayerView?.get()?.player = player
+    // The view gets the new player only while it still shows this one, as in completeRelease().
+    currentPlayerView?.get()?.let { view ->
+      if (view.player === previousPlayer) view.player = player
+    }
     previousPlayer.removeListener(playerListener)
     previousPlayer.removeAnalyticsListener(analyticsListener)
     previousPlayer.release()
+    // A media session created before initialize() still holds the previous player
+    VideoPlaybackService.updateService(videoPlaybackServiceConnection)
 
     loadedWithSource = true
 
@@ -475,7 +484,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     player.addListener(playerListener)
     player.addAnalyticsListener(analyticsListener)
-    // The new player has its own volume, which may differ from the one reported for the previous.
+    // The volume was copied above, before the listener was added: send it if it was not reported yet.
     emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
     ensureNotReleased()
@@ -693,7 +702,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     VideoManager.addViewToPlayer(videoView, this)
 
     runOnMainThreadSync {
-      PlayerView.switchTargetView(player, currentPlayerView?.get(), videoView.playerView)
+      // switchTargetView() takes whatever player the previous view has off it. That view may have
+      // moved on to another player (two views that swap their players), and keeps that one.
+      val previousView = currentPlayerView?.get()?.takeIf { it.player === player }
+      PlayerView.switchTargetView(player, previousView, videoView.playerView)
       currentPlayerView = WeakReference(videoView.playerView)
     }
   }
@@ -903,7 +915,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val wasError = status == VideoPlayerStatus.ERROR
       status = VideoPlayerStatus.ERROR
       if (!wasError) {
-        eventEmitter.onError(PlayerError.PlaybackFailed(error.errorCodeName, error.message).message!!)
+        val failure = PlayerError.PlaybackFailed(error.errorCodeName, error.message)
+        eventEmitter.onError(PlayerErrorEvent(failure.code, failure.detail))
       }
       // The load is over; its promise resolves, because rejecting it would report the failure
       // to onError a second time (from JS, see VideoPlayer.wrapLoad).

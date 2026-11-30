@@ -69,7 +69,7 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
   override fun addOnEndListener(listener: () -> Unit) =
     addListener("onEnd", listener)
 
-  override fun addOnErrorListener(listener: (String) -> Unit) =
+  override fun addOnErrorListener(listener: (PlayerErrorEvent) -> Unit) =
     addListener("onError", listener)
 
   override fun addOnExternalPlaybackChangeListener(listener: (Boolean) -> Unit) =
@@ -163,8 +163,8 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
   fun onEnd() =
     emitEvent<() -> Unit>("onEnd") { it() }
 
-  fun onError(error: String) =
-    emitEvent<(String) -> Unit>("onError") { it(error) }
+  fun onError(error: PlayerErrorEvent) =
+    emitEvent<(PlayerErrorEvent) -> Unit>("onError") { it(error) }
 
   fun onExternalPlaybackChange(isExternalPlayback: Boolean) =
     emitEvent<(Boolean) -> Unit>("onExternalPlaybackChange") { it(isExternalPlayback) }
