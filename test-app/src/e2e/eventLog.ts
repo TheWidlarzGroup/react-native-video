@@ -107,8 +107,9 @@ export const MARKER_IDS = [
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
   'evt-ready-after-loading', // the FIRST readyToPlay came after a loading status
-  // mp4-required: getAssetInformationAsync() gave the clip's dimensions, duration and a file size
+  // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
+  'evt-asset-information-no-size', // ...or its duration and no size (hls-no-resolution)
   'evt-duration-fixture', // onLoad duration within FIXTURE_DURATION_SECONDS +- tolerance
   'evt-replace-resolved', // replaceSourceAsync() resolved
   'evt-replace-rejected', // replaceSourceAsync() rejected
@@ -251,7 +252,8 @@ export type PlayerEvent =
       width: number;
       height: number;
       duration: number;
-      fileSize: number | bigint;
+      // mp4-required only: an HLS source has no file size.
+      fileSize?: number | bigint;
     }
   // bufferDuration is optional so tests of the other markers need not pass it.
   | { type: 'onProgress'; currentTime: number; bufferDuration?: number }
@@ -727,15 +729,22 @@ function apply(event: PlayerEvent) {
 
     case 'assetInformation':
       if (
-        event.width === 640 &&
-        event.height === 360 &&
-        Math.abs(event.duration - FIXTURE_DURATION_SECONDS) < 1 &&
-        event.fileSize > 0
+        Math.abs(event.duration - FIXTURE_DURATION_SECONDS) <=
+        FIXTURE_DURATION_TOLERANCE_SECONDS
       ) {
-        mark('evt-asset-information-ok');
+        if (
+          event.width === 640 &&
+          event.height === 360 &&
+          (event.fileSize === undefined || event.fileSize > 0)
+        ) {
+          mark('evt-asset-information-ok');
+        }
+        if (Number.isNaN(event.width) && Number.isNaN(event.height)) {
+          mark('evt-asset-information-no-size');
+        }
       }
       append(
-        `info ${event.width}x${event.height} ${event.duration} s ${event.fileSize} B`
+        `info ${event.width}x${event.height} ${event.duration} s ${event.fileSize ?? '?'} B`
       );
       return;
 
