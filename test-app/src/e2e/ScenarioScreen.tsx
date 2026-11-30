@@ -558,6 +558,22 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-info-while-loading') {
+    // The setup callback runs when the load starts, so this is asked for in the middle of it.
+    player.source.getAssetInformationAsync().then(
+      ({ width, height, duration, fileSize }) =>
+        eventLog.handle({
+          type: 'assetInformation',
+          width,
+          height,
+          duration,
+          fileSize,
+        }),
+      (error) => eventLog.log(`info failed: ${String(error)}`)
+    );
+    return;
+  }
+
   if (scenario === 'mp4-background-loading') {
     // play() while the load is held; the hold ends when the app goes to the background, so the
     // load always ends there. Soon after that: Android 15 cuts the network of such an app.

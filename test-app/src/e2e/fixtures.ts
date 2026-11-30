@@ -44,6 +44,10 @@ export const HEADER_TOKEN = Math.random().toString(36).slice(2);
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
+// mp4-info-while-loading: how long the server holds the clip, so the information is asked for
+// while the player still loads.
+const INFO_SOURCE_HOLD_MS = 2000;
+
 // Every scenario starts its own load after attaching listeners (see ScenarioScreen).
 const fixture = (path: string): VideoConfig => {
   const source: VideoConfig = {
@@ -123,6 +127,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-buffer-config': {
     ...fixture('short.mp4'),
     bufferConfig: { minBufferMs: 15000 },
+  },
+  // Loads on creation, as in most apps: no promise reports a load that is dropped.
+  'mp4-info-while-loading': {
+    ...heldFixture('short.mp4', INFO_SOURCE_HOLD_MS),
+    initializeOnCreation: true,
   },
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
