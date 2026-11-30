@@ -234,7 +234,7 @@ export interface VideoPlayerSpecBase {
    * @param time - The time to seek to in seconds.
    * @note This have same effect as {@link currentTime} setter.
    * @note time will be clamped if it is out of range (0 ~ {@link duration}), `±Infinity`
-   * included; `+Infinity` while the duration is unknown is ignored. `NaN` is ignored (with a
+   * included; `+Infinity` with no known end (a live stream) is ignored. `NaN` is ignored (with a
    * warning in development).
    */
   seekTo(time: number): void;

@@ -241,14 +241,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         setPendingSeek(newValue)
         return
       }
-      clearPendingSeek()
       var target = max(0, newValue)
       if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
         target = min(target, croppedDuration)
       }
       // +Infinity with no known end (a live stream, a source that has not loaded yet) is
-      // no position: AVPlayer would not seek at all.
+      // no position: AVPlayer would not seek at all. Checked before the pending seek is
+      // dropped, so an ignored call does not cancel an earlier seek's report.
       guard target.isFinite else { return }
+      clearPendingSeek()
       let cropStart = player.currentItem?.cropStartSeconds ?? 0
       // `onSeek` comes once the seek is done, with the position the player is at then, as
       // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
