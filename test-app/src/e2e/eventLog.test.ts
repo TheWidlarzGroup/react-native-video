@@ -1066,9 +1066,16 @@ describe('loader', () => {
   });
 
   test("the asset information is marked only for the fixture clip's", () => {
-    feed({ type: 'assetInformation', width: 640, height: 360, duration: NaN });
+    const info = {
+      type: 'assetInformation',
+      width: 640,
+      height: 360,
+      duration: 8.01,
+      fileSize: BigInt(211765),
+    } as const;
+    feed({ ...info, duration: NaN }, { ...info, fileSize: BigInt(-1) });
     expect(markers()).toEqual([]);
-    feed({ type: 'assetInformation', width: 640, height: 360, duration: 8.01 });
+    feed(info);
     expect(markers()).toEqual(['evt-asset-information-ok']);
   });
 

@@ -501,12 +501,13 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   if (scenario === 'mp4-required') {
     player.addEventListener('onLoad', () => {
       player.source.getAssetInformationAsync().then(
-        ({ width, height, duration }) =>
+        ({ width, height, duration, fileSize }) =>
           eventLog.handle({
             type: 'assetInformation',
             width,
             height,
             duration,
+            fileSize,
           }),
         (error) => eventLog.log(`info failed: ${String(error)}`)
       );

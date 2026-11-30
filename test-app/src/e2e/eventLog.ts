@@ -107,7 +107,7 @@ export const MARKER_IDS = [
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
   'evt-ready-after-loading', // the FIRST readyToPlay came after a loading status
-  // mp4-required: getAssetInformationAsync() gave the clip's size and duration
+  // mp4-required: getAssetInformationAsync() gave the clip's dimensions, duration and a file size
   'evt-asset-information-ok',
   'evt-duration-fixture', // onLoad duration within FIXTURE_DURATION_SECONDS +- tolerance
   'evt-replace-resolved', // replaceSourceAsync() resolved
@@ -239,6 +239,7 @@ export type PlayerEvent =
       width: number;
       height: number;
       duration: number;
+      fileSize: number | bigint;
     }
   // bufferDuration is optional so tests of the other markers need not pass it.
   | { type: 'onProgress'; currentTime: number; bufferDuration?: number }
@@ -700,11 +701,14 @@ function apply(event: PlayerEvent) {
       if (
         event.width === 640 &&
         event.height === 360 &&
-        Math.abs(event.duration - FIXTURE_DURATION_SECONDS) < 1
+        Math.abs(event.duration - FIXTURE_DURATION_SECONDS) < 1 &&
+        event.fileSize > 0
       ) {
         mark('evt-asset-information-ok');
       }
-      append(`info ${event.width}x${event.height} ${event.duration} s`);
+      append(
+        `info ${event.width}x${event.height} ${event.duration} s ${event.fileSize} B`
+      );
       return;
 
     case 'onProgress': {
