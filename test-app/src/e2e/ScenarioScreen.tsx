@@ -967,10 +967,10 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
   let load = 0;
   let chosen = false;
   player.addEventListener('onTrackChange', (track) => {
-    if (chosen && !off && !track) eventLog.handle({ type: 'textTrackLost' });
+    if (chosen && !track) eventLog.handle({ type: 'textTrackLost' });
   });
   player.addEventListener('onLoad', () => {
-    if (chosen) return;
+    if (chosen || load === loads) return;
     // By its label: on Android the stream's own CEA-608 track can be listed as well.
     const track = player
       .getAvailableTextTracks()
@@ -991,7 +991,12 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
     }
     logPlayerEvents(player, scenario);
     eventLog.log(`selectTextTrack ${track ? track.id : 'no track'} (${load})`);
-    if (off) setTimeout(() => player.selectTextTrack(null), SUBTITLE_OFF_MS);
+    if (off) {
+      setTimeout(() => {
+        chosen = false;
+        player.selectTextTrack(null);
+      }, SUBTITLE_OFF_MS);
+    }
     setTimeout(
       () =>
         eventLog.handle({
