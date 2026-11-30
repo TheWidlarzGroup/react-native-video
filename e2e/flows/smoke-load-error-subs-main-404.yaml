@@ -38,6 +38,6 @@ tags: [smoke]
     id: "evt-onLoad"
 - assertNotVisible:
     id: "evt-onError-repeated"
-# play() came before the failure, so the player may have reported buffering.
+# On iOS the scenario calls play() before the load, so the player reports buffering first.
 - assertNotVisible:
     id: "evt-(played|buffering)-after-error"

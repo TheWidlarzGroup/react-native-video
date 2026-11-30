@@ -163,6 +163,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = 1000;
   }
 
+  // play() before a load that fails without an item: on iOS AVPlayer waits for the item and
+  // reports buffering, which must end with the failure.
+  if (scenario === 'mp4-subs-main-404' && Platform.OS === 'ios') player.play();
+
   // Set before initialize(), as an app does in the useVideoPlayer setup callback.
   if (scenario === 'mp4-props-before-init') {
     player.loop = true;
