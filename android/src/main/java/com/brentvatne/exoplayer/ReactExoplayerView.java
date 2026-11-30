@@ -1346,7 +1346,8 @@ public class ReactExoplayerView extends FrameLayout implements
                     format,
                     mediaDataSourceFactory,
                     subtitleParserFactory,
-                    config.buildLoadErrorHandlingPolicy(source.getMinLoadRetryCount())
+                    config.buildLoadErrorHandlingPolicy(source.getMinLoadRetryCount()),
+                    source.getMinLoadRetryCount()
             ));
         }
         return mediaSources.size() == 1 ? mediaSource : new MergingMediaSource(mediaSources.toArray(new MediaSource[0]));

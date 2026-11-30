@@ -24,8 +24,9 @@ import com.brentvatne.common.toolbox.DebugLog
  * The media source of one side-loaded text track.
  *
  * It is merged with the video, so an error here would stop the playback: the track is listed, but a file that
- * cannot be loaded or parsed has no cues, and the video plays without them. Errors are retried as usual first;
- * an HTTP 4xx answer is final.
+ * cannot be loaded or parsed has no cues, and the video plays without them. Errors are retried as usual first,
+ * at most minLoadRetryCount times (a policy that retries a lost connection forever would otherwise hold the video
+ * back while only the text track's server is unreachable); an HTTP 4xx answer is final.
  */
 internal object SideLoadedTextTrackSource {
     private const val TAG = "SideLoadedTextTrack"
@@ -36,9 +37,10 @@ internal object SideLoadedTextTrackSource {
         format: Format,
         dataSourceFactory: DataSource.Factory,
         subtitleParserFactory: SubtitleParser.Factory,
-        loadErrorHandlingPolicy: LoadErrorHandlingPolicy
+        loadErrorHandlingPolicy: LoadErrorHandlingPolicy,
+        minLoadRetryCount: Int
     ): MediaSource {
-        val errors = ErrorPolicy(uri, loadErrorHandlingPolicy)
+        val errors = ErrorPolicy(uri, loadErrorHandlingPolicy, minLoadRetryCount)
         val extractorsFactory = ExtractorsFactory {
             arrayOf(LenientExtractor(uri, SubtitleExtractor(subtitleParserFactory.create(format), format)))
         }
@@ -48,7 +50,7 @@ internal object SideLoadedTextTrackSource {
     }
 
     /** Retries as [policy] does. Where it would fail, gives up instead: the next attempt reads an empty file. */
-    private class ErrorPolicy(private val uri: Uri, private val policy: LoadErrorHandlingPolicy) : LoadErrorHandlingPolicy by policy {
+    private class ErrorPolicy(val uri: Uri, val policy: LoadErrorHandlingPolicy, val maxRetryCount: Int) : LoadErrorHandlingPolicy by policy {
         @Volatile
         var gaveUp = false
             private set
@@ -57,8 +59,8 @@ internal object SideLoadedTextTrackSource {
             val exception = loadErrorInfo.exception
             val delayMs = policy.getRetryDelayMsFor(loadErrorInfo)
             val isClientError = exception is InvalidResponseCodeException && exception.responseCode in 400..499
-            val minRetryCount = policy.getMinimumLoadableRetryCount(loadErrorInfo.mediaLoadData.dataType)
-            if (!isClientError && delayMs != C.TIME_UNSET && loadErrorInfo.errorCount <= minRetryCount) return delayMs
+            val retryCount = minOf(policy.getMinimumLoadableRetryCount(loadErrorInfo.mediaLoadData.dataType), maxRetryCount)
+            if (!isClientError && delayMs != C.TIME_UNSET && loadErrorInfo.errorCount <= retryCount) return delayMs
             DebugLog.w(TAG, "No cues from $uri: $exception")
             gaveUp = true
             return 0
