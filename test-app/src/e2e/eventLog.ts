@@ -225,6 +225,10 @@ export const MARKER_IDS = [
   // The selected track was turned off (onTrackChange none) though the scenario never did that.
   // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
   'evt-subs-selection-lost',
+  // mp4-background-loading: onLoad came while the app was in the background, and it stayed there...
+  'evt-load-in-background',
+  // ...and the position moved there (no playInBackground).
+  'evt-progress-in-background',
   // Players that change views (smoke-swap-players.yaml, smoke-view-reattach.yaml). The scenario
   // moves the views and then loads the source again: a player that has a view draws the first
   // frame of it (onReadyToDisplay), one that was left without a view never does.
@@ -396,6 +400,8 @@ export type PlayerEvent =
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
   | { type: 'subtitleSelectionLost' }
+  | { type: 'loadInBackground' }
+  | { type: 'progressInBackground'; currentTime: number }
   | { type: 'viewsMoved' }
   | { type: 'frameAfterMove'; player: 'first' | 'second' };
 
@@ -1476,6 +1482,16 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'loadInBackground':
+      mark('evt-load-in-background');
+      append('loaded in the background');
+      return;
+
+    case 'progressInBackground':
+      mark('evt-progress-in-background');
+      append(`position ${event.currentTime.toFixed(1)} in the background`);
       return;
 
     case 'textTrackOff':
