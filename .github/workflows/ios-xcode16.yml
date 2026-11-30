@@ -17,6 +17,8 @@ name: ios-xcode16
 # Pending forever, a job skipped by `if:` reports Success (same rule as e2e.yml).
 on:
   pull_request:
+    # The default three, plus the moment a draft becomes ready: the build starts then.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
     paths-ignore:
@@ -71,7 +73,9 @@ jobs:
   build:
     name: build
     needs: changes
-    if: needs.changes.outputs.ios == 'true'
+    # A draft takes no Mac. Unlike in e2e.yml the skipped job reports Success on the draft's
+    # last commit, so keep this in mind before making "build" a required check.
+    if: needs.changes.outputs.ios == 'true' && github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 45
     steps:

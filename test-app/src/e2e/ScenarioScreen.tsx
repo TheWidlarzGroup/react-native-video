@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Button,
   Platform,
   StyleSheet,
@@ -33,8 +34,10 @@ import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
+  BACKGROUND_HOLD_ID,
   CACHE_TOKEN,
   FIXTURE_BASE,
+  HELD_REPLACEMENT_SOURCE,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
@@ -51,7 +54,7 @@ import {
  */
 function replaceSource(
   player: VideoPlayer,
-  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache'
+  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held'
 ) {
   const report = (phase: 'requested' | 'resolved' | 'rejected') =>
     eventLog.handle({ type: 'replaceSource', phase, source: target });
@@ -64,7 +67,9 @@ function replaceSource(
           ? AUDIO_REPLACEMENT_SOURCE
           : target === 'cache'
             ? SCENARIO_SOURCES['mp4-cache']
-            : scenarioSource(target)
+            : target === 'held'
+              ? HELD_REPLACEMENT_SOURCE
+              : scenarioSource(target)
     )
     .then(
       () => {
@@ -394,6 +399,24 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-media-session') {
+    // Looping, so the flow has all the time it needs between two media keys.
+    player.loop = true;
+    player.addEventListener('onLoad', () => {
+      player.showNotificationControls = true;
+    });
+  }
+  if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
+  if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
+  if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
+  if (
+    scenario === 'mp4-seek-before-load' ||
+    scenario === 'mp4-seek-before-load-held'
+  ) {
+    runSeekBeforeLoad(player);
+  }
+  if (scenario === 'mp4-seek-newer-before-ready')
+    runNewerSeekBeforeReady(player);
   if (scenario === 'mp4-loop-toggle') {
     // loop switched from JS while the clip plays: on during the first pass, off once the
     // wrap was seen (the marker is derived before this listener runs: it was added first),
@@ -487,6 +510,41 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-background-loading') {
+    // play() while the load is held; the hold ends when the app goes to the background, so the
+    // load always ends there. Soon after that: Android 15 cuts the network of such an app.
+    let left = false;
+    let loadedAt: number | undefined;
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && !left) {
+        left = true;
+        fetch(`${FIXTURE_BASE}/__release?holdId=${BACKGROUND_HOLD_ID}`).catch(
+          () => eventLog.log('release failed')
+        );
+      }
+      if (state === 'active' && left) {
+        appState.remove();
+        // Reported on return, and only after a stay that was long enough to see the video move.
+        if (loadedAt !== undefined && Date.now() - loadedAt >= BACKGROUND_MS) {
+          eventLog.handle({ type: 'loadInBackground' });
+        }
+      }
+    });
+    player.addEventListener('onLoad', () => {
+      if (AppState.currentState === 'background') loadedAt = Date.now();
+    });
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (AppState.currentState === 'background' && currentTime > 0.5) {
+        eventLog.handle({ type: 'progressInBackground', currentTime });
+      }
+    });
+    player.initialize().catch(() => {
+      // Surfaced by the onError listener.
+    });
+    player.play();
+    return;
+  }
+
   if (scenario === 'mp4-replace-while-loading') {
     // Not awaited: the replacement has to find this load in flight (the fixture server
     // holds the clip back, see fixtures.ts). A superseded load only rejects; it is not a
@@ -524,6 +582,164 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         : player.initialize().then(() => player.play());
   load.catch(() => {
     // Surfaced by the onError listener.
+  });
+}
+
+// mp4-background-loading: how long the app has to stay away after the load ended there.
+const BACKGROUND_MS = 2000;
+
+const SEEK_STEP_MS = 1200;
+const SEEK_READ_AFTER_MS = 700;
+// A seek made before onLoad reports once it is done, which a slow machine can take longer
+// than SEEK_READ_AFTER_MS after onLoad. A missing onSeek still fails, after this long.
+const SEEK_EVENT_TIMEOUT_MS = 10_000;
+const SEEK_EVENT_POLL_MS = 100;
+
+/**
+ * mp4-seek-events: once the clip has loaded and played a second, it is paused and sought
+ * from JS, one step every SEEK_STEP_MS. Each step is judged on the onSeek it produced and on
+ * the position SEEK_READ_AFTER_MS later. Past the end and before the start the expected time
+ * is the clip's end and 0.
+ */
+type SeekStep = [
+  string,
+  (player: VideoPlayer) => void,
+  (player: VideoPlayer) => number,
+];
+
+// mp4-seek-events: inside the clip, then past the end and before the start.
+const SEEK_EVENTS_STEPS: SeekStep[] = [
+  ['seekTo(3)', (p) => p.seekTo(3), () => 3],
+  ['seekBy(2)', (p) => p.seekBy(2), () => 5],
+  ['seekBy(-1)', (p) => p.seekBy(-1), () => 4],
+  ['seekTo(100)', (p) => p.seekTo(100), (p) => p.duration],
+  ['seekTo(-5)', (p) => p.seekTo(-5), () => 0],
+];
+
+// mp4-seek-edges: the limits reached by other routes: Infinity, a seekBy far past either end,
+// and the currentTime setter, which seekTo goes through on iOS but not on Android.
+const SEEK_EDGES_STEPS: SeekStep[] = [
+  ['seekTo(Infinity)', (p) => p.seekTo(Infinity), (p) => p.duration],
+  ['seekTo(2)', (p) => p.seekTo(2), () => 2],
+  ['seekBy(1000)', (p) => p.seekBy(1000), (p) => p.duration],
+  ['seekBy(-1000)', (p) => p.seekBy(-1000), () => 0],
+  ['currentTime = 100', (p) => (p.currentTime = 100), (p) => p.duration],
+  ['currentTime = -5', (p) => (p.currentTime = -5), () => 0],
+];
+
+// mp4-seek-crop: cropStart 2000, cropEnd 5000, so the clip is 3 s long and time counts from
+// cropStart: past the end stops at cropEnd (3), before the start at cropStart (0).
+const SEEK_CROP_STEPS: SeekStep[] = [
+  ['seekTo(1)', (p) => p.seekTo(1), () => 1],
+  ['seekTo(100)', (p) => p.seekTo(100), () => 3],
+  ['seekBy(-10)', (p) => p.seekBy(-10), () => 0],
+  ['seekTo(Infinity)', (p) => p.seekTo(Infinity), () => 3],
+];
+
+/**
+ * mp4-seek-before-load: seekTo(100) right after the load starts, before onLoad. Judged after
+ * onLoad: the position and the last onSeek must be the end of the clip.
+ */
+function runSeekBeforeLoad(player: VideoPlayer) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  // Past the end: before onLoad the duration is not known yet, so only the player can
+  // tell where this seek lands (#5315).
+  setTimeout(() => player.seekTo(100), 0);
+  let checked = false;
+  player.addEventListener('onLoad', () => {
+    if (checked) return;
+    checked = true;
+    const giveUpAt = Date.now() + SEEK_EVENT_TIMEOUT_MS;
+    const check = () => {
+      if (lastSeek === null && Date.now() < giveUpAt) {
+        setTimeout(check, SEEK_EVENT_POLL_MS);
+        return;
+      }
+      player.pause();
+      eventLog.handle({
+        type: 'seekCheck',
+        label: 'seekTo(100) before onLoad',
+        eventTime: lastSeek,
+        position: player.currentTime,
+        expected: player.duration,
+      });
+      eventLog.handle({ type: 'seekChecksDone' });
+    };
+    setTimeout(check, SEEK_READ_AFTER_MS);
+  });
+}
+
+function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  let started = false;
+  player.addEventListener('onLoad', () => {
+    if (started) return;
+    started = true;
+    setTimeout(() => player.pause(), 1000);
+    steps.forEach(([label, run, expected], index) => {
+      const at = 1500 + index * SEEK_STEP_MS;
+      setTimeout(() => {
+        lastSeek = null;
+        run(player);
+      }, at);
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'seekCheck',
+            label,
+            eventTime: lastSeek,
+            position: player.currentTime,
+            expected: expected(player),
+          }),
+        at + SEEK_READ_AFTER_MS
+      );
+    });
+    setTimeout(
+      () => eventLog.handle({ type: 'seekChecksDone' }),
+      1500 + steps.length * SEEK_STEP_MS
+    );
+  });
+}
+
+/**
+ * mp4-seek-newer-before-ready: the file is held, so seekTo(100) comes before the player has
+ * an item and waits for it. seekTo(2) follows once the item exists (status loading), before
+ * it is ready. The newer seek must win: position and last onSeek 2, not the clip's end.
+ */
+function runNewerSeekBeforeReady(player: VideoPlayer) {
+  let lastSeek: number | null = null;
+  player.addEventListener('onSeek', (time) => {
+    lastSeek = time;
+  });
+  setTimeout(() => player.seekTo(100), 0);
+  let newerSent = false;
+  player.addEventListener('onStatusChange', (status) => {
+    if (status !== 'loading' || newerSent) return;
+    newerSent = true;
+    player.seekTo(2);
+  });
+  let checked = false;
+  player.addEventListener('onLoad', () => {
+    if (checked) return;
+    checked = true;
+    // Stopped at once, so the position read later is where the seek left it
+    player.pause();
+    setTimeout(() => {
+      eventLog.handle({
+        type: 'seekCheck',
+        label: 'seekTo(100), then seekTo(2) before ready',
+        eventTime: lastSeek,
+        position: player.currentTime,
+        expected: 2,
+      });
+      eventLog.handle({ type: 'seekChecksDone' });
+    }, SEEK_READ_AFTER_MS);
   });
 }
 
@@ -922,6 +1138,13 @@ const CONTROLS: Control[] = [
     id: 'btn-replace-hls',
     title: 'replace hls',
     press: (p) => replaceSource(p, 'hls'),
+  },
+  {
+    // mp4-media-session: the new source is held back, so a stop finds it loading.
+    id: 'btn-replace-held',
+    title: 'replace held',
+    when: (scenario) => scenario === 'mp4-media-session',
+    press: (p) => replaceSource(p, 'held'),
   },
   {
     // mp4-external-screen: read the property back, after a source change.

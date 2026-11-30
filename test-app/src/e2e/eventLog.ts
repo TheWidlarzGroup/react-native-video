@@ -132,6 +132,11 @@ export const MARKER_IDS = [
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
   'evt-fullscreen-turned-portrait', // ...and later portrait while still in fullscreen (lock lost)
   'evt-portrait-after-exit', // portrait again once fullscreen closed (the app's own setting back)
+  // Seeks from JS (mp4-seek-events), each judged on its onSeek value and the position after it:
+  'evt-seek-events-ok', // every step's onSeek reported the expected time
+  'evt-seek-event-mismatch',
+  'evt-seek-positions-ok', // every step's position landed where expected
+  'evt-seek-position-mismatch',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -212,6 +217,16 @@ export const MARKER_IDS = [
   // The selected track was turned off (onTrackChange none) though the scenario never did that.
   // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
   'evt-subs-selection-lost',
+  // mp4-background-loading: onLoad came while the app was in the background, and it stayed there...
+  'evt-load-in-background',
+  // ...and the position moved there (no playInBackground).
+  'evt-progress-in-background',
+  // Players that change views (smoke-swap-players.yaml, smoke-view-reattach.yaml). The scenario
+  // moves the views and then loads the source again: a player that has a view draws the first
+  // frame of it (onReadyToDisplay), one that was left without a view never does.
+  'evt-views-moved', // the views have been moved and the sources are being loaded again
+  'evt-frame-after-move-first', // the first player drew a frame after that
+  'evt-frame-after-move-second', // ...and the second one (mp4-swap-players only)
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -254,6 +269,16 @@ export type PlayerEvent =
       call: 'enterFullscreen' | 'exitFullscreen';
       message: string;
     }
+  // One seek of mp4-seek-events: the onSeek value seen for it (null if none) and the
+  // position read after it, against the expected time.
+  | {
+      type: 'seekCheck';
+      label: string;
+      eventTime: number | null;
+      position: number;
+      expected: number;
+    }
+  | { type: 'seekChecksDone' }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
   // Player properties read by mp4-props-before-init after initialize().
@@ -277,7 +302,7 @@ export type PlayerEvent =
       type: 'replaceSource';
       phase: 'requested' | 'resolved' | 'rejected';
       // 'cache': the mp4-cache source again, with the fixture server cut off.
-      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache';
+      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
     }
   // An event of the second player the release scenario creates.
   | { type: 'secondPlayer'; event: 'onLoad' | 'onError' }
@@ -352,7 +377,11 @@ export type PlayerEvent =
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
-  | { type: 'subtitleSelectionLost' };
+  | { type: 'subtitleSelectionLost' }
+  | { type: 'loadInBackground' }
+  | { type: 'progressInBackground'; currentTime: number }
+  | { type: 'viewsMoved' }
+  | { type: 'frameAfterMove'; player: 'first' | 'second' };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -447,6 +476,8 @@ export const LOOP_OFF_SETTLE_MS = 2000;
 export const RESIZE_MODES = ['contain', 'cover', 'stretch', 'none'] as const;
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
+// mp4-seek-events: how far an onSeek value or a position may be from the expected time.
+export const SEEK_CHECK_TOLERANCE_SECONDS = 0.3;
 
 const MAX_ENTRIES = 50;
 
@@ -506,6 +537,10 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // mp4-seek-events: steps seen and how many matched.
+  seekChecks: number;
+  seekEventsOk: number;
+  seekPositionsOk: number;
   // Text tracks: ids from the reported list, and the request a control made last. Only an
   // onTrackChange after a request is judged; one before it is the platform's default.
   listedTextTrackIds: ReadonlySet<string>;
@@ -563,6 +598,9 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  seekChecks: 0,
+  seekEventsOk: 0,
+  seekPositionsOk: 0,
   listedTextTrackIds: new Set(),
   textTrackRequest: 'none',
   requestedTextTrackId: null,
@@ -845,6 +883,20 @@ function apply(event: PlayerEvent) {
       return;
     }
 
+    case 'viewsMoved':
+      mark('evt-views-moved');
+      append('views moved, loading again');
+      return;
+
+    case 'frameAfterMove':
+      mark(
+        event.player === 'first'
+          ? 'evt-frame-after-move-first'
+          : 'evt-frame-after-move-second'
+      );
+      append(`first frame after the move: ${event.player} player`);
+      return;
+
     case 'lateViewMounted':
       mark('evt-late-view-mounted');
       append('view mounted after the failure');
@@ -988,6 +1040,33 @@ function apply(event: PlayerEvent) {
       if (event.rate === 2) mark('evt-rate-2x');
       if (event.rate === 0.5) mark('evt-rate-0-5x');
       append(`onPlaybackRateChange ${event.rate}`);
+      return;
+
+    case 'seekCheck': {
+      state.seekChecks += 1;
+      const near = (value: number) =>
+        Math.abs(value - event.expected) <= SEEK_CHECK_TOLERANCE_SECONDS;
+      if (event.eventTime !== null && near(event.eventTime))
+        state.seekEventsOk += 1;
+      else mark('evt-seek-event-mismatch');
+      if (near(event.position)) state.seekPositionsOk += 1;
+      else mark('evt-seek-position-mismatch');
+      append(
+        `seek ${event.label}: onSeek=${event.eventTime ?? 'none'} position=${event.position.toFixed(2)} expected=${event.expected}`
+      );
+      return;
+    }
+
+    case 'seekChecksDone':
+      if (state.seekChecks > 0 && state.seekEventsOk === state.seekChecks) {
+        mark('evt-seek-events-ok');
+      }
+      if (state.seekChecks > 0 && state.seekPositionsOk === state.seekChecks) {
+        mark('evt-seek-positions-ok');
+      }
+      append(
+        `seek checks: events ${state.seekEventsOk}/${state.seekChecks}, positions ${state.seekPositionsOk}/${state.seekChecks}`
+      );
       return;
 
     case 'externalScreen':
@@ -1346,6 +1425,16 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'loadInBackground':
+      mark('evt-load-in-background');
+      append('loaded in the background');
+      return;
+
+    case 'progressInBackground':
+      mark('evt-progress-in-background');
+      append(`position ${event.currentTime.toFixed(1)} in the background`);
       return;
 
     case 'textTrackOff':
