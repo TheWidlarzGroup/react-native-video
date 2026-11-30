@@ -31,7 +31,8 @@ const getManager = () =>
  *
  * @example
  * ```ts
- * await setVideoCacheSizeAsync(200 * 1024 * 1024); // 200 MB
+ * // In the entry file: no need to await, the limit applies at the call.
+ * setVideoCacheSizeAsync(200 * 1024 * 1024).catch(console.warn); // 200 MB
  * ```
  */
 export const setVideoCacheSizeAsync = async (bytes: number): Promise<void> => {
