@@ -1432,7 +1432,12 @@ function apply(event: PlayerEvent) {
       if (state.textTrackRequest === 'none') return;
       state.trackChangesSinceRequest += 1;
       if (state.trackChangesSinceRequest > 1) mark('evt-track-change-repeated');
-      if (state.textTrackRequest === 'select' && event.id !== null) {
+      // 'undefined' is what the scenario screen passes on for undefined: no track either.
+      if (
+        state.textTrackRequest === 'select' &&
+        event.id !== null &&
+        event.id !== 'undefined'
+      ) {
         mark('evt-track-change-selected');
         if (
           event.id === state.requestedTextTrackId &&

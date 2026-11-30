@@ -284,6 +284,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     scenario === 'hls-zero-subs-offset' ||
     scenario === 'hls-subs-huge-time'
   ) {
+    // Bound to this scenario: the probe below comes from a timer, and with the three scenarios in
+    // one launch (smoke-hls-subs.yaml) it could otherwise land in the next one's log.
+    const handle = eventLog.forSession();
     // Turn the external track on once the source is loaded, as an app does from its menu, and
     // log each cue with the position at which it arrived. After the first cue, pause at
     // SUBTITLE_PROBE_SECONDS: the cue left on screen there depends only on how the file is
@@ -325,7 +328,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
       // own, so that choosing the track again does not hide it: on iOS it can happen when
       // playback starts and on a pause and seek. Where the cues are placed, which is what this
       // scenario checks, can only be seen with the track on.
-      eventLog.handle({ type: 'subtitleSelectionLost' });
+      handle({ type: 'subtitleSelectionLost' });
       if (probing || restored) return;
       restored = true;
       setTimeout(() => {
@@ -339,7 +342,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
       }, SUBTITLE_RESELECT_MS);
     });
     player.addEventListener('onTextTrackDataChanged', (texts) => {
-      eventLog.handle({
+      handle({
         type: 'subtitleText',
         texts,
         currentTime: player.currentTime,
@@ -351,7 +354,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         if (isCue) {
           settling = setTimeout(() => {
             probed = true;
-            eventLog.handle({
+            handle({
               type: 'subtitleProbe',
               texts,
               currentTime: player.currentTime,
