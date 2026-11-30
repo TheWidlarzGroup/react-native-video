@@ -49,6 +49,11 @@ cue 4-6
 cue 6-8
 EOF
 
+# The same cues and one whose time does not fit an integer (valid WebVTT: any number of hours).
+{ cat media/subs/cues.vtt; printf '\n%s\n%s\n' \
+  '99999999999999999999:00:00.000 --> 99999999999999999999:00:02.000' 'never shown'; } \
+  > media/subs/huge-time.vtt
+
 # Multi-audio HLS VOD (audio-track selection): one video rendition and two alternate audio
 # renditions (EXT-X-MEDIA), English = 440 Hz and Spanish = 880 Hz, so they are distinct.
 mkdir -p media/hls-audio
@@ -149,6 +154,15 @@ cat > media/hls-subtitles-forced/index.m3u8 <<'EOF'
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English (forced)",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,FORCED=YES,URI="../hls-subtitles/sub_en.m3u8"
 #EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",SUBTITLES="subs"
+../hls/index.m3u8
+EOF
+
+# The same HLS VOD behind a master playlist whose variant has no RESOLUTION, which is optional.
+mkdir -p media/hls-no-resolution
+cat > media/hls-no-resolution/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
 ../hls/index.m3u8
 EOF
 

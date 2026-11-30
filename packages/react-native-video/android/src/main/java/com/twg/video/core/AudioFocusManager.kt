@@ -18,10 +18,13 @@ import com.margelo.nitro.video.HybridVideoPlayer
 import com.margelo.nitro.video.MixAudioMode
 import com.twg.video.core.utils.Threading
 import kotlin.getValue
+import java.util.Collections
+import java.util.WeakHashMap
 
 @OptIn(UnstableApi::class)
 class AudioFocusManager() {
-  private val players = mutableListOf<HybridVideoPlayer>()
+  // Held weakly, like VideoManager's: a player dropped without release() must not stay alive here.
+  private val players: MutableSet<HybridVideoPlayer> = Collections.newSetFromMap(WeakHashMap())
   private var currentMixAudioMode: MixAudioMode? = null
   private var audioFocusRequest: AudioFocusRequest? = null
   private var isEarpieceModeActive = false
@@ -32,7 +35,7 @@ class AudioFocusManager() {
   private var isWaitingForFocusGain = false
   // Players told onAudioFocusChange(false) and not yet (true). Only they hear that the focus is
   // back, and none of them hears false twice (a loss for good after a loss for a moment).
-  private val playersWithoutFocus = mutableSetOf<HybridVideoPlayer>()
+  private val playersWithoutFocus: MutableSet<HybridVideoPlayer> = Collections.newSetFromMap(WeakHashMap())
 
   val appContext by lazy {
     NitroModules.applicationContext ?: throw UnknownError()
@@ -119,6 +122,14 @@ class AudioFocusManager() {
   fun unregisterPlayer(player: HybridVideoPlayer) = Threading.runOnMainThread {
     players.remove(player)
     playersWithoutFocus.remove(player)
+    onPlayersChanged()
+  }
+
+  /** A player was collected without unregistering; it is already gone from the weak sets. */
+  fun onPlayerDropped() = Threading.runOnMainThread { onPlayersChanged() }
+
+  @MainThread
+  private fun onPlayersChanged() {
     requestAudioOutputUpdate()
     if (players.isEmpty()) {
       abandonAudioFocus()

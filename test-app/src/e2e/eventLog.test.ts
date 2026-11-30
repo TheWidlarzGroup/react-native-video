@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import {
+  BG_LOOP_STEP_BACK_SECONDS,
   eventLog,
   LOOP_WRAP_FROM_SECONDS,
   LOOP_WRAP_TO_SECONDS,
@@ -8,8 +9,10 @@ import {
   PROGRESS_MARKER_SECONDS,
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
+  PROPS_BEFORE_INIT,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
+  SEEK_CHECK_TOLERANCE_SECONDS,
   SEEK_FORWARD_LANDED_SECONDS,
   START_POSITION_LANDED_SECONDS,
   CROP_DURATION_SECONDS,
@@ -21,11 +24,15 @@ import {
   FIXTURE_DURATION_TOLERANCE_SECONDS,
   RELEASED_PLAYER_ERROR_CODE,
   RELOAD_START_SECONDS,
+  RESTART_AFTER_END_SECONDS,
   LOADER_HELD_MIN_MS,
   LOADER_SOURCE_HOLD_MS,
   RESIZE_MODES,
   SEEK_BY_LANDING_SAMPLES,
   SEEK_BY_TOLERANCE_SECONDS,
+  PLAYED_ON_SECONDS,
+  REMOUNT_TOLERANCE_SECONDS,
+  SETTINGS_FOR_REPLACE,
   FIRST_CUE_TEXT,
   SUBTITLE_TOLERANCE_SECONDS,
   cueInterval,
@@ -1062,9 +1069,70 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test('the asset information is marked only with a file size where it was read', () => {
+    const info = {
+      type: 'assetInformation',
+      width: 640,
+      height: 360,
+      duration: 8.01,
+      fileSize: BigInt(211765),
+    } as const;
+    feed({ ...info, duration: NaN }, { ...info, fileSize: BigInt(-1) });
+    expect(markers()).toEqual([]);
+    feed(info);
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+  });
+
+  test('a load that ends in the background is marked', () => {
+    feed({ type: 'loadInBackground' });
+    expect(markers()).toEqual(['evt-load-in-background']);
+  });
+
+  test('the buffer configs are marked only when none failed', () => {
+    feed({ type: 'bufferConfigs', failures: ['{} threw'] });
+    expect(markers()).toEqual([]);
+    feed({ type: 'bufferConfigs', failures: [] });
+    expect(markers()).toEqual(['evt-buffer-configs-ok']);
+  });
+
+  test('a position reported in the background is marked', () => {
+    feed({ type: 'progressInBackground', currentTime: 1.25 });
+    expect(markers()).toEqual(['evt-progress-in-background']);
+    expect(lines()[0]).toBe('position 1.3 in the background');
+  });
+
+  test("the asset information is marked only for the fixture clip's", () => {
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: NaN });
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: -1 });
+    feed({ type: 'assetInformation', width: 320, height: 180, duration: 8 });
+    expect(markers()).toEqual([]);
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: 8.01 });
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: 8 });
+    expect(markers()).toContain('evt-asset-information-no-size');
+  });
+
   test('a view mounted after the failure is marked', () => {
     feed({ type: 'lateViewMounted' });
     expect(markers()).toEqual(['evt-late-view-mounted']);
+  });
+});
+
+describe('players that change views', () => {
+  test('the move and the first frame of each player after it are marked apart', () => {
+    feed({ type: 'viewsMoved' });
+    expect(markers()).toEqual(['evt-views-moved']);
+    feed({ type: 'frameAfterMove', player: 'first' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-views-moved',
+    ]);
+    feed({ type: 'frameAfterMove', player: 'second' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-frame-after-move-second',
+      'evt-views-moved',
+    ]);
   });
 });
 
@@ -1168,6 +1236,140 @@ describe('request count', () => {
   test('the default retry count does not', () => {
     feed({ type: 'requestCount', count: 4 });
     expect(markers()).not.toContain('evt-retried-once');
+  });
+});
+
+describe('cache management (mp4-cache-manage)', () => {
+  test('each step marks only when the cache reported what the step promises', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 1000 },
+      { type: 'cache', step: 'removed', removed: true, size: 0 },
+      { type: 'cache', step: 'cleared', size: 0 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 2000,
+        bytes: 1500,
+        size: 1000,
+        olderLeft: false,
+      }
+    );
+    expect(markers()).toEqual([
+      'evt-cache-cleared',
+      'evt-cache-filled',
+      'evt-cache-newest-kept',
+      'evt-cache-removed',
+      'evt-cache-within-limit',
+    ]);
+  });
+
+  test('an empty cache, a failed remove, files left after clear or above the limit do not mark', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 0 },
+      { type: 'cache', step: 'removed', removed: false, size: 0 },
+      { type: 'cache', step: 'removed', removed: true, size: 10 },
+      { type: 'cache', step: 'cleared', size: 10 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 1000,
+        bytes: 500,
+        size: 600,
+        olderLeft: false,
+      }
+    );
+    expect(markers()).toEqual([]);
+  });
+
+  test('a limit that was never below the size proves nothing', () => {
+    feed({
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 0,
+      bytes: 0,
+      size: 0,
+      olderLeft: false,
+    });
+    expect(markers()).not.toContain('evt-cache-within-limit');
+  });
+
+  test('within the limit is not the newest kept when the older file is left or nothing is', () => {
+    const limited = {
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 2000,
+      bytes: 1500,
+    } as const;
+    feed({ ...limited, size: 1000, olderLeft: true });
+    feed({ ...limited, size: 0, olderLeft: false });
+    expect(markers()).toEqual(['evt-cache-within-limit']);
+  });
+
+  test('a failed call has its own marker and line', () => {
+    feed({ type: 'cacheFailed', message: 'TypeError: not a function' });
+    expect(markers()).toEqual(['evt-cache-call-failed']);
+    expect(lines()).toEqual(['cache call failed: TypeError: not a function']);
+  });
+});
+
+describe('seek checks', () => {
+  test('steps whose event and position are near the expected time pass both markers', () => {
+    feed(
+      {
+        type: 'seekCheck',
+        label: 'a',
+        eventTime: 3,
+        position: 3.1,
+        expected: 3,
+      },
+      { type: 'seekCheck', label: 'b', eventTime: 0, position: 0, expected: 0 },
+      { type: 'seekChecksDone' }
+    );
+    expect(markers()).toContain('evt-seek-events-ok');
+    expect(markers()).toContain('evt-seek-positions-ok');
+  });
+
+  test('an event past the end or a missing event is a mismatch; the positions can still pass', () => {
+    feed(
+      {
+        type: 'seekCheck',
+        label: 'a',
+        eventTime: 100,
+        position: 8,
+        expected: 8,
+      },
+      {
+        type: 'seekCheck',
+        label: 'b',
+        eventTime: null,
+        position: 0,
+        expected: 0,
+      },
+      { type: 'seekChecksDone' }
+    );
+    expect(markers()).toContain('evt-seek-event-mismatch');
+    expect(markers()).not.toContain('evt-seek-events-ok');
+    expect(markers()).toContain('evt-seek-positions-ok');
+  });
+
+  test('a position off by more than the tolerance is a mismatch', () => {
+    feed(
+      {
+        type: 'seekCheck',
+        label: 'a',
+        eventTime: 5,
+        position: 5 + SEEK_CHECK_TOLERANCE_SECONDS + 0.05,
+        expected: 5,
+      },
+      { type: 'seekChecksDone' }
+    );
+    expect(markers()).toContain('evt-seek-position-mismatch');
+    expect(markers()).not.toContain('evt-seek-positions-ok');
+  });
+
+  test('done without any step marks nothing ok', () => {
+    feed({ type: 'seekChecksDone' });
+    expect(markers()).toEqual([]);
   });
 });
 
@@ -1336,6 +1538,37 @@ describe('external subtitles', () => {
     );
     expect(markers()).toContain('evt-track-cleared');
     expect(markers()).not.toContain('evt-track-change-repeated');
+  });
+
+  test('undefined in place of a track is neither a selection nor a cleared track', () => {
+    feed(
+      { type: 'textTracks', tracks: listed, expectedLanguages },
+      { type: 'textTrackSelect', id: 'external-0' },
+      {
+        type: 'onTrackChange',
+        id: 'undefined',
+        language: null,
+        selectedId: null,
+      }
+    );
+    expect(markers()).not.toContain('evt-track-change-selected');
+    feed(
+      {
+        type: 'onTrackChange',
+        id: 'external-0',
+        language: 'en',
+        selectedId: 'external-0',
+      },
+      { type: 'textTrackClear' },
+      {
+        type: 'onTrackChange',
+        id: 'undefined',
+        language: null,
+        selectedId: null,
+      }
+    );
+    expect(markers()).toContain('evt-track-change-selected');
+    expect(markers()).not.toContain('evt-track-cleared');
   });
 
   test('the id must be the requested one, be in the list and match the getter', () => {
@@ -1875,6 +2108,532 @@ describe('release() and a new player', () => {
   });
 });
 
+describe('views taken off the screen', () => {
+  test('playback that goes on past the unmount position without a pause is marked', () => {
+    feed(
+      { type: 'onProgress', currentTime: 2.1 },
+      { type: 'view', phase: 'unmounted', currentTime: 2.1 },
+      { type: 'onProgress', currentTime: 2.1 + PLAYED_ON_SECONDS - 0.1 }
+    );
+    expect(markers()).not.toContain('evt-played-on-after-unmount');
+    feed({ type: 'onProgress', currentTime: 2.1 + PLAYED_ON_SECONDS });
+    expect(markers()).toContain('evt-played-on-after-unmount');
+    expect(markers()).not.toContain('evt-paused-after-unmount');
+  });
+
+  test('the pause at the end of the clip, after playback went on, is not counted', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'view', phase: 'unmounted', currentTime: 2 },
+      { type: 'onProgress', currentTime: 2 + PLAYED_ON_SECONDS },
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false }
+    );
+    expect(markers()).toContain('evt-played-on-after-unmount');
+    expect(markers()).not.toContain('evt-paused-after-unmount');
+  });
+
+  test('a pause after the unmount is marked and stops the played-on marker', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'view', phase: 'unmounted', currentTime: 2 },
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false },
+      { type: 'onProgress', currentTime: 5 }
+    );
+    expect(markers()).toContain('evt-paused-after-unmount');
+    expect(markers()).not.toContain('evt-played-on-after-unmount');
+  });
+
+  test('a remount continues when its first progress is not before the unmount position', () => {
+    feed(
+      { type: 'view', phase: 'unmounted', currentTime: 2.5 },
+      { type: 'view', phase: 'remounted', currentTime: 4 },
+      { type: 'onProgress', currentTime: 2.5 - REMOUNT_TOLERANCE_SECONDS }
+    );
+    expect(markers()).toContain('evt-continued-after-remount');
+  });
+
+  test('a remount that starts over, or loads again, is not a continuation', () => {
+    feed(
+      { type: 'view', phase: 'unmounted', currentTime: 2.5 },
+      { type: 'view', phase: 'remounted', currentTime: 4 },
+      { type: 'onLoad', duration: 8 },
+      { type: 'onProgress', currentTime: 0.1 }
+    );
+    expect(markers()).not.toContain('evt-continued-after-remount');
+    expect(markers()).toContain('evt-onLoad-after-remount');
+  });
+});
+
+describe('settings after replaceSourceAsync', () => {
+  test('the settings set before the replacement are kept', () => {
+    feed({ type: 'settingsRead', ...SETTINGS_FOR_REPLACE });
+    expect(markers()).toEqual(['evt-settings-kept-after-replace']);
+  });
+
+  test('any setting back at its default is lost', () => {
+    feed({ type: 'settingsRead', ...SETTINGS_FOR_REPLACE, rate: 1 });
+    expect(markers()).toEqual(['evt-settings-lost-after-replace']);
+  });
+});
+
+describe('request headers', () => {
+  const stats = { total: 5, withHeader: 5, segments: 4, segmentsWithHeader: 4 };
+
+  test('every watched request with the header, segments included, is sent', () => {
+    feed({ type: 'headerStats', ...stats, expectSegments: true });
+    expect(markers()).toEqual(['evt-headers-sent']);
+  });
+
+  test('one request without it, or no segments where they are expected, is missing', () => {
+    feed({
+      type: 'headerStats',
+      ...stats,
+      segmentsWithHeader: 3,
+      withHeader: 4,
+      expectSegments: true,
+    });
+    expect(markers()).toEqual(['evt-headers-missing']);
+    eventLog.reset();
+    feed({
+      type: 'headerStats',
+      total: 1,
+      withHeader: 1,
+      segments: 0,
+      segmentsWithHeader: 0,
+      expectSegments: true,
+    });
+    expect(markers()).toEqual(['evt-headers-missing']);
+    eventLog.reset();
+    feed({
+      type: 'headerStats',
+      total: 0,
+      withHeader: 0,
+      segments: 0,
+      segmentsWithHeader: 0,
+      expectSegments: false,
+    });
+    expect(markers()).toEqual(['evt-headers-missing']);
+  });
+});
+
+describe('background and back', () => {
+  test('playback that advanced at least half the time away kept playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 10_000,
+        currentTime: 2,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 15_000,
+        currentTime: 6.5,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  test('a loop wrap while away still counts as playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 6,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_000,
+        currentTime: 3,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  // The flow is away for about 10 s and the clip is 8 s: the positions at the two ends alone
+  // lose a pass, and Android sends no onEnd for it.
+  const away = (positions: number[]): PlayerEvent[] => [
+    {
+      type: 'appState',
+      state: 'background',
+      at: 0,
+      currentTime: 3,
+      isPlaying: true,
+    },
+    ...positions.map(
+      (currentTime): PlayerEvent => ({
+        type: 'onProgress',
+        currentTime,
+        bufferDuration: 0,
+      })
+    ),
+    {
+      type: 'appState',
+      state: 'active',
+      at: 10_000,
+      currentTime: positions[positions.length - 1] ?? 3,
+      isPlaying: true,
+    },
+  ];
+
+  test('a loop pass longer than the clip without onEnd kept playing', () => {
+    feed(...away([4, 5, 6, 7, 7.8, 0.3, 1, 2, 3, 4, 5]));
+    expect(markers()).toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a clip that stopped at its end while away (a lost loop) did not keep playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 3,
+        isPlaying: true,
+      },
+      { type: 'onEnd' },
+      { type: 'backgroundPlayback', isPlaying: false, at: 5000 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 10_000,
+        currentTime: 8.01,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a loop pass with onEnd (iOS) and a short stop that ended kept playing', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 3,
+        isPlaying: true,
+      },
+      { type: 'onEnd' },
+      { type: 'backgroundPlayback', isPlaying: false, at: 5000 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 5100 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 10_000,
+        currentTime: 4.9,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-kept-playing');
+  });
+
+  test('a player that reports playing but stays where it was did not', () => {
+    feed(...away([3, 3, 3]));
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('steps back by half the clip or less are not playback', () => {
+    const back = 3 + BG_LOOP_STEP_BACK_SECONDS;
+    feed(...away([4, 3, 4, 3, 4, 3]));
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+    eventLog.reset();
+    // Exactly the limit: 4 s forward count, the step back does not.
+    feed(...away([back, 3]));
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a step back by just over half the clip is a loop pass', () => {
+    // 4.1 s forward and 8 - 4.1 s of the pass: 8 of the 10 s.
+    feed(...away([3 + BG_LOOP_STEP_BACK_SECONDS + 0.1, 3]));
+    expect(markers()).toContain('evt-bg-kept-playing');
+  });
+
+  test('a pass whose first position after the wrap is late still counts', () => {
+    feed(...away([5.9, 1.4, 3.2]));
+    expect(markers()).toContain('evt-bg-kept-playing');
+  });
+
+  test('a player paused in the background, with no progress, is not playing', () => {
+    const [left, back] = away([]) as [PlayerEvent, PlayerEvent];
+    feed(
+      left,
+      { type: 'backgroundPlayback', isPlaying: false, at: 50 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 9900 },
+      back
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a player stopped while away and back where it was is paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 2.2,
+        isPlaying: true,
+      },
+      { type: 'backgroundPlayback', isPlaying: false, at: 50 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 4900 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 2.3,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a stop reported before the app state is counted from the leave', () => {
+    feed(
+      { type: 'backgroundPlayback', isPlaying: false, at: 9860 },
+      {
+        type: 'appState',
+        state: 'background',
+        at: 10000,
+        currentTime: 3.28,
+        isPlaying: false,
+      },
+      { type: 'backgroundPlayback', isPlaying: true, at: 19980 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 20360,
+        currentTime: 3.86,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('the state read at the leave is enough when no stop was reported', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 2,
+        isPlaying: false,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 2,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a paused player put back on the keyframe before it is paused, not a wrap', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7.465,
+        isPlaying: false,
+      },
+      { type: 'backgroundPlayback', isPlaying: true, at: 10600 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 10900,
+        currentTime: 5.97,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a stopped player further back than one keyframe interval is not paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7,
+        isPlaying: false,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 4.5,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a stopped player that comes back ahead is not paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 2,
+        isPlaying: false,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 4,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a position that held without a stop is not paused', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 2,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 2.1,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('a short stop at the loop point does not make a playing clip held', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 6,
+        isPlaying: true,
+      },
+      { type: 'backgroundPlayback', isPlaying: false, at: 2000 },
+      { type: 'onEnd' },
+      { type: 'backgroundPlayback', isPlaying: true, at: 2100 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5000,
+        currentTime: 3,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('the leave moment is the first non-active state: inactive, then background', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 2,
+        isPlaying: true,
+      },
+      // JS ran again only on return: background and active come together.
+      {
+        type: 'appState',
+        state: 'background',
+        at: 5_000,
+        currentTime: 6,
+        isPlaying: true,
+      },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_010,
+        currentTime: 6,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toEqual(['evt-bg-kept-playing']);
+  });
+
+  test('two loop wraps while away count as playing for the whole time', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7.7,
+        isPlaying: true,
+      },
+      { type: 'onEnd' },
+      { type: 'onEnd' },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 9_000,
+        currentTime: 0.36,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-kept-playing');
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a leave just before the end that wraps on return is still held', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'inactive',
+        at: 0,
+        currentTime: 7.87,
+        isPlaying: false,
+      },
+      { type: 'onEnd' },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 9_000,
+        currentTime: 0,
+        isPlaying: true,
+      }
+    );
+    expect(markers()).toContain('evt-bg-paused');
+    expect(markers()).not.toContain('evt-bg-kept-playing');
+  });
+
+  test('coming back without having left marks nothing', () => {
+    feed({
+      type: 'appState',
+      state: 'active',
+      at: 5_000,
+      currentTime: 3,
+      isPlaying: true,
+    });
+    expect(markers()).toEqual([]);
+  });
+});
+
 describe('external screen', () => {
   test('false before it is set marks evt-external-screen-default, undefined does not', () => {
     feed({ type: 'externalScreen', phase: 'default', value: 'undefined' });
@@ -2100,5 +2859,125 @@ describe('external subtitles', () => {
   test('text that is not a fixture cue marks nothing', () => {
     feed(cue('Hello', 1));
     expect(markers()).toEqual([]);
+  });
+});
+
+describe('properties set before initialize()', () => {
+  test('all kept', () => {
+    feed({
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('one lost', () => {
+    feed({
+      type: 'propsRead',
+      loop: false,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+  });
+
+  test('volume or rate back at its default is lost; a rate that was not set is not checked', () => {
+    const kept = {
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    } as const;
+    feed({ ...kept, volume: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: null });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('progress near the start after an onEnd is a restart; before any end it is not', () => {
+    // Without propsRead (any other scenario) an end and a restart mean nothing here.
+    feed({ type: 'onEnd' }, { type: 'onProgress', currentTime: 0.5 });
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(
+      { type: 'onEnd' },
+      { type: 'onProgress', currentTime: RESTART_AFTER_END_SECONDS - 0.1 }
+    );
+    expect(markers()).toContain('evt-restarted-after-end');
+  });
+
+  test('a silent wrap (Android, no onEnd) is a restart; a jump from mid-clip is not', () => {
+    const wrap: PlayerEvent[] = [
+      { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS + 0.5 },
+      { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 },
+    ];
+    feed(...wrap); // no propsRead: any other scenario
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS - 0.5 },
+      { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(...wrap);
+    expect(markers()).toContain('evt-restarted-after-end');
+  });
+});
+
+describe('non-finite writes', () => {
+  test('playing on at rate 1 and volume 1 is ignored', () => {
+    feed({
+      type: 'nonFiniteCheck',
+      before: 2.1,
+      after: 3.1,
+      rate: 1,
+      volume: 1,
+    });
+    expect(markers()).toEqual(['evt-non-finite-ignored']);
+  });
+
+  test('a jump back, a stop or a changed rate or volume is applied', () => {
+    for (const bad of [
+      { before: 2.1, after: 0.9, rate: 1, volume: 1 },
+      { before: 2.1, after: 2.1, rate: 1, volume: 1 },
+      { before: 2.1, after: 3.1, rate: NaN, volume: 1 },
+      { before: 2.1, after: 3.1, rate: 1, volume: 0 },
+    ]) {
+      eventLog.reset();
+      feed({ type: 'nonFiniteCheck', ...bad });
+      expect(markers()).toEqual(['evt-non-finite-applied']);
+    }
   });
 });

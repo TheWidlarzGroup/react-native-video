@@ -5,11 +5,16 @@
 # also on an emulator started with -noaudio. Before the fix the event never fired: the
 # library's focus listener did not forward it (R52, 28.11).
 #
+# The clip of the scenario repeats. An 8 s clip that ended would give the focus up, as the
+# library should, and a call that rings after that takes nothing from the player, so neither
+# event would ever come. A busy CI emulator rings several seconds after the command (two
+# Android legs failed like that on 29-30.11).
+#
 # The incoming call shows a heads-up notification that can cover the event log, so the
 # first wait is optional and only shortens the ring; both markers are asserted once the
 # call has ended. iOS has no way to start a call on the simulator: the flow only plays there.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 # Ends the call also when the flow fails before its own cancel, so the next flow does not
 # start with a ringing phone. SOFT: the call may be over already.
 onFlowComplete:
@@ -28,7 +33,7 @@ onFlowComplete:
 - runFlow:
     file: ../shared/open-scenario.yaml
     env:
-      SCENARIO: mp4
+      SCENARIO: mp4-audio-focus
 - extendedWaitUntil:
     visible:
       id: "evt-playing"

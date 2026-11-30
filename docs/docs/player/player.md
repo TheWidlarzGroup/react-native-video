@@ -64,4 +64,4 @@ Positions and lengths of the video are in **seconds**, as on the web `<video>` e
 
 Options that configure loading and buffering are in **milliseconds**, as in v6. The `bufferConfig` fields show it in their names, which end with `Ms`.
 
-A length that is not known yet is `NaN` for `player.duration` and the events, and `-1` for `getAssetInformationAsync()`.
+A length that is not known yet is `NaN` for `player.duration` and the events, and `-1` for `getAssetInformationAsync()` (`NaN` on web).
