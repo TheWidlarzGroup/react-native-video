@@ -88,10 +88,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // Build Temporary player that will be replaced when source is loaded
     return@runOnMainThreadSync ExoPlayer.Builder(context).build().apply {
       // replaceSourceAsync() before initialize() loads the source into this player, which has no
-      // playerListener.
-      addListener(object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = state.publish(player)
-      })
+      // playerListener. The copy itself listens: a listener that captures this object would keep
+      // a player that JS dropped without release() alive.
+      addListener(state)
     }
   }
 

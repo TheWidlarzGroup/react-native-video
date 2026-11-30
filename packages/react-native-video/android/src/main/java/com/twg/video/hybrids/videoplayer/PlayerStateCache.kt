@@ -19,7 +19,7 @@ import androidx.media3.common.Player
  * follows its playback clock (the audio track), so right after a start the estimate can be ahead by
  * the audio latency until the next copy (an event or a progress tick).
  */
-internal class PlayerStateCache {
+internal class PlayerStateCache : Player.Listener {
   enum class Field { POSITION, PLAYING, SPEED, VOLUME, REPEAT }
 
   private val lock = Any()
@@ -37,6 +37,10 @@ internal class PlayerStateCache {
   private var speed = 1f
   private var volume = 1f
   private var repeatOne = false
+
+  // For a player without a listener of its own. ExoPlayer holds its listeners, so this class must
+  // not lead to the object that owns it (see DroppedPlayerCleaner).
+  override fun onEvents(player: Player, events: Player.Events) = publish(player)
 
   /** Copies the player's state, except values that a JS write still on its way has set. */
   @MainThread
