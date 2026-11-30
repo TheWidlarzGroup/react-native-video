@@ -243,7 +243,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `startPosition` | config | `startPosition` | † Milliseconds. |
 | `cropStart` | config | `cropStart` | † Milliseconds. iOS, Android. |
 | `cropEnd` | config | `cropEnd` | † Milliseconds. iOS, Android. |
-| `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 100 MB. v6: iOS only, so in v7 it also turns the cache on in Android. |
+| `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 500 MB by default. v6: iOS only, so in v7 it also turns the cache on in Android. |
 | `type` | config | `type` | † Android. A file extension such as `'m3u8'` or `'mpd'`. |
 | `minLoadRetryCount` | config | `minLoadRetryCount` | † Android. |
 | `textTracksAllowChunklessPreparation` | config | `textTracksAllowChunklessPreparation` | † Android. |
