@@ -124,7 +124,7 @@ const player = useVideoPlayer({
 - **Where:** one cache shared by all players, in the app's caches directory: `cacheDir/RNVCache` on Android, `Library/Caches/RNVCache` on iOS. The system may delete it when the device runs low on storage.
 - **Size:** the least recently used files are evicted above the limit, 500 MB unless you [set another one](#managing-the-cache). A file larger than the limit is never kept: it is downloaded again on every play.
 - **Which file:** a file is identified by the source `uri` together with its `headers`. Two sources with the same `uri` and different headers are two files, so a file downloaded with one `Authorization` header is never played for another one. A refreshed token therefore starts a new file; the old one is evicted later, or you remove it with `removeFromVideoCacheAsync`.
-- **Partly played files:** on iOS every byte the player loads is kept, and the rest of the file is downloaded the next time it plays. On Android a partly downloaded file is checked against the server (`Last-Modified` or `ETag`, and the length) before it is finished, and downloaded anew when the file changed.
+- **Partly played files:** the bytes the player has loaded are kept, and the rest of the file is downloaded the next time it plays. Before that, the cached part is checked against the server (`Last-Modified` or `ETag`; on Android also the length), and the file is downloaded anew when it changed.
 - **Web:** `shouldCache` is ignored; the browser's HTTP cache applies.
 
 No extra pods, Gradle settings or build flags are needed.
@@ -139,9 +139,11 @@ import {
   setVideoCacheSizeAsync,
 } from 'react-native-video';
 
-// At the top of your entry file, before the first player: the limit is not stored.
-await setVideoCacheSizeAsync(200 * 1024 * 1024); // 200 MB
+// In your entry file (index.js), before the first player: the limit is not stored.
+// No need to await it: the limit applies at the call, and it rejects only for a bad value.
+setVideoCacheSizeAsync(200 * 1024 * 1024).catch(console.warn); // 200 MB
 
+// Anywhere else, for example in an async function:
 const bytes = await getVideoCacheSizeAsync();
 
 // A "Clear cache" button in the settings.
@@ -163,7 +165,7 @@ await removeFromVideoCacheAsync({
 
 **The limit is not stored.** Until you call `setVideoCacheSizeAsync` the limit is 500 MB, so call it at every app start, before the first player with `shouldCache` is created: the cache is trimmed to the limit of the moment it is first used, so a larger limit set later finds the older files already gone.
 
-**Players can exist.** None of the functions fails because players exist. Files in use are kept, and are evicted later like any other file. To empty the cache completely, release the players first (unmount them, or call `replaceSourceAsync(null)`). The functions do their disk work off the JS thread.
+**Players can exist.** None of the functions fails because players exist. `clearVideoCacheAsync` and `removeFromVideoCacheAsync` keep files in use, which are evicted later like any other file; what a lower limit does to them differs per platform (see the table below). To empty the cache completely, release the players first (unmount them, or call `replaceSourceAsync(null)`). The functions do their disk work off the JS thread.
 
 The platforms differ in what "in use" means and in how a download is counted:
 
