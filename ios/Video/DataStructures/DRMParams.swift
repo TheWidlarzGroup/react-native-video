@@ -6,6 +6,8 @@ public struct DRMParams {
     public let certificateUrl: String?
     public let base64Certificate: Bool?
     public let localSourceEncryptionKeyScheme: String?
+    /// True when the source's `drm` has a JS `getLicense`
+    public let useExternalGetLicense: Bool
 
     let json: NSDictionary?
 
@@ -19,6 +21,7 @@ public struct DRMParams {
             self.base64Certificate = nil
             self.headers = nil
             self.localSourceEncryptionKeyScheme = nil
+            self.useExternalGetLicense = false
             return
         }
         self.json = json
@@ -39,5 +42,6 @@ public struct DRMParams {
             self.headers = nil
         }
         localSourceEncryptionKeyScheme = json["localSourceEncryptionKeyScheme"] as? String
+        useExternalGetLicense = json["useExternalGetLicense"] as? Bool ?? false
     }
 }
