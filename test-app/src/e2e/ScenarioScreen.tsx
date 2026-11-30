@@ -30,6 +30,8 @@ import {
   type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
+  RATE_ZERO_BEFORE,
+  RATE_ZERO_STEP_MS,
   STATUS_SETTLE_MS,
   PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
@@ -435,6 +437,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
   if (scenario === 'mp4-non-finite') runNonFiniteWrites(player);
   if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
+  if (scenario === 'mp4-rate-zero') runRateZero(player);
   if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
   if (
     scenario === 'mp4-seek-before-load' ||
@@ -811,6 +814,42 @@ function runNonFiniteWrites(player: VideoPlayer) {
         }),
       1000
     );
+  });
+}
+
+/**
+ * mp4-rate-zero: once the clip has played past PROGRESS_MARKER_SECONDS at RATE_ZERO_BEFORE,
+ * rate 0 must pause it and play() must start it again at that rate. The position is read
+ * after the pause, RATE_ZERO_STEP_MS later (it stands) and RATE_ZERO_STEP_MS after play().
+ */
+function runRateZero(player: VideoPlayer) {
+  let started = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (started || currentTime <= PROGRESS_MARKER_SECONDS) return;
+    started = true;
+    player.rate = RATE_ZERO_BEFORE;
+    const steps: number[] = [];
+    const read = () => steps.push(player.currentTime);
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    (async () => {
+      await wait(500);
+      player.rate = 0;
+      await wait(500);
+      read();
+      await wait(RATE_ZERO_STEP_MS);
+      read();
+      player.play();
+      await wait(RATE_ZERO_STEP_MS);
+      read();
+      eventLog.handle({
+        type: 'rateZeroCheck',
+        paused: steps[0]!,
+        held: steps[1]!,
+        resumed: steps[2]!,
+        rate: player.rate,
+      });
+    })();
   });
 }
 const SEEK_READ_AFTER_MS = 700;
