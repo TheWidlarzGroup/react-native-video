@@ -17,7 +17,7 @@ Version 7 splits the v6 `<Video>` component in two:
 
 A player exists without a view, so you can create and preload it before anything is on screen.
 
-This page maps the whole v6 API to v7 and lists what v7 does not have yet. It describes `7.0.0-beta.15`, and notes what changes in the release after `7.0.0-beta.15`.
+This page maps the whole v6 API to v7 and lists what v7 does not have yet. It describes `7.0.0-beta.15` and marks the API that comes with the release after it. Every other change since `7.0.0-beta.15` is in the [release notes](https://github.com/TheWidlarzGroup/react-native-video/releases).
 
 :::tip Migrate faster with an AI assistant
 Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWidlarzGroup/react-native-video` and let your editor rewrite `Video` calls into the `useVideoPlayer` + `VideoView` model. See [Build with AI](./build-with-ai/overview.mdx).
@@ -205,10 +205,10 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onReadyForDisplay` | `onReadyToDisplay` | From the release after `7.0.0-beta.15` once per source on Android. On iOS once per source and view. See [Player events](./player/events.md). |
 | `onProgress` | `onProgress` | `{ currentTime, playableDuration, seekableDuration }` is now `{ currentTime, bufferDuration }`. See the note below. |
 | `onBuffer` | `onBuffer` | `{ isBuffering }` is now a `boolean`. |
-| `onPlaybackStateChanged` | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` is now `{ isPlaying, isBuffering }`. |
+| `onPlaybackStateChanged` | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` is now `{ isPlaying, isBuffering }`. From the release after `7.0.0-beta.15` it fires only when one of them changes, so a new source that starts in the same state sends no event. |
 | `onPlaybackRateChange` | `onPlaybackRateChange` | `{ playbackRate }` is now a `number`. |
 | `onVolumeChange` | `onVolumeChange` | `{ volume }` is now `{ volume, muted }`. |
-| `onSeek` | `onSeek` | `{ currentTime, seekTime }` is now a `number`: the position the player moved to. |
+| `onSeek` | `onSeek` | `{ currentTime, seekTime }` is now a `number`: the position the player moved to. From the release after `7.0.0-beta.15` it comes on iOS when the seek is done; a seek that a newer one interrupts sends none. |
 | `onEnd` | `onEnd` | |
 | `onError` | `onError` | `{ error }` is now a `VideoRuntimeError` with a `code`, such as `'player/playback-failed'`, and a `message`. |
 | `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web `'idle'` comes at the end. |
@@ -259,12 +259,12 @@ const viewRef = useRef<VideoViewRef>(null);
 
 | v6 `videoRef.current` | v7 | Notes |
 | :--- | :--- | :--- |
-| `seek(time, tolerance)` | `player.seekTo(time)` | Seconds. `player.seekBy(seconds)` seeks relative to the current position. There is no tolerance argument. |
+| `seek(time, tolerance)` | `player.seekTo(time)` | Seconds. `player.seekBy(seconds)` seeks relative to the current position. There is no tolerance argument. A seek past the end stops at the end, on iOS from the release after `7.0.0-beta.15`. |
 | `pause()` | `player.pause()` | |
 | `resume()` | `player.play()` | |
 | `setVolume(volume)` | `player.volume = volume` | |
 | `getCurrentPosition()` | `player.currentTime` | A synchronous property, not a promise. |
-| `setSource(source)` | `player.replaceSourceAsync(source)` | Passing `null` unloads the source. On iOS and Android it also releases the player. |
+| `setSource(source)` | `player.replaceSourceAsync(source)` | Passing `null` unloads the source. On iOS and Android it also releases the player. The promise, like those of `initialize()` and `preload()`, resolves on iOS when the new item is set up and on Android, from the release after `7.0.0-beta.15`, when the source has loaded. A newer load rejects it with `player/cancelled`. |
 | `presentFullscreenPlayer()`, `setFullScreen(true)` | `viewRef.current.enterFullscreen()` | |
 | `dismissFullscreenPlayer()`, `setFullScreen(false)` | `viewRef.current.exitFullscreen()` | |
 | `enterPictureInPicture()` | `viewRef.current.enterPictureInPicture()` | `canEnterPictureInPicture()` tells you whether it is available. |
