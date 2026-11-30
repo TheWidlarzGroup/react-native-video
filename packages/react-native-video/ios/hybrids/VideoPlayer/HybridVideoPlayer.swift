@@ -580,7 +580,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let pending else { return }
 
     guard let item = player.currentItem, item === pending.item,
-      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+      let group = legibleGroup(of: item)
     else { return }
     if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
       clearPendingLegibleSelection(ifStill: pending)
