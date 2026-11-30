@@ -32,7 +32,6 @@ import com.margelo.nitro.video.SurfaceType
 import com.margelo.nitro.video.VideoViewEventsEmitter
 import com.twg.video.core.LibraryError
 import com.twg.video.core.VideoManager
-import com.twg.video.core.VideoViewError
 import com.twg.video.core.fragments.FullscreenVideoFragment
 import com.twg.video.core.fragments.PictureInPictureHelperFragment
 import com.twg.video.core.utils.PictureInPictureUtils.canEnterPictureInPicture
@@ -495,8 +494,9 @@ class VideoView @JvmOverloads constructor(
       return
     }
 
+    // The caller reports this to JS, unless the activity went away since it checked.
     if (!canEnterPictureInPicture()) {
-      throw VideoViewError.PictureInPictureNotSupported
+      return
     }
 
     // Use centralized PiP manager to handle multiple videos
