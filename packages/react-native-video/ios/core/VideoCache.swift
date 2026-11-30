@@ -14,13 +14,13 @@ import UniformTypeIdentifiers
 /// loader that answers the player's byte-range requests from the network, keeps every byte
 /// it passes on, and turns the result into a cached file once the whole file has arrived.
 /// The cache lives in the app's caches directory and evicts the least recently used files
-/// above `maxSize` (100 MB unless the app sets another limit with `setVideoCacheSizeAsync`).
+/// above `maxSize` (500 MB unless the app sets another limit with `setVideoCacheSizeAsync`).
 final class VideoCache {
   static let shared = VideoCache()
 
   // "rnv-cache-http" / "rnv-cache-https": the uri's own scheme stays readable.
   static let schemePrefix = "rnv-cache-"
-  static let defaultMaxSize: Int64 = 100 * 1024 * 1024
+  static let defaultMaxSize: Int64 = 500 * 1024 * 1024
 
   private let directory: URL
   private let lock = NSRecursiveLock()

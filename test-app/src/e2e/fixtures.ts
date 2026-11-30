@@ -36,6 +36,11 @@ export const CACHE_TOKEN = Math.random().toString(36).slice(2);
 // requests (`/__requests?token=`).
 export const RETRY_TOKEN = Math.random().toString(36).slice(2);
 
+// mp4-headers / hls-headers: a value per app launch for the request header, so the fixture
+// server counts only this source's requests (`/__header-watch`, `/__header-stats`).
+export const HEADER_NAME = 'X-RNV-Test';
+export const HEADER_TOKEN = Math.random().toString(36).slice(2);
+
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
@@ -110,6 +115,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
+  'mp4-required': fixture('short.mp4'), // replaced in ScenarioScreen: unit tests load this file
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
   'mp4-background-loading': fixture(
     `short.mp4?hold=60000&holdId=${BACKGROUND_HOLD_ID}`
@@ -165,6 +171,19 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
+  'mp4-two-views': fixture('short.mp4'),
+  'mp4-view-remount': fixture('short.mp4'),
+  'mp4-settings-replace': fixture('short.mp4'),
+  'mp4-headers': {
+    ...fixture('short.mp4'),
+    headers: { [HEADER_NAME]: HEADER_TOKEN },
+  },
+  'hls-headers': {
+    ...fixture('hls/index.m3u8'),
+    headers: { [HEADER_NAME]: HEADER_TOKEN },
+  },
+  'mp4-bg-play': fixture('short.mp4'),
+  'mp4-bg-pause': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
   'mp4-non-finite': fixture('short.mp4'),
   'mp4-seek-edges': fixture('short.mp4'),
