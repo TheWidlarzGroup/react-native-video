@@ -21,3 +21,15 @@ buildscript {
         }
     }
 }
+
+// Google IMA ads, off by default like in any app. `-PRNVideo_useExoplayerIma=true` builds
+// the test app with them (e2e/ads-network/, or the smoke flows against an IMA build). The
+// IMA SDK requires core library desugaring in the app module (docs/docs/player/ads.md).
+if (findProperty("RNVideo_useExoplayerIma")?.toString()?.toBoolean()) {
+    project(":app") {
+        plugins.withId("com.android.application") {
+            android.compileOptions.coreLibraryDesugaringEnabled = true
+            dependencies.add("coreLibraryDesugaring", "com.android.tools:desugar_jdk_libs:2.1.5")
+        }
+    }
+}

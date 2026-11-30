@@ -1,4 +1,7 @@
-import { mergeContents } from '@expo/config-plugins/build/utils/generateCode';
+import {
+  mergeContents,
+  removeGeneratedContents,
+} from '@expo/config-plugins/build/utils/generateCode';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,7 +14,15 @@ export const writeToPodfile = (
   const podfilePath = path.join(projectRoot, 'ios', 'Podfile');
   const podfileContent = fs.readFileSync(podfilePath, 'utf8');
 
-  if (podfileContent.includes(`$${key} =`)) {
+  // A definition written by this plugin before (its generated block) is updated in place
+  // by mergeContents, so a changed option takes effect on the next prebuild. Only a
+  // definition written by hand is left alone.
+  const withoutOwnBlock =
+    removeGeneratedContents(
+      podfileContent,
+      `rn-video-set-${key.toLowerCase()}`
+    ) ?? podfileContent;
+  if (withoutOwnBlock.includes(`$${key} =`)) {
     console.warn(
       `RNV - Podfile already contains a definition for "$${key}". Skipping...`
     );
@@ -57,7 +68,8 @@ const mergeTestAppPodfile = (
   // Write to Podfile only if the merge was successful
   if (newPodfileContent.didMerge) {
     fs.writeFileSync(podfilePath, newPodfileContent.contents);
-  } else {
+  } else if (!podfileContent.includes(`$${key} = ${value}`)) {
+    // Not merged because this exact block is already there is fine (a repeated prebuild).
     console.warn(
       `RNV - Failed to write "$${key} = ${value}" to Test App Podfile`
     );
@@ -81,7 +93,8 @@ const mergeExpoPodfile = (
 
   if (newPodfileContent.didMerge) {
     fs.writeFileSync(podfilePath, newPodfileContent.contents);
-  } else {
+  } else if (!podfileContent.includes(`$${key} = ${value}`)) {
+    // Not merged because this exact block is already there is fine (a repeated prebuild).
     console.warn(`RNV - Failed to write "$${key} = ${value}" to Podfile`);
   }
 };

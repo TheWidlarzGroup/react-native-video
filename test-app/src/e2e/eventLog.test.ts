@@ -35,6 +35,8 @@ import {
   SUBTITLE_PROBE_SECONDS,
   type MarkerId,
   type PlayerEvent,
+  CONTENT_DURING_AD_SECONDS,
+  AD_PROGRESS_ADVANCED_SECONDS,
 } from './eventLog';
 
 const markers = (): MarkerId[] => [...eventLog.getMarkers()].sort();
@@ -2207,6 +2209,205 @@ describe('onTextTrackDataChanged', () => {
       'onTextTrackDataChanged []',
       'textTrackOff',
     ]);
+  });
+});
+describe('picture in picture and view lifecycle', () => {
+  test('pip exited needs a pip entered first', () => {
+    feed({ type: 'onPictureInPictureChange', active: false });
+    expect(markers()).toEqual([]);
+    feed(
+      { type: 'onPictureInPictureChange', active: true },
+      { type: 'onPictureInPictureChange', active: false }
+    );
+    expect(markers()).toEqual(['evt-pip-entered', 'evt-pip-exited']);
+  });
+
+  test('pip entered inside an ad break is flagged, outside it is not', () => {
+    feed({ type: 'onPictureInPictureChange', active: true });
+    expect(markers()).not.toContain('evt-pip-entered-during-ad');
+    eventLog.reset();
+    feed(
+      { type: 'onAdBreakStart' },
+      { type: 'onPictureInPictureChange', active: true }
+    );
+    expect(markers()).toContain('evt-pip-entered-during-ad');
+  });
+
+  test('a PiP scenario on a device without PiP marks it', () => {
+    feed({ type: 'pipUnsupportedDevice' });
+    expect(markers()).toEqual(['evt-pip-unsupported-device']);
+    expect(lines()).toEqual([
+      'picture in picture is not available on this device',
+    ]);
+  });
+
+  test('a pip ref call that threw marks and logs; unmount marks', () => {
+    feed(
+      { type: 'pipCallFailed', call: 'enterPictureInPicture', message: 'no' },
+      { type: 'viewUnmounted' }
+    );
+    expect(markers()).toEqual(['evt-pip-call-failed', 'evt-view-unmounted']);
+    expect(lines()).toEqual([
+      'enterPictureInPicture() threw: no',
+      'view unmounted',
+    ]);
+  });
+});
+
+describe('ads', () => {
+  test('a full pre-roll marks resolved, break, ad, end, then content after the ad', () => {
+    feed(
+      { type: 'onAdsResolved' },
+      { type: 'onAdBreakStart' },
+      { type: 'onAdStart' },
+      { type: 'onProgress', currentTime: 0 },
+      { type: 'onAdBreakEnd' },
+      { type: 'onAdStateChange', state: 'content' },
+      { type: 'onProgress', currentTime: PROGRESS_MARKER_SECONDS + 0.1 }
+    );
+    expect(markers()).toEqual([
+      'evt-ad-break-ended',
+      'evt-ad-break-started',
+      'evt-ad-started',
+      'evt-ad-state-content',
+      'evt-ads-resolved',
+      'evt-content-progress-after-ad',
+      'evt-onProgress',
+      'evt-progress-gt-2s',
+    ]);
+  });
+
+  test('content time moving inside a break marks the gate leak and nothing else', () => {
+    feed(
+      { type: 'onAdBreakStart' },
+      { type: 'onProgress', currentTime: CONTENT_DURING_AD_SECONDS },
+      { type: 'onProgress', currentTime: PROGRESS_MARKER_SECONDS + 1 }
+    );
+    // The first progress sits exactly on the threshold (exclusive), the second leaks.
+    // Neither may count as content progress.
+    expect(markers()).toEqual([
+      'evt-ad-break-started',
+      'evt-content-advanced-during-ad',
+      'evt-onProgress',
+    ]);
+  });
+
+  test('content progress without any ad break is never "after the ad"', () => {
+    feed({ type: 'onProgress', currentTime: PROGRESS_MARKER_SECONDS + 1 });
+    expect(markers()).not.toContain('evt-content-progress-after-ad');
+  });
+
+  test('a failed ad request marks the error and the fail-open state', () => {
+    feed(
+      { type: 'onAdError', message: '1005 timeout' },
+      { type: 'onAdStateChange', state: 'failed' }
+    );
+    expect(markers()).toEqual(['evt-ad-error', 'evt-ad-state-failed']);
+    expect(lines()).toEqual(['onAdError 1005 timeout', 'adState:failed']);
+  });
+
+  test('reset clears the ad break bookkeeping', () => {
+    feed({ type: 'onAdBreakStart' });
+    eventLog.reset();
+    feed({ type: 'onProgress', currentTime: PROGRESS_MARKER_SECONDS + 1 });
+    expect(markers()).toEqual(['evt-onProgress', 'evt-progress-gt-2s']);
+  });
+});
+
+describe('ad playback', () => {
+  test('the ad clock must really move: one progress reading or a small step is not enough', () => {
+    feed({ type: 'onAdProgress', currentTime: 0 });
+    expect(markers()).toEqual(['evt-ad-progress']);
+    feed({
+      type: 'onAdProgress',
+      currentTime: AD_PROGRESS_ADVANCED_SECONDS - 0.1,
+    });
+    expect(markers()).not.toContain('evt-ad-progress-advanced');
+    feed({ type: 'onAdProgress', currentTime: AD_PROGRESS_ADVANCED_SECONDS });
+    expect(markers()).toContain('evt-ad-progress-advanced');
+  });
+
+  test('a new ad break starts the ad clock again', () => {
+    feed(
+      { type: 'onAdProgress', currentTime: 8 },
+      { type: 'onAdBreakStart' },
+      { type: 'onAdProgress', currentTime: 8.5 }
+    );
+    // 8 -> 8.5 after a new break is the first reading of that ad, not an advance.
+    expect(markers()).not.toContain('evt-ad-progress-advanced');
+  });
+
+  test('skippable, complete and skipped are marked from their own events only', () => {
+    feed({ type: 'onAdStart', skippable: false });
+    expect(markers()).toEqual(['evt-ad-started']);
+    feed({ type: 'onAdStart', skippable: true });
+    expect(markers()).toContain('evt-ad-skippable');
+    expect(markers()).not.toContain('evt-ad-complete');
+    feed({ type: 'onAdComplete' }, { type: 'onAdSkipped' });
+    expect(markers()).toContain('evt-ad-complete');
+    expect(markers()).toContain('evt-ad-skipped');
+  });
+
+  test('isPlayingAd is only credited when read in the right phase', () => {
+    feed({ type: 'adPlaybackRead', isPlayingAd: false, during: true });
+    feed({ type: 'adPlaybackRead', isPlayingAd: true, during: false });
+    expect(markers()).toEqual([]);
+    feed({ type: 'adPlaybackRead', isPlayingAd: true, during: true });
+    feed({ type: 'adPlaybackRead', isPlayingAd: false, during: false });
+    expect(markers()).toEqual([
+      'evt-is-playing-ad-false-after',
+      'evt-is-playing-ad-true',
+    ]);
+  });
+
+  test('pause and resume checks tell a held clock from a running one', () => {
+    feed(
+      { type: 'adPauseCheck', advanced: false },
+      { type: 'adResumeCheck', advanced: true }
+    );
+    expect(markers()).toEqual([
+      'evt-ad-paused-held',
+      'evt-ad-resumed-advanced',
+    ]);
+    eventLog.reset();
+    feed(
+      { type: 'adPauseCheck', advanced: true },
+      { type: 'adResumeCheck', advanced: false }
+    );
+    expect(markers()).toEqual(['evt-ad-pause-leaked']);
+  });
+
+  test('a break that starts after the content ended is a post-roll; one before it is not', () => {
+    feed({ type: 'onAdBreakStart' });
+    expect(markers()).not.toContain('evt-ad-break-after-end');
+    eventLog.reset();
+    feed({ type: 'onEnd' }, { type: 'onAdBreakStart' });
+    expect(markers()).toContain('evt-ad-break-after-end');
+  });
+
+  test('replacing or releasing the source during an ad closes the break for the log', () => {
+    feed(
+      { type: 'onAdBreakStart' },
+      { type: 'replaceSource', phase: 'requested', source: 'hls' },
+      // The replacement's progress is content, not a leak under the (gone) ad.
+      { type: 'onProgress', currentTime: 3 }
+    );
+    expect(markers()).toContain('evt-replaced-during-ad');
+    expect(markers()).not.toContain('evt-content-advanced-during-ad');
+    eventLog.reset();
+    feed(
+      { type: 'onAdBreakStart' },
+      { type: 'replaceSource', phase: 'requested', source: 'null' }
+    );
+    expect(markers()).toContain('evt-released-during-ad');
+    eventLog.reset();
+    feed({ type: 'replaceSource', phase: 'requested', source: 'hls' });
+    expect(markers()).not.toContain('evt-replaced-during-ad');
+  });
+
+  test('adState playing is marked', () => {
+    feed({ type: 'onAdStateChange', state: 'playing' });
+    expect(markers()).toEqual(['evt-ad-state-playing']);
   });
 });
 

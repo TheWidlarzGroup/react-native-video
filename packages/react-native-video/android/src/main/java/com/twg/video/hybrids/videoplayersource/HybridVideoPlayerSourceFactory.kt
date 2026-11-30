@@ -48,6 +48,7 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec() {
       cropStart = null,
       cropEnd = null,
       initializeOnCreation = true,
+      ads = null,
       shouldCache = null,
       minLoadRetryCount = null,
       disableDisconnectError = null,

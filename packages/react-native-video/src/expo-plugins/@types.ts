@@ -28,6 +28,16 @@ export type ConfigProps = {
   enableAndroidPlaybackService?: boolean;
 
   /**
+   * Link Google IMA for client-side ads (`VideoConfig.ads`) on both platforms: sets
+   * `$RNVideoUseGoogleIMA` in the iOS Podfile, and `RNVideo_useExoplayerIma` plus the core
+   * library desugaring the IMA SDK requires on Android. Without it every ad API is present
+   * but inert. Linking IMA on Android adds the `AD_ID` permission (through
+   * `play-services-ads-identifier`). `false` unlinks it again on the next prebuild.
+   * @default false
+   */
+  enableAds?: boolean;
+
+  /**
    * Android extensions for ExoPlayer - you can choose which extensions to include in order to reduce the size of the app.
    * @default { useExoplayerDash: true, useExoplayerHls: true }
    */

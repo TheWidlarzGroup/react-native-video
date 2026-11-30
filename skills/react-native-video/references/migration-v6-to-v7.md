@@ -21,7 +21,7 @@ Stop and tell the user (no code changes) if any of these is true. v6 is still ma
 | React Native | `react-native` in `package.json` | below **0.84** (upgrade React Native first) |
 | Architecture | `newArchEnabled=false`, `RCT_NEW_ARCH_ENABLED=0` | the app needs the Old Architecture |
 | Platform minimums | iOS target, `minSdkVersion`, Xcode | below iOS 15.1 / API 24 / Xcode 16.4 |
-| Ads | `grep -rnE -e adTagUrl -e adLanguage -e onReceiveAdEvent -e '\bad: *\{' -e GoogleIMA -e useExoplayerIMA -e enableADSExtension --exclude-dir=node_modules --exclude-dir=Pods .` | any hit (v7 has no ads) |
+| Ads | `grep -rnE -e adTagUrl -e adLanguage -e onReceiveAdEvent -e '\bad: *\{' -e GoogleIMA -e useExoplayerIMA -e enableADSExtension --exclude-dir=node_modules --exclude-dir=Pods .` | any hit (v7 has client-side ads: `ads`, see `v7/ads.md`) |
 | TV, visionOS, Windows | `react-native-tvos`, `Platform.isTV`, `focusable`, visionOS/Windows targets | any of these targets is shipped |
 | Streams v7 can't play | `rtsp://`, SmoothStreaming (`.ism`), TTML subtitles | any is used |
 | `save()`, `localSourceEncryptionKeyScheme`, `filter`, `chapters` | grep | the feature can't be dropped: ask the user |
@@ -186,8 +186,8 @@ Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `se
 | `controlsStyles` | view | `controlsStyles` | † Android. See controlsStyles. |
 | `subtitleStyle` | view | `subtitleStyle` | † Different fields. See subtitleStyle. |
 | `focusable` | - | - | TV, not in v7 yet. |
-| `adTagUrl` | - | - | Ads, not in v7 yet: stay on v6. |
-| `adLanguage` | - | - | Ads, not in v7 yet. |
+| `adTagUrl` | config | `ads` | `ads: { adTagUrl }`. Client-side IMA only, opt in per platform, see `v7/ads.md`. |
+| `adLanguage` | config | `ads` | `ads.language`. |
 | `contentStartTime` | - | - | Removed. It chose the DASH period whose tracks were listed. |
 | `chapters` | - | - | Removed (tvOS only in v6). |
 | `currentPlaybackTime` | - | - | Not in v7 yet. |
@@ -248,7 +248,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `minLoadRetryCount` | config | `minLoadRetryCount` | † Android. |
 | `textTracksAllowChunklessPreparation` | config | `textTracksAllowChunklessPreparation` | † Android. |
 | `cmcd` | config | `cmcd` | † Android. See cmcd. |
-| `ad` | - | - | Ads, not in v7 yet: stay on v6. |
+| `ad` | config | `ads` | `adTagUrl`, `language` and `ppid`, see `v7/ads.md`. |
 | `contentStartTime` | - | - | Removed. |
 | `isNetwork` | - | - | Remove it. |
 | `isAsset` | - | - | Remove it. |
@@ -354,7 +354,7 @@ The last column is the v6 payload → the v7 payload.
 | `onAspectRatio` | player event | `onLoad` | `{ width, height }` → `width` and `height` of `onLoad`. Not emitted again when the size changes mid-stream. |
 | `onControlsVisibilityChange` | - | - | `{ isVisible }`. `onControlsVisibleChange` is in the types but is never emitted. |
 | `onRestoreUserInterfaceForPictureInPictureStop` | - | - | Remove it, v7 restores the interface natively. |
-| `onReceiveAdEvent` | - | - | `{ event, data }`. Ads, not in v7 yet. |
+| `onReceiveAdEvent` | player event | `onAdEvent` | One `AdEvent` (`{ type, data }`) for all ad events, and one `onAd*` event each. See `v7/ads.md`. |
 
 ## Ref methods
 
@@ -440,7 +440,9 @@ v7 has no enums: use the string. "Infer" means: remove the import, `useEvent` ty
 | `Orientation` | - | - | `'landscape'`, `'portrait'`, … in `onLoad`'s `orientation`. |
 | `VideoDecoderProperties` | - | - | Not in v7 yet. |
 | `Chapters` `FilterType` `DebugConfig` `VideoSaveData` `EnumValues` `ISO639_1` | - | - | Removed with their features; `language` is a `string`. |
-| `AdConfig` `AdConfigCSAI` `AdConfigDAI` `AdConfigDAILive` `AdConfigDAIVod` `AdEvent` `DaiFormat` `DaiStreamType` `OnReceiveAdEventData` | - | - | Ads, not in v7 yet. |
+| `AdConfig` `AdConfigCSAI` | export | `VideoAdsConfig` | Client-side ads only. |
+| `AdEvent` | export | `AdEvent` | The same name, a different union: `{ type, data }`. |
+| `AdConfigDAI` `AdConfigDAILive` `AdConfigDAIVod` `DaiFormat` `DaiStreamType` `OnReceiveAdEventData` | - | - | Server-side insertion (DAI) is not in v7. Infer the payloads from `AdEvent`. |
 
 ## Build configuration
 
@@ -453,10 +455,10 @@ Options of the Expo config plugin:
 | `enableBackgroundAudio` | plugin | `enableBackgroundAudio` | |
 | `androidExtensions` | plugin | `androidExtensions` | Only `useExoplayerDash` and `useExoplayerHls`. |
 | `reactNativeTestApp` | plugin | `reactNativeTestApp` | |
-| `enableADSExtension` | - | - | Ads, not in v7 yet. |
+| `enableADSExtension` | plugin | `enableAds` | Links Google IMA on both platforms. |
 | `enableCacheExtension` | - | - | Not needed for `shouldCache` †. |
 
-Without Expo, remove the Podfile flags `$RNVideoUseGoogleIMA` and `$RNVideoUseVideoCaching` and the Gradle flags `useExoplayerIMA`, `useExoplayerRtsp` and `useExoplayerSmoothStreaming`. DASH and HLS on Android are `RNVideo_useExoplayerDash` and `RNVideo_useExoplayerHls` in `gradle.properties`.
+Without Expo, remove the Podfile flag `$RNVideoUseVideoCaching` and the Gradle flags `useExoplayerRtsp` and `useExoplayerSmoothStreaming`. Ads keep a flag in v7: `$RNVideoUseGoogleIMA` in the Podfile and `RNVideo_useExoplayerIma` (not `useExoplayerIMA`) in `gradle.properties`. DASH and HLS on Android are `RNVideo_useExoplayerDash` and `RNVideo_useExoplayerHls` in `gradle.properties`.
 
 ## More detail
 
