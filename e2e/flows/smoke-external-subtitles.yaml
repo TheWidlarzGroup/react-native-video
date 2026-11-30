@@ -75,6 +75,13 @@ tags: [smoke]
           text: "More Controls"
       - tapOn:
           text: "Subtitles.*"
+      - runFlow:
+          when:
+            visible:
+              text: "Language.*"      # iOS 27 lists the tracks one level deeper
+          commands:
+            - tapOn:
+                text: "Language.*"
       - assertVisible:
           text: "English"
       - tapOn:
