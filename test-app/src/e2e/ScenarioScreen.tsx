@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Button,
   Platform,
   StyleSheet,
@@ -10,11 +11,16 @@ import {
 // v7 API only — never <Video>, never v6 props (see e2e/CONTEXT.md)
 import {
   AirPlayButton,
+  clearVideoCacheAsync,
+  getVideoCacheSizeAsync,
+  removeFromVideoCacheAsync,
+  setVideoCacheSizeAsync,
   useVideoPlayer,
   VideoPlayer as VideoPlayerClass,
   VideoView,
   type ControlsStyles,
   type ResizeMode,
+  type VideoConfig,
   type VideoPlayer,
   type VideoTrack,
   type VideoViewRef,
@@ -22,8 +28,10 @@ import {
 import {
   cueInterval,
   eventLog,
+  type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
+  SETTINGS_FOR_REPLACE,
   STATUS_SETTLE_MS,
   PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
@@ -31,11 +39,16 @@ import {
   SUBTITLE_PROBE_SECONDS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
-import type { ScenarioName } from './deepLink';
+import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
+  BACKGROUND_HOLD_ID,
+  CACHE_FREE_SOURCE,
+  CACHE_NEWER_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
+  HEADER_TOKEN,
+  HELD_REPLACEMENT_SOURCE,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
@@ -52,7 +65,7 @@ import {
  */
 function replaceSource(
   player: VideoPlayer,
-  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache'
+  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held'
 ) {
   const report = (phase: 'requested' | 'resolved' | 'rejected') =>
     eventLog.handle({ type: 'replaceSource', phase, source: target });
@@ -65,7 +78,9 @@ function replaceSource(
           ? AUDIO_REPLACEMENT_SOURCE
           : target === 'cache'
             ? SCENARIO_SOURCES['mp4-cache']
-            : scenarioSource(target)
+            : target === 'held'
+              ? HELD_REPLACEMENT_SOURCE
+              : scenarioSource(target)
     )
     .then(
       () => {
@@ -190,9 +205,24 @@ function reportExternalScreen(player: VideoPlayer, phase: 'default' | 'read') {
 function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   eventLog.handle({ type: 'initialStatus', status: player.status });
 
+  if (LOOPING_SCENARIOS.includes(scenario)) {
+    player.loop = true;
+  }
+
   // Set before the load, as an app does in the setup callback of useVideoPlayer.
   if (scenario === 'mp4-progress-1s') {
+    // iOS used to crash on 1 ms and below, and on one too long for its clock.
+    player.progressUpdateInterval = 1;
+    player.progressUpdateInterval = Number.MIN_VALUE;
+    player.progressUpdateInterval = Number.MAX_VALUE;
     player.progressUpdateInterval = 1000;
+  }
+
+  if (scenario === 'mp4-buffer-config') {
+    eventLog.handle({
+      type: 'bufferConfigs',
+      failures: bufferConfigFailures(),
+    });
   }
 
   // Set before initialize(), as an app does in the useVideoPlayer setup callback.
@@ -279,11 +309,18 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-cache-manage') {
+    runCacheManagement(player, eventLog.forSession());
+  }
+
   if (
     scenario === 'hls-subs-offset' ||
     scenario === 'hls-zero-subs-offset' ||
     scenario === 'hls-subs-huge-time'
   ) {
+    // Bound to this scenario: the probe below comes from a timer, and with the three scenarios in
+    // one launch (smoke-hls-subs.yaml) it could otherwise land in the next one's log.
+    const handle = eventLog.forSession();
     // Turn the external track on once the source is loaded, as an app does from its menu, and
     // log each cue with the position at which it arrived. After the first cue, pause at
     // SUBTITLE_PROBE_SECONDS: the cue left on screen there depends only on how the file is
@@ -325,7 +362,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
       // own, so that choosing the track again does not hide it: on iOS it can happen when
       // playback starts and on a pause and seek. Where the cues are placed, which is what this
       // scenario checks, can only be seen with the track on.
-      eventLog.handle({ type: 'subtitleSelectionLost' });
+      handle({ type: 'subtitleSelectionLost' });
       if (probing || restored) return;
       restored = true;
       setTimeout(() => {
@@ -339,7 +376,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
       }, SUBTITLE_RESELECT_MS);
     });
     player.addEventListener('onTextTrackDataChanged', (texts) => {
-      eventLog.handle({
+      handle({
         type: 'subtitleText',
         texts,
         currentTime: player.currentTime,
@@ -351,7 +388,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         if (isCue) {
           settling = setTimeout(() => {
             probed = true;
-            eventLog.handle({
+            handle({
               type: 'subtitleProbe',
               texts,
               currentTime: player.currentTime,
@@ -425,7 +462,15 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-media-session') {
+    // Looping, so the flow has all the time it needs between two media keys.
+    player.loop = true;
+    player.addEventListener('onLoad', () => {
+      player.showNotificationControls = true;
+    });
+  }
   if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
+  if (scenario === 'mp4-non-finite') runNonFiniteWrites(player);
   if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
   if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
   if (
@@ -529,6 +574,76 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-required') {
+    player.addEventListener('onLoad', () => {
+      player.source.getAssetInformationAsync().then(
+        ({ width, height, duration, fileSize }) =>
+          eventLog.handle({
+            type: 'assetInformation',
+            width,
+            height,
+            duration,
+            fileSize,
+          }),
+        (error) => eventLog.log(`info failed: ${String(error)}`)
+      );
+    });
+  }
+
+  if (scenario === 'mp4-background-loading') {
+    // play() while the load is held; the hold ends when the app goes to the background, so the
+    // load always ends there. Soon after that: Android 15 cuts the network of such an app.
+    let left = false;
+    let loadedAt: number | undefined;
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && !left) {
+        left = true;
+        fetch(`${FIXTURE_BASE}/__release?holdId=${BACKGROUND_HOLD_ID}`).catch(
+          () => eventLog.log('release failed')
+        );
+      }
+      if (state === 'active' && left) {
+        appState.remove();
+        // Reported on return, and only after a stay that was long enough to see the video move.
+        if (loadedAt !== undefined && Date.now() - loadedAt >= BACKGROUND_MS) {
+          eventLog.handle({ type: 'loadInBackground' });
+        }
+      }
+    });
+    player.addEventListener('onLoad', () => {
+      if (AppState.currentState === 'background') loadedAt = Date.now();
+    });
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (AppState.currentState === 'background' && currentTime > 0.5) {
+        eventLog.handle({ type: 'progressInBackground', currentTime });
+      }
+    });
+    player.initialize().catch(() => {
+      // Surfaced by the onError listener.
+    });
+    player.play();
+    return;
+  }
+
+  // iOS only: there the size of an HLS source is read from its master playlist.
+  if (
+    (scenario === 'video-tracks' || scenario === 'hls-no-resolution') &&
+    Platform.OS === 'ios'
+  ) {
+    player.addEventListener('onLoad', () => {
+      player.source.getAssetInformationAsync().then(
+        ({ width, height, duration }) =>
+          eventLog.handle({
+            type: 'assetInformation',
+            width,
+            height,
+            duration,
+          }),
+        (error) => eventLog.log(`info failed: ${String(error)}`)
+      );
+    });
+  }
+
   if (scenario === 'mp4-replace-while-loading') {
     // Not awaited: the replacement has to find this load in flight (the fixture server
     // holds the clip back, see fixtures.ts). A superseded load only rejects; it is not a
@@ -558,19 +673,298 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
-  const load =
+  if (scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause') {
+    player.loop = true;
+    player.playInBackground = scenario === 'mp4-bg-play';
+  }
+
+  if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
+
+  const start = () =>
     scenario === 'mp4-preload'
       ? player.preload()
       : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
         ? player.initialize()
         : player.initialize().then(() => player.play());
-  load.catch(() => {
+
+  if (scenario === 'mp4-headers' || scenario === 'hls-headers') {
+    // The server starts counting this source's requests before the first one is sent.
+    const prefix = scenario === 'hls-headers' ? 'hls/' : 'short.mp4';
+    player.addEventListener('onEnd', () =>
+      setTimeout(() => reportHeaderStats(scenario === 'hls-headers'), 300)
+    );
+    fetch(
+      `${FIXTURE_BASE}/__header-watch?token=${HEADER_TOKEN}&prefix=${prefix}`
+    )
+      .catch((error) => eventLog.log(`header watch failed: ${String(error)}`))
+      .then(start)
+      .catch(() => {
+        // Surfaced by the onError listener.
+      });
+    return;
+  }
+
+  start().catch(() => {
     // Surfaced by the onError listener.
   });
 }
 
+function reportHeaderStats(expectSegments: boolean) {
+  fetch(`${FIXTURE_BASE}/__header-stats?token=${HEADER_TOKEN}`)
+    .then((res) => res.json())
+    .then(
+      (stats: {
+        total: number;
+        withHeader: number;
+        segments: number;
+        segmentsWithHeader: number;
+      }) => eventLog.handle({ type: 'headerStats', ...stats, expectSegments })
+    )
+    .catch((error) => eventLog.log(`header stats failed: ${String(error)}`));
+}
+
+/**
+ * mp4-settings-replace: rate, muted, volume and loop are set on the first progress of the
+ * first clip, then the source is replaced from JS. Not in onLoad: on the iOS 18.1 simulator
+ * AVPlayer's clock sometimes never starts when the rate changes a few milliseconds after
+ * playback starts (plain AVPlayer does the same), and this scenario is not about that.
+ * The settings are read once the replacement has loaded, and before anything calls play()
+ * again, so only the replacement can have changed them. Never before it has loaded: the first
+ * clip still has the settings, so an early read would pass even if the replacement drops them.
+ */
+function runSettingsReplace(player: VideoPlayer) {
+  let stage: 'first' | 'set' | 'replacing' | 'read' = 'first';
+  const read = () => {
+    if (stage !== 'replacing') return;
+    stage = 'read';
+    const { rate, muted, loop } = player;
+    // Android has no mute of its own: while muted its volume reads 0. Unmuted, it must be
+    // the volume set before the replacement, as on iOS.
+    player.muted = false;
+    eventLog.handle({
+      type: 'settingsRead',
+      rate,
+      muted,
+      volume: player.volume,
+      loop,
+    });
+    player.play();
+  };
+  player.addEventListener('onLoad', () => {
+    if (stage === 'replacing') setTimeout(read, 300);
+  });
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (stage === 'first' && currentTime > 0) {
+      stage = 'set';
+      player.rate = SETTINGS_FOR_REPLACE.rate;
+      // Volume first: on Android, setting it on a muted player unmutes the player.
+      player.volume = SETTINGS_FOR_REPLACE.volume;
+      player.muted = SETTINGS_FOR_REPLACE.muted;
+      player.loop = SETTINGS_FOR_REPLACE.loop;
+      return;
+    }
+    if (stage !== 'set' || currentTime < 1.5) return;
+    stage = 'replacing';
+    eventLog.handle({
+      type: 'replaceSource',
+      phase: 'requested',
+      source: 'hls',
+    });
+    player.replaceSourceAsync(scenarioSource('hls')).then(
+      () =>
+        eventLog.handle({
+          type: 'replaceSource',
+          phase: 'resolved',
+          source: 'hls',
+        }),
+      () =>
+        eventLog.handle({
+          type: 'replaceSource',
+          phase: 'rejected',
+          source: 'hls',
+        })
+    );
+    setTimeout(() => {
+      if (stage === 'replacing') {
+        eventLog.log(
+          'settings not read yet: the replacement has not loaded after 5 s'
+        );
+      }
+    }, 5000);
+  });
+}
+
+// How long mp4-cache-manage waits after the replacement that frees the cached file: the
+// previous source's asset (iOS) or data source (Android) goes away just after it.
+const CACHE_FREE_SETTLE_MS = 1500;
+
+/**
+ * mp4-cache-manage: the cache functions, called from JS in a fixed order with no taps. Each
+ * step starts once the clip has played to its end with shouldCache (so the whole file is on
+ * disk), and once a source without the cache has replaced it, so no player holds the file:
+ * files in use are kept by design. Steps: the size is above 0; removeFromVideoCacheAsync()
+ * removes the file; after another play clearVideoCacheAsync() empties the cache; then the
+ * clip plays again and a second cached file after it, and a limit of three quarters of the
+ * size trims the older file and keeps the newer one. Every result goes to the log as a
+ * 'cache' event, and eventLog derives the markers.
+ */
+function runCacheManagement(
+  player: VideoPlayer,
+  handle: (event: PlayerEvent) => void
+) {
+  const cached = SCENARIO_SOURCES['mp4-cache-manage'];
+  let onEnd: (() => void) | null = null;
+  player.addEventListener('onEnd', () => onEnd?.());
+  const ended = () =>
+    new Promise<void>((resolve) => {
+      onEnd = () => {
+        onEnd = null;
+        resolve();
+      };
+    });
+  const playAgain = async (source = cached) => {
+    const end = ended();
+    await player.replaceSourceAsync(source);
+    player.play();
+    await end;
+  };
+  const free = async () => {
+    await player.replaceSourceAsync(CACHE_FREE_SOURCE);
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, CACHE_FREE_SETTLE_MS)
+    );
+  };
+
+  (async () => {
+    await ended();
+    handle({
+      type: 'cache',
+      step: 'filled',
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await free();
+    const removed = await removeFromVideoCacheAsync(cached);
+    handle({
+      type: 'cache',
+      step: 'removed',
+      removed,
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await playAgain();
+    await free();
+    await clearVideoCacheAsync();
+    handle({
+      type: 'cache',
+      step: 'cleared',
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await playAgain();
+    await playAgain(CACHE_NEWER_SOURCE);
+    await free();
+    // Two files of the same size: three quarters of both fits the newer one only.
+    const sizeBefore = await getVideoCacheSizeAsync();
+    const bytes = Math.floor((sizeBefore * 3) / 4);
+    await setVideoCacheSizeAsync(bytes);
+    const size = await getVideoCacheSizeAsync();
+    // Read after the size: removing changes it. false = the trim already removed it.
+    const olderLeft = await removeFromVideoCacheAsync(cached);
+    handle({
+      type: 'cache',
+      step: 'limited',
+      sizeBefore,
+      bytes,
+      size,
+      olderLeft,
+    });
+  })().catch((error) =>
+    handle({ type: 'cacheFailed', message: String(error) })
+  );
+}
+
+// mp4-required: a require()d asset is a resource of the app on Android, as in a release build,
+// because the bundle is embedded; its uri is then the name of that resource.
+const REQUIRED_SOURCE: VideoConfig = {
+  uri: require('../../../e2e/fixtures/media/short.mp4'),
+  initializeOnCreation: false,
+};
+
+// mp4-background-loading: how long the app has to stay away after the load ended there.
+const BACKGROUND_MS = 2000;
+
+type BufferConfig = NonNullable<VideoConfig['bufferConfig']>;
+
+// mp4-buffer-config: each on a player of its own, created and released at once.
+const PARTIAL_BUFFER_CONFIGS: BufferConfig[] = [
+  { maxBufferMs: 3000 },
+  { minBufferMs: 1500 },
+  { bufferForPlaybackAfterRebufferMs: 6000 },
+  { minBufferMs: NaN, backBufferDurationMs: -1 },
+  { minBufferMs: 15000, bufferingStrategy: 'dependingOnMemory' },
+];
+
+function bufferConfigFailures(): string[] {
+  const failures: string[] = [];
+  const create = (bufferConfig: BufferConfig) =>
+    new VideoPlayerClass({
+      ...SCENARIO_SOURCES.mp4,
+      initializeOnCreation: true,
+      bufferConfig,
+    }).release();
+  for (const config of PARTIAL_BUFFER_CONFIGS) {
+    try {
+      create(config);
+    } catch (error) {
+      failures.push(`${JSON.stringify(config)} threw ${String(error)}`);
+    }
+  }
+  try {
+    create({ minBufferMs: 20000, maxBufferMs: 10000 });
+    failures.push('a minimum over the maximum was taken');
+  } catch (error) {
+    const { code } = error as { code?: string };
+    if (code !== 'player/invalid-buffer-config') failures.push(String(error));
+  }
+  return failures;
+}
+
 const SEEK_STEP_MS = 1200;
+
+/**
+ * mp4-non-finite: once the clip has played past 2 s, NaN goes to rate, volume, seekTo and
+ * seekBy. The player must ignore all four (Android used to crash on the rate, iOS moved to
+ * 0 on the seek): 1 s later it is further on, at rate 1 and volume 1.
+ */
+function runNonFiniteWrites(player: VideoPlayer) {
+  let done = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (done || currentTime <= 2) return;
+    done = true;
+    const before = player.currentTime;
+    player.rate = NaN;
+    player.volume = NaN;
+    player.seekTo(NaN);
+    player.seekBy(NaN);
+    setTimeout(
+      () =>
+        eventLog.handle({
+          type: 'nonFiniteCheck',
+          before,
+          after: player.currentTime,
+          rate: player.rate,
+          volume: player.volume,
+        }),
+      1000
+    );
+  });
+}
 const SEEK_READ_AFTER_MS = 700;
+// A seek made before onLoad reports once it is done, which a slow machine can take longer
+// than SEEK_READ_AFTER_MS after onLoad. A missing onSeek still fails, after this long.
+const SEEK_EVENT_TIMEOUT_MS = 10_000;
+const SEEK_EVENT_POLL_MS = 100;
 
 /**
  * mp4-seek-events: once the clip has loaded and played a second, it is paused and sought
@@ -629,7 +1023,12 @@ function runSeekBeforeLoad(player: VideoPlayer) {
   player.addEventListener('onLoad', () => {
     if (checked) return;
     checked = true;
-    setTimeout(() => {
+    const giveUpAt = Date.now() + SEEK_EVENT_TIMEOUT_MS;
+    const check = () => {
+      if (lastSeek === null && Date.now() < giveUpAt) {
+        setTimeout(check, SEEK_EVENT_POLL_MS);
+        return;
+      }
       player.pause();
       eventLog.handle({
         type: 'seekCheck',
@@ -639,7 +1038,8 @@ function runSeekBeforeLoad(player: VideoPlayer) {
         expected: player.duration,
       });
       eventLog.handle({ type: 'seekChecksDone' });
-    }, SEEK_READ_AFTER_MS);
+    };
+    setTimeout(check, SEEK_READ_AFTER_MS);
   });
 }
 
@@ -975,6 +1375,86 @@ function useReleaseAndReuse(enabled: boolean, first: VideoPlayer): VideoPlayer {
   return second ?? first;
 }
 
+const REMOUNT_AFTER_MS = 1500;
+
+/**
+ * mp4-two-views and mp4-view-remount: a VideoView taken off the screen while its player
+ * plays. mp4-two-views shows the player in two views and unmounts the second once progress
+ * passes PROGRESS_MARKER_SECONDS; the player must keep playing in the first. mp4-view-remount
+ * unmounts the only view at the same moment and mounts it again REMOUNT_AFTER_MS later; the
+ * player must carry on from where it was, without loading again. Both from JS: no taps.
+ */
+function useViewSteps(scenario: ScenarioName, player: VideoPlayer) {
+  const [mainMounted, setMainMounted] = useState(true);
+  const [secondMounted, setSecondMounted] = useState(
+    scenario === 'mp4-two-views'
+  );
+  useEffect(() => {
+    if (scenario !== 'mp4-two-views' && scenario !== 'mp4-view-remount') return;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onProgress', ({ currentTime }) => {
+      if (done || currentTime <= PROGRESS_MARKER_SECONDS) return;
+      done = true;
+      eventLog.handle({ type: 'view', phase: 'unmounted', currentTime });
+      if (scenario === 'mp4-two-views') {
+        setSecondMounted(false);
+        return;
+      }
+      setMainMounted(false);
+      timer = setTimeout(() => {
+        setMainMounted(true);
+        eventLog.handle({
+          type: 'view',
+          phase: 'remounted',
+          currentTime: player.currentTime,
+        });
+      }, REMOUNT_AFTER_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [scenario, player]);
+  return { mainMounted, secondMounted };
+}
+
+/** mp4-bg-*: the player's position and state each time the app leaves or comes back. */
+function useAppStateLog(enabled: boolean, player: VideoPlayer) {
+  useEffect(() => {
+    if (!enabled) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'inactive' && next !== 'background' && next !== 'active') {
+        return;
+      }
+      eventLog.handle({
+        type: 'appState',
+        state: next,
+        at: Date.now(),
+        currentTime: player.currentTime,
+        isPlaying: player.isPlaying,
+      });
+    });
+    const playback = player.addEventListener(
+      'onPlaybackStateChange',
+      ({ isPlaying }) =>
+        eventLog.handle({
+          type: 'backgroundPlayback',
+          isPlaying,
+          at: Date.now(),
+        })
+    );
+    return () => {
+      sub.remove();
+      try {
+        playback.remove();
+      } catch {
+        // The player was released first (the screen is going away): nothing to remove.
+      }
+    };
+  }, [enabled, player]);
+}
+
 type Control = {
   id: string;
   title: string;
@@ -1111,6 +1591,13 @@ const CONTROLS: Control[] = [
     press: (p) => replaceSource(p, 'hls'),
   },
   {
+    // mp4-media-session: the new source is held back, so a stop finds it loading.
+    id: 'btn-replace-held',
+    title: 'replace held',
+    when: (scenario) => scenario === 'mp4-media-session',
+    press: (p) => replaceSource(p, 'held'),
+  },
+  {
     // mp4-external-screen: read the property back, after a source change.
     id: 'btn-external-screen-check',
     title: 'external screen',
@@ -1201,7 +1688,8 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
     }
     handle({
       type: 'onTrackChange',
-      id: track?.id ?? null,
+      // null is what "off" must be (#5382): undefined would pass for it with `?? null`.
+      id: track === undefined ? 'undefined' : (track?.id ?? null),
       language: track?.language ?? null,
       selectedId,
     });
@@ -1312,7 +1800,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
   const lateView = scenario === 'error-404-loader-late';
   const [viewMounted, setViewMounted] = useState(!lateView);
-  const player = useVideoPlayer(scenarioSource(scenario), (p) => {
+  const source =
+    scenario === 'mp4-required' ? REQUIRED_SOURCE : scenarioSource(scenario);
+  const player = useVideoPlayer(source, (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
     logPlayerEvents(p, scenario);
@@ -1333,6 +1823,11 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
   const shownPlayer = useReleaseAndReuse(
     scenario === 'mp4-release-reuse',
+    player
+  );
+  const { mainMounted, secondMounted } = useViewSteps(scenario, player);
+  useAppStateLog(
+    scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause',
     player
   );
 
@@ -1366,7 +1861,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      {viewShown ? (
+      {viewShown && mainMounted ? (
         <VideoView
           ref={viewRef}
           player={shownPlayer}
@@ -1396,6 +1891,13 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
       ) : (
         <View style={styles.video} />
       )}
+      {secondMounted ? (
+        <VideoView
+          player={player}
+          style={styles.secondVideo}
+          resizeMode="contain"
+        />
+      ) : null}
       <View style={styles.controls}>
         {CONTROLS.filter(
           ({ when }) => when === undefined || when(scenario)
@@ -1421,6 +1923,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   video: { width: '100%', aspectRatio: 16 / 9 },
+  secondVideo: { width: 160, height: 90 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   loader: {
     flex: 1,

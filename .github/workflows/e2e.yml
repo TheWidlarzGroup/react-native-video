@@ -9,6 +9,8 @@ name: e2e
 # skipped caller would report as "ios", and the required "ios / maestro" would stay Pending.
 on:
   pull_request:
+    # The default three, plus the moment a draft becomes ready: the iOS leg starts then.
+    types: [opened, synchronize, reopened, ready_for_review]
   # Also on the default branch: a cache entry is only restorable by other branches
   # when it was written on the default branch, so this is what keeps every new pull
   # request warm (and doubles as a post-merge check).
@@ -85,7 +87,13 @@ jobs:
   ios:
     needs: changes
     # Not skipped when `changes` fails: no answer means the leg runs.
-    if: ${{ !cancelled() }}
+    #
+    # A draft takes no Mac (dispatch the workflow on its branch to run the leg early). Here
+    # the caller is what is skipped, so "ios / maestro" is not reported at all: skipped under
+    # its own name it would be a Success on the draft's last commit, and once it is required,
+    # a merge right after "Ready for review" would get through on it before the new run has
+    # its job. A draft cannot be merged, so a check that is missing holds nothing up.
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     uses: ./.github/workflows/_e2e-ios.yml
     with:
       enabled: ${{ needs.changes.outputs.ios != 'false' }}

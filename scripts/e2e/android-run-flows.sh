@@ -32,6 +32,8 @@ adb logcat > logcat.txt &
 logcat_pid=$!
 
 failed=0
+# Flows with nothing to check on Android stay out of a coverage run (see _e2e-ios.yml).
+case "${TAGS:-}" in *--exclude-tags=*) TAGS="$TAGS --exclude-tags=ios-only" ;; esac
 # shellcheck disable=SC2086 # $TAGS is a list of flags and must word-split
 maestro test -e APP_ID="$APP_ID" ${TAGS:-} --format junit --output e2e-report.xml \
   --debug-output "$PWD/maestro-debug" --flatten-debug-output e2e/flows/ || failed=1

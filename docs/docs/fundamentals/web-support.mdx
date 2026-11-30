@@ -81,7 +81,7 @@ Web support uses the same API as native - `useVideoPlayer` for creating a player
 | Media Session | ✅ | Lock screen controls |
 | Preload | ✅ | Full support |
 | Events | ✅ | Core playback events (play/pause, buffering, errors). Some native-only events are not available on web. |
-| HLS streaming | ✅ | Via video.js engine |
+| HLS streaming | ⚠️ | Where the browser plays HLS itself: Safari and recent Chrome versions |
 | Audio tracks | ⚠️ | Safari only (experimental in other browsers) |
 | Video tracks | ⚠️ | Safari only (experimental in other browsers) |
 | DRM | ❌ | Not yet available |
@@ -104,7 +104,11 @@ Prefer the player's own API for playback state: changes made on the element bypa
 
 ## Known limitations
 
-- `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput` are no-ops on web
+- `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput`, `disableAudioSessionManagement` and `initialize()` are no-ops on web
+- These fields of the source are ignored on web: `headers`, `bufferConfig`, `cropStart`, `cropEnd`, `shouldCache` and the [loading options](../player/video-player.md#loading-options)
+- `initializeOnCreation: false` does not delay loading on web
+- These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`
+- `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
 - [`AirPlayButton`](../video-view/airplay-button.md) renders nothing on web
 - Video sources must be URLs (strings) - `require('./video.mp4')` is not supported on web
 - DRM and Ads are not yet supported
