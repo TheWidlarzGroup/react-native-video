@@ -56,7 +56,7 @@ export const resolveUrl = (reference: string, base: string): string => {
 };
 
 const TIMING =
-  /^(?:(\d{2,}):)?([0-5]\d):([0-5]\d)\.(\d{3})[ \t]+-->[ \t]+(?:(\d{2,}):)?([0-5]\d):([0-5]\d)\.(\d{3})(?:[ \t]|$)/;
+  /^(?:(\d+):)?([0-5]\d):([0-5]\d)\.(\d{3})[ \t]*-->[ \t]*(?:(\d+):)?([0-5]\d):([0-5]\d)\.(\d{3})(?:[ \t]|$)/;
 
 const seconds = (parts: (string | undefined)[]): number =>
   Number(parts[0] ?? 0) * 3600 +

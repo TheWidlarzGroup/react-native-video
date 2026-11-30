@@ -92,7 +92,8 @@ export const MARKER_IDS = [
   'evt-thumbnail-track-vtt', // ...a WebVTT storyboard
   'evt-thumbnail-track-hls', // ...the image playlist of the HLS source
   'evt-thumbnail-track-none', // null for a playlist without images
-  'evt-thumbnail-track-failed', // a call rejected
+  'evt-thumbnail-track-aborted', // a call rejected with AbortError after its signal was aborted
+  'evt-thumbnail-track-failed', // a call rejected, or resolved after the abort
   'evt-thumbnail-track-image', // the image of a tile loaded in an <Image>
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
@@ -306,6 +307,7 @@ export type PlayerEvent =
       from: 'vtt' | 'hls' | 'no-images';
       tiles: readonly ThumbnailTile[] | null;
     }
+  | { type: 'thumbnailTrackAborted' }
   | { type: 'thumbnailTrackFailed'; message: string }
   | { type: 'thumbnailTrackImage' }
   // VideoView's onFullscreenChange (a view event, not a player event).
@@ -1381,6 +1383,11 @@ function apply(event: PlayerEvent) {
       append(`thumbnail track ${from}: ${tiles?.length ?? 'null'}`);
       return;
     }
+
+    case 'thumbnailTrackAborted':
+      mark('evt-thumbnail-track-aborted');
+      append('thumbnail track aborted');
+      return;
 
     case 'thumbnailTrackFailed':
       mark('evt-thumbnail-track-failed');

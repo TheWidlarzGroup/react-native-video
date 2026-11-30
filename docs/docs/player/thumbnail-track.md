@@ -8,7 +8,7 @@ keywords: [video thumbnails, storyboard, WebVTT, trick play, seek preview, scrub
 
 # Thumbnail Track
 
-Many video services prepare preview images together with the video: a **WebVTT storyboard** (a `.vtt` file that points into a sprite image) or an **image playlist** inside an HLS manifest (`EXT-X-IMAGE-STREAM-INF`). `loadThumbnailTrackAsync()` reads either one and tells you which image belongs to which part of the video. It does not decode the video and does not need a player, so it works the same on iOS, Android and web.
+Many video services prepare preview images together with the video: a **WebVTT storyboard** (a `.vtt` file that points into a sprite image) or an **image playlist** inside an HLS manifest (`EXT-X-IMAGE-STREAM-INF`). `loadThumbnailTrackAsync()` reads either one and tells you which image belongs to which part of the video. It does not decode the video and does not need a player, so it works on iOS, Android and web (on web, [CORS](#limits) applies).
 
 ## Quick start
 
@@ -20,23 +20,24 @@ export function useThumbnailTrack(uri: string) {
   const [tiles, setTiles] = useState<ThumbnailTile[] | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     setTiles(null);
-    loadThumbnailTrackAsync({ uri })
+    loadThumbnailTrackAsync({ uri, signal })
       .then((track) => {
-        if (!cancelled) setTiles(track);
+        if (!signal.aborted) setTiles(track);
       })
-      .catch((error) => console.warn('No preview images:', error));
-    return () => {
-      cancelled = true;
-    };
+      .catch((error) => {
+        if (!signal.aborted) console.warn('No preview images:', error);
+      });
+    return () => controller.abort();
   }, [uri]);
 
   return tiles;
 }
 ```
 
-For HLS, pass the `uri` you give to the player. For a storyboard, pass the URL of the `.vtt` file.
+For HLS, pass the `uri` you give to the player. For a storyboard, pass the URL of the `.vtt` file. Do not pass a video file such as an MP4: it would be downloaded whole before it is rejected.
 
 ## Showing a tile
 
@@ -89,10 +90,11 @@ export function Preview({ tiles, time }: { tiles: ThumbnailTile[]; time: number 
 |--------|------|-------------|
 | `uri` | `string` | A WebVTT storyboard, an HLS multivariant playlist or an HLS image playlist. |
 | `headers` | `Record<string, string>` | Optional request headers. An image playlist on another host than `uri` is requested without them. |
+| `signal` | `AbortSignal` | Optional. Aborting it stops the requests, and the promise rejects. |
 
-Resolves to the tiles in order of time, or to `null` when an HLS playlist has no images or is live. Rejects when a file does not load, or is neither WebVTT nor HLS.
+Resolves to the tiles in order of time. For HLS it resolves to `null` when the playlist has no images that can be shown, or is live; a WebVTT file without such images gives an empty list. Rejects with a plain `Error` (not a `VideoRuntimeError`) when a file does not load, or is neither WebVTT nor HLS.
 
-Only the text files are loaded. The images are loaded by whatever shows them, so images that need headers need them there too, for example in `source={{ uri, headers }}`.
+Only the text files are loaded. The images are loaded by whatever shows them, so images that need headers need them there too, for example in `source={{ uri, headers }}` and, in `Preview` above, `Image.getSizeWithHeaders` (iOS and Android). Relative image URLs do not get the query string of the file, so a signed URL has to be written into it.
 
 ### `findThumbnailTile(tiles, time): ThumbnailTile | undefined`
 
@@ -108,7 +110,8 @@ The tile for a position in **seconds**, or `undefined` when none covers it.
 
 ## Limits
 
-- **HLS**: finished videos (VOD) only, and the first image playlist of the manifest. Encrypted images, byte ranges, gaps and playlist variables (`EXT-X-DEFINE`) are left out.
+- **HLS**: finished videos (VOD) only, and the first image playlist of the manifest. Encrypted images, byte ranges, gaps, playlist variables (`EXT-X-DEFINE`) and sprites of more than 10,000 tiles are left out. I-frame playlists (`EXT-X-I-FRAME-STREAM-INF`) are video, not images, and are not read.
 - **WebVTT**: one image URL per cue, with an optional `#xywh=x,y,width,height` in pixels. Percentages are left out.
 - **DASH** image adaptation sets are not read. Use a WebVTT storyboard next to the manifest.
-- Times count from the start of the file. With [`cropStart`](./video-player.md) add it (in seconds) to the player's position before looking up a tile.
+- **Web**: the files are read with `fetch`, so another host has to allow it with CORS headers, also when the video itself plays without them. With `headers` it has to answer the preflight request too.
+- Times count from the start of the file. With [`cropStart`](./video-player.md), which is in milliseconds, add `cropStart / 1000` to the player's position before looking up a tile.

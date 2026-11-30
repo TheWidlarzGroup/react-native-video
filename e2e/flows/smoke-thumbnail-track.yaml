@@ -1,6 +1,6 @@
 # loadThumbnailTrackAsync(): the same four tiles (one sprite of 2x2) from a WebVTT storyboard
-# and from the image playlist of an HLS source, null from a playlist without images, and the
-# sprite loaded in an <Image>. The source also has to play with its
+# and from the image playlist of an HLS source, null from a playlist without images, a
+# rejection after its signal is aborted, and the sprite loaded in an <Image>. The source also has to play with its
 # EXT-X-IMAGE-STREAM-INF, which the players do not use.
 appId: ${APP_ID}
 tags: [smoke]
@@ -16,8 +16,10 @@ tags: [smoke]
     timeout: 40000            # HLS first load is the slowest start in the suite
 - extendedWaitUntil:
     visible:
-      id: "evt-thumbnail-track-none"
+      id: "evt-thumbnail-track-aborted"
     timeout: 45000
+- assertVisible:
+    id: "evt-thumbnail-track-none"
 - assertVisible:
     id: "evt-thumbnail-track-vtt"
 - assertVisible:

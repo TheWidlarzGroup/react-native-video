@@ -144,6 +144,31 @@ describe('parseImagePlaylist', () => {
   });
 });
 
+describe('a broken playlist', () => {
+  test('a sprite of more tiles than any image holds is left out', () => {
+    const sprite = (layout: string) =>
+      parse(
+        `#EXT-X-TILES:LAYOUT=${layout}\n#EXTINF:1000,\ns.jpg\n#EXTINF:1,\nb.jpg\n`,
+        '1x1'
+      );
+    expect(sprite('100x100')).toHaveLength(10001);
+    for (const layout of ['101x100', '2000x2000', '100000x100000']) {
+      expect(sprite(layout)).toEqual([
+        { start: 1000, end: 1001, uri: 'https://cdn.x/v/b.jpg' },
+      ]);
+    }
+  });
+
+  test('a long attribute list without values is read in linear time', () => {
+    const before = performance.now();
+    findImageStream(
+      `#EXTM3U\n#EXT-X-IMAGE-STREAM-INF:${'A'.repeat(200000)}\n`,
+      BASE
+    );
+    expect(performance.now() - before).toBeLessThan(1000);
+  });
+});
+
 describe('loadThumbnailTrack', () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
@@ -236,6 +261,18 @@ describe('loadThumbnailTrack', () => {
     expect(await failure('https://a/no')).toContain('404');
     expect(await failure('https://a/m')).toContain('404');
     expect(await failure('https://a/x')).toContain('WebVTT');
+  });
+
+  test('the signal goes to both requests', async () => {
+    const { signal } = new AbortController();
+    const signals: unknown[] = [];
+    globalThis.fetch = (async (uri: string, init?: RequestInit) => {
+      signals.push(init?.signal);
+      const text = uri === 'https://a/m' ? master('https://b/i') : images;
+      return { ok: true, url: '', text: async () => text };
+    }) as unknown as typeof fetch;
+    await loadThumbnailTrackAsync({ uri: 'https://a/m', signal });
+    expect(signals).toEqual([signal, signal]);
   });
 
   test('the tile size of the multivariant playlist reaches the sprite', async () => {

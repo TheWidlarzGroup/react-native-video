@@ -1276,7 +1276,10 @@ describe('thumbnail track (hls-thumbnail-track)', () => {
     expect(markers()).toContain('evt-thumbnail-track-none');
   });
 
-  test('a rejection and a loaded image are told apart', () => {
+  test('a rejection, an abort and a loaded image are told apart', () => {
+    feed({ type: 'thumbnailTrackAborted' });
+    expect(markers()).toContain('evt-thumbnail-track-aborted');
+    expect(markers()).not.toContain('evt-thumbnail-track-failed');
     feed({ type: 'thumbnailTrackImage' });
     expect(markers()).toContain('evt-thumbnail-track-image');
     expect(markers()).not.toContain('evt-thumbnail-track-failed');

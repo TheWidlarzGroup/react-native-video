@@ -51,6 +51,17 @@ describe('parseStoryboard', () => {
     ]);
   });
 
+  test('reads one-digit hours and an arrow without spaces', () => {
+    expect(
+      parse(
+        '0:00:01.000 --> 0:00:02.000\na.jpg\n\n00:02.000-->00:03.000\nb.jpg\n'
+      ).map((tile) => [tile.start, tile.end])
+    ).toEqual([
+      [1, 2],
+      [2, 3],
+    ]);
+  });
+
   test('leaves out cues it cannot show', () => {
     expect(
       parse(

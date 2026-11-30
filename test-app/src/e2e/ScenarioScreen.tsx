@@ -1783,7 +1783,8 @@ function TileImage({ tile }: { tile: ThumbnailTile }) {
 
 /**
  * hls-thumbnail-track: the same four tiles from the WebVTT storyboard and from the HLS
- * source, null from a playlist without images, and the tile of 3 s (the green one) shown.
+ * source, null from a playlist without images, an aborted call rejected, and the tile of
+ * 3 s (the green one) shown.
  */
 function ThumbnailTrack() {
   const [tile, setTile] = useState<ThumbnailTile>();
@@ -1802,6 +1803,20 @@ function ThumbnailTrack() {
         eventLog.handle({ type: 'thumbnailTrack', from, tiles });
         if (from === 'hls' && tiles) setTile(findThumbnailTile(tiles, 3));
       }
+
+      const controller = new AbortController();
+      const aborted = loadThumbnailTrackAsync({
+        uri: `${FIXTURE_BASE}/hls-thumbs/storyboard.vtt`,
+        signal: controller.signal,
+      });
+      controller.abort();
+      const outcome = await aborted.then(
+        () => 'resolved after the abort',
+        (error) => error
+      );
+      if (cancelled) return;
+      if (outcome?.name !== 'AbortError') throw outcome;
+      eventLog.handle({ type: 'thumbnailTrackAborted' });
     };
     run().catch((error) => {
       if (cancelled) return;

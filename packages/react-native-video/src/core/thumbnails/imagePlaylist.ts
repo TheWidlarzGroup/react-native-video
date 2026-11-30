@@ -3,9 +3,12 @@ import { resolveUrl, type ThumbnailTile } from './storyboard';
 // The meaning of EXT-X-TILES (one tile's RESOLUTION, LAYOUT as columns x rows, row by row,
 // for the next segment only, 1x1 without it) follows Shaka Player.
 
+// More than any real sprite holds; a broken LAYOUT must not fill the memory.
+const MAX_TILES_PER_IMAGE = 10000;
+
 const attributes = (line: string): Record<string, string> => {
   const result: Record<string, string> = {};
-  const pattern = /([A-Z\d-]+)=(?:"([^"]*)"|([^",]*))/g;
+  const pattern = /(?:^|,)\s*([A-Z\d-]+)=(?:"([^"]*)"|([^",]*))/g;
   const list = line.slice(line.indexOf(':') + 1);
   for (let m = pattern.exec(list); m; m = pattern.exec(list)) {
     result[m[1] as string] = m[2] ?? m[3] ?? '';
@@ -95,6 +98,7 @@ export const parseImagePlaylist = (
         !skip &&
         !encrypted &&
         length > 0 &&
+        count <= MAX_TILES_PER_IMAGE &&
         !line.includes('{$') &&
         (count === 1 || (count > 1 && size))
       ) {
