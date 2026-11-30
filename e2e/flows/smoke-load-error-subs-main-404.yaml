@@ -1,0 +1,36 @@
+# A load that fails before the player item exists (scenario mp4-subs-main-404: a 404 video with two external WebVTT tracks: the subtitle composition reads the video's tracks before any player item exists, so the load fails there (on iOS a plain NSError from AVFoundation)).
+# initialize() rejects, and the app must also see it as an error: exactly one onError with
+# the code, the error status, and no onLoad, as on Android.
+# Opens the mp4 scenario first: on a truly cold launch a scenario that fails before any
+# playback attempt fires no player event at all (e2e/CONTEXT.md, "Flow-design gotchas").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-subs-main-404
+- extendedWaitUntil:
+    visible:
+      id: "evt-onError"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-status-error"
+    timeout: 40000
+- assertVisible:
+    id: "evt-error-code"
+    text: "error-code:player/playback-failed"   # the NSError, as a library error
+- assertNotVisible:
+    id: "evt-onLoad"
+- assertNotVisible:
+    id: "evt-onError-repeated"

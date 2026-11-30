@@ -42,6 +42,7 @@ import {
   CACHE_NEWER_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
+  HELD_REPLACEMENT_SOURCE,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
@@ -58,7 +59,7 @@ import {
  */
 function replaceSource(
   player: VideoPlayer,
-  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache'
+  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held'
 ) {
   const report = (phase: 'requested' | 'resolved' | 'rejected') =>
     eventLog.handle({ type: 'replaceSource', phase, source: target });
@@ -71,7 +72,9 @@ function replaceSource(
           ? AUDIO_REPLACEMENT_SOURCE
           : target === 'cache'
             ? SCENARIO_SOURCES['mp4-cache']
-            : scenarioSource(target)
+            : target === 'held'
+              ? HELD_REPLACEMENT_SOURCE
+              : scenarioSource(target)
     )
     .then(
       () => {
@@ -404,6 +407,13 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-media-session') {
+    // Looping, so the flow has all the time it needs between two media keys.
+    player.loop = true;
+    player.addEventListener('onLoad', () => {
+      player.showNotificationControls = true;
+    });
+  }
   if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
   if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
   if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
@@ -640,6 +650,10 @@ function runCacheManagement(
 
 const SEEK_STEP_MS = 1200;
 const SEEK_READ_AFTER_MS = 700;
+// A seek made before onLoad reports once it is done, which a slow machine can take longer
+// than SEEK_READ_AFTER_MS after onLoad. A missing onSeek still fails, after this long.
+const SEEK_EVENT_TIMEOUT_MS = 10_000;
+const SEEK_EVENT_POLL_MS = 100;
 
 /**
  * mp4-seek-events: once the clip has loaded and played a second, it is paused and sought
@@ -698,7 +712,12 @@ function runSeekBeforeLoad(player: VideoPlayer) {
   player.addEventListener('onLoad', () => {
     if (checked) return;
     checked = true;
-    setTimeout(() => {
+    const giveUpAt = Date.now() + SEEK_EVENT_TIMEOUT_MS;
+    const check = () => {
+      if (lastSeek === null && Date.now() < giveUpAt) {
+        setTimeout(check, SEEK_EVENT_POLL_MS);
+        return;
+      }
       player.pause();
       eventLog.handle({
         type: 'seekCheck',
@@ -708,7 +727,8 @@ function runSeekBeforeLoad(player: VideoPlayer) {
         expected: player.duration,
       });
       eventLog.handle({ type: 'seekChecksDone' });
-    }, SEEK_READ_AFTER_MS);
+    };
+    setTimeout(check, SEEK_READ_AFTER_MS);
   });
 }
 
@@ -1178,6 +1198,13 @@ const CONTROLS: Control[] = [
     id: 'btn-replace-hls',
     title: 'replace hls',
     press: (p) => replaceSource(p, 'hls'),
+  },
+  {
+    // mp4-media-session: the new source is held back, so a stop finds it loading.
+    id: 'btn-replace-held',
+    title: 'replace held',
+    when: (scenario) => scenario === 'mp4-media-session',
+    press: (p) => replaceSource(p, 'held'),
   },
   {
     // mp4-external-screen: read the property back, after a source change.
