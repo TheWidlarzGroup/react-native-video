@@ -138,6 +138,7 @@ export const MARKER_IDS = [
   'evt-cache-removed', // removeFromVideoCacheAsync(source) resolved true and the size is 0
   'evt-cache-cleared', // the size is 0 after clearVideoCacheAsync()
   'evt-cache-within-limit', // the size is at most the limit after setVideoCacheSizeAsync(limit)
+  'evt-cache-newest-kept', // ...and the trim removed the older file and kept the newer one
   'evt-cache-call-failed', // one of the cache functions threw or rejected
   // Seeks from JS (mp4-seek-events), each judged on its onSeek value and the position after it:
   'evt-seek-events-ok', // every step's onSeek reported the expected time
@@ -311,6 +312,8 @@ export type PlayerEvent =
       sizeBefore: number;
       bytes: number;
       size: number;
+      // removeFromVideoCacheAsync(older file) after the trim: true if the trim left it.
+      olderLeft: boolean;
     }
   | { type: 'cacheFailed'; message: string }
   // An event of the second player the release scenario creates.
@@ -945,9 +948,13 @@ function apply(event: PlayerEvent) {
           // Only a limit below what was on disk proves the trim.
           if (event.sizeBefore > event.bytes && event.size <= event.bytes) {
             mark('evt-cache-within-limit');
+            // Only the newer file can be what is left.
+            if (event.size > 0 && !event.olderLeft) {
+              mark('evt-cache-newest-kept');
+            }
           }
           append(
-            `cache: limit ${event.bytes}, size ${event.sizeBefore} -> ${event.size}`
+            `cache: limit ${event.bytes}, size ${event.sizeBefore} -> ${event.size}, older left=${event.olderLeft}`
           );
           return;
       }

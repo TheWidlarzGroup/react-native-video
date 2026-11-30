@@ -199,6 +199,15 @@ export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
 );
 
+// mp4-cache-manage plays this second cached file after its own, so the limit step has an older
+// and a newer file on disk.
+// Set on the object fixture() returns, not on a copy: setFixturePort moves only the objects
+// fixture() handed out (and SCENARIO_SOURCES), so a copy would stay on the default port.
+export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
+  fixture(`short.mp4?token=cache-manage-newer-${CACHE_TOKEN}`),
+  { shouldCache: true }
+);
+
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
 

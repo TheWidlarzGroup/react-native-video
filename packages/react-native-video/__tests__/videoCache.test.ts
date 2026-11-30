@@ -90,3 +90,24 @@ test('a native call that throws rejects the promise, it does not throw', async (
   ]);
   expect(results.map((r) => r.status)).toEqual(Array(4).fill('rejected'));
 });
+
+test('web: a bad size rejects with the same RangeError as native, the rest does nothing', async () => {
+  // A path in a variable: the test tsconfig leaves the .web files out.
+  const webPath = '../src/core/utils/videoCache.web';
+  const web = (await import(
+    webPath
+  )) as typeof import('../src/core/utils/videoCache');
+  for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const onWeb = await web
+      .setVideoCacheSizeAsync(bad)
+      .catch((e: unknown) => e);
+    const onNative = await setVideoCacheSizeAsync(bad).catch((e: unknown) => e);
+    expect(onWeb).toBeInstanceOf(RangeError);
+    expect((onWeb as Error).message).toBe((onNative as Error).message);
+  }
+  await web.setVideoCacheSizeAsync(1000);
+  await web.clearVideoCacheAsync();
+  expect(await web.getVideoCacheSizeAsync()).toBe(0);
+  expect(await web.removeFromVideoCacheAsync('https://x/a.mp4')).toBe(false);
+  expect(videoCache.calls).toEqual([]);
+});

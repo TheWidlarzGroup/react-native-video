@@ -1180,11 +1180,19 @@ describe('cache management (mp4-cache-manage)', () => {
       { type: 'cache', step: 'filled', size: 1000 },
       { type: 'cache', step: 'removed', removed: true, size: 0 },
       { type: 'cache', step: 'cleared', size: 0 },
-      { type: 'cache', step: 'limited', sizeBefore: 1000, bytes: 500, size: 0 }
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 2000,
+        bytes: 1500,
+        size: 1000,
+        olderLeft: false,
+      }
     );
     expect(markers()).toEqual([
       'evt-cache-cleared',
       'evt-cache-filled',
+      'evt-cache-newest-kept',
       'evt-cache-removed',
       'evt-cache-within-limit',
     ]);
@@ -1202,6 +1210,7 @@ describe('cache management (mp4-cache-manage)', () => {
         sizeBefore: 1000,
         bytes: 500,
         size: 600,
+        olderLeft: false,
       }
     );
     expect(markers()).toEqual([]);
@@ -1214,8 +1223,21 @@ describe('cache management (mp4-cache-manage)', () => {
       sizeBefore: 0,
       bytes: 0,
       size: 0,
+      olderLeft: false,
     });
     expect(markers()).not.toContain('evt-cache-within-limit');
+  });
+
+  test('within the limit is not the newest kept when the older file is left or nothing is', () => {
+    const limited = {
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 2000,
+      bytes: 1500,
+    } as const;
+    feed({ ...limited, size: 1000, olderLeft: true });
+    feed({ ...limited, size: 0, olderLeft: false });
+    expect(markers()).toEqual(['evt-cache-within-limit']);
   });
 
   test('a failed call has its own marker and line', () => {

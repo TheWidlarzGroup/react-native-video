@@ -39,6 +39,7 @@ import type { ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
   CACHE_FREE_SOURCE,
+  CACHE_NEWER_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
   RETRY_TOKEN,
@@ -556,9 +557,10 @@ const CACHE_FREE_SETTLE_MS = 1500;
  * step starts once the clip has played to its end with shouldCache (so the whole file is on
  * disk), and once a source without the cache has replaced it, so no player holds the file:
  * files in use are kept by design. Steps: the size is above 0; removeFromVideoCacheAsync()
- * removes the file; after another play clearVideoCacheAsync() empties the cache; after a
- * third play a limit of half the size trims it below that limit. Every result goes to the
- * log as a 'cache' event, and eventLog derives the markers.
+ * removes the file; after another play clearVideoCacheAsync() empties the cache; then the
+ * clip plays again and a second cached file after it, and a limit of three quarters of the
+ * size trims the older file and keeps the newer one. Every result goes to the log as a
+ * 'cache' event, and eventLog derives the markers.
  */
 function runCacheManagement(
   player: VideoPlayer,
@@ -574,9 +576,9 @@ function runCacheManagement(
         resolve();
       };
     });
-  const playAgain = async () => {
+  const playAgain = async (source = cached) => {
     const end = ended();
-    await player.replaceSourceAsync(cached);
+    await player.replaceSourceAsync(source);
     player.play();
     await end;
   };
@@ -614,16 +616,22 @@ function runCacheManagement(
     });
 
     await playAgain();
+    await playAgain(CACHE_NEWER_SOURCE);
     await free();
+    // Two files of the same size: three quarters of both fits the newer one only.
     const sizeBefore = await getVideoCacheSizeAsync();
-    const bytes = Math.floor(sizeBefore / 2);
+    const bytes = Math.floor((sizeBefore * 3) / 4);
     await setVideoCacheSizeAsync(bytes);
+    const size = await getVideoCacheSizeAsync();
+    // Read after the size: removing changes it. false = the trim already removed it.
+    const olderLeft = await removeFromVideoCacheAsync(cached);
     handle({
       type: 'cache',
       step: 'limited',
       sizeBefore,
       bytes,
-      size: await getVideoCacheSizeAsync(),
+      size,
+      olderLeft,
     });
   })().catch((error) =>
     handle({ type: 'cacheFailed', message: String(error) })
