@@ -53,9 +53,10 @@ jobs:
     # cannot skip this one: no answer means the leg runs.
     if: ${{ !cancelled() && inputs.enabled }}
     runs-on: ${{ inputs.runner }}
-    # The iOS suite took 46-56 min at 38 flows on hosted runners; the flows added with it
-    # push a run past 60 min, so the limit has headroom again.
-    timeout-minutes: 90
+    # The iOS suite took 46-56 min at 38 flows on hosted runners and 63-72 min at about 63; a leg is about
+    # 18 min longer than its flows (build, warm-up, upload). On 30.11 a leg whose flows were all
+    # green was cut at 90.
+    timeout-minutes: 110
     continue-on-error: ${{ !inputs.blocking }}
     steps:
       - uses: actions/checkout@v7
@@ -240,7 +241,7 @@ jobs:
       # which is the failing screen when Maestro stopped on an assertion.
       # Only when something went wrong, like the Maestro logs and the debug output below: on a
       # green leg they are not needed, and reading the log and uploading the 350-390 MB took
-      # about two of the 90 minutes.
+      # about two minutes.
       - name: Collect device log and screenshot
         if: ${{ !success() }}
         run: |
@@ -253,7 +254,7 @@ jobs:
           fi
           mkdir -p post-mortem
           xcrun simctl io booted screenshot post-mortem/last-screen.png || true
-          xcrun simctl spawn booted log show --last 90m \
+          xcrun simctl spawn booted log show --last 110m \
             --predicate 'process CONTAINS "RNVideoE2E" OR process == "ReactTestApp"' > device.log
 
       - name: Job summary
