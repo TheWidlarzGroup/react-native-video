@@ -43,7 +43,7 @@ const source = Platform.OS === 'android'
       uri: 'https://example.com/master.m3u8',
       headers: { Authorization: 'Bearer <token>' },       // iOS: used for the default license request
       drm: {
-        type: 'fairplay',   // set explicitly on iOS
+        // type defaults to 'fairplay' on iOS
         certificateUrl: 'https://license.example.com/fps-cert',
         licenseUrl: 'https://license.example.com/fps',
       },
@@ -61,8 +61,8 @@ function Player() {
 
 | Field | Type | Platform | Notes |
 |---|---|---|---|
-| `type` | `'widevine' \| 'fairplay' \| string` | all | Android defaults to `widevine`; on iOS set `'fairplay'` explicitly. |
-| `licenseUrl` | `string` | all | License server URL (required for the default license flow on both platforms). |
+| `type` | `'widevine' \| 'fairplay' \| string` | all | Defaults to `widevine` on Android and `fairplay` on iOS. |
+| `licenseUrl` | `string` | all | License server URL (required on both platforms, also with `getLicense`). |
 | `certificateUrl` | `string` | iOS | FairPlay app certificate (**required for FairPlay**). |
 | `contentId` | `string` | iOS | Derived from the `skd://` key URL if omitted. |
 | `licenseHeaders` | `Record<string,string>` | **Android** | Headers on the license request. |
@@ -73,7 +73,7 @@ function Player() {
 
 - **DRM testing:** prefer a real device. The **iOS Simulator** has no FairPlay (returns no DRM manager) — a real iOS device is required. The **Android emulator** should generally handle Widevine DRM fine; if you hit bugs or odd behavior there, verify on a real device before assuming it's your code.
 - **Header semantics differ:** iOS uses `source.headers` for the default license request; Android uses `drm.licenseHeaders`.
-- Android automatically retries the license up to 3× and falls back to Widevine **L3** after the first failure.
+- Android retries setting up the DRM session up to 3× and falls back to Widevine **L3** after the first failure (not the license request).
 - **Offline + DRM** (persistent licenses for downloaded content) is **not** in this plugin — see the Offline SDK in `../extensions.md`.
 - **Token/license expiry:** fetch a *fresh* token inside `getLicense` (iOS) or use a short-lived `licenseUrl`/`licenseHeaders` (Android) — don't bake a static token into `headers`. If a token expires mid-playback, reload via `replaceSourceAsync`.
 
