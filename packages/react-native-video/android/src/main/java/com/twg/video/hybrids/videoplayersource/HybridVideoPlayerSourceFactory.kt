@@ -26,8 +26,12 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec() {
       return input
     }
 
-    val resId = applicationContext.resources
-      .getIdentifier(input, "raw", applicationContext.packageName)
+    // getIdentifier() would also take a number or a "type/name"
+    val resId = if (RESOURCE_NAME.matches(input)) {
+      applicationContext.resources.getIdentifier(input, "raw", applicationContext.packageName)
+    } else {
+      0
+    }
 
     return if (resId == 0) input else RawResourceDataSource.buildRawResourceUri(resId).toString()
   }
@@ -61,4 +65,8 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec() {
 
   override val memorySize: Long
     get() = 0
+
+  private companion object {
+    val RESOURCE_NAME = Regex("[A-Za-z_]\\w*")
+  }
 }
