@@ -263,6 +263,16 @@ test('/__header-watch counts the watched requests and the ones that carried the 
   expect(stats).toEqual({ total: 3, withHeader: 2, segments: 2, segmentsWithHeader: 1 });
 });
 
+test('/__header-stats ends the watch: later requests are not counted', async () => {
+  const token = `t-end-${Date.now()}`;
+  await fetch(`${BASE}/__header-watch?token=${token}&prefix=short.mp4`);
+  await fetch(`${BASE}/short.mp4`, { method: 'HEAD', headers: { 'X-RNV-Test': token } });
+  const first = await (await fetch(`${BASE}/__header-stats?token=${token}`)).json();
+  expect(first).toEqual({ total: 1, withHeader: 1, segments: 0, segmentsWithHeader: 0 });
+  await fetch(`${BASE}/short.mp4`, { method: 'HEAD' });
+  expect(await (await fetch(`${BASE}/__header-stats?token=${token}`)).json()).toEqual(first);
+});
+
 test('/__header-watch needs a token and a prefix, and stats need a watch', async () => {
   expect((await fetch(`${BASE}/__header-watch?token=x`)).status).toBe(400);
   expect((await fetch(`${BASE}/__header-watch?prefix=hls/`)).status).toBe(400);
