@@ -23,7 +23,7 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
-  'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8' and an external track
+  'hls-type', // the same HLS VOD behind a redirect without an extension, with type: 'm3u8' and an external track
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader
   'error-404-loader-retry', // the same, then replaceSourceAsync() with the mp4 after onError

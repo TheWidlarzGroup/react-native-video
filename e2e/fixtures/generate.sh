@@ -171,6 +171,12 @@ EOF
 # the uri.
 mkdir -p media/hls-noext
 sed 's#^seg_#../hls/seg_#' media/hls/index.m3u8 > media/hls-noext/stream
+cat > media/hls-noext/master <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
+stream
+EOF
 
 # The same HLS VOD behind a master playlist whose variant is an absolute path with a query, as
 # signed streams have.

@@ -260,6 +260,20 @@ function respond(req, res) {
       return;
     }
     if (token) requestCounts.set(token, (requestCounts.get(token) ?? 0) + 1);
+    // `/__redirect?to=<path>` answers 302 to that file, for a client on localhost under another
+    // host name, as a playback URL that sends the player to a CDN does.
+    if (path === '/__redirect') {
+      const to = url.searchParams.get('to');
+      if (!to || !/^[\w.-]+(\/[\w.-]+)*$/.test(to)) {
+        res.writeHead(400).end('expected ?to=<path>');
+        return;
+      }
+      const fromLocalhost = req.headers.host === `localhost:${port}`;
+      res
+        .writeHead(302, { Location: fromLocalhost ? `http://127.0.0.1:${port}/${to}` : `/${to}` })
+        .end();
+      return;
+    }
     // A server that is temporarily unavailable (503), which players retry, unlike a 404.
     if (path.startsWith('/__unavailable/')) {
       res.writeHead(503).end();

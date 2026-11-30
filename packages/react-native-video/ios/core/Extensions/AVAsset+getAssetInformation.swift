@@ -46,7 +46,8 @@ extension AVAsset {
       // So we download manifest and try to extract video information from it
 
       let manifestContent = try await HLSManifestParser.downloadManifest(
-        from: url, headers: headers)
+        from: url, headers: headers
+      ).content
       let manifestInfo = try HLSManifestParser.parseM3U8Manifest(manifestContent)
 
       if let videoStream = manifestInfo.streams.first {

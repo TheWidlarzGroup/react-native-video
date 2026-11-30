@@ -110,6 +110,22 @@ test('counts the requests of a token', async () => {
   expect((await fetch(`${BASE}/__requests`)).status).toBe(400);
 });
 
+test('redirects with /__redirect, from localhost to another host name', async () => {
+  const url = '/__redirect?to=hls-noext/master';
+  const location = async (base, path = url) => {
+    const res = await fetch(base + path, { redirect: 'manual' });
+    return [res.status, res.headers.get('location')];
+  };
+  expect(await location(BASE)).toEqual([302, '/hls-noext/master']);
+  expect(await location(`http://localhost:${PORT}`)).toEqual([302, `${BASE}/hls-noext/master`]);
+  expect((await fetch(BASE + url)).headers.get('content-type')).toBe(
+    'application/vnd.apple.mpegurl'
+  );
+  for (const bad of ['', '?to=', '?to=//evil.example', '?to=http://evil.example', '?to=/a']) {
+    expect((await location(BASE, `/__redirect${bad}`))[0]).toBe(400);
+  }
+});
+
 test('answers 503 under /__unavailable/', async () => {
   expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
 });

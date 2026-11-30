@@ -150,7 +150,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     headers: { 'x-e2e-key': 'fixture' },
   },
   'hls-type': {
-    ...fixture('hls-noext/stream'),
+    ...fixture('__redirect?to=hls-noext/master'),
     type: 'm3u8',
     externalSubtitles: [subtitle('es', 'Spanish')],
   },

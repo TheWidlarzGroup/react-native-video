@@ -1,6 +1,7 @@
-# Source `type` (#5275): an HLS VOD behind a uri without an extension (hls-noext/stream),
-# with type: 'm3u8' and an external track (es). The fixture server sends it as a playlist (by
-# its first bytes). Android picks the media source from the uri, so without `type` it opens the
+# Source `type` (#5275): an HLS VOD behind a uri without an extension, with type: 'm3u8' and an
+# external track (es). The uri redirects (on iOS to another host name) to a master playlist,
+# hls-noext/master, whose variant is relative to where the playlist came from. The fixture
+# server sends both as playlists by their first bytes. Android picks the media source from the uri, so without `type` it opens the
 # playlist as a single file and fails with onError; iOS needs `type` to add the track as it does
 # for HLS, and not as for a file.
 appId: ${APP_ID}

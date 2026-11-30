@@ -4,9 +4,10 @@ import NitroModules
 
 class HLSManifestParser {
 
-  /// Downloads manifest content from the given URL
+  /// Downloads a manifest. `url` in the result is where it came from, after redirects: the
+  /// addresses in it are relative to that one.
   static func downloadManifest(from url: URL, headers: [String: String] = [:]) async throws
-    -> String
+    -> (content: String, url: URL)
   {
     let (data, response) = try await URLSession.shared.data(
       for: URLRequest(url: url, headers: headers))
@@ -21,12 +22,13 @@ class HLSManifestParser {
       throw SourceError.invalidUri(uri: url.absoluteString).error()
     }
 
-    return manifestContent
+    return (manifestContent, httpResponse.url ?? url)
   }
 
-  /// `uri` from a manifest as an absolute URL. `baseURL` is the URL of the manifest itself, with
-  /// its file name and query: the query of `uri` is kept, the one of the manifest is not, and
-  /// `/path` starts at the host. A `uri` with its own scheme (`skd:` of a key) stays as it is.
+  /// `uri` from a manifest as an absolute URL. `baseURL` is the URL of the manifest itself, after
+  /// redirects, with its file name and query: the query of `uri` is kept, the one of the manifest
+  /// is not, and `/path` starts at the host. A `uri` with its own scheme (`skd:` of a key) stays
+  /// as it is.
   private static func absoluteURL(_ uri: String, baseURL: URL) -> String {
     if uri.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil {
       return uri
