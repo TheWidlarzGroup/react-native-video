@@ -14,7 +14,7 @@
 # first wait is optional and only shortens the ring; both markers are asserted once the
 # call has ended. iOS has no way to start a call on the simulator: the flow only plays there.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 # Ends the call also when the flow fails before its own cancel, so the next flow does not
 # start with a ringing phone. SOFT: the call may be over already.
 onFlowComplete:
