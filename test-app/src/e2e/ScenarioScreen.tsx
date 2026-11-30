@@ -14,6 +14,7 @@ import {
   VideoView,
   type ControlsStyles,
   type ResizeMode,
+  type VideoConfig,
   type VideoPlayer,
   type VideoTrack,
   type VideoViewRef,
@@ -536,6 +537,13 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     // Surfaced by the onError listener.
   });
 }
+
+// mp4-required: a require()d asset is a resource of the app on Android, as in a release build,
+// because the bundle is embedded; its uri is then the name of that resource.
+const REQUIRED_SOURCE: VideoConfig = {
+  uri: require('../../../e2e/fixtures/media/short.mp4'),
+  initializeOnCreation: false,
+};
 
 const SEEK_STEP_MS = 1200;
 const SEEK_READ_AFTER_MS = 700;
@@ -1290,7 +1298,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
   const lateView = scenario === 'error-404-loader-late';
   const [viewMounted, setViewMounted] = useState(!lateView);
-  const player = useVideoPlayer(scenarioSource(scenario), (p) => {
+  const source =
+    scenario === 'mp4-required' ? REQUIRED_SOURCE : scenarioSource(scenario);
+  const player = useVideoPlayer(source, (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
     logPlayerEvents(p, scenario);
