@@ -1,6 +1,6 @@
 # HLS VOD: manifest parses, playback starts, progress advances past 2 s. The master playlist
 # has no RESOLUTION, so on iOS the information of the source has no size; reading it must not
-# end the app.
+# end the app. The server asks for the source's request headers (401 without them).
 appId: ${APP_ID}
 tags: [smoke]
 ---
