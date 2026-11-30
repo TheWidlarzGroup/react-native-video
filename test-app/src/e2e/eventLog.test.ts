@@ -1325,7 +1325,6 @@ describe('external subtitles', () => {
     expect(markers()).toEqual([
       'evt-selected-id-matches-list',
       'evt-text-track-default-none',
-      'evt-text-track-es',
       'evt-text-track-languages-ok',
       'evt-text-track-languages-present',
       'evt-text-tracks-listed',
@@ -1412,6 +1411,40 @@ describe('external subtitles', () => {
     expect(markers()).not.toContain('evt-track-change-repeated');
   });
 
+  test('the Spanish track after the clear, with no request for it, was picked elsewhere', () => {
+    const es = {
+      type: 'onTrackChange',
+      id: 'external-1',
+      language: 'es',
+      selectedId: 'external-1',
+    } as const;
+    const cleared: PlayerEvent[] = [
+      { type: 'textTrackSelect', id: 'external-1' },
+      es,
+      { type: 'textTrackClear' },
+      { type: 'onTrackChange', id: null, language: null, selectedId: null },
+    ];
+    feed(...cleared);
+    expect(markers()).not.toContain('evt-text-track-es-after-off');
+    feed(es);
+    expect(markers()).toContain('evt-text-track-es-after-off');
+
+    // Asked for again by the app: not picked elsewhere.
+    eventLog.reset();
+    feed(...cleared, { type: 'textTrackSelect', id: 'external-1' }, es);
+    expect(markers()).not.toContain('evt-text-track-es-after-off');
+
+    // The clear has not been reported yet.
+    eventLog.reset();
+    feed(...cleared.slice(0, 3), es);
+    expect(markers()).not.toContain('evt-text-track-es-after-off');
+
+    // Another track.
+    eventLog.reset();
+    feed(...cleared, { ...es, id: 'external-0', language: 'en' });
+    expect(markers()).not.toContain('evt-text-track-es-after-off');
+  });
+
   test('a clear only counts after a selection was reported', () => {
     feed(
       { type: 'textTrackClear' },
@@ -1430,7 +1463,7 @@ describe('external subtitles', () => {
         selectedId: 'external-1',
       }
     );
-    expect(markers()).toEqual(['evt-text-track-es']);
+    expect(markers()).toEqual([]);
     expect(lines()[0]).toBe('selectTextTrack no match in the list');
   });
 });
@@ -1913,18 +1946,9 @@ describe('text tracks', () => {
       selectedId: 'text-0',
     });
     expect(markers()).toContain('evt-text-track-en');
-    expect(markers()).not.toContain('evt-text-track-es');
-    feed({
-      type: 'onTrackChange',
-      id: 'text-1',
-      language: 'es',
-      selectedId: 'text-1',
-    });
-    expect(markers()).toContain('evt-text-track-es');
     expect(lines()).toEqual([
       'onTrackChange none (selectedTrack=none)',
       'onTrackChange text-0:en (selectedTrack=text-0)',
-      'onTrackChange text-1:es (selectedTrack=text-1)',
     ]);
   });
 

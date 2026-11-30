@@ -29,8 +29,9 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
-  'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
-  'mp4-subs-native-menu', // the same with native controls: the iOS "Subtitles" menu (#4824)
+  // short.mp4 with two external WebVTT tracks (en, es); on iOS with native controls, for their
+  // "Subtitles" menu (#4824)
+  'mp4-external-subs',
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',

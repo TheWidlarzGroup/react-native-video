@@ -9,6 +9,12 @@
 #    player.selectedTrack reports the same id when read inside the listener.
 #  - evt-track-cleared: onTrackChange(null) after btn-subs-off.
 #  - evt-track-change-repeated: a second onTrackChange for one request. Must not appear.
+# On iOS the view has native controls. At the end, on the ended clip, both tracks must be in their
+# "Subtitles" menu under their labels, and picking one there is reported by onTrackChange (#4824):
+#  - evt-text-track-es-after-off: the Spanish track, after btn-subs-off had cleared it.
+# Android's controls have their own subtitle button; there the view has no controls.
+# These steps come last: a pick in the menu is a second change after the clear, which the check for
+# evt-track-change-repeated would count.
 # What is selected before any request is not asserted: Android starts with no text track,
 # iOS enables the first side-loaded one. Both show up as evt-text-track-default-*.
 #
@@ -56,5 +62,26 @@ tags: [smoke]
     timeout: 8000
 - assertNotVisible:
     id: "evt-track-change-repeated"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "evt-text-track-en"     # the first track, selected on its own when the clip loaded
+      - tapOn:
+          point: "50%,15%"          # the video; its center is a button once the controls show
+          retryTapIfNoChange: false
+      - tapOn:
+          text: "More Controls"
+      - tapOn:
+          text: "Subtitles.*"
+      - assertVisible:
+          text: "English"
+      - tapOn:
+          text: "Spanish"
+      - extendedWaitUntil:
+          visible:
+            id: "evt-text-track-es-after-off"
+          timeout: 15000
 - assertNotVisible:
     id: "evt-onError"

@@ -136,10 +136,6 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('short.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
   },
-  'mp4-subs-native-menu': {
-    ...fixture('short.mp4'),
-    externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
-  },
   // hls/index.m3u8 is a media playlist: there is no master playlist to add the track to.
   'hls-external-subs': {
     ...fixture('hls/index.m3u8'),
