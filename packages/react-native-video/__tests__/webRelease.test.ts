@@ -109,7 +109,44 @@ test('web: a second release() is harmless', () => {
   const { player, video } = playing();
   player.release();
   player.release();
+  expect(video.calls).toEqual(['pause', 'remove src', 'load']);
+});
+
+test('web: a released player does not come back', async () => {
+  const { player, video } = playing();
+  player.release();
+  video.calls.length = 0;
+  await player.replaceSourceAsync('https://x/b.mp4');
+  await player.preload();
+  player.play();
+  expect(video.src).toBe('');
   expect(video.paused).toBe(true);
+  expect(video.calls).toEqual([]);
+});
+
+test('web: a view that takes a released player does not turn its Media Session on', () => {
+  const actions: string[] = [];
+  g.window.navigator = {
+    mediaSession: {
+      setActionHandler: (action: string, handler: unknown) => {
+        if (handler) actions.push(action);
+      },
+      setPositionState: () => {},
+    },
+  };
+  const store = {
+    destroyed: false,
+    subscribe: () => () => {},
+    pause: () => {},
+  };
+  const { player } = playing();
+  player.showNotificationControls = true;
+  player.__setStore(store);
+  expect(actions).toContain('play');
+  player.release();
+  actions.length = 0;
+  player.__setStore(store);
+  expect(actions).toEqual([]);
 });
 
 test('web: a view that lets go of the player does not stop it', () => {
