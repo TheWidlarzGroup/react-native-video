@@ -53,6 +53,8 @@ export default function Player() {
 			// When contentId is not provided, the plugin tries to infer it from the skd:// key URL.
 			certificateUrl: Platform.OS === 'ios' ? 'https://license.example.com/fps.cer' : undefined,
 		},
+	}, (_player) => {
+		_player.play();
 	});
 
 	return <VideoView player={player} style={{ flex: 1 }} />;

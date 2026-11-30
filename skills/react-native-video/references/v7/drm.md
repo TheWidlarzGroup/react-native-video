@@ -50,7 +50,9 @@ const source = Platform.OS === 'android'
     };
 
 function Player() {
-  const player = useVideoPlayer(source);
+  const player = useVideoPlayer(source, (_player) => {
+    _player.play();
+  });
   return <VideoView player={player} style={{ flex: 1 }} />;
 }
 ```

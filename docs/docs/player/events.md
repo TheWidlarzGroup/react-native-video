@@ -15,8 +15,7 @@ The `VideoPlayer` emits a variety of events that allow you to monitor and react 
 For React functional components, the `useEvent` hook provides a convenient way to subscribe to player events and automatically manage cleanup.
 
 ```typescript
-import { useVideoPlayer, useEvent } from 'react-native-video';
-import { useEffect } from 'react';
+import { useVideoPlayer, useEvent, VideoView } from 'react-native-video';
 
 const MyVideoComponent = () => {
   const player = useVideoPlayer('https://example.com/video.mp4', (_player) => {
@@ -36,7 +35,7 @@ const MyVideoComponent = () => {
     console.error('Player Error via useEvent:', error.code, error.message);
   });
 
-  return <VideoView player={player} />;
+  return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9 }} />;
 };
 ```
 

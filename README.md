@@ -75,7 +75,7 @@ cd ios && pod install
 ```tsx
 import { useVideoPlayer, VideoView } from 'react-native-video';
 
-export default () => (
+export default function App() {
   const player = useVideoPlayer(
     'https://www.w3schools.com/html/mov_bbb.mp4',
     (_player) => {
@@ -83,12 +83,14 @@ export default () => (
     }
   );
 
-  <VideoView
-    player={player}
-    style={{ width: '100%', aspectRatio: 16 / 9 }}
-    controls
-  />
-);
+  return (
+    <VideoView
+      player={player}
+      style={{ width: '100%', aspectRatio: 16 / 9 }}
+      controls
+    />
+  );
+}
 ```
 
 ---

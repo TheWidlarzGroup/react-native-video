@@ -23,9 +23,9 @@ Audio/video **track selection** is web-only and experimental (~Safari only; empt
 ```tsx
 import { useVideoPlayer, type WebVideoPlayer } from 'react-native-video';
 
-const player = useVideoPlayer(source) as WebVideoPlayer;
-player.getAvailableAudioTracks(); player.selectAudioTrack(track);
-player.getAvailableVideoTracks(); player.selectVideoTrack(track);
+const player = useVideoPlayer(source) as unknown as WebVideoPlayer;
+player.getAvailableAudioTracks(); player.selectAudioTrack(track.id);
+player.getAvailableVideoTracks(); player.selectVideoTrack(track.id);
 ```
 
 The plain `useVideoPlayer` works fine on web; the cast just exposes these extras.

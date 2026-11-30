@@ -21,7 +21,9 @@ import { Button } from 'react-native';
 import { useVideoPlayer, useEvent, VideoView } from 'react-native-video';
 
 export function Player() {
-  const player = useVideoPlayer('https://example.com/video.m3u8');
+  const player = useVideoPlayer('https://example.com/video.m3u8', (_player) => {
+    _player.play();
+  });
 
   useEvent(player, 'onAudioTrackChange', (data) => {
     console.log('Available:', data.availableTracks);

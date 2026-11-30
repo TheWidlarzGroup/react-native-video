@@ -29,7 +29,9 @@ import { Text } from 'react-native';
 import { useEvent, useVideoPlayer, VideoView } from 'react-native-video';
 
 export function Player() {
-  const player = useVideoPlayer('https://example.com/video.mp4');
+  const player = useVideoPlayer('https://example.com/video.mp4', (_player) => {
+    _player.play();
+  });
   const [problem, setProblem] = useState<string | null>(null);
 
   useEvent(player, 'onError', (error) => {
@@ -65,7 +67,9 @@ import { Button } from 'react-native';
 import { useVideoPlayer, VideoView, type VideoViewRef } from 'react-native-video';
 
 export function PictureInPictureButton() {
-  const player = useVideoPlayer('https://example.com/video.mp4');
+  const player = useVideoPlayer('https://example.com/video.mp4', (_player) => {
+    _player.play();
+  });
   const view = useRef<VideoViewRef>(null);
 
   const startPictureInPicture = () => {
