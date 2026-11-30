@@ -82,6 +82,7 @@ test('an ignored value warns in development only', () => {
   player.seekTo(NaN);
   expect(warnings.length).toBe(2);
   expect(warnings[0]).toContain('rate = NaN was ignored');
+  expect(warnings[1]).toContain('seekTo = NaN was ignored, a time must be a number');
 });
 
 test('web seek clamp: within 0..duration, no position for +Infinity with no duration', () => {
@@ -92,4 +93,17 @@ test('web seek clamp: within 0..duration, no position for +Infinity with no dura
   expect(clampSeekTime(-Infinity, 8)).toBe(0);
   expect(clampSeekTime(100, NaN)).toBe(100);
   expect(clampSeekTime(Infinity, NaN)).toBeNull();
+});
+
+test('web seek clamp: duration 0 (no metadata yet) is no end, so the seek is kept', () => {
+  expect(clampSeekTime(5, 0)).toBe(5);
+  expect(clampSeekTime(-1, 0)).toBe(0);
+  expect(clampSeekTime(Infinity, 0)).toBeNull();
+});
+
+test('web seek clamp: live (duration Infinity) clamps only the start', () => {
+  expect(clampSeekTime(1.5, Infinity)).toBe(1.5);
+  expect(clampSeekTime(42 + 2, Infinity)).toBe(44); // seekBy(2) from 42 s
+  expect(clampSeekTime(-3, Infinity)).toBe(0);
+  expect(clampSeekTime(Infinity, Infinity)).toBeNull();
 });

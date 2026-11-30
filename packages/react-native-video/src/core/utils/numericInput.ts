@@ -5,12 +5,14 @@
 
 declare const __DEV__: boolean | undefined;
 
-export function warnIgnoredValue(name: string, value: number) {
+export function warnIgnoredValue(
+  name: string,
+  value: number,
+  rule = 'it must be a finite number'
+) {
   // `__DEV__` does not exist in a web bundle
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    console.warn(
-      `react-native-video: ${name} = ${value} was ignored, it must be a finite number.`
-    );
+    console.warn(`react-native-video: ${name} = ${value} was ignored, ${rule}.`);
   }
 }
 
@@ -27,7 +29,7 @@ export function acceptFinite(name: string, value: number): boolean {
  */
 export function acceptSeekTime(name: string, value: number): boolean {
   if (typeof value === 'number' && !Number.isNaN(value)) return true;
-  warnIgnoredValue(name, value);
+  warnIgnoredValue(name, value, 'a time must be a number');
   return false;
 }
 
@@ -36,11 +38,13 @@ export const clampVolume = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
  * Web: an HTMLMediaElement throws on a non-finite `currentTime`, so the clamp happens
- * here. Returns null when there is no position to go to (+Infinity before the duration
- * is known).
+ * here. The end is known only when the duration is finite and above 0: the video.js store
+ * reports 0 before the metadata has loaded, and a live stream reports Infinity, and then
+ * only the start is clamped. Returns null when there is no position to go to (+Infinity
+ * with no known end).
  */
 export function clampSeekTime(time: number, duration: number): number | null {
-  const end = Number.isFinite(duration) ? duration : Infinity;
+  const end = Number.isFinite(duration) && duration > 0 ? duration : Infinity;
   const target = Math.max(0, Math.min(time, end));
   return Number.isFinite(target) ? target : null;
 }
