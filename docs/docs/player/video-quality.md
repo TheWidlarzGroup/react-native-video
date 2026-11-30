@@ -8,7 +8,7 @@ keywords: [video quality, rendition selection, track selection, adaptive bitrate
 
 # Video Quality
 
-React Native Video can enumerate the video renditions (quality levels) available for an HLS source and let viewers pin one, or leave it on automatic adaptive selection. The two platforms enforce a pin differently, and the API surfaces that honestly rather than pretending they behave the same.
+React Native Video can enumerate the video renditions (quality levels) available for an adaptive source (HLS on both platforms, DASH on Android) and let viewers pin one, or leave it on automatic adaptive selection. The two platforms enforce a pin differently, and the API surfaces that honestly rather than pretending they behave the same.
 
 ### When do you need it?
 
@@ -46,7 +46,7 @@ export function Player() {
 
 ## API
 
-- **`getAvailableVideoTracks(): VideoTrack[]`** — all video renditions for the current source, best first. Empty until the source's manifest has loaded — subscribe to `onVideoTrackChange` to know when this becomes populated (or changes, e.g. after a source replacement). Non-HLS (progressive) sources have nothing to choose from and always report an empty list.
+- **`getAvailableVideoTracks(): VideoTrack[]`** — all video renditions for the current source, best first. Empty until the source's manifest has loaded — subscribe to `onVideoTrackChange` to know when this becomes populated (or changes, e.g. after a source replacement). A progressive source has nothing to choose from: on iOS the list is empty, on Android it has the one track of the file.
 - **`selectVideoTrack(trackId?: string): void`** — pin playback to a specific rendition, or call with no argument (`undefined`) for automatic (adaptive) selection. Safe to call before the source has loaded; the selection is latched and applied once renditions are known.
 - **`selectedVideoTrackId: string | undefined`** (read-only) — the id passed to the last `selectVideoTrack` call, or `undefined` when automatic selection is active. This is the *request*, not necessarily what's rendering — see `activeTrackId` below.
 
@@ -80,7 +80,7 @@ useEvent(player, 'onVideoTrackChange', (data) => {
 
 | Event | Callback Signature | Description |
 |---|---|---|
-| `onVideoTrackChange` | `(data: VideoTrackChangeData) => void` | Fired when the set of available renditions changes (e.g. once the manifest has loaded), when the selected rendition changes, or — iOS only, since selection there is a cap rather than a hard lock — when the actually-playing rendition changes under adaptive bitrate. |
+| `onVideoTrackChange` | `(data: VideoTrackChangeData) => void` | Fired when the set of available renditions changes (e.g. once the manifest has loaded), when the selected rendition changes, or when the actually-playing rendition changes under adaptive bitrate. |
 
 ```ts
 interface VideoTrackChangeData {
@@ -90,7 +90,7 @@ interface VideoTrackChangeData {
 }
 ```
 
-On Android, `activeTrackId` always matches `selectedTrackId` (a hard lock has no daylight between the two). On iOS they can genuinely differ.
+On Android, `activeTrackId` follows a pinned `selectedTrackId` (a hard lock); under automatic selection it is the rendition being played. On iOS the two can genuinely differ.
 
 ## Platform notes
 
@@ -116,4 +116,4 @@ Caps are written twice (zeroed, then re-written a runloop turn later) because a 
 - **Pinned a rendition on iOS and it briefly undershoots past the target**: also expected — AVFoundation's post-switch throughput estimate is pessimistic immediately after a cap change. It settles within a couple of seconds.
 - **A rendition is missing from `getAvailableVideoTracks()` on Android**: check whether the device can decode it. Unsupported renditions are excluded rather than offered and then hard-locking playback to a black screen on selection.
 - **`getAvailableVideoTracks()` returns an empty array on iOS for a source with `headers`**: check the device log for `[RNV] Could not load HLS renditions`. The playlist request failed (typically 401/403); make sure the headers are valid for the master playlist URL.
-- **`getAvailableVideoTracks()` returns an empty array**: either the manifest hasn't loaded yet (wait for the first `onVideoTrackChange`), or the source is progressive (non-HLS) and genuinely has only one rendition.
+- **`getAvailableVideoTracks()` returns an empty array**: either the manifest hasn't loaded yet (wait for the first `onVideoTrackChange`), or, on iOS, the source is progressive (non-HLS) and has only one rendition.
