@@ -17,7 +17,7 @@ Version 7 splits the v6 `<Video>` component in two:
 
 A player exists without a view, so you can create and preload it before anything is on screen.
 
-This page maps the whole v6 API to v7 and lists what v7 does not have yet. It describes `7.0.0-beta.15`, and notes what changes in the release after `7.0.0-beta.15`.
+This page maps the whole v6 API to v7 and lists what v7 does not have yet. It describes `7.0.0-beta.15` and marks the API that comes with the release after it. Every other change since `7.0.0-beta.15` is in the [release notes](https://github.com/TheWidlarzGroup/react-native-video/releases).
 
 :::tip Migrate faster with an AI assistant
 Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWidlarzGroup/react-native-video` and let your editor rewrite `Video` calls into the `useVideoPlayer` + `VideoView` model. See [Build with AI](./build-with-ai/overview.mdx).
@@ -157,7 +157,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `preferredForwardBufferDuration` | `bufferConfig.preferredForwardBufferDurationMs` | iOS. Seconds in v6, milliseconds in v7. |
 | `source.startPosition` | `startPosition` | From the release after `7.0.0-beta.15`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From the release after `7.0.0-beta.15`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
-| `source.shouldCache` | `shouldCache` | From the release after `7.0.0-beta.15`. iOS and Android, up to 100 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
+| `source.shouldCache` | `shouldCache` | From the release after `7.0.0-beta.15`. iOS and Android, up to 500 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
 | `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From the release after `7.0.0-beta.15`. Android. |
 | `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From the release after `7.0.0-beta.15`. Android. |
 | `automaticallyWaitsToMinimizeStalling` | `bufferConfig.automaticallyWaitsToMinimizeStalling` | From the release after `7.0.0-beta.15`. iOS. |
@@ -176,7 +176,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | :--- | :--- | :--- |
 | `style`, `testID` and other view props | Same | |
 | `controls` | `controls` | |
-| `resizeMode` | `resizeMode` | Same values: `'none'`, `'contain'`, `'cover'`, `'stretch'`. |
+| `resizeMode` | `resizeMode` | Same values: `'none'` (shown like `'contain'`), `'contain'`, `'cover'`, `'stretch'`. |
 | `enterPictureInPictureOnLeave` | `autoEnterPictureInPicture` | |
 | `preventsDisplaySleepDuringVideoPlayback` | `keepScreenAwake` | Still `true` by default. |
 | `viewType`, `useTextureView`, `useSecureView` | `surfaceType` | Android. `'surface'` (default) or `'texture'`. `ViewType.SURFACE_SECURE` and `useSecureView` are `'secureSurface'` from the release after `7.0.0-beta.15`. |
@@ -206,20 +206,20 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onReadyForDisplay` | `onReadyToDisplay` | From the release after `7.0.0-beta.15` once per source on Android. On iOS once per source and view. See [Player events](./player/events.md). |
 | `onProgress` | `onProgress` | `{ currentTime, playableDuration, seekableDuration }` is now `{ currentTime, bufferDuration }`. See the note below. |
 | `onBuffer` | `onBuffer` | `{ isBuffering }` is now a `boolean`. |
-| `onPlaybackStateChanged` | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` is now `{ isPlaying, isBuffering }`. |
+| `onPlaybackStateChanged` | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` is now `{ isPlaying, isBuffering }`. From the release after `7.0.0-beta.15` it fires only when one of them changes, so a new source that starts in the same state sends no event. |
 | `onPlaybackRateChange` | `onPlaybackRateChange` | `{ playbackRate }` is now a `number`. |
 | `onVolumeChange` | `onVolumeChange` | `{ volume }` is now `{ volume, muted }`. |
-| `onSeek` | `onSeek` | `{ currentTime, seekTime }` is now a `number`: the position the player moved to. |
+| `onSeek` | `onSeek` | `{ currentTime, seekTime }` is now a `number`: the position the player moved to. From the release after `7.0.0-beta.15` it comes on iOS when the seek is done; a seek that a newer one interrupts sends none. |
 | `onEnd` | `onEnd` | |
 | `onError` | `onError` | `{ error }` is now a `VideoRuntimeError` with a `code`, such as `'player/playback-failed'`, and a `message`. |
 | `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web `'idle'` comes at the end. |
 | `onBandwidthUpdate` | `onBandwidthUpdate` | `trackId` is gone. Android and iOS. |
 | `onTimedMetadata` | `onTimedMetadata` | Unchanged. |
-| `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. |
+| `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. From the release after `7.0.0-beta.15` it also comes with `[]` when the subtitle goes away. |
 | `onAudioTracks` | `onAudioTrackChange` | `{ audioTracks }` is now `{ availableTracks, selectedTrackId }`. It also fires when the selected track changes. |
 | `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
-| `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Android only in v7. |
+| `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Not emitted yet. |
 | `onAudioFocusChanged` | `onAudioFocusChange` | `{ hasAudioFocus }` is now a `boolean`. Up to `7.0.0-beta.15` it never fires; from the release after it, on Android when the focus is lost and comes back, and also on iOS, for an audio session interruption. |
 | `onExternalPlaybackChange` | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` is now a `boolean`. iOS. |
 
@@ -260,12 +260,12 @@ const viewRef = useRef<VideoViewRef>(null);
 
 | v6 `videoRef.current` | v7 | Notes |
 | :--- | :--- | :--- |
-| `seek(time, tolerance)` | `player.seekTo(time)` | Seconds. `player.seekBy(seconds)` seeks relative to the current position. There is no tolerance argument. |
+| `seek(time, tolerance)` | `player.seekTo(time)` | Seconds. `player.seekBy(seconds)` seeks relative to the current position. There is no tolerance argument. A seek past the end stops at the end, on iOS from the release after `7.0.0-beta.15`. |
 | `pause()` | `player.pause()` | |
 | `resume()` | `player.play()` | |
 | `setVolume(volume)` | `player.volume = volume` | |
 | `getCurrentPosition()` | `player.currentTime` | A synchronous property, not a promise. |
-| `setSource(source)` | `player.replaceSourceAsync(source)` | Passing `null` unloads the source. On iOS and Android it also releases the player. |
+| `setSource(source)` | `player.replaceSourceAsync(source)` | Passing `null` unloads the source. On iOS and Android it also releases the player. The promise, like those of `initialize()` and `preload()`, resolves on iOS when the new item is set up and on Android, from the release after `7.0.0-beta.15`, when the source has loaded. A newer load rejects it with `player/cancelled` (on iOS also `source/cancelled`). |
 | `presentFullscreenPlayer()`, `setFullScreen(true)` | `viewRef.current.enterFullscreen()` | |
 | `dismissFullscreenPlayer()`, `setFullScreen(false)` | `viewRef.current.exitFullscreen()` | |
 | `enterPictureInPicture()` | `viewRef.current.enterPictureInPicture()` | `canEnterPictureInPicture()` tells you whether it is available. |
@@ -343,7 +343,7 @@ If your app needs ads or TV platforms, stay on v6 for now.
 | Seeking | the `tolerance` argument of `seek`, `seekableDuration` in `onProgress`, `isSeeking` in `onPlaybackStateChanged` | Read `player.duration` instead of `seekableDuration`. |
 | Stream types | RTSP and SmoothStreaming on Android | |
 | Controls | `onControlsVisibilityChange` | `onControlsVisibleChange` is in the types but is not emitted yet. |
-| Audio | `onAudioBecomingNoisy` on iOS | |
+| Audio | `onAudioBecomingNoisy` | In the types, but not emitted yet. |
 | Decoder info | `VideoDecoderProperties.getWidevineLevel`, `isCodecSupported`, `isHEVCSupported` | |
 | Saving and local encryption | `save()`, `currentPlaybackTime`, `localSourceEncryptionKeyScheme`, `drm.base64Certificate` | |
 

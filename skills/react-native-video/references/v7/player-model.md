@@ -33,13 +33,13 @@ const player = useVideoPlayer(
 | `drm` | `DrmParams` | See `drm.md` (needs the `@react-native-video/drm` plugin). |
 | `bufferConfig` | `BufferConfig` | Buffer tuning — see `../shared/streaming-sources.md`. |
 | `metadata` | `{ title?; subtitle?; description?; artist?; imageUri? }` | Lock-screen / notification info. |
-| `externalSubtitles` | `{ uri; label; type?; language? }[]` | Sidecar subs (iOS: `.vtt` only). |
+| `externalSubtitles` | `{ uri; label; type?; language? }[]` | Sidecar subs (iOS and web: `.vtt` only). |
 | `startPosition` | `number` (**milliseconds**) | Start playback of this source at that position (v6 `source.startPosition`). Ignored when not > 0. |
 | `cropStart` / `cropEnd` | `number` (**milliseconds**) | Play only that part of the source (iOS, Android). Time and `duration` are then relative to the part; `startPosition` counts from `cropStart`. |
-| `shouldCache` | `boolean` | Keep a progressive file on disk (iOS, Android, 100 MB for all players). Not for HLS, DASH, DRM or sources with `externalSubtitles`. |
+| `shouldCache` | `boolean` | Keep a progressive file on disk (iOS, Android, 500 MB by default, shared by all players). Not for HLS, DASH, DRM or sources with `externalSubtitles`. |
 | `minLoadRetryCount`, `disableDisconnectError` | `number`, `boolean` | Android: retries of a failed load; keep retrying without a connection. |
 | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | `string`, `boolean`, `boolean \| object` | Android: stream type as a file extension (`'m3u8'`), HLS preparation, Common Media Client Data. |
-| `initializeOnCreation` | `boolean` (default `true`) | If `false`, call `player.initialize()` yourself. |
+| `initializeOnCreation` | `boolean` (default `true`) | If `false`, call `player.initialize()` yourself. On web it does not delay loading. |
 
 **Cache size.** The `shouldCache` cache has a default limit and evicts the least recently used files above it. Four functions exported from `react-native-video` manage it: `setVideoCacheSizeAsync(bytes)` (the limit is not stored: call it at every app start, before the first player with `shouldCache`), `getVideoCacheSizeAsync()`, `clearVideoCacheAsync()` and `removeFromVideoCacheAsync(source)` (by `uri` + `headers`, as during playback). Files in use are handled differently per platform; see [Managing the cache](https://docs.thewidlarzgroup.com/react-native-video/docs/v7/player/use-video-player#managing-the-cache).
 
@@ -76,7 +76,7 @@ Extends RN `ViewProps`, plus:
 | `resizeMode` | `'contain'\|'cover'\|'stretch'\|'none'` | `'none'` | `'none'` ≈ contain. |
 | `pictureInPicture` | `boolean` | `false` | Show the PiP button. |
 | `autoEnterPictureInPicture` | `boolean` | `false` | Auto-enter PiP on background. |
-| `keepScreenAwake` | `boolean` | `true` | Keep screen on while mounted. |
+| `keepScreenAwake` | `boolean` | `true` | Android: keep the screen on while the view is shown. iOS: while the video plays. |
 | `surfaceType` | `'surface'\|'texture'\|'secureSurface'` | `'surface'` | Android only: `texture` is animatable, `surface` is more performant, `secureSurface` keeps the video out of screenshots. |
 | `fullscreenOrientation` | `'all'\|'landscape'\|'portrait'` | `'all'` | Orientation of native fullscreen (iOS, Android). |
 | `fullscreenAutorotate` | `boolean` | `true` | Whether fullscreen may leave that orientation. |

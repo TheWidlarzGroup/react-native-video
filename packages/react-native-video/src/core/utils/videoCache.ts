@@ -14,7 +14,7 @@ const getManager = () =>
  * Sets the size limit of the `shouldCache` cache, in bytes, and evicts the least recently
  * used files above it right away. `0` keeps nothing on disk.
  *
- * The limit is not stored, and it is 100 MB until you call this. Call it at every app start,
+ * The limit is not stored, and it is 500 MB until you call this. Call it at every app start,
  * before the first player with `shouldCache` is created: the cache is trimmed to the limit of
  * the moment it is first used, so a larger limit set later finds older files already gone.
  * Calling it while players exist is fine.

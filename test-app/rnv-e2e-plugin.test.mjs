@@ -97,6 +97,12 @@ test('ios: adds the URL scheme, and applying again changes nothing', () => {
   expect(applyInfoPlist(structuredClone(p))).toEqual(p);
 });
 
+test('ios: adds the audio background mode once and keeps other modes', () => {
+  const p = applyInfoPlist({ UIBackgroundModes: ['fetch'] });
+  expect(p.UIBackgroundModes).toEqual(['fetch', 'audio']);
+  expect(applyInfoPlist(structuredClone(p)).UIBackgroundModes).toEqual(['fetch', 'audio']);
+});
+
 test('ios: keeps existing URL types', () => {
   const p = applyInfoPlist({ CFBundleURLTypes: [{ CFBundleURLSchemes: ['other'] }] });
   expect(p.CFBundleURLTypes).toEqual([

@@ -252,6 +252,33 @@ test('a held request whose client went away is dropped, and the server keeps ser
   expect((await fetch(`${BASE}/short.mp4`, { method: 'HEAD' })).status).toBe(200);
 });
 
+test('/__header-watch counts the watched requests and the ones that carried the header', async () => {
+  const token = `t-${Date.now()}`;
+  expect((await fetch(`${BASE}/__header-watch?token=${token}&prefix=hls/`)).status).toBe(200);
+  await fetch(`${BASE}/hls/index.m3u8`, { headers: { 'X-RNV-Test': token } });
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers: { 'X-RNV-Test': token } });
+  await fetch(`${BASE}/hls/seg_001.ts`); // no header
+  await fetch(`${BASE}/short.mp4`, { headers: { 'X-RNV-Test': token } }); // not watched
+  const stats = await (await fetch(`${BASE}/__header-stats?token=${token}`)).json();
+  expect(stats).toEqual({ total: 3, withHeader: 2, segments: 2, segmentsWithHeader: 1 });
+});
+
+test('/__header-stats ends the watch: later requests are not counted', async () => {
+  const token = `t-end-${Date.now()}`;
+  await fetch(`${BASE}/__header-watch?token=${token}&prefix=short.mp4`);
+  await fetch(`${BASE}/short.mp4`, { method: 'HEAD', headers: { 'X-RNV-Test': token } });
+  const first = await (await fetch(`${BASE}/__header-stats?token=${token}`)).json();
+  expect(first).toEqual({ total: 1, withHeader: 1, segments: 0, segmentsWithHeader: 0 });
+  await fetch(`${BASE}/short.mp4`, { method: 'HEAD' });
+  expect(await (await fetch(`${BASE}/__header-stats?token=${token}`)).json()).toEqual(first);
+});
+
+test('/__header-watch needs a token and a prefix, and stats need a watch', async () => {
+  expect((await fetch(`${BASE}/__header-watch?token=x`)).status).toBe(400);
+  expect((await fetch(`${BASE}/__header-watch?prefix=hls/`)).status).toBe(400);
+  expect((await fetch(`${BASE}/__header-stats?token=never-watched`)).status).toBe(404);
+});
+
 test('/__open-link opens a scenario link on the simulator, retrying a failed attempt', async () => {
   const res = await fetch(openLinkUrl('rnvtest://scenario/mp4'), { method: 'POST' });
   expect(res.status).toBe(200);
