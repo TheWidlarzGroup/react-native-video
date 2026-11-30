@@ -214,6 +214,15 @@ object VideoManager : LifecycleEventListener {
     }
   }
 
+  // A player that JS dropped was collected: it left `players` without unregisterPlayer().
+  @MainThread
+  fun onPlayerDropped() {
+    audioFocusManager.onPlayerDropped()
+    if (players.isEmpty()) {
+      audioBecomingNoisyReceiver.unregister()
+    }
+  }
+
   fun getPlayerByNitroId(nitroId: Int): HybridVideoPlayer? {
     return runOnMainThreadSync {
       players.entries.find { (_, nitroIds) -> nitroIds.contains(nitroId) }?.key
