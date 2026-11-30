@@ -40,7 +40,7 @@ export default function Player() {
 		// Request headers used by the media request and (on iOS default flow) the license request
 		headers: { Authorization: 'Bearer <token>' },
 		drm: {
-			// Optional: defaults to platform (fairplay on Apple, widevine on Android)
+			// Optional: defaults to platform (fairplay on iOS, widevine on Android)
 			type: Platform.select({ ios: 'fairplay', default: 'widevine' }),
 
 			// Android (Widevine)
@@ -67,21 +67,21 @@ From `@react-native-video/drm`:
 
 - `enable(): void` — registers the plugin. Call once during app startup (Android requires it; iOS tries to auto-enable, but calling is safe).
 - `disable(): void` — unregisters the plugin.
-- `isEnabled: boolean` — plugin registration status.
+- `isEnabled: boolean` — whether the plugin was registered when the package was imported; it does not change after `enable()` or `disable()`.
 
 DRM params (provided via `useVideoPlayer({ drm: ... })` or equivalent config in react-native-video):
 
-- `type?: 'widevine' | 'fairplay' | string` — DRM system. Defaults: Android → widevine, Apple → fairplay.
-- `licenseUrl?: string` — license server URL. Required for both Widevine and FairPlay default flows.
+- `type?: 'widevine' | 'fairplay' | string` — DRM system. Defaults: Android → widevine, iOS → fairplay.
+- `licenseUrl?: string` — license server URL. Required for Widevine and FairPlay, also with `getLicense`.
 - `licenseHeaders?: Record<string, string>` — headers for license requests (Android only).
 - `multiSession?: boolean` — allow multiple sessions (Android only).
-- `certificateUrl?: string` — FairPlay application certificate URL (iOS/visionOS).
-- `contentId?: string` — FairPlay content ID (iOS/visionOS). If omitted, inferred from `skd://` key URL when possible.
+- `certificateUrl?: string` — FairPlay application certificate URL (iOS). Required for FairPlay.
+- `contentId?: string` — FairPlay content ID (iOS). If omitted, inferred from `skd://` key URL when possible.
 - `getLicense?: (payload) => Promise<string>` — iOS custom license fetch. Receives `{ contentId, licenseUrl, keyUrl, spc }` and must resolve to a base64-encoded CKC.
 
 ## Platform notes
 
-- iOS/visionOS
+- iOS
 	- FairPlay is not supported on the simulator — test on a real device.
 	- Default license flow posts SPC bytes to `licenseUrl` and uses `source.headers` (not `licenseHeaders`). Use `getLicense` for full control.
 	- Provide `certificateUrl`; set `contentId` if your server needs it.
@@ -90,8 +90,8 @@ DRM params (provided via `useVideoPlayer({ drm: ... })` or equivalent config in 
 
 ## Troubleshooting
 
-- “Failed to fetch certificate/license” — verify URLs are reachable and correct, and that headers/tokens are included. On iOS default flow, set headers in `source.headers`.
-- “Unsupported DRM type” — set `drm.type` appropriately or omit it to use platform defaults.
+- “Failed to fetch certificate” or “License request failed with status code …” (iOS) — verify URLs are reachable and correct, and that headers/tokens are included. On iOS default flow, set headers in `source.headers`.
+- “Unsupported DRM type” (iOS) or “DRM UUID is not set” (Android) — set `drm.type` appropriately or omit it to use platform defaults.
 - “DRM not working on simulator” — FairPlay does not work on the iOS simulator.
 
 ## License
