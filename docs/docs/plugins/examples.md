@@ -58,23 +58,13 @@ let plugin = MyPlugin() // Automatically registered
 
 ## DRM Plugin
 
-Implement custom DRM handling for protected content.
-
-:::warning
-
-DRM plugins are not supported yet in React Native Video. `getDRMManager` is not implemented yet and will have no effect.
-
-:::
+Implement custom DRM handling for protected content: return a `DRMManagerSpec` for the sources your plugin handles, and `null` for the others. `CustomDRMManager` stands for your implementation; [`@react-native-video/drm`](../player/drm.md) is a complete one.
 
 ```kotlin title="Android"
 class CustomDRMPlugin : ReactNativeVideoPlugin("CustomDRM") {
-    override fun getDRMManager(source: NativeVideoPlayerSource): Any? {
-        if (source.isDRMProtected() && source.drmType == "custom") {
-            return CustomDRMManager(
-                licenseUrl = source.drmLicenseUrl,
-                certificateUrl = source.drmCertificateUrl,
-                keyId = source.drmKeyId
-            )
+    override fun getDRMManager(source: NativeVideoPlayerSource): DRMManagerSpec? {
+        if (source.config.drm?.type == "custom") {
+            return CustomDRMManager(source)
         }
         return null
     }
@@ -87,16 +77,12 @@ class CustomDRMPlugin: ReactNativeVideoPlugin {
         super.init(name: "CustomDRM")
     }
     
-    override func getDRMManager(source: NativeVideoPlayerSource) async -> Any? {
-        guard source.isDRMProtected() && source.drmType == "custom" else {
+    override func getDRMManager(source: NativeVideoPlayerSource) -> DRMManagerSpec? {
+        guard source.config.drm?.type == "custom" else {
             return nil
         }
-        
-        return CustomDRMManager(
-            licenseUrl: source.drmLicenseUrl,
-            certificateUrl: source.drmCertificateUrl,
-            keyId: source.drmKeyId
-        )
+
+        return CustomDRMManager(source: source)
     }
 }
 ```
