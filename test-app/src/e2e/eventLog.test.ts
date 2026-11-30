@@ -1065,9 +1065,38 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test('a load that ends in the background is marked', () => {
+    feed({ type: 'loadInBackground' });
+    expect(markers()).toEqual(['evt-load-in-background']);
+  });
+
+  test('a position reported in the background is marked', () => {
+    feed({ type: 'progressInBackground', currentTime: 1.25 });
+    expect(markers()).toEqual(['evt-progress-in-background']);
+    expect(lines()[0]).toBe('position 1.3 in the background');
+  });
+
   test('a view mounted after the failure is marked', () => {
     feed({ type: 'lateViewMounted' });
     expect(markers()).toEqual(['evt-late-view-mounted']);
+  });
+});
+
+describe('players that change views', () => {
+  test('the move and the first frame of each player after it are marked apart', () => {
+    feed({ type: 'viewsMoved' });
+    expect(markers()).toEqual(['evt-views-moved']);
+    feed({ type: 'frameAfterMove', player: 'first' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-views-moved',
+    ]);
+    feed({ type: 'frameAfterMove', player: 'second' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-frame-after-move-second',
+      'evt-views-moved',
+    ]);
   });
 });
 
