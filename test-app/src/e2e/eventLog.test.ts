@@ -1111,6 +1111,24 @@ describe('loader', () => {
   });
 });
 
+describe('players that change views', () => {
+  test('the move and the first frame of each player after it are marked apart', () => {
+    feed({ type: 'viewsMoved' });
+    expect(markers()).toEqual(['evt-views-moved']);
+    feed({ type: 'frameAfterMove', player: 'first' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-views-moved',
+    ]);
+    feed({ type: 'frameAfterMove', player: 'second' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-frame-after-move-second',
+      'evt-views-moved',
+    ]);
+  });
+});
+
 describe('session', () => {
   test('a handler bound to the current scenario applies its events', () => {
     const handle = eventLog.forSession();

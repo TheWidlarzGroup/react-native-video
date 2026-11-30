@@ -188,6 +188,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-resize-modes': fixture('short.mp4'),
   'mp4-loop-toggle': fixture('short.mp4'),
   'mp4-release-reuse': fixture('short.mp4'),
+  'mp4-swap-players': fixture('short.mp4'),
+  'mp4-view-reattach': fixture('short.mp4'),
   'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
   'hls-subtitles-late-view': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-bg': fixture('hls-subtitles/index.m3u8'),
