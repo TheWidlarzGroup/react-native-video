@@ -35,6 +35,7 @@ import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
+  BACKGROUND_HOLD_ID,
   CACHE_TOKEN,
   FIXTURE_BASE,
   HEADER_TOKEN,
@@ -510,6 +511,41 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-background-loading') {
+    // play() while the load is held; the hold ends when the app goes to the background, so the
+    // load always ends there. Soon after that: Android 15 cuts the network of such an app.
+    let left = false;
+    let loadedAt: number | undefined;
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && !left) {
+        left = true;
+        fetch(`${FIXTURE_BASE}/__release?holdId=${BACKGROUND_HOLD_ID}`).catch(
+          () => eventLog.log('release failed')
+        );
+      }
+      if (state === 'active' && left) {
+        appState.remove();
+        // Reported on return, and only after a stay that was long enough to see the video move.
+        if (loadedAt !== undefined && Date.now() - loadedAt >= BACKGROUND_MS) {
+          eventLog.handle({ type: 'loadInBackground' });
+        }
+      }
+    });
+    player.addEventListener('onLoad', () => {
+      if (AppState.currentState === 'background') loadedAt = Date.now();
+    });
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (AppState.currentState === 'background' && currentTime > 0.5) {
+        eventLog.handle({ type: 'progressInBackground', currentTime });
+      }
+    });
+    player.initialize().catch(() => {
+      // Surfaced by the onError listener.
+    });
+    player.play();
+    return;
+  }
+
   if (scenario === 'mp4-replace-while-loading') {
     // Not awaited: the replacement has to find this load in flight (the fixture server
     // holds the clip back, see fixtures.ts). A superseded load only rejects; it is not a
@@ -652,6 +688,9 @@ function runSettingsReplace(player: VideoPlayer) {
     setTimeout(read, 5000);
   });
 }
+
+// mp4-background-loading: how long the app has to stay away after the load ended there.
+const BACKGROUND_MS = 2000;
 
 const SEEK_STEP_MS = 1200;
 const SEEK_READ_AFTER_MS = 700;
