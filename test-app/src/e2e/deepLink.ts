@@ -19,6 +19,7 @@ export const SCENARIO_NAMES = [
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
+  'hls-no-resolution', // the same HLS VOD behind a master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader

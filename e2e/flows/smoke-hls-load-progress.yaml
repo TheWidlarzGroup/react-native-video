@@ -1,4 +1,6 @@
-# HLS VOD: manifest parses, playback starts, progress advances past 2 s
+# HLS VOD: manifest parses, playback starts, progress advances past 2 s. The master playlist
+# has no RESOLUTION, so on iOS the information of the source has no size; reading it must not
+# end the app.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -6,7 +8,7 @@ tags: [smoke]
 - runFlow:
     file: ../shared/open-scenario.yaml
     env:
-      SCENARIO: hls
+      SCENARIO: hls-no-resolution
 - extendedWaitUntil:
     visible:
       id: "evt-onLoad"
@@ -15,5 +17,11 @@ tags: [smoke]
     visible:
       id: "evt-progress-gt-2s"
     timeout: 55000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "evt-asset-information-no-size"
 - assertNotVisible:
     id: "evt-onError"
