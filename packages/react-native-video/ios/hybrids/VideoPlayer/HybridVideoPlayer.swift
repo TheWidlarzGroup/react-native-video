@@ -469,6 +469,60 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var pendingLegibleSelection: PendingLegibleSelection?
   private let pendingLegibleSelectionLock = NSLock()
 
+  /// The subtitle (legible) media selection group of the current item. The selection check runs
+  /// on every progress tick, and `mediaSelectionGroup(forMediaCharacteristic:)` is a
+  /// synchronous call on the main thread there, so the group is loaded once per item
+  /// (asynchronously when the item is set, see `preloadLegibleGroup`) and read from here.
+  /// `getAvailableTextTracks()` and `selectedTrack` run on the JS thread too, hence the lock.
+  private struct LegibleGroupCache {
+    weak var item: AVPlayerItem?
+    let group: AVMediaSelectionGroup?
+  }
+  private var legibleGroupCache: LegibleGroupCache?
+  private let legibleGroupCacheLock = NSLock()
+
+  /// The legible group of `item`: from the cache, or loaded now (and cached) when the
+  /// asynchronous load has not finished yet. Same value as
+  /// `item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)`.
+  func legibleGroup(of item: AVPlayerItem) -> AVMediaSelectionGroup? {
+    legibleGroupCacheLock.lock()
+    if let cache = legibleGroupCache, cache.item === item {
+      legibleGroupCacheLock.unlock()
+      return cache.group
+    }
+    legibleGroupCacheLock.unlock()
+
+    let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    storeLegibleGroup(group, for: item)
+    return group
+  }
+
+  private func storeLegibleGroup(_ group: AVMediaSelectionGroup?, for item: AVPlayerItem) {
+    legibleGroupCacheLock.lock()
+    legibleGroupCache = LegibleGroupCache(item: item, group: group)
+    legibleGroupCacheLock.unlock()
+  }
+
+  /// Forgets the cached group; the next item gets its own.
+  func clearLegibleGroupCache() {
+    legibleGroupCacheLock.lock()
+    legibleGroupCache = nil
+    legibleGroupCacheLock.unlock()
+  }
+
+  /// Loads the legible group of a new item off the main thread, so the first read on a progress
+  /// tick finds it cached.
+  func preloadLegibleGroup(of item: AVPlayerItem) {
+    guard #available(iOS 15, tvOS 15, *) else { return }
+    Task { [weak self, weak item] in
+      guard let item,
+        let group = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+      else { return }
+      guard let self, self.player.currentItem === item else { return }
+      self.storeLegibleGroup(group, for: item)
+    }
+  }
+
   private func selectLegibleOption(
     _ option: AVMediaSelectionOption?,
     in group: AVMediaSelectionGroup,
@@ -490,7 +544,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let pending else { return }
 
     guard let item = player.currentItem, item === pending.item,
-      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+      let group = legibleGroup(of: item)
     else {
       clearPendingLegibleSelection(ifStill: pending)
       return
@@ -728,6 +782,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     playerObserver?.invalidatePlayerItemObservers()
     playerObserver?.invalidatePlayerObservers()
     playerObserver = nil
+    clearLegibleGroupCache()
 
     NowPlayingInfoCenterManager.shared.removePlayer(player: player)
     playerItem = nil
@@ -1048,9 +1103,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return tracks
     }
 
-    if let mediaSelection = currentItem.asset.mediaSelectionGroup(
-      forMediaCharacteristic: .legible
-    ) {
+    if let mediaSelection = legibleGroup(of: currentItem) {
       let selectedOption = currentItem.currentMediaSelection.selectedMediaOption(in: mediaSelection)
       for (index, option) in mediaSelection.options.enumerated() {
         tracks.append(
@@ -1072,9 +1125,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     guard
-      let mediaSelection = currentItem.asset.mediaSelectionGroup(
-        forMediaCharacteristic: .legible
-      )
+      let mediaSelection = legibleGroup(of: currentItem)
     else {
       return
     }
@@ -1179,9 +1230,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     guard
-      let mediaSelection = currentItem.asset.mediaSelectionGroup(
-        forMediaCharacteristic: .legible
-      )
+      let mediaSelection = legibleGroup(of: currentItem)
     else {
       return nil
     }
