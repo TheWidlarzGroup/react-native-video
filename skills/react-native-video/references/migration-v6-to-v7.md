@@ -270,7 +270,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `live` | bufferConfig | `livePlayback` | The same fields, below. |
 | `minBackBufferMemoryReservePercent` | - | - | |
 | `initialBitrate` | - | - | |
-| `cacheSizeMB` | config | `shouldCache` | † On Android this option turned the v6 cache on: set `shouldCache: true`. The size is fixed (100 MB), and HLS is not cached any more. |
+| `cacheSizeMB` | config | `shouldCache` + `setVideoCacheSizeAsync(bytes)` | † On Android this option turned the v6 cache on: set `shouldCache: true`. The size is the default limit until the app calls `setVideoCacheSizeAsync(bytes)` (bytes, not stored: call it at every start, before the first player). HLS is not cached any more. |
 
 ### bufferConfig.live
 
