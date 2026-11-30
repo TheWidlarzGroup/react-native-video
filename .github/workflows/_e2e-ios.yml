@@ -53,7 +53,7 @@ jobs:
     # cannot skip this one: no answer means the leg runs.
     if: ${{ !cancelled() && inputs.enabled }}
     runs-on: ${{ inputs.runner }}
-    # The iOS suite took 46-56 min at 38 flows on hosted runners and 63-72 min at about 63; a leg is about
+    # The iOS suite took 46-56 min at 38 flows on hosted runners and 63-72 min at about 63 flows; a leg is about
     # 18 min longer than its flows (build, warm-up, upload). On 30.11 a leg whose flows were all
     # green was cut at 90.
     timeout-minutes: 110
