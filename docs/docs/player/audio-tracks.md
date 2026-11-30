@@ -55,7 +55,7 @@ interface AudioTrack {
   label: string;
   language?: string;
   selected: boolean;
-  channels?: number; // e.g. 2 for stereo, 6 for 5.1 surround — only known for the track actually playing
+  channels?: number; // e.g. 2 for stereo, 6 for 5.1 surround — on iOS only known for the track actually playing
 }
 ```
 
