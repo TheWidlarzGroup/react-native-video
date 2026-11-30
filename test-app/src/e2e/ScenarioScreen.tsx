@@ -1461,7 +1461,8 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
     }
     handle({
       type: 'onTrackChange',
-      id: track?.id ?? null,
+      // null is what "off" must be (#5382): undefined would pass for it with `?? null`.
+      id: track === undefined ? 'undefined' : (track?.id ?? null),
       language: track?.language ?? null,
       selectedId,
     });
