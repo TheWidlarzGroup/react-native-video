@@ -1067,6 +1067,20 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test('the asset information is marked only with a file size where it was read', () => {
+    const info = {
+      type: 'assetInformation',
+      width: 640,
+      height: 360,
+      duration: 8.01,
+      fileSize: BigInt(211765),
+    } as const;
+    feed({ ...info, duration: NaN }, { ...info, fileSize: BigInt(-1) });
+    expect(markers()).toEqual([]);
+    feed(info);
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+  });
+
   test('a load that ends in the background is marked', () => {
     feed({ type: 'loadInBackground' });
     expect(markers()).toEqual(['evt-load-in-background']);
