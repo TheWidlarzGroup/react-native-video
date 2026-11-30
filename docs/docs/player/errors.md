@@ -38,7 +38,6 @@ export function Player() {
         // The stream failed after loading started: HTTP 404, network loss, decoder error.
         setProblem(`Playback failed: ${error.message}`);
         break;
-      case 'source/file-does-not-exist':
       case 'source/invalid-uri':
         setProblem('This video is not available.');
         break;
@@ -93,28 +92,28 @@ export function PictureInPictureButton() {
 
 | Code | Platforms | When |
 |------|-----------|------|
-| `library/deallocated` | iOS, Android | A native object was used after it was released. |
+| `library/deallocated` | iOS | A native object was used after it was released. |
 | `library/application-context-not-found` | Android | The library could not get the Android application context. |
 | `library/drm-plugin-not-found` | iOS, Android | A source with `drm` was loaded, but no DRM plugin is enabled. See [DRM](./drm.md). |
 | `player/released` | iOS, Android | The player was used after `release()`. |
-| `player/not-initialized` | iOS, Android | A method needs the native player, which does not exist (yet). |
-| `player/asset-not-initialized` | iOS, Android | A method needs the media item, which was not created, for example with `initializeOnCreation: false` before `initialize()`. |
+| `player/not-initialized` | iOS | A method needs the media item, which does not exist (yet), for example `seekBy()` before the source has loaded. |
+| `player/asset-not-initialized` | - | Reserved. Not reported at the moment. |
 | `player/invalid-source` | iOS, Android | The source passed to the player is not valid. |
 | `player/invalid-track-url` | iOS | The `uri` of an entry in `externalSubtitles` is not a valid URL. |
 | `player/playback-failed` | iOS, Android | The native player failed after loading started (HTTP 404, network loss, decoder failure). `message` holds the ExoPlayer `errorCodeName` on Android, or the `NSError` domain, code and description on iOS. Delivered through `onError`, together with `onStatusChange('error')`. |
 | `player/cancelled` | iOS, Android | A load did not finish: a newer `initialize()`, `preload()` or `replaceSourceAsync()` replaced it (not reported to `onError`), or the native player had been released (reported). |
 | `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. |
 | `source/photo-library-asset-not-found` | iOS | A photo library (`ph://`) asset does not exist. |
-| `source/missing-read-file-permission` | iOS, Android | The app may not read the local file. |
-| `source/file-does-not-exist` | iOS, Android | There is no file at the local `uri`. |
-| `source/failed-to-initialize-asset` | iOS, Android | The media item could not be created from the source. |
+| `source/missing-read-file-permission` | iOS, Android | The app may not read the local file. On iOS also when there is no such file. Only from `getAssetInformationAsync()`; a player reports `player/playback-failed`. |
+| `source/file-does-not-exist` | Android | There is no file at the local `uri`. Only from `getAssetInformationAsync()`; a player reports `player/playback-failed`. |
+| `source/failed-to-initialize-asset` | iOS | The media item could not be created from the source. |
 | `source/unsupported-content-type` | iOS, Android | The type of the content is not supported. |
 | `source/cancelled` | iOS, Android | Loading the source was cancelled, as for `player/cancelled`. |
 | `view/not-found` | iOS, Android | The native view of a `VideoView` was not found, usually because it was unmounted. |
-| `view/deallocated` | iOS, Android | A ref method was called after the view was released. |
+| `view/deallocated` | iOS | A ref method was called after the view was released. |
 | `view/picture-in-picture-not-supported` | iOS, Android | The device or app does not support picture in picture. |
 | `web/aborted` | web | The browser aborted loading. |
 | `web/network` | web | A network error stopped loading. |
 | `web/decode` | web | The browser could not decode the media. |
 | `web/unsupported-source` | web | The browser does not support the source. |
-| `unknown/unknown` | iOS, Android, web | The platform reported a failure without a known cause. |
+| `unknown/unknown` | iOS, Android | The platform reported a failure without a known cause. |
