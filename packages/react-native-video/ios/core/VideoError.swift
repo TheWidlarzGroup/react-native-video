@@ -178,3 +178,22 @@ extension VideoError {
     return RuntimeError.error(withMessage: getMessage())
   }
 }
+
+extension PlayerErrorEvent {
+  /// The code and the message of an error made by `VideoError.error()`, which carries them in its
+  /// text as `{%@code::message@%}`. Any other error is a playback failure.
+  init(_ error: Error) {
+    let text = String(describing: error)
+    if text.hasPrefix("{%@"), text.hasSuffix("@%}") {
+      let encoded = text.dropFirst(3).dropLast(3)
+      if let separator = encoded.range(of: "::") {
+        self.init(
+          code: String(encoded[..<separator.lowerBound]),
+          message: String(encoded[separator.upperBound...]))
+        return
+      }
+    }
+    let failure = PlayerError.playbackFailed(error: error)
+    self.init(code: failure.code, message: failure.message)
+  }
+}

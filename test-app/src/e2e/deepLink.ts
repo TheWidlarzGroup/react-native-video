@@ -38,6 +38,9 @@ export const SCENARIO_NAMES = [
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
+  'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
   'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived

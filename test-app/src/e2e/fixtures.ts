@@ -90,6 +90,9 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   Record<ScenarioName, readonly string[]>
 > = {
   'mp4-external-subs': ['en', 'es'],
+  // The es file can't be loaded: the video plays and the list has only en.
+  'mp4-subs-404': ['en'],
+  'mp4-subs-closed-port': ['en'],
   'hls-external-subs': ['es'],
 };
 
@@ -146,6 +149,29 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-seek-newer-before-ready': heldFixture('short.mp4', 2000),
   'mp4-external-subs': {
     ...fixture('short.mp4'),
+    externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
+  },
+  'mp4-subs-404': {
+    ...fixture('short.mp4'),
+    externalSubtitles: [
+      subtitle('en', 'English'),
+      { ...subtitle('es', 'Spanish'), uri: `${FIXTURE_BASE}/subs-missing.vtt` },
+    ],
+  },
+  // Port 9 (discard) has no server on the host, so the connection is refused at once. The
+  // uri is not on the fixture server, so it stays on port 9 when a run moves the port.
+  'mp4-subs-closed-port': {
+    ...fixture('short.mp4'),
+    externalSubtitles: [
+      subtitle('en', 'English'),
+      {
+        ...subtitle('es', 'Spanish'),
+        uri: `${FIXTURE_BASE.replace(/:\d+$/, ':9')}/subs-es.vtt`,
+      },
+    ],
+  },
+  'mp4-subs-main-404': {
+    ...fixture('does-not-exist.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
   },
   // hls/index.m3u8 is a media playlist: there is no master playlist to add the track to.
