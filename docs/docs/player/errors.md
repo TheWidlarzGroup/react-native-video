@@ -82,7 +82,12 @@ export function PictureInPictureButton() {
 
   return (
     <>
-      <VideoView ref={view} player={player} style={{ width: '100%', aspectRatio: 16 / 9 }} />
+      <VideoView
+        ref={view}
+        player={player}
+        pictureInPicture
+        style={{ width: '100%', aspectRatio: 16 / 9 }}
+      />
       <Button title="Picture in picture" onPress={startPictureInPicture} />
     </>
   );
@@ -101,6 +106,7 @@ export function PictureInPictureButton() {
 | `player/asset-not-initialized` | iOS, Android | A method needs the media item, which was not created, for example with `initializeOnCreation: false` before `initialize()`. |
 | `player/invalid-source` | iOS, Android | The source passed to the player is not valid. |
 | `player/invalid-track-url` | iOS | The `uri` of an entry in `externalSubtitles` is not a valid URL. |
+| `player/invalid-buffer-config` | Android | Two durations set in `bufferConfig` contradict each other, such as a `minBufferMs` greater than `maxBufferMs`. `message` names them. Thrown by `new VideoPlayer()` and `useVideoPlayer()`, or the rejection of `initialize()` and `preload()`. |
 | `player/playback-failed` | iOS, Android | The native player failed after loading started (HTTP 404, network loss, decoder failure). `message` holds the ExoPlayer `errorCodeName` on Android, or the `NSError` domain, code and description on iOS. Delivered through `onError`, together with `onStatusChange('error')`. |
 | `player/cancelled` | iOS, Android | A load did not finish: a newer `initialize()`, `preload()` or `replaceSourceAsync()` replaced it (not reported to `onError`), or the native player had been released (reported). |
 | `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. |

@@ -155,7 +155,10 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   }
 
   private func addProgressObserver(player: AVPlayer) {
-    let interval = CMTime(seconds: progressUpdateInterval / 1000, preferredTimescale: 600)
+    // AVPlayer throws on an interval of 0, which is what less than one tick of the time scale
+    // becomes, and on one that does not fit a CMTime: hence the microseconds and the limits.
+    let milliseconds = min(max(progressUpdateInterval, 1), 1e12)
+    let interval = CMTime(seconds: milliseconds / 1000, preferredTimescale: 1_000_000)
     playerProgressPeriodicObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
       guard let self, let player = self.player, let delegate = self.delegate else { return }
       
