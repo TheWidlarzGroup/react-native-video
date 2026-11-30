@@ -111,6 +111,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     shouldCache: true,
   },
   'mp4-fullscreen-rotate': fixture('short.mp4'),
+  'mp4-media-session': fixture('short.mp4'),
   'mp4-controls': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
   'mp4-controls-no-play-pause': fixture('short.mp4'),
@@ -220,6 +221,12 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
 // under another URL. audio-tracks-replace switches to it with replaceSourceAsync() (#5291).
 export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
+);
+
+// mp4-media-session: held back far longer than the flow waits for the stop to end the load.
+export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(
+  'short.mp4',
+  60000
 );
 
 /**

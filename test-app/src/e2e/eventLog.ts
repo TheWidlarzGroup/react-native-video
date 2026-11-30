@@ -298,7 +298,7 @@ export type PlayerEvent =
       type: 'replaceSource';
       phase: 'requested' | 'resolved' | 'rejected';
       // 'cache': the mp4-cache source again, with the fixture server cut off.
-      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache';
+      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
     }
   // An event of the second player the release scenario creates.
   | { type: 'secondPlayer'; event: 'onLoad' | 'onError' }
