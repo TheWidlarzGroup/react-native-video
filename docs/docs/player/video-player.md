@@ -338,6 +338,7 @@ By default, the player initializes automatically after construction. If you need
 
 -   `replaceSourceAsync(newSource)` is the way to switch videos on one player: the old source's resources are released and the new one loads.
 -   `release()` frees the native player; the instance is unusable afterwards. `useVideoPlayer` calls it for you on unmount, so call it yourself only on players you created with `new VideoPlayer(...)`.
+-   On iOS and Android a player that nothing refers to any more (no JavaScript reference, no mounted `VideoView`, no background playback or notification controls) is released when JavaScript collects it, so it goes silent then. Keep a reference to a player that plays on its own, and call `release()` when you are done with it.
 -   `replaceSourceAsync(null)` releases the native player too (iOS and Android). It differs from `release()` only in that the JS object keeps answering (`status` reads `idle`) instead of throwing. There is no way to "park" a player without a source and load into it later: create a new one when it is needed again.
 
 :::danger
