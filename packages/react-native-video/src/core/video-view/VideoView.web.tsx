@@ -21,6 +21,7 @@ import {
 } from '@videojs/react';
 import { VideoSkin } from '@videojs/react/video';
 import '@videojs/react/video/skin.css';
+import { mountVideo } from '../web/mountVideo';
 import type { VideoStore } from '../web/VideoStore';
 import { useViewEvents, addViewEventListener } from './useViewEvents.web';
 
@@ -72,9 +73,7 @@ function VideoElement({
       if (!container) return;
       const video = player.__getMedia();
       Object.assign(video.style, { width: '100%', height: '100%', objectFit });
-      if (video.parentNode !== container) {
-        container.appendChild(video);
-      }
+      mountVideo(container, video);
     },
     [player, objectFit]
   );

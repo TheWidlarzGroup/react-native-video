@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ANDROID_API,
@@ -178,4 +178,24 @@ describe('main', () => {
     expect(stdout()).toBe(renderOutputs(buildPlan({ hasQuarantine: false })));
     expect(stderr()).toContain('no flow tagged flaky');
   });
+});
+
+test('flows carry only tags a leg knows, and no flow is left out of both legs', () => {
+  // The legs add --exclude-tags=android-only (iOS) and ios-only (Android): a typo would
+  // quietly run the flow everywhere, and both tags would quietly run it nowhere.
+  const KNOWN = ['smoke', 'flaky', 'android-only', 'ios-only'];
+  const flows = readdirSync(FLOWS_DIR).filter((name) => /\.ya?ml$/.test(name));
+  expect(flows.length).toBeGreaterThan(0);
+  for (const name of flows) {
+    const inline = /^tags:[ \t]*\[([^\]]*)\]/m.exec(readFileSync(join(FLOWS_DIR, name), 'utf8'));
+    const tags = (inline?.[1] ?? '').split(',').map((tag) => tag.trim());
+    expect([name, tags.filter((tag) => !KNOWN.includes(tag))]).toEqual([name, []]);
+    expect([name, tags.includes('android-only') && tags.includes('ios-only')]).toEqual([name, false]);
+  }
+});
+
+test('each leg leaves the other platform\'s flows out', () => {
+  const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+  expect(read('.github/workflows/_e2e-ios.yml')).toContain('--exclude-tags=android-only');
+  expect(read('scripts/e2e/android-run-flows.sh')).toContain('--exclude-tags=ios-only');
 });

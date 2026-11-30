@@ -4,6 +4,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.facebook.react.bridge.LifecycleEventListener
 import com.margelo.nitro.NitroModules
@@ -14,6 +15,8 @@ import com.twg.video.core.utils.PictureInPictureUtils
 import com.twg.video.core.utils.Threading.runOnMainThreadSync
 import com.twg.video.view.VideoView
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 @OptIn(UnstableApi::class)
 object VideoManager : LifecycleEventListener {
@@ -21,11 +24,13 @@ object VideoManager : LifecycleEventListener {
   
   // nitroId -> weak VideoView
   private val views = mutableMapOf<Int, WeakReference<VideoView>>()
-  // player -> list of nitroIds of views that are using this player
-  private val players = mutableMapOf<HybridVideoPlayer, MutableList<Int>>()
+  // player -> list of nitroIds of views that are using this player. Held weakly: a player that JS
+  // dropped without release() must not stay alive here (its native player is then released, see
+  // DroppedPlayerCleaner). Main thread only.
+  private val players = WeakHashMap<HybridVideoPlayer, MutableList<Int>>()
 
   // Keep track of players that were paused due to PiP so that they can be resumed later
-  private val playersPausedForPip = mutableSetOf<HybridVideoPlayer>()
+  private val playersPausedForPip: MutableSet<HybridVideoPlayer> = Collections.newSetFromMap(WeakHashMap())
 
   private var currentPipVideoView: WeakReference<VideoView>? = null
 
@@ -33,9 +38,11 @@ object VideoManager : LifecycleEventListener {
 
   private var lastPlayedNitroId: Int? = null
 
+  // Not toList(): of a collection with one element it takes that element with iterator().next(), and
+  // size() of a weak collection also counts a player that the collector has cleared but not removed yet.
   @MainThread
   private fun playersSnapshot(): List<HybridVideoPlayer> =
-    players.keys.toList()
+    players.keys.map { it }
 
   @MainThread
   private fun viewsSnapshot(): List<WeakReference<VideoView>> =
@@ -256,6 +263,11 @@ object VideoManager : LifecycleEventListener {
     }
   }
 
+  // Not isPlaying: it is false while the player buffers, and the video would start on its own
+  // once it has data.
+  private fun isToldToPlay(player: HybridVideoPlayer): Boolean =
+    player.player.playWhenReady && player.player.playbackState != Player.STATE_ENDED
+
   private fun onAppEnterBackground() {
     // Keep the PiP video playing, but still auto-pause every other non-background player. If no
     // PiP player is designated yet (auto-enter can race it), pause nothing rather than risk it.
@@ -272,7 +284,7 @@ object VideoManager : LifecycleEventListener {
         return@forEach
       }
 
-      if (!player.playInBackground && player.isPlaying) {
+      if (!player.playInBackground && isToldToPlay(player)) {
         player.wasAutoPaused = true
         player.pause()
       }
@@ -299,8 +311,8 @@ object VideoManager : LifecycleEventListener {
       // Skip the player that is used for the PiP view
       if (player == pipPlayer) return@forEach
 
-      // Pause only if it is currently playing
-      if (player.isPlaying && player.mixAudioMode != MixAudioMode.MIXWITHOTHERS) {
+      // Pause only if it is playing or about to
+      if (isToldToPlay(player) && player.mixAudioMode != MixAudioMode.MIXWITHOTHERS) {
         player.pause()
         playersPausedForPip.add(player)
         val ids = players[player]?.toList()
@@ -310,7 +322,8 @@ object VideoManager : LifecycleEventListener {
   }
 
   private fun resumePlayersPausedForPip() {
-    val paused = playersPausedForPip.toList()
+    // Not toList(), see playersSnapshot().
+    val paused = playersPausedForPip.map { it }
     playersPausedForPip.clear()
 
     paused.forEach { player ->

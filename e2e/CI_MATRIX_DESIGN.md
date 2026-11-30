@@ -99,6 +99,10 @@ gate. A symmetric 3×2 gate would consume 3 macOS jobs per PR and queue from the
 onward. Orchestrator-level `concurrency` with `cancel-in-progress` frees the macOS slot
 immediately on a new push to a pull request.
 
+Draft pull requests take no Mac: the iOS leg and the Xcode 16.4 build start with "Ready for
+review" (Android runs on drafts too). To see iOS earlier, run the `e2e` workflow by hand on the
+branch; a fork has no branch here, so it has to be marked ready.
+
 Nightly stays within the macOS limit (4–5 macOS jobs, 5 at a time).
 `timeout-minutes` is measured from when a job starts on a runner, so a queued job gets its
 own full budget; worst case is about two hours, which is acceptable overnight.
@@ -170,6 +174,10 @@ Reusable workflow inputs: `rn-version`, the device (`api-level` / `runner` + `io
 + `sim-device`), `blocking` (false ⇒ `continue-on-error`), `tags` (Maestro tag selection)
 and `artifact-name` (the nightly orchestrator passes the name it expects to download, so
 its expected-row list and the actual uploads cannot drift).
+
+A coverage leg also leaves out the flows that check nothing of their own on its platform
+(`--exclude-tags=android-only` on iOS, `ios-only` on Android, added by the leg itself so that
+artifact names stay the same). Quarantine legs do not.
 
 Quarantine rides on Maestro's own tags: the gate runs `maestro test --exclude-tags=flaky`,
 nightly adds `--include-tags=flaky` legs when the tag is in use. Marking a flow unstable is

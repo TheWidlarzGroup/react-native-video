@@ -10,7 +10,7 @@
 # The scenario screen is covered while fullscreen is shown, so each turn waits for it to
 # disappear and to come back.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 onFlowComplete:
   - runFlow: ../shared/portrait.yaml
 ---
