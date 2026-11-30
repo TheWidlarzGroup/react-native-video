@@ -2017,6 +2017,17 @@ describe('text tracks', () => {
     expect(lines()).toEqual(['text track lost']);
   });
 
+  test('a track that is on before it is taken back has its marker; none has not', () => {
+    feed({ type: 'textTrackBeforeOff', label: null });
+    expect(markers()).toEqual([]);
+    feed({ type: 'textTrackBeforeOff', label: 'English' });
+    expect(markers()).toEqual(['evt-text-track-on-before-off']);
+    expect(lines()).toEqual([
+      'text track before off: none',
+      'text track before off: English',
+    ]);
+  });
+
   test('the default kept after play() marks evt-default-text-track-kept; a dropped one does not', () => {
     feed({ type: 'textTrackAfterPlay', language: null });
     expect(markers()).not.toContain('evt-default-text-track-kept');

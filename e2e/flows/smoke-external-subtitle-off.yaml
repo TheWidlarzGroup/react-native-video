@@ -1,7 +1,7 @@
 # The same track as in smoke-external-subtitle-kept, turned off with selectTextTrack(null) 200 ms
-# after it was selected: it was selected (evt-text-track-en) and did not go off before that on its
-# own (evt-text-track-lost), and nothing may be selected 3 s later. Keeping a choice across the
-# start of playback must not bring back one the app has taken back.
+# after it was selected: until then it stayed on (evt-text-track-on-before-off) and did not go off
+# on its own (evt-text-track-lost), and nothing may be selected 3 s later. Keeping a choice across
+# the start of playback must not bring back one the app has taken back.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -15,7 +15,7 @@ tags: [smoke]
       id: "evt-default-text-track-(kept|dropped)"
     timeout: 45000            # cold start of the emulator's software decoder, then 3 s
 - assertVisible:
-    id: "evt-text-track-en"
+    id: "evt-text-track-on-before-off"
 - assertNotVisible:
     id: "evt-text-track-lost"
 - assertVisible:

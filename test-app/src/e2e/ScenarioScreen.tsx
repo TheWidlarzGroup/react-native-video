@@ -1249,6 +1249,10 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
     if (off) {
       setTimeout(() => {
         chosen = false;
+        eventLog.handle({
+          type: 'textTrackBeforeOff',
+          label: player.selectedTrack?.label ?? null,
+        });
         player.selectTextTrack(null);
       }, SUBTITLE_OFF_MS);
     }
