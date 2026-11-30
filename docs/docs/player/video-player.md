@@ -103,7 +103,7 @@ Errors are delivered through the `onError` event: subscribe with `player.addEven
 | `bufferConfig` | `BufferConfig` | iOS, Android | Buffering and network limits. See [Buffer Config](#buffer-config). |
 | `metadata` | `CustomVideoMetadata` | all | Information shown by the system with `showNotificationControls` (on web through the Media Session API): `title`, `subtitle`, `description`, `artist` and `imageUri` (artwork URL). |
 | `externalSubtitles` | `ExternalSubtitle[]` | all | Subtitle files loaded next to the video. Each entry has `uri`, `label`, `type` (`'vtt'`, `'srt'`, `'ssa'`, `'ass'` or `'auto'`, from the file extension) and optional `language` (ISO 639-1 or 639-2, default `'und'`). On iOS only WebVTT (`.vtt`) is supported, and the player may replace `label`. On web the browser loads the file, and browsers support only WebVTT. |
-| `initializeOnCreation` | `boolean` | iOS, Android | Whether the native player item is created right away. Default: `true`. See [Deferred Initialization](#deferred-initialization-advanced). |
+| `initializeOnCreation` | `boolean` | all | Whether the native player item is created right away. Default: `true`. On web `false` does not delay loading. See [Deferred Initialization](#deferred-initialization-advanced). |
 
 ```tsx
 import { useVideoPlayer } from 'react-native-video';

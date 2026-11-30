@@ -106,7 +106,7 @@ export function PictureInPictureButton() {
 | `player/invalid-track-url` | iOS | The `uri` of an entry in `externalSubtitles` is not a valid URL. |
 | `player/playback-failed` | iOS, Android | The native player failed after loading started (HTTP 404, network loss, decoder failure). `message` holds the ExoPlayer `errorCodeName` on Android, or the `NSError` domain, code and description on iOS. Delivered through `onError`, together with `onStatusChange('error')`. |
 | `player/cancelled` | iOS, Android | A load did not finish: a newer `initialize()`, `preload()` or `replaceSourceAsync()` replaced it (not reported to `onError`), or the native player had been released (reported). |
-| `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. |
+| `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. On iOS also when the playlist or a subtitle file of an HLS source with `externalSubtitles` cannot be read. |
 | `source/photo-library-asset-not-found` | iOS | A photo library (`ph://`) asset does not exist. |
 | `source/missing-read-file-permission` | iOS, Android | The app may not read the local file. On iOS also when there is no such file. Only from `getAssetInformationAsync()`; a player reports `player/playback-failed`. |
 | `source/file-does-not-exist` | Android | There is no file at the local `uri`. Only from `getAssetInformationAsync()`; a player reports `player/playback-failed`. |
@@ -120,4 +120,4 @@ export function PictureInPictureButton() {
 | `web/network` | web | A network error stopped loading. |
 | `web/decode` | web | The browser could not decode the media. |
 | `web/unsupported-source` | web | The browser does not support the source. |
-| `unknown/unknown` | iOS, Android | The platform reported a failure without a known cause. |
+| `unknown/unknown` | Android | The platform reported a failure without a known cause. |

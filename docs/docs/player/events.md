@@ -45,7 +45,7 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 
 | Event                      | Callback Signature                                      | Description                                                                                 |
 |----------------------------|--------------------------------------------------------|---------------------------------------------------------------------------------------------|
-| `onAudioBecomingNoisy`     | () => void                                           | Android only. Fired when audio is about to become noisy (e.g., headphones unplugged). |
+| `onAudioBecomingNoisy`     | () => void                                           | Not emitted yet on any platform. On Android it is meant for audio about to become noisy (e.g., headphones unplugged). |
 | `onAudioFocusChange`       | (hasAudioFocus: boolean) => void                     | Android, iOS. `false` when another app or a call takes the audio, `true` when it gives it back. On Android a loss of audio focus, for good or for a moment, not a request to duck; players with `mixAudioMode: 'mixWithOthers'` take no focus and get no event. On iOS the start and the end of an audio session interruption. Only a player that got `false` gets `true`; one that starts playing again during a call may get no `true` after it. |
 | `onAudioTrackChange`       | (data: [AudioTrackChangeData](../api-reference/interfaces/AudioTrackChangeData.md)) => void | Fired when the list of audio tracks or the selected one changes. Not on web. See [Audio tracks](./audio-tracks.md). |
 | `onBandwidthUpdate`        | (data: [BandwidthData](../api-reference/interfaces/BandwidthData.md)) => void                        | Android and iOS, bits per second. On Android an estimate of the available bandwidth, with the size of the video being played. On iOS the bitrate the stream declares for the rendition being played. |
@@ -93,7 +93,7 @@ A few fields of the event data that are easy to miss:
 |-------|-------|-------------|
 | `onLoad` | `currentTime`, `duration` | Seconds. `duration` is `NaN` while unknown, for example for some live streams. |
 | `onLoad` | `width`, `height` | Size of the video in pixels. |
-| `onLoad` | `orientation` | `'portrait'`, `'portrait-upside-down'`, `'landscape-left'`, `'landscape-right'`, `'square'` or `'unknown'`. A video that is not rotated is `'landscape-right'` or `'portrait'`. Always `'unknown'` on web. |
+| `onLoad` | `orientation` | `'portrait'`, `'landscape'`, `'portrait-upside-down'`, `'landscape-left'`, `'landscape-right'`, `'square'` or `'unknown'`. A video that is not rotated is `'landscape-right'` or `'portrait'`; `'landscape'` is for an unusual rotation, on iOS only. Always `'unknown'` on web. |
 | `onLoadStart` | `sourceType` | `'network'` for an `http(s)` source, `'local'` for a file or a bundled asset. Always `'network'` on web. |
 | `onLoadStart` | `source` | The `VideoPlayerSource` that started loading. |
 | `onPlaybackStateChange` | `isPlaying`, `isBuffering` | Both are reported together, so one listener can drive a play/pause button and a loading indicator. |
