@@ -1,0 +1,27 @@
+# generateThumbnail() called right at mount, while the player is still loading its source
+# (held by the fixture server for 2 s): the thumbnail comes back (evt-thumbnail-cover-ok) and
+# the player's own load is not cancelled by it: onLoad arrives and the clip plays to its end.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-thumbnail-during-load
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnail-cover-ok"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onEnded"
+    timeout: 60000
+- assertNotVisible:
+    id: "evt-thumbnails-failed"
+- assertNotVisible:
+    id: "evt-onError"

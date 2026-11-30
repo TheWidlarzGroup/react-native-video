@@ -2408,3 +2408,31 @@ describe('cover thumbnail', () => {
     expect(markers()).not.toContain('evt-thumbnail-cover-ok');
   });
 });
+
+describe('thumbnails at the edges of a clip', () => {
+  test('two frames, the second later than the first, mark edges-ok', () => {
+    feed({
+      type: 'thumbnailsEdges',
+      results: [
+        { width: 160, requestedTime: 0, actualTime: 0.5 },
+        { width: 160, requestedTime: 20, actualTime: 4.47 },
+      ],
+    });
+    expect(markers()).toEqual(['evt-thumbnails-edges-ok']);
+  });
+
+  test('a missing frame or the same frame twice is not ok', () => {
+    feed({
+      type: 'thumbnailsEdges',
+      results: [{ width: 160, requestedTime: 0, actualTime: 0 }],
+    });
+    feed({
+      type: 'thumbnailsEdges',
+      results: [
+        { width: 160, requestedTime: 0, actualTime: 1 },
+        { width: 160, requestedTime: 20, actualTime: 1 },
+      ],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-edges-ok');
+  });
+});

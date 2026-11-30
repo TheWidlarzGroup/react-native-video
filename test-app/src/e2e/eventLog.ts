@@ -100,6 +100,9 @@ export const MARKER_IDS = [
   // mp4-thumbnail-cover: generateThumbnail() resolved one file:// thumbnail of the first frame
   // at the video's own size (no limits given).
   'evt-thumbnail-cover-ok',
+  // mp4-thumbnails-long-audio / -late-video: times 0 and 20 s both gave a frame (the first and
+  // the last of the video) instead of rejecting the call.
+  'evt-thumbnails-edges-ok',
   // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
   // cropped part) gives a frame from its end.
   'evt-thumbnails-crop-ok',
@@ -271,6 +274,15 @@ export type PlayerEvent =
     }
   | { type: 'thumbnailsFailed'; code: string; message: string }
   // mp4-thumbnail-cover: what generateThumbnail() resolved (one object, not an array).
+  // mp4-thumbnails-long-audio / -late-video: what times [0, 20] resolved.
+  | {
+      type: 'thumbnailsEdges';
+      results: readonly {
+        width: number;
+        requestedTime: number;
+        actualTime: number;
+      }[];
+    }
   | {
       type: 'thumbnailCover';
       isArray: boolean;
@@ -1161,6 +1173,24 @@ function apply(event: PlayerEvent) {
       }
       append(
         `thumbnails many: ${results.length} results, ${callbacks.length} callbacks, first index ${callbacks[0]?.index ?? 'none'}`
+      );
+      return;
+    }
+
+    case 'thumbnailsEdges': {
+      const [first, last] = event.results;
+      if (
+        event.results.length === 2 &&
+        first &&
+        last &&
+        first.width > 0 &&
+        last.width > 0 &&
+        last.actualTime > first.actualTime
+      ) {
+        mark('evt-thumbnails-edges-ok');
+      }
+      append(
+        `thumbnails edges: ${event.results.map((t) => `${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s`).join(', ')}`
       );
       return;
     }

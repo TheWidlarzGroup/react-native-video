@@ -65,11 +65,13 @@ enum VideoThumbnailGenerator {
       generator.requestedTimeToleranceBefore = .positiveInfinity
       generator.requestedTimeToleranceAfter = .positiveInfinity
     }
-    // A time at or past the end has no frame with zero tolerance; ask for the last frame.
-    let lastFrame = try await lastFrameTime(of: asset)
+    // With zero tolerance there is no frame before the first one or after the last one:
+    // clamp every time into the video's own frames.
+    let frames = try await frameRange(of: asset)
     let requested: [CMTime] = times.map { time in
-      let cmTime = CMTime(seconds: time, preferredTimescale: 600)
-      if let lastFrame, cmTime > lastFrame { return lastFrame }
+      var cmTime = CMTime(seconds: time, preferredTimescale: 600)
+      if let last = frames.last, cmTime > last { cmTime = last }
+      if cmTime < frames.first { cmTime = frames.first }
       return cmTime
     }
 
@@ -206,17 +208,17 @@ enum VideoThumbnailGenerator {
     ).error()
   }
 
-  /// The start of the last frame (duration minus one frame), or nil when unknown.
+  /// The times of the first and the last frame of the video; `last` is nil when unknown.
+  /// Read from the video track's segments, not from the asset's duration: the audio can be
+  /// longer than the video, and the video can start after 0 (an empty first edit, or a file
+  /// remuxed from MPEG-TS whose first frame is at 0.067 s).
   /// Throws when the asset has no video track to read frames from: an HLS stream exposes
   /// none, so the image generator cannot be used for it.
-  private static func lastFrameTime(of asset: AVAsset) async throws -> CMTime? {
-    let duration: CMTime
+  private static func frameRange(of asset: AVAsset) async throws -> (first: CMTime, last: CMTime?) {
     let track: AVAssetTrack?
     if #available(iOS 15, tvOS 15, *) {
-      duration = try await asset.load(.duration)
       track = try await asset.loadTracks(withMediaType: .video).first
     } else {
-      duration = asset.duration
       track = asset.tracks(withMediaType: .video).first
     }
     guard let track else {
@@ -224,15 +226,21 @@ enum VideoThumbnailGenerator {
         reason: "The source has no video track to read frames from (HLS is not supported)"
       ).error()
     }
-    var frameDuration = CMTime(value: 1, timescale: 30)
     let minFrame: CMTime
+    let segments: [AVAssetTrackSegment]
     if #available(iOS 15, tvOS 15, *) {
-      minFrame = try await track.load(.minFrameDuration)
+      (minFrame, segments) = try await track.load(.minFrameDuration, .segments)
     } else {
       minFrame = track.minFrameDuration
+      segments = track.segments
     }
+    var frameDuration = CMTime(value: 1, timescale: 30)
     if minFrame.isNumeric, minFrame > .zero { frameDuration = minFrame }
-    guard duration.isNumeric, duration > frameDuration else { return nil }
-    return CMTimeSubtract(duration, frameDuration)
+
+    let shown = segments.filter { !$0.isEmpty }.map(\.timeMapping.target)
+    guard let first = shown.first?.start, let end = shown.last?.end,
+      first.isNumeric, end.isNumeric
+    else { return (.zero, nil) }
+    return (first, CMTimeMaximum(first, CMTimeSubtract(end, frameDuration)))
   }
 }

@@ -204,6 +204,27 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     }
   }
 
+  /// An asset to read frames from (thumbnails): the loaded one, or a separate one while there
+  /// is none. Not `getAsset()`: that starts a load of its own, which cancels a load in flight,
+  /// so a player still loading this source would lose its load.
+  func assetForReading() async throws -> AVAsset {
+    if let asset { return asset }
+    return try await makeAsset()
+  }
+
+  private func makeAsset() async throws -> AVAsset {
+    if url.scheme?.lowercased() == "ph" {
+      return try await photoLibraryAssetLoader.loadAsset(for: uri)
+    }
+    if VideoCache.canCache(url: url, config: config, declaredType: config.type) {
+      return VideoCache.shared.asset(for: url, headers: config.headers)
+    }
+    if let headers = config.headers {
+      return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+    }
+    return AVURLAsset(url: url)
+  }
+
   private func prepareAsset(
     existing: AVAsset?,
     token: SourceLoader.Token,
@@ -224,19 +245,7 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
       )
     }
 
-    let asset: AVAsset
-    if url.scheme?.lowercased() == "ph" {
-      asset = try await photoLibraryAssetLoader.loadAsset(for: uri)
-    } else if VideoCache.canCache(url: url, config: config, declaredType: config.type) {
-      asset = VideoCache.shared.asset(for: url, headers: config.headers)
-    } else if let headers = config.headers {
-      asset = AVURLAsset(
-        url: url,
-        options: ["AVURLAssetHTTPHeaderFieldsKey": headers]
-      )
-    } else {
-      asset = AVURLAsset(url: url)
-    }
+    let asset = try await makeAsset()
 
     let drmManager: DRMManagerSpec?
     if let drmParams = config.drm {

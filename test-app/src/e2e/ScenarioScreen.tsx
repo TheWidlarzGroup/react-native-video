@@ -1248,11 +1248,15 @@ function ThumbnailStrip({
   cropped,
   many,
   cover,
+  edges,
+  immediate,
 }: {
   player: VideoPlayer;
   cropped: boolean;
   many: boolean;
   cover: boolean;
+  edges: boolean;
+  immediate: boolean;
 }) {
   const [thumbnails, setThumbnails] = useState<VideoThumbnail[]>([]);
   useEffect(() => {
@@ -1287,12 +1291,32 @@ function ThumbnailStrip({
       }
     };
     const run = async () => {
-      while (!cancelled && player.status !== 'readyToPlay') {
+      // mp4-thumbnail-during-load asks at once, while the source is still loading.
+      while (!immediate && !cancelled && player.status !== 'readyToPlay') {
         await new Promise<void>((r) => setTimeout(r, THUMBNAIL_READY_POLL_MS));
       }
       if (cancelled) return;
       if (many) {
         await runMany();
+        return;
+      }
+      if (edges) {
+        try {
+          const results = await player.generateThumbnails({
+            times: [0, 20],
+            maxWidth: THUMBNAIL_MAX_WIDTH,
+          });
+          if (cancelled) return;
+          eventLog.handle({ type: 'thumbnailsEdges', results });
+          setThumbnails(results);
+        } catch (e) {
+          const error = e as { code?: string; message?: string };
+          eventLog.handle({
+            type: 'thumbnailsFailed',
+            code: error.code ?? 'unknown',
+            message: error.message ?? String(e),
+          });
+        }
         return;
       }
       if (cover) {
@@ -1339,7 +1363,7 @@ function ThumbnailStrip({
     return () => {
       cancelled = true;
     };
-  }, [player, cropped, many, cover]);
+  }, [player, cropped, many, cover, edges, immediate]);
 
   return (
     <View style={styles.thumbnails}>
@@ -1512,12 +1536,23 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         scenario === 'mp4-crop-thumbnails' ||
         scenario === 'hls-thumbnails' ||
         scenario === 'mp4-thumbnails-many' ||
-        scenario === 'mp4-thumbnail-cover') && (
+        scenario === 'mp4-thumbnail-cover' ||
+        scenario === 'mp4-thumbnail-during-load' ||
+        scenario === 'mp4-thumbnails-long-audio' ||
+        scenario === 'mp4-thumbnails-late-video') && (
         <ThumbnailStrip
           player={player}
           cropped={scenario === 'mp4-crop-thumbnails'}
           many={scenario === 'mp4-thumbnails-many'}
-          cover={scenario === 'mp4-thumbnail-cover'}
+          cover={
+            scenario === 'mp4-thumbnail-cover' ||
+            scenario === 'mp4-thumbnail-during-load'
+          }
+          edges={
+            scenario === 'mp4-thumbnails-long-audio' ||
+            scenario === 'mp4-thumbnails-late-video'
+          }
+          immediate={scenario === 'mp4-thumbnail-during-load'}
         />
       )}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}

@@ -675,11 +675,33 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       promise.reject(withError: PlayerError.notInitialized.error())
       return promise
     }
-    let directory = VideoThumbnailGenerator.directory(forPlayer: thumbnailsId)
+    guard source.config.drm == nil else {
+      // A second asset on a DRM source would start key requests of its own.
+      promise.reject(
+        withError: PlayerError.thumbnailFailed(reason: "DRM-protected sources are not supported")
+          .error()
+      )
+      return promise
+    }
+    let playerId = thumbnailsId
+    let directory = VideoThumbnailGenerator.directory(forPlayer: playerId)
 
-    Task.detached(priority: .utility) {
+    Task.detached(priority: .utility) { [weak self] in
+      // release() removes the folder, but a call still running can create it again.
+      defer {
+        if self?.isReleased != false {
+          VideoThumbnailGenerator.removeDirectory(forPlayer: playerId)
+        }
+      }
       do {
-        let asset = try await source.getAsset()
+        // Never getAsset(): it starts a load of its own and cancels the player's load in
+        // flight. The loaded asset is read, or a separate one while there is none.
+        let asset: AVAsset
+        if let hybridSource = source as? HybridVideoPlayerSource {
+          asset = try await hybridSource.assetForReading()
+        } else {
+          asset = try await source.getAsset()
+        }
         let thumbnails = try await VideoThumbnailGenerator.generate(
           asset: asset,
           times: times,
