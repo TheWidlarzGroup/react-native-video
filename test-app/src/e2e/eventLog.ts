@@ -217,7 +217,7 @@ export const MARKER_IDS = [
   // The selected track was turned off (onTrackChange none) though the scenario never did that.
   // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
   'evt-subs-selection-lost',
-  // mp4-background-loading: onLoad came while the app was in the background...
+  // mp4-background-loading: onLoad came while the app was in the background, and it stayed there...
   'evt-load-in-background',
   // ...and the position moved there (no playInBackground).
   'evt-progress-in-background',

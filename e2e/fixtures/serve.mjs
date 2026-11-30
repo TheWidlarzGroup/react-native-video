@@ -108,9 +108,7 @@ const heldResponses = new Map();
 
 function release(id) {
   holdDeadlines.set(id, 0);
-  const held = heldResponses.get(id) ?? [];
-  heldResponses.delete(id);
-  held.forEach((respondNow) => respondNow());
+  [...(heldResponses.get(id) ?? [])].forEach((respondNow) => respondNow());
 }
 
 function holdMs(url, now = Date.now()) {
@@ -135,20 +133,20 @@ const server = createServer((req, res) => {
   // where the timer is set, so a code scanner sees that the request-controlled delay is
   // limited.
   if (!(wait > 0 && wait <= MAX_HOLD_MS)) return respond(req, res);
-  let waiting = true;
-  const respondNow = () => {
-    if (!waiting) return;
-    waiting = false;
+  const id = new URL(req.url, 'http://x').searchParams.get('holdId');
+  const held = heldResponses.get(id) ?? new Set();
+  const stopWaiting = () => {
     clearTimeout(timer);
+    if (held.delete(respondNow) && held.size === 0) heldResponses.delete(id);
+  };
+  const respondNow = () => {
+    stopWaiting();
     respond(req, res);
   };
   const timer = setTimeout(respondNow, wait);
-  res.on('close', () => {
-    waiting = false;
-    clearTimeout(timer);
-  });
-  const id = new URL(req.url, 'http://x').searchParams.get('holdId');
-  if (id !== null) heldResponses.set(id, [...(heldResponses.get(id) ?? []), respondNow]);
+  held.add(respondNow);
+  heldResponses.set(id, held);
+  res.on('close', stopWaiting);
 });
 
 function respond(req, res) {

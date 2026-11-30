@@ -502,17 +502,25 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   if (scenario === 'mp4-background-loading') {
     // play() while the load is held; the hold ends when the app goes to the background, so the
     // load always ends there. Soon after that: Android 15 cuts the network of such an app.
-    const leaving = AppState.addEventListener('change', (state) => {
-      if (state !== 'background') return;
-      leaving.remove();
-      fetch(`${FIXTURE_BASE}/__release?holdId=${BACKGROUND_HOLD_ID}`).catch(
-        () => eventLog.log('release failed')
-      );
+    let left = false;
+    let loadedAt: number | undefined;
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && !left) {
+        left = true;
+        fetch(`${FIXTURE_BASE}/__release?holdId=${BACKGROUND_HOLD_ID}`).catch(
+          () => eventLog.log('release failed')
+        );
+      }
+      if (state === 'active' && left) {
+        appState.remove();
+        // Reported on return, and only after a stay that was long enough to see the video move.
+        if (loadedAt !== undefined && Date.now() - loadedAt >= BACKGROUND_MS) {
+          eventLog.handle({ type: 'loadInBackground' });
+        }
+      }
     });
     player.addEventListener('onLoad', () => {
-      if (AppState.currentState === 'background') {
-        eventLog.handle({ type: 'loadInBackground' });
-      }
+      if (AppState.currentState === 'background') loadedAt = Date.now();
     });
     player.addEventListener('onProgress', ({ currentTime }) => {
       if (AppState.currentState === 'background' && currentTime > 0.5) {
@@ -565,6 +573,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     // Surfaced by the onError listener.
   });
 }
+
+// mp4-background-loading: how long the app has to stay away after the load ended there.
+const BACKGROUND_MS = 2000;
 
 const SEEK_STEP_MS = 1200;
 const SEEK_READ_AFTER_MS = 700;
