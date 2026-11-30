@@ -8,7 +8,7 @@ keywords: [AirPlay, AirPlayButton, AVRoutePickerView, external playback, iOS, re
 
 # AirPlay Button
 
-`AirPlayButton` opens the system's list of AirPlay devices. The native controls have this button already; use the component when you draw your own controls. Available from the release after `7.0.0-beta.15`.
+`AirPlayButton` opens the system's list of AirPlay devices. The native controls have this button already; use the component when you draw your own controls. Available from the release after `7.0.0-rc.0`.
 
 ```tsx
 import { AirPlayButton, VideoView, useVideoPlayer } from 'react-native-video';
