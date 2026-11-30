@@ -27,6 +27,10 @@ tags: [smoke]
     visible:
       id: "evt-status-error"
     timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "evt-error-status-held"
+    timeout: 45000
 - assertVisible:
     id: "evt-error-code"
     text: "error-code:player/playback-failed"   # the NSError, as a library error
@@ -34,3 +38,6 @@ tags: [smoke]
     id: "evt-onLoad"
 - assertNotVisible:
     id: "evt-onError-repeated"
+# play() came before the failure, so the player may have reported buffering.
+- assertNotVisible:
+    id: "evt-(played|buffering)-after-error"

@@ -716,6 +716,46 @@ describe('lifecycle (ported from #4743)', () => {
     ]);
   });
 
+  test('a player that is still playing or buffering after an error is marked', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'onBuffer', buffering: true },
+      { type: 'statusSettled', after: 'error', status: 'error' }
+    );
+    expect(markers()).toContain('evt-played-after-error');
+    expect(markers()).toContain('evt-buffering-after-error');
+  });
+
+  test('so is one that starts later, until a replacement is requested', () => {
+    const progress = {
+      type: 'onProgress',
+      currentTime: 1,
+      bufferDuration: 1,
+    } as const;
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false },
+      { type: 'onBuffer', buffering: false },
+      { type: 'statusSettled', after: 'error', status: 'error' }
+    );
+    expect(markers()).not.toContain('evt-played-after-error');
+    expect(markers()).not.toContain('evt-buffering-after-error');
+    feed(progress);
+    expect(markers()).toContain('evt-played-after-error');
+  });
+
+  test('a replacement that plays after the error is not marked', () => {
+    feed(
+      { type: 'onBuffer', buffering: false },
+      { type: 'statusSettled', after: 'error', status: 'error' },
+      { type: 'replaceSource', phase: 'requested', source: 'mp4' },
+      { type: 'onBuffer', buffering: true },
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'onProgress', currentTime: 1, bufferDuration: 1 }
+    );
+    expect(markers()).not.toContain('evt-played-after-error');
+    expect(markers()).not.toContain('evt-buffering-after-error');
+  });
+
   test('a status that only fits the other event does not mark', () => {
     feed(
       { type: 'statusSettled', after: 'end', status: 'error' },

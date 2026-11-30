@@ -2,7 +2,8 @@
 # smoke-load-error-subs-main-404.yaml, which on iOS fails before its player item exists.
 # player.status must stay error, as after any failed load: on iOS the item of the previous
 # source played on and took the status back to readyToPlay. play() right after the failure
-# must not move it either. Then replaceSourceAsync(good source) plays to its end.
+# must not move it either, nor report playback: there is nothing to play. Then
+# replaceSourceAsync(good source) plays to its end.
 #
 # No taps: the scenario does it all from JS (ScenarioScreen). The status is read
 # STATUS_SETTLE_MS (750 ms) after onError (eventLog.ts, statusSettled).
@@ -40,6 +41,8 @@ tags: [smoke]
 - assertVisible:
     id: "evt-error-code"
     text: "error-code:player/playback-failed"
+- assertNotVisible:
+    id: "evt-(played|buffering)-after-error"
 - assertNotVisible:
     id: "evt-onError-repeated"
 - assertNotVisible:
