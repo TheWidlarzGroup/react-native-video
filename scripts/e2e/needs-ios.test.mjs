@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { main, needsIos } from './needs-ios.mjs';
 
 describe('needsIos', () => {
@@ -62,4 +63,26 @@ test('main writes the output line', () => {
   expect(out).toBe('ios=true\n');
   run('');
   expect(out).toBe('ios=true\n');
+});
+
+describe('drafts take no Mac', () => {
+  const workflow = (name) =>
+    readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8');
+  const TYPES = 'types: [opened, synchronize, reopened, ready_for_review]';
+  const NOT_A_DRAFT = 'github.event.pull_request.draft != true';
+
+  test('the e2e gate skips the caller of the iOS leg, not the job behind "ios / maestro"', () => {
+    const e2e = workflow('e2e.yml');
+    const ios = e2e.slice(e2e.indexOf('\n  ios:\n'));
+    expect(e2e).toContain(TYPES);
+    expect(ios).toContain(`if: \${{ !cancelled() && ${NOT_A_DRAFT} }}`);
+    expect(ios).not.toMatch(/enabled:.*draft/);
+    expect(workflow('_e2e-ios.yml')).not.toContain('draft');
+  });
+
+  test('so does the Xcode 16.4 build', () => {
+    const xcode16 = workflow('ios-xcode16.yml');
+    expect(xcode16).toContain(TYPES);
+    expect(xcode16).toContain(`if: needs.changes.outputs.ios == 'true' && ${NOT_A_DRAFT}`);
+  });
 });

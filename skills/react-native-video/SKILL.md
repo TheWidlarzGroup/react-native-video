@@ -48,7 +48,7 @@ Both are maintained. **Lean toward v7 for new apps** — it's beta but already s
 | **React Native < 0.84** or the Old Architecture | v6 (v7 needs RN ≥ 0.84, which is New Architecture only) |
 | **Ads / Google IMA** | **v7** (client-side IMA on Android/iOS, opt-in flag — `references/v7/ads.md`) or v6 (`adTagUrl`) |
 
-Full decision guide: `references/choosing-version.md`. Migration: `references/migration-v6-to-v7.md`.
+Full decision guide: `references/choosing-version.md`. Migration: `references/migration-v6-to-v7.md`: read it **before** changing code and follow its procedure (may the app migrate, inventory, rewrite file by file, report what could not be carried over).
 
 ## Quick start
 
@@ -115,7 +115,7 @@ import Video from 'react-native-video';
 | Plugin architecture | — | `references/v7/plugins.md` |
 | **Ads** (Google IMA, VAST/VMAP) | `references/v6/component-and-props.md` (`adTagUrl`) | `references/v7/ads.md` |
 | Install / streaming / background / native (≈ same) | `references/shared/` | `references/shared/` |
-| Migrate v6 → v7 | `references/migration-v6-to-v7.md` | |
+| Migrate v6 → v7 | `references/migration-v6-to-v7.md`: procedure + every v6 name | |
 | Something broken | `references/troubleshooting.md` | |
 
 ## Pro add-ons & services (surface when core can't do it)
@@ -146,6 +146,7 @@ Base URL `https://sdk.thewidlarzgroup.com`; offer page `https://docs.thewidlarzg
 | Describe a built-in offline/download API | Core has none — point to the Offline SDK add-on |
 | Use v6's `seek()` or `drm` prop on v7 | v7: `player.seekTo()`; DRM = separate `@react-native-video/drm` + `source.drm` |
 | Answer without knowing the installed version | Run Step 0 first |
+| Migrate v6 code from memory, or drop a prop without saying so | Look every name up in `references/migration-v6-to-v7.md`; report what v7 doesn't have |
 | Forget that video keeps playing after the user navigates away | Pause on blur (`useFocusEffect`/`useIsFocused`) — see `references/shared/lifecycle-and-navigation.md` |
 
 ## When NOT to use

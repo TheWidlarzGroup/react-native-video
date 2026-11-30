@@ -82,7 +82,12 @@ export function PictureInPictureButton() {
 
   return (
     <>
-      <VideoView ref={view} player={player} style={{ width: '100%', aspectRatio: 16 / 9 }} />
+      <VideoView
+        ref={view}
+        player={player}
+        pictureInPicture
+        style={{ width: '100%', aspectRatio: 16 / 9 }}
+      />
       <Button title="Picture in picture" onPress={startPictureInPicture} />
     </>
   );

@@ -6,12 +6,14 @@ export const SCENARIO_NAMES = [
   'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load
   'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
   'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
+  'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off
   'mp4-fullscreen-rotate', // same clip; enterFullscreen() on landscape, exitFullscreen() on portrait
   // Native controls (#5272, Android only), checked once the clip has ended:
+  'mp4-media-session', // showNotificationControls: media keys reach the player (Android)
   'mp4-controls', // every control shown (the ids the other two flows rely on)
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
@@ -38,6 +40,9 @@ export const SCENARIO_NAMES = [
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
+  'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
   'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
@@ -87,6 +92,9 @@ export const SCENARIO_NAMES = [
   'ads-postroll',
   'ads-preroll-replace',
   'ads-preroll-release',
+  // Players that change views (SharedViewsScreen.tsx):
+  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

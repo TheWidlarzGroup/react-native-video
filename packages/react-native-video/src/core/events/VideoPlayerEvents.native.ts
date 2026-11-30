@@ -129,8 +129,9 @@ export class VideoPlayerEvents extends VideoPlayerEventsBase {
           callback as PlayerEvents['onSeek']
         );
       case 'onTrackChange':
-        return this.eventEmitter.addOnTrackChangeListener(
-          callback as PlayerEvents['onTrackChange']
+        // iOS sends undefined when the text track is turned off.
+        return this.eventEmitter.addOnTrackChangeListener((track) =>
+          (callback as PlayerEvents['onTrackChange'])(track ?? null)
         );
       case 'onVideoTrackChange':
         return this.eventEmitter.addOnVideoTrackChangeListener(

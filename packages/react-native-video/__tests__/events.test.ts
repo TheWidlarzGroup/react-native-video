@@ -62,11 +62,29 @@ test('every native event routes to the emitter method of the same name', () => {
     const cb = () => {};
     const sub = events.addEventListener(event, cb as never);
     const expected = `add${event[0]!.toUpperCase()}${event.slice(1)}Listener`;
-    expect(fake.calls.at(-1)).toEqual({ method: expected, listener: cb });
+    expect(fake.calls.at(-1)?.method).toBe(expected);
+    // onTrackChange is wrapped, see the test below
+    if (event !== 'onTrackChange') {
+      expect(fake.calls.at(-1)?.listener).toBe(cb);
+    }
     sub.remove();
     expect(fake.removed.at(-1)).toBe(expected);
   }
   expect(fake.calls).toHaveLength(nativeEvents.length);
+});
+
+test('onTrackChange gets null when native reports no track', () => {
+  const fake = fakeEmitter();
+  const seen: unknown[] = [];
+  new Events(fake.emitter).addEventListener('onTrackChange', (track) =>
+    seen.push(track)
+  );
+  const native = fake.calls.at(-1)!.listener as (track?: unknown) => void;
+  const track = { id: 'en', label: 'English', selected: true };
+  native(track);
+  native(undefined);
+  native(null);
+  expect(seen).toEqual([track, null, null]);
 });
 
 test('ALL_PLAYER_EVENTS is exhaustive for addEventListener', () => {

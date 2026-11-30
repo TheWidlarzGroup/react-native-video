@@ -224,6 +224,10 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
           set -euo pipefail
+          # Flows with nothing to check on iOS stay out of a coverage run. A quarantine run
+          # (--include-tags) takes every flow it names: Maestro refuses a filter that
+          # matches nothing.
+          case "$TAGS" in *--exclude-tags=*) TAGS="$TAGS --exclude-tags=android-only" ;; esac
           # shellcheck disable=SC2086 # $TAGS is a list of flags and must word-split
           maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" $TAGS \
             --format junit --output e2e-report.xml \
