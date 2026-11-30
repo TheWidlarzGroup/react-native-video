@@ -19,6 +19,7 @@
 #include "JFunc_void_bool.hpp"
 #include "JFunc_void.hpp"
 #include "views/JHybridReactNativeVideoViewStateUpdater.hpp"
+#include "JHybridVideoCacheManagerSpec.hpp"
 #include "JHybridVideoPlayerSpec.hpp"
 #include "JHybridVideoPlayerFactorySpec.hpp"
 #include "JHybridVideoPlayerEventEmitterSpec.hpp"
@@ -73,6 +74,14 @@ struct JHybridReactNativeVideoViewSpecImpl: public jni::JavaClass<JHybridReactNa
     return javaPart->getJHybridReactNativeVideoViewSpec();
   }
 };
+struct JHybridVideoCacheManagerSpecImpl: public jni::JavaClass<JHybridVideoCacheManagerSpecImpl, JHybridVideoCacheManagerSpec::JavaPart> {
+  static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/video/HybridVideoCacheManager;";
+  static std::shared_ptr<JHybridVideoCacheManagerSpec> create() {
+    static const auto constructorFn = javaClassStatic()->getConstructor<JHybridVideoCacheManagerSpecImpl::javaobject()>();
+    jni::local_ref<JHybridVideoCacheManagerSpec::JavaPart> javaPart = javaClassStatic()->newObject(constructorFn);
+    return javaPart->getJHybridVideoCacheManagerSpec();
+  }
+};
 
 void registerAllNatives() {
   using namespace margelo::nitro;
@@ -83,6 +92,7 @@ void registerAllNatives() {
   margelo::nitro::video::JFunc_void_bool_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_cxx::registerNatives();
   margelo::nitro::video::views::JHybridReactNativeVideoViewStateUpdater::registerNatives();
+  margelo::nitro::video::JHybridVideoCacheManagerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerFactorySpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerEventEmitterSpec::CxxPart::registerNatives();
@@ -121,6 +131,12 @@ void registerAllNatives() {
     "ReactNativeVideoView",
     []() -> std::shared_ptr<HybridObject> {
       return JHybridReactNativeVideoViewSpecImpl::create();
+    }
+  );
+  HybridObjectRegistry::registerHybridObjectConstructor(
+    "VideoCacheManager",
+    []() -> std::shared_ptr<HybridObject> {
+      return JHybridVideoCacheManagerSpecImpl::create();
     }
   );
 }

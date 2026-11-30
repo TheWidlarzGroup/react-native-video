@@ -35,6 +35,7 @@ target_sources(
   # Shared Nitrogen C++ sources
   ../nitrogen/generated/shared/c++/HybridReactNativeVideoViewSpec.cpp
   ../nitrogen/generated/shared/c++/views/HybridReactNativeVideoViewComponent.cpp
+  ../nitrogen/generated/shared/c++/HybridVideoCacheManagerSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerFactorySpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerEventEmitterSpec.cpp
@@ -43,6 +44,7 @@ target_sources(
   # Android-specific Nitrogen C++ sources
   ../nitrogen/generated/android/c++/JHybridReactNativeVideoViewSpec.cpp
   ../nitrogen/generated/android/c++/views/JHybridReactNativeVideoViewStateUpdater.cpp
+  ../nitrogen/generated/android/c++/JHybridVideoCacheManagerSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoPlayerSpec.cpp
   ../nitrogen/generated/android/c++/JVariant_HybridVideoPlayerSourceSpec_NullType.cpp
   ../nitrogen/generated/android/c++/JVariant_NullType_TextTrack.cpp

@@ -19,6 +19,8 @@ export type PlayerError =
   | 'player/invalid-source'
   /** iOS: the `uri` of an entry in `externalSubtitles` is not a valid URL. */
   | 'player/invalid-track-url'
+  /** Android: two durations in `bufferConfig` contradict each other (e.g. `minBufferMs` over `maxBufferMs`). */
+  | 'player/invalid-buffer-config'
   | 'player/playback-failed'
   /**
    * The load did not run to completion: a newer `initialize()`/`preload()`/

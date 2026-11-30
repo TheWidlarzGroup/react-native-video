@@ -6,6 +6,7 @@ import androidx.annotation.Keep
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.facebook.proguard.annotations.DoNotStrip
+import com.twg.video.core.VideoViewError
 import com.twg.video.core.utils.PictureInPictureUtils
 import com.twg.video.core.utils.Threading
 import com.twg.video.view.VideoView
@@ -140,6 +141,11 @@ class HybridReactNativeVideoView(context: Context) : HybridReactNativeVideoViewS
   }
 
   override fun enterPictureInPicture() {
+    // Checked here: JS gets the error only from its own thread, on the main one it ends the app.
+    if (videoView.pictureInPictureEnabled && !canEnterPictureInPicture()) {
+      throw VideoViewError.PictureInPictureNotSupported
+    }
+
     Threading.runOnMainThread { videoView.enterPictureInPicture() }
   }
 

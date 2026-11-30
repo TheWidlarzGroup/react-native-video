@@ -41,6 +41,31 @@ function sniffType(file) {
 // (`GET /__requests?token=<t>` answers `{ "count": n }`; smoke-retry-count.yaml).
 const requestCounts = new Map();
 
+// Request headers of a source (`headers` in the source config). `GET
+// /__header-watch?token=<t>&prefix=<path>` starts counting every later request whose path
+// starts with `/<prefix>`: how many there were, how many carried `X-RNV-Test: <t>`, and the
+// same for HLS segments (`.ts`). `GET /__header-stats?token=<t>` answers the counts as JSON
+// and ends the watch: later reads answer the same counts, and the flows that run after it
+// are not counted or logged. Each watched request is logged with the header it carried
+// (smoke-headers-*.yaml).
+const HEADER_NAME = 'x-rnv-test';
+const headerWatches = new Map();
+
+function countHeaders(req, path) {
+  for (const [token, watch] of headerWatches) {
+    if (watch.ended || !path.startsWith(`/${watch.prefix}`)) continue;
+    const carried = req.headers[HEADER_NAME] === token;
+    const segment = extname(path) === '.ts';
+    watch.total += 1;
+    if (carried) watch.withHeader += 1;
+    if (segment) {
+      watch.segments += 1;
+      if (carried) watch.segmentsWithHeader += 1;
+    }
+    console.log(`[fixtures] header ${path}: ${HEADER_NAME}=${req.headers[HEADER_NAME] ?? '(none)'}`);
+  }
+}
+
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // `?delay=<ms>` holds a response back, so a flow can act while a source is still loading
@@ -195,6 +220,39 @@ function respond(req, res) {
       return;
     }
 
+    if (path === '/__header-watch') {
+      const prefix = url.searchParams.get('prefix');
+      if (!token || !prefix) {
+        res.writeHead(400).end('expected ?token=<t>&prefix=<path>');
+        return;
+      }
+      headerWatches.set(token, {
+        prefix,
+        ended: false,
+        total: 0,
+        withHeader: 0,
+        segments: 0,
+        segmentsWithHeader: 0,
+      });
+      res.writeHead(200).end('ok');
+      return;
+    }
+    if (path === '/__header-stats') {
+      const watch = token ? headerWatches.get(token) : undefined;
+      if (watch) watch.ended = true;
+      res
+        .writeHead(watch ? 200 : 404, { 'Content-Type': 'application/json' })
+        .end(
+          JSON.stringify(
+            watch
+              ? { ...watch, prefix: undefined, ended: undefined }
+              : { error: 'no watch for this token' },
+          ),
+        );
+      return;
+    }
+    countHeaders(req, path);
+
     if (path === '/__requests') {
       res
         .writeHead(token ? 200 : 400, { 'Content-Type': 'application/json' })
@@ -229,7 +287,14 @@ function respond(req, res) {
       });
       return;
     }
-    const file = join(root, normalize(path));
+    // Files under /__protected/ need a request header, as on a protected CDN.
+    const isProtected = path.startsWith('/__protected/');
+    if (isProtected && req.headers['x-e2e-key'] !== 'fixture') {
+      res.writeHead(401).end();
+      return;
+    }
+
+    const file = join(root, normalize(isProtected ? path.slice('/__protected'.length) : path));
 
     if (!file.startsWith(root)) {
       res.writeHead(404).end();

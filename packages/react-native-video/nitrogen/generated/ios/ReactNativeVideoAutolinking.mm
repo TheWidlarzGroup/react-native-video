@@ -13,6 +13,7 @@
 #include "HybridVideoPlayerFactorySpecSwift.hpp"
 #include "HybridVideoPlayerSourceFactorySpecSwift.hpp"
 #include "HybridReactNativeVideoViewSpecSwift.hpp"
+#include "HybridVideoCacheManagerSpecSwift.hpp"
 
 @interface ReactNativeVideoAutolinking : NSObject
 @end
@@ -41,6 +42,13 @@
     "ReactNativeVideoView",
     []() -> std::shared_ptr<HybridObject> {
       std::shared_ptr<HybridReactNativeVideoViewSpec> hybridObject = ReactNativeVideo::ReactNativeVideoAutolinking::createReactNativeVideoView();
+      return hybridObject;
+    }
+  );
+  HybridObjectRegistry::registerHybridObjectConstructor(
+    "VideoCacheManager",
+    []() -> std::shared_ptr<HybridObject> {
+      std::shared_ptr<HybridVideoCacheManagerSpec> hybridObject = ReactNativeVideo::ReactNativeVideoAutolinking::createVideoCacheManager();
       return hybridObject;
     }
   );

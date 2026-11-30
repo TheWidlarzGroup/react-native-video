@@ -41,6 +41,16 @@
         "language": "kotlin",
         "implementationClassName": "HybridReactNativeVideoView"
       }
+    },
+    "VideoCacheManager": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridVideoCacheManager"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridVideoCacheManager"
+      }
     }
   }
 }
