@@ -14,7 +14,7 @@ The most battle-tested open-source video player component for React Native with 
 |---------|--------|
 | 📱 Plays all video formats natively supported by iOS/Android | ✅ Available |
 | ▶️ Local and remote playback | ✅ Available |
-| 🔁 Streaming: HLS • DASH • SmoothStreaming | ✅ Available |
+| 🔁 Streaming: HLS (iOS, Android, web) • DASH (Android) | ✅ Available |
 | 🧩 Expo plugin support | ✅ Available |
 | 📴 Offline playback, video download, support for side-tracks and side-captions (via [optional SDK](https://docs.thewidlarzgroup.com/offline-video-sdk?utm_source=rnv&utm_medium=readme&utm_id=features-text)) | ✅ Available |
 | 📱 Picture in Picture | ✅ Available |
@@ -43,7 +43,7 @@ The most battle-tested open-source video player component for React Native with 
 
 - 📖 [Documentation](https://docs.thewidlarzgroup.com/react-native-video/docs/v7/intro)
 - 🤖 [AI agent skill](skills/react-native-video) — use react-native-video correctly with AI coding agents (Claude Code, Cursor, Codex); install with `npx skills add TheWidlarzGroup/react-native-video`
-- 📦 [Example: Basic Usage](https://github.com/TheWidlarzGroup/react-native-video/tree/v7/example)
+- 📦 [Example: Basic Usage](https://github.com/TheWidlarzGroup/react-native-video/tree/master/example)
 - 📦 [Example: Free DRM Stream](https://www.thewidlarzgroup.com/services/free-drm-token-generator-for-video?utm_source=rnv&utm_medium=readme&utm_id=free-drm)
 
 ## 🚀 Quick Start
