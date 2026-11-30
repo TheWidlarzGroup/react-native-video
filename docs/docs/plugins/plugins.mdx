@@ -59,9 +59,9 @@ All player and view references passed to plugins are **weak references** to prev
 | Feature                        | Android (Kotlin / ExoPlayer)                   | iOS (Swift / AVFoundation)         |
 |:-------------------------------|:-----------------------------------------------|:-----------------------------------|
 | Underlying player              | ExoPlayer                                      | AVFoundation                       |
-| Media factory customization    | Extensive                                      | Limited                            |
-| Cache control                  | Supported                                      | Limited                            |
-| Plugin method style            | Synchronous                                    | Async/await                        |
+| Media factory customization    | Extensive                                      | No                                 |
+| Cache control                  | Supported                                      | No                                 |
+| Plugin method style            | Synchronous                                    | `overrideSource` is async          |
 | Memory management              | Manual cleanup                                 | Manual cleanup                     |
 
 ## Getting Started
