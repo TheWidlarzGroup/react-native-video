@@ -126,10 +126,11 @@ enum RCTPlayerOperations {
         await player?.currentItem?.select(mediaOption, in: group)
     }
 
+    /// Returns false when there is nothing to seek: `completion` is not called then.
     static func seek(
         player: AVPlayer, playerItem: AVPlayerItem, paused: Bool, seekTime: Float,
         seekTolerance: Float, completion: @escaping (Bool) -> Void
-    ) {
+    ) -> Bool {
         let timeScale = 1000
         let cmSeekTime: CMTime = CMTimeMakeWithSeconds(
             Float64(seekTime), preferredTimescale: Int32(timeScale)
@@ -139,7 +140,7 @@ enum RCTPlayerOperations {
 
         guard CMTimeCompare(current, cmSeekTime) != 0 else {
             // skip if there is no diff in current time and seek time
-            return
+            return false
         }
 
         if !paused {
@@ -152,5 +153,6 @@ enum RCTPlayerOperations {
                 completion(finished)
             }
         )
+        return true
     }
 }

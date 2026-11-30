@@ -32,7 +32,12 @@ class ExoPlayerView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var currentPlayer: ExoPlayer? = null
     private var currentViewType = ViewType.VIEW_TYPE_SURFACE
     private var currentShutterColor = Color.TRANSPARENT
-    private var useController = true
+
+    // Off until setUseController(true). PlayerView shows its controller when prepare() changes the
+    // state of a player that is not playing, and ReactExoplayerView applies the `controls` prop only
+    // after that: with the controller on by default, controls={false} reported the native controls
+    // as shown and then hidden (#5327).
+    private var useController = false
     private var controllerAutoShow = true
     private var controllerHideOnTouch = true
     private var controllerShowTimeoutMs = 5000
