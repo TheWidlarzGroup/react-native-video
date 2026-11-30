@@ -167,7 +167,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names, with smaller defaults (`maxBufferMs` is `10000`, not `50000`). A value you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. Up to `7.0.0-beta.15` such a config throws. Android. |
 | `live` | `livePlayback`, with the same five fields. |
 | `bufferingStrategy`, `maxHeapAllocationPercent`, `minBufferMemoryReservePercent` | Same names, from the release after `7.0.0-beta.15`. Android. |
-| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)` | From the release after `7.0.0-beta.15`. iOS and Android. A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts, before the first player. See [Caching](./player/use-video-player.md#managing-the-cache). |
+| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)` | From the release after `7.0.0-beta.15`. iOS and Android. A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts, before the first player. See [Caching](./player/use-video-player.md#managing-the-cache). Files that v6 cached are not played by v7; see [After upgrading from v6](./player/use-video-player.md#after-upgrading-from-v6) for how to remove them. |
 | `minBackBufferMemoryReservePercent`, `initialBitrate` | Not available. |
 
 #### View props are on `VideoView`
