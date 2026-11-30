@@ -449,15 +449,29 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
     // DRM of the source the player loads last: from the props, or from the
     // last setSource() call. onGetLicense calls its getLicense.
     const currentDrmRef = useRef<Drm | undefined>(selectedDrm);
+    // True after setSource() until the props source changes. Native compares
+    // sources by value, so a re-render with an equal source object (inline
+    // props) keeps the setSource() source playing, and its getLicense with it.
+    const drmFromSetSourceRef = useRef(false);
+    // Functions are dropped, so a new getLicense closure alone is no change.
+    const srcKey = useMemo(() => JSON.stringify(src ?? null), [src]);
+    const lastSrcKeyRef = useRef(srcKey);
 
     useEffect(() => {
-      currentDrmRef.current = selectedDrm;
-    }, [src, selectedDrm]);
+      if (srcKey !== lastSrcKeyRef.current) {
+        lastSrcKeyRef.current = srcKey;
+        drmFromSetSourceRef.current = false;
+      }
+      if (!drmFromSetSourceRef.current) {
+        currentDrmRef.current = selectedDrm;
+      }
+    }, [srcKey, selectedDrm]);
 
     const setSource = useCallback(
       (_source?: ReactVideoSource) => {
         const _sourceObject = typeof _source === 'object' ? _source : undefined;
         currentDrmRef.current = _sourceObject?.drm || drm;
+        drmFromSetSourceRef.current = true;
         return NativeVideoManager.setSourceCmd(
           getReactTag(nativeRef),
           sourceToUnternalSource(_source),
