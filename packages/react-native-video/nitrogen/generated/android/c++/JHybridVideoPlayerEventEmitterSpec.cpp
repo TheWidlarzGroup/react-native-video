@@ -11,6 +11,8 @@
 namespace margelo::nitro::video { struct ListenerSubscription; }
 // Forward declaration of `BandwidthData` to properly resolve imports.
 namespace margelo::nitro::video { struct BandwidthData; }
+// Forward declaration of `PlayerErrorEvent` to properly resolve imports.
+namespace margelo::nitro::video { struct PlayerErrorEvent; }
 // Forward declaration of `onLoadData` to properly resolve imports.
 namespace margelo::nitro::video { struct onLoadData; }
 // Forward declaration of `VideoOrientation` to properly resolve imports.
@@ -54,8 +56,10 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "JFunc_void_BandwidthData.hpp"
 #include "JBandwidthData.hpp"
 #include <optional>
+#include "PlayerErrorEvent.hpp"
+#include "JFunc_void_PlayerErrorEvent.hpp"
+#include "JPlayerErrorEvent.hpp"
 #include <string>
-#include "JFunc_void_std__string.hpp"
 #include "onLoadData.hpp"
 #include "JFunc_void_onLoadData.hpp"
 #include "JonLoadData.hpp"
@@ -170,9 +174,9 @@ namespace margelo::nitro::video {
     auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
     return __result->toCpp();
   }
-  ListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnErrorListener(const std::function<void(const std::string& /* error */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JFunc_void_std__string::javaobject> /* listener */)>("addOnErrorListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_std__string_cxx::fromCpp(listener));
+  ListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JFunc_void_PlayerErrorEvent::javaobject> /* listener */)>("addOnErrorListener_cxx");
+    auto __result = method(_javaPart, JFunc_void_PlayerErrorEvent_cxx::fromCpp(listener));
     return __result->toCpp();
   }
   ListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) {

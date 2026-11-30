@@ -138,9 +138,24 @@ enum ExternalSubtitlesUtils {
     var sideloaded: [SideloadedTextTracks.Track] = []
 
     for (subtitle, subtitleAsset) in subtitles {
-      let track: AVAssetTrack? = try await subtitleAsset.loadTracks(withMediaType: .text).first
+      // A subtitle file that can't be loaded (404, server down, not WebVTT) doesn't block
+      // the video: it plays without that track, which is then missing from
+      // getAvailableTextTracks().
+      let track: AVAssetTrack?
+      do {
+        try Task.checkCancellation()
+        track = try await subtitleAsset.loadTracks(withMediaType: .text).first
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        print("[ReactNativeVideo] Skipping external subtitle \(subtitle.uri): \(error.localizedDescription)")
+        continue
+      }
 
-      guard let track else { continue }
+      guard let track else {
+        print("[ReactNativeVideo] Skipping external subtitle \(subtitle.uri): no text track in the file")
+        continue
+      }
 
       guard let compSubtitleTrack = composition.addMutableTrack(
         withMediaType: track.mediaType,

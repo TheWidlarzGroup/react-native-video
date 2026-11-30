@@ -5,6 +5,7 @@ export const SCENARIO_NAMES = [
   'mp4-release-mid-playback', // same clip; replaceSourceAsync(null) once progress > 2 s
   'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load
   'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
+  'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
@@ -29,10 +30,19 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
+  'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
+  'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
+  'mp4-seek-before-load', // seekTo(100) before onLoad
+  'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
+  'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   // short.mp4 with two external WebVTT tracks (en, es); on iOS with native controls, for their
   // "Subtitles" menu (#4824)
   'mp4-external-subs',
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
+  'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
   'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
@@ -56,7 +66,11 @@ export const SCENARIO_NAMES = [
   // the playback position in both (W124).
   'hls-subs-offset',
   'hls-zero-subs-offset',
+  'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
+  // Players that change views (SharedViewsScreen.tsx):
+  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

@@ -8,8 +8,10 @@ import {
   PROGRESS_MARKER_SECONDS,
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
+  PROPS_BEFORE_INIT,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
+  SEEK_CHECK_TOLERANCE_SECONDS,
   SEEK_FORWARD_LANDED_SECONDS,
   START_POSITION_LANDED_SECONDS,
   CROP_DURATION_SECONDS,
@@ -21,6 +23,7 @@ import {
   FIXTURE_DURATION_TOLERANCE_SECONDS,
   RELEASED_PLAYER_ERROR_CODE,
   RELOAD_START_SECONDS,
+  RESTART_AFTER_END_SECONDS,
   LOADER_HELD_MIN_MS,
   LOADER_SOURCE_HOLD_MS,
   RESIZE_MODES,
@@ -1068,6 +1071,24 @@ describe('loader', () => {
   });
 });
 
+describe('players that change views', () => {
+  test('the move and the first frame of each player after it are marked apart', () => {
+    feed({ type: 'viewsMoved' });
+    expect(markers()).toEqual(['evt-views-moved']);
+    feed({ type: 'frameAfterMove', player: 'first' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-views-moved',
+    ]);
+    feed({ type: 'frameAfterMove', player: 'second' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-frame-after-move-second',
+      'evt-views-moved',
+    ]);
+  });
+});
+
 describe('session', () => {
   test('a handler bound to the current scenario applies its events', () => {
     const handle = eventLog.forSession();
@@ -1168,6 +1189,67 @@ describe('request count', () => {
   test('the default retry count does not', () => {
     feed({ type: 'requestCount', count: 4 });
     expect(markers()).not.toContain('evt-retried-once');
+  });
+});
+
+describe('seek checks', () => {
+  test('steps whose event and position are near the expected time pass both markers', () => {
+    feed(
+      {
+        type: 'seekCheck',
+        label: 'a',
+        eventTime: 3,
+        position: 3.1,
+        expected: 3,
+      },
+      { type: 'seekCheck', label: 'b', eventTime: 0, position: 0, expected: 0 },
+      { type: 'seekChecksDone' }
+    );
+    expect(markers()).toContain('evt-seek-events-ok');
+    expect(markers()).toContain('evt-seek-positions-ok');
+  });
+
+  test('an event past the end or a missing event is a mismatch; the positions can still pass', () => {
+    feed(
+      {
+        type: 'seekCheck',
+        label: 'a',
+        eventTime: 100,
+        position: 8,
+        expected: 8,
+      },
+      {
+        type: 'seekCheck',
+        label: 'b',
+        eventTime: null,
+        position: 0,
+        expected: 0,
+      },
+      { type: 'seekChecksDone' }
+    );
+    expect(markers()).toContain('evt-seek-event-mismatch');
+    expect(markers()).not.toContain('evt-seek-events-ok');
+    expect(markers()).toContain('evt-seek-positions-ok');
+  });
+
+  test('a position off by more than the tolerance is a mismatch', () => {
+    feed(
+      {
+        type: 'seekCheck',
+        label: 'a',
+        eventTime: 5,
+        position: 5 + SEEK_CHECK_TOLERANCE_SECONDS + 0.05,
+        expected: 5,
+      },
+      { type: 'seekChecksDone' }
+    );
+    expect(markers()).toContain('evt-seek-position-mismatch');
+    expect(markers()).not.toContain('evt-seek-positions-ok');
+  });
+
+  test('done without any step marks nothing ok', () => {
+    feed({ type: 'seekChecksDone' });
+    expect(markers()).toEqual([]);
   });
 });
 
@@ -2134,5 +2216,99 @@ describe('external subtitles', () => {
   test('text that is not a fixture cue marks nothing', () => {
     feed(cue('Hello', 1));
     expect(markers()).toEqual([]);
+  });
+});
+
+describe('properties set before initialize()', () => {
+  test('all kept', () => {
+    feed({
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('one lost', () => {
+    feed({
+      type: 'propsRead',
+      loop: false,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+  });
+
+  test('volume or rate back at its default is lost; a rate that was not set is not checked', () => {
+    const kept = {
+      type: 'propsRead',
+      loop: true,
+      volume: PROPS_BEFORE_INIT.volume,
+      rate: PROPS_BEFORE_INIT.rate,
+      playInBackground: true,
+      showNotificationControls: true,
+    } as const;
+    feed({ ...kept, volume: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: 1 });
+    expect(markers()).toEqual(['evt-props-lost-after-init']);
+    eventLog.reset();
+    feed({ ...kept, rate: null });
+    expect(markers()).toEqual(['evt-props-kept-after-init']);
+  });
+
+  test('progress near the start after an onEnd is a restart; before any end it is not', () => {
+    // Without propsRead (any other scenario) an end and a restart mean nothing here.
+    feed({ type: 'onEnd' }, { type: 'onProgress', currentTime: 0.5 });
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(
+      { type: 'onEnd' },
+      { type: 'onProgress', currentTime: RESTART_AFTER_END_SECONDS - 0.1 }
+    );
+    expect(markers()).toContain('evt-restarted-after-end');
+  });
+
+  test('a silent wrap (Android, no onEnd) is a restart; a jump from mid-clip is not', () => {
+    const wrap: PlayerEvent[] = [
+      { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS + 0.5 },
+      { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 },
+    ];
+    feed(...wrap); // no propsRead: any other scenario
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    eventLog.reset();
+    feed(
+      {
+        type: 'propsRead',
+        loop: true,
+        volume: PROPS_BEFORE_INIT.volume,
+        rate: PROPS_BEFORE_INIT.rate,
+        playInBackground: true,
+        showNotificationControls: true,
+      },
+      { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS - 0.5 },
+      { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 }
+    );
+    expect(markers()).not.toContain('evt-restarted-after-end');
+    feed(...wrap);
+    expect(markers()).toContain('evt-restarted-after-end');
   });
 });
