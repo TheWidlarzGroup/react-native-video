@@ -79,10 +79,13 @@ internal class PlayerStateCache : Player.Listener {
     publish(player)
   }
 
-  fun requestPosition(ms: Long) = synchronized(lock) {
+  /** [ms] null: no position to go to yet (the end of a source whose duration is not known). */
+  fun requestPosition(ms: Long?) = synchronized(lock) {
     pending[Field.POSITION.ordinal]++
-    positionMs = ms.coerceAtLeast(0L)
-    positionAtMs = SystemClock.elapsedRealtime()
+    if (ms != null) {
+      positionMs = ms.coerceAtLeast(0L)
+      positionAtMs = SystemClock.elapsedRealtime()
+    }
   }
 
   fun requestPlaying(play: Boolean) = synchronized(lock) {

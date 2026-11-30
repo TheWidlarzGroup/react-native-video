@@ -43,6 +43,8 @@ export interface BufferConfig {
   livePlayback?: LivePlaybackParams;
 
   // -------- Android specific options --------
+  // A duration that is left out follows the ones that are set: its default moves where Media3
+  // needs `bufferForPlayback…` <= `minBufferMs` <= `maxBufferMs`.
 
   /**
    * Minimum duration (ms) the player will attempt to keep buffered.

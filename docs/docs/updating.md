@@ -157,17 +157,18 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `preferredForwardBufferDuration` | `bufferConfig.preferredForwardBufferDurationMs` | iOS. Seconds in v6, milliseconds in v7. |
 | `source.startPosition` | `startPosition` | From the release after `7.0.0-beta.15`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From the release after `7.0.0-beta.15`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
-| `source.shouldCache` | `shouldCache` | From the release after `7.0.0-beta.15`. iOS and Android, up to 100 MB. Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
+| `source.shouldCache` | `shouldCache` | From the release after `7.0.0-beta.15`. iOS and Android, up to 100 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
 | `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From the release after `7.0.0-beta.15`. Android. |
 | `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From the release after `7.0.0-beta.15`. Android. |
 | `automaticallyWaitsToMinimizeStalling` | `bufferConfig.automaticallyWaitsToMinimizeStalling` | From the release after `7.0.0-beta.15`. iOS. |
 
 | v6 `bufferConfig` | v7 `bufferConfig` |
 | :--- | :--- |
-| `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names. Android. |
+| `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names, with smaller defaults (`maxBufferMs` is `10000`, not `50000`). A value you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. Up to `7.0.0-beta.15` such a config throws. Android. |
 | `live` | `livePlayback`, with the same five fields. |
 | `bufferingStrategy`, `maxHeapAllocationPercent`, `minBufferMemoryReservePercent` | Same names, from the release after `7.0.0-beta.15`. Android. |
-| `minBackBufferMemoryReservePercent`, `initialBitrate`, `cacheSizeMB` | Not available. |
+| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)` | From the release after `7.0.0-beta.15`. iOS and Android. A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts, before the first player. See [Caching](./player/use-video-player.md#managing-the-cache). |
+| `minBackBufferMemoryReservePercent`, `initialBitrate` | Not available. |
 
 #### View props are on `VideoView`
 

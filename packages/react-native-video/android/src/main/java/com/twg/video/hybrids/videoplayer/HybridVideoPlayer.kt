@@ -35,6 +35,7 @@ import com.twg.video.core.LibraryError
 import com.twg.video.core.PlayerError
 import com.twg.video.core.VideoManager
 import com.twg.video.core.extensions.updateService
+import com.twg.video.core.player.BufferDurations
 import com.twg.video.core.player.BufferingStrategyLoadControl
 import com.twg.video.core.player.DroppedPlayerCleaner
 import com.twg.video.core.player.WeakAnalyticsListener
@@ -53,13 +54,45 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
-internal fun Player.setPlaybackRate(rate: Double) {
-  if (rate <= 0.0) {
+// Values from JS, checked before they reach ExoPlayer. JS already ignores NaN and ±Infinity;
+// these also guard callers that bypass it. Each setter checks first, before anything else.
+
+/**
+ * The speed for a rate, or null to ignore it. PlaybackParameters throws (on the main thread)
+ * for a speed that is not a finite float above 0, so the check is on the float: a double too
+ * large for a float is ignored, and 0, a negative rate or one too small for a float (1e-50
+ * becomes 0f) give 0f, which pauses, as rate 0 always did.
+ */
+internal fun playbackSpeedFor(rate: Double): Float? {
+  val speed = rate.toFloat()
+  if (!speed.isFinite()) return null
+  return if (speed <= 0f) 0f else speed
+}
+
+/** The volume for a value, or null to ignore it: clamped to 0-1, as documented. */
+internal fun volumeFor(value: Double): Double? =
+  if (value.isFinite()) value.coerceIn(0.0, 1.0) else null
+
+/**
+ * The position in ms for a seek time, or null to ignore it. NaN is no position. With a known
+ * duration the time is clamped to it, as on iOS (±Infinity included); with none, +Infinity
+ * is ignored and any other time is kept from 0.
+ */
+internal fun seekPositionMsFor(seconds: Double, durationSeconds: Double): Long? {
+  if (seconds.isNaN()) return null
+  val end = if (durationSeconds.isFinite() && durationSeconds > 0) durationSeconds else Double.POSITIVE_INFINITY
+  val target = seconds.coerceIn(0.0, end)
+  if (!target.isFinite()) return null
+  return (target * 1000).toLong()
+}
+
+internal fun Player.setPlaybackSpeed(speed: Float) {
+  if (speed <= 0f) {
     pause()
     return
   }
 
-  playbackParameters = playbackParameters.withSpeed(rate.toFloat())
+  playbackParameters = playbackParameters.withSpeed(speed)
 }
 
 @UnstableApi
@@ -235,11 +268,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     const val DEFAULT_PROGRESS_UPDATE_INTERVAL_MS = 250L
     const val AUDIO_SWITCH_ACK_TIMEOUT_MS = 300L
     private const val TAG = "HybridVideoPlayer"
-    private const val DEFAULT_MIN_BUFFER_DURATION_MS = 5000
-    private const val DEFAULT_MAX_BUFFER_DURATION_MS = 10000
-    private const val DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS = 1000
-    private const val DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS = 2000
-    private const val DEFAULT_BACK_BUFFER_DURATION_MS = 0
   }
 
   override var status: VideoPlayerStatus = VideoPlayerStatus.IDLE
@@ -263,13 +291,19 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   // Player Properties. Read from JS, they return the copy in [state] and never wait for the main
   // thread (#4820); read on the main thread, they ask the player itself. Writes from JS set the
-  // copy at once and are applied to the player on the main thread.
+  // copy at once and are applied to the player on the main thread. A value that the player would
+  // ignore is checked first, so it does not reach the copy.
   override var currentTime: Double
     get() = if (isMainThread()) player.currentPosition.toDouble() / 1000.0 else state.currentTimeSeconds
     set(value) {
-      val positionMs = (value * 1000).toLong()
-      writeOnMain(PlayerStateCache.Field.POSITION, { requestPosition(positionMs) }) {
-        player.seekTo(positionMs)
+      if (value.isNaN()) return
+      // The copy is clamped to the duration it knows, the seek itself on the main thread, to the
+      // source the player has then: replaceSourceAsync() may be on its way when JS seeks.
+      writeOnMain(
+        PlayerStateCache.Field.POSITION,
+        { requestPosition(seekPositionMsFor(value, durationSeconds)) }
+      ) {
+        seekPositionMsFor(value, duration)?.let { player.seekTo(it) }
       }
     }
 
@@ -304,11 +338,12 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var volume: Double
     get() = if (isMainThread()) player.volume.toDouble() else state.playerVolume.toDouble()
     set(value) {
+      val volume = volumeFor(value) ?: return
       // Set here too, so an unmute right after this write asks for this volume.
-      userVolume = value
-      writeOnMain(PlayerStateCache.Field.VOLUME, { requestVolume(value.toFloat()) }) {
-        userVolume = value
-        player.volume = value.toFloat()
+      userVolume = volume
+      writeOnMain(PlayerStateCache.Field.VOLUME, { requestVolume(volume.toFloat()) }) {
+        userVolume = volume
+        player.volume = volume.toFloat()
         emitVolumeChangeIfChanged()
       }
     }
@@ -353,13 +388,14 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var rate: Double
     get() = if (isMainThread()) player.playbackParameters.speed.toDouble() else state.playbackSpeed.toDouble()
     set(value) {
-      // A rate of 0 or less pauses and leaves the speed as it is (see setPlaybackRate).
-      if (value <= 0.0) {
+      val speed = playbackSpeedFor(value) ?: return
+      // A rate of 0 or less pauses and leaves the speed as it is (see setPlaybackSpeed).
+      if (speed <= 0f) {
         pause()
         return
       }
-      writeOnMain(PlayerStateCache.Field.SPEED, { requestSpeed(value.toFloat()) }) {
-        player.setPlaybackRate(value)
+      writeOnMain(PlayerStateCache.Field.SPEED, { requestSpeed(speed) }) {
+        player.setPlaybackSpeed(speed)
       }
     }
 
@@ -471,14 +507,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
 
     // Create a LoadControl with the allocator
-    val minBufferMs = bufferConfig?.minBufferMs?.toInt() ?: DEFAULT_MIN_BUFFER_DURATION_MS
-    val maxBufferMs = bufferConfig?.maxBufferMs?.toInt() ?: DEFAULT_MAX_BUFFER_DURATION_MS
-    val bufferForPlaybackMs = bufferConfig?.bufferForPlaybackMs?.toInt()
-      ?: DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS
-    val bufferForPlaybackAfterRebufferMs = bufferConfig?.bufferForPlaybackAfterRebufferMs?.toInt()
-      ?: DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS
-    val backBufferDurationMs = bufferConfig?.backBufferDurationMs?.toInt()
-      ?: DEFAULT_BACK_BUFFER_DURATION_MS
+    val (
+      minBufferMs,
+      maxBufferMs,
+      bufferForPlaybackMs,
+      bufferForPlaybackAfterRebufferMs,
+      backBufferDurationMs
+    ) = BufferDurations.from(bufferConfig)
     val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
 
     val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {
@@ -657,11 +692,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   override fun seekBy(time: Double) {
-    currentTime = (currentTime + time).coerceIn(0.0, duration)
+    currentTime += time
   }
 
   override fun seekTo(time: Double) {
-    currentTime = time.coerceIn(0.0, duration)
+    currentTime = time
   }
 
   override fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit> {
