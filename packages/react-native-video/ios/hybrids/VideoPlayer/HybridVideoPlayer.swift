@@ -573,6 +573,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// controls' subtitle menu, typically while paused), and it is the newer choice: forget the
   /// pending one so it is not selected again when playback starts. The changes the library
   /// makes itself select the pending option, so they keep it.
+  /// Only once the item is ready to play: before that, iOS 27 drops the selection for a moment
+  /// on its own (not a choice of the user, whose controls cannot pick a subtitle yet), and the
+  /// pending choice must survive it.
   func forgetPendingLegibleSelectionIfChangedElsewhere() {
     pendingLegibleSelectionLock.lock()
     let pending = pendingLegibleSelection
@@ -580,6 +583,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let pending else { return }
 
     guard let item = player.currentItem, item === pending.item,
+      item.status == .readyToPlay,
       let group = legibleGroup(of: item)
     else { return }
     if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
