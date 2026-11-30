@@ -13,7 +13,7 @@ import type { VideoPlayerBase } from './VideoPlayerBase';
  * ```ts
  * import { useVideoPlayer, type WebVideoPlayer } from 'react-native-video';
  *
- * const player = useVideoPlayer(source) as unknown as WebVideoPlayer;
+ * const player = useVideoPlayer(source) as WebVideoPlayer;
  * const audioTracks = player.getAvailableAudioTracks();
  * const videoTracks = player.getAvailableVideoTracks();
  * ```
