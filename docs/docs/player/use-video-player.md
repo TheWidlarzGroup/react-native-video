@@ -108,10 +108,10 @@ Errors are delivered through the `onError` event: subscribe with `player.addEven
 
 There are two levels. Most apps need only the first one.
 
-- **Simple:** set `shouldCache` on a source. The file is kept on disk and played from there next time, and the least recently used files are evicted above the size limit (500 MB by default).
-- **Advanced:** manage the cache from anywhere in your app with four functions: change the limit, read the size, clear it, or remove one source.
+- **Simple:** set `shouldCache` on a source. The file is kept on disk and played from there next time.
+- **Advanced:** manage the cache from anywhere in your app with four functions: change the size limit, read the size, clear the cache, or remove one source.
 
-Set `shouldCache` on the `VideoConfig` to keep the downloaded file on disk and play it from there next time.
+#### Caching a source
 
 ```ts
 const player = useVideoPlayer({
@@ -120,13 +120,14 @@ const player = useVideoPlayer({
 });
 ```
 
-| Platform | Behaviour |
-|----------|-----------|
-| Android | Progressive files loaded over the network are cached in the app's cache directory (`RNVCache`). The cache is shared by all players and evicts the least recently used files above 500 MB (change it with [`setVideoCacheSizeAsync`](#managing-the-cache)). A file larger than the limit is never kept: it is downloaded again on every play. HLS and DASH streams, DRM content and sources with `externalSubtitles` are played without the cache. A partly downloaded file is checked against the server (`Last-Modified` or `ETag`, and the length) before it is finished, and downloaded anew when the file changed. |
-| iOS | The same rules and the same 500 MB limit, in `Library/Caches/RNVCache`. While a file is not complete, the player's requests go to the network and every byte that passes is kept, so a file is downloaded once. A file that was only partly played is finished the next time it plays. No extra pods or build flags. |
-| Web | Ignored, the browser's HTTP cache applies. |
+- **What is cached:** progressive files loaded over the network, for example `.mp4`. HLS and DASH streams, DRM content and sources with `externalSubtitles` play without the cache.
+- **Where:** one cache shared by all players, in the app's caches directory: `cacheDir/RNVCache` on Android, `Library/Caches/RNVCache` on iOS. The system may delete it when the device runs low on storage.
+- **Size:** the least recently used files are evicted above the limit, 500 MB unless you [set another one](#managing-the-cache). A file larger than the limit is never kept: it is downloaded again on every play.
+- **Which file:** a file is identified by the source `uri` together with its `headers`. Two sources with the same `uri` and different headers are two files, so a file downloaded with one `Authorization` header is never played for another one. A refreshed token therefore starts a new file; the old one is evicted later, or you remove it with `removeFromVideoCacheAsync`.
+- **Partly played files:** on iOS every byte the player loads is kept, and the rest of the file is downloaded the next time it plays. On Android a partly downloaded file is checked against the server (`Last-Modified` or `ETag`, and the length) before it is finished, and downloaded anew when the file changed.
+- **Web:** `shouldCache` is ignored; the browser's HTTP cache applies.
 
-On Android and iOS a cached file is identified by the source `uri` together with its `headers`. Two sources with the same `uri` and different headers are cached as two files, so a file downloaded with one `Authorization` header is never played for another one. This also means that a refreshed token starts a new file; the old one is evicted when the cache is over its limit, or you can remove it yourself with `removeFromVideoCacheAsync`.
+No extra pods, Gradle settings or build flags are needed.
 
 #### Managing the cache
 
@@ -138,7 +139,7 @@ import {
   setVideoCacheSizeAsync,
 } from 'react-native-video';
 
-// When the app starts, before the first player: the limit is not stored between launches.
+// At the top of your entry file, before the first player: the limit is not stored.
 await setVideoCacheSizeAsync(200 * 1024 * 1024); // 200 MB
 
 const bytes = await getVideoCacheSizeAsync();
@@ -155,23 +156,24 @@ await removeFromVideoCacheAsync({
 
 | Function | What it does |
 |----------|--------------|
-| `setVideoCacheSizeAsync(bytes)` | Sets the size limit in bytes and evicts the least recently used files above it right away. Until you call it the limit is 500 MB, and it is not stored: call it at every app start. `0` keeps nothing. Rejects with a `RangeError` for a negative, `NaN` or infinite value. |
-| `getVideoCacheSizeAsync()` | Resolves the bytes the cache holds on disk, including files that were only partly played. |
-| `clearVideoCacheAsync()` | Removes every file except those a player is reading or downloading right now. |
-| `removeFromVideoCacheAsync(source)` | Removes the file of one source. Pass the source as you gave it to the player: the file is found by `uri` and `headers`, as during playback. A string is a `uri` without headers. Resolves `true` when a file was removed. |
+| `setVideoCacheSizeAsync(bytes)` | Sets the size limit in bytes and evicts the least recently used files above it right away. `0` keeps nothing. Rejects with a `RangeError` for a negative, `NaN` or infinite value, on every platform. |
+| `getVideoCacheSizeAsync()` | Resolves the bytes the cache takes on disk, including files that were only partly played. |
+| `clearVideoCacheAsync()` | Removes every file that is not in use. |
+| `removeFromVideoCacheAsync(source)` | Removes the file of one source. Pass the source as you gave it to the player; a string is a `uri` without headers. Resolves `true` when a file was removed, `false` when nothing was cached for the source or its file is in use. |
 
-A limit above the default has to be set before the first player with `shouldCache` is created, for example at the top of your entry file. The cache is trimmed to the limit of the moment it is first used.
+**The limit is not stored.** Until you call `setVideoCacheSizeAsync` the limit is 500 MB, so call it at every app start, before the first player with `shouldCache` is created: the cache is trimmed to the limit of the moment it is first used, so a larger limit set later finds the older files already gone.
 
-All four work while players exist and never fail because of them. Files in use are kept: `clearVideoCacheAsync` leaves them behind and `removeFromVideoCacheAsync` resolves `false` for them. The limit evicts files in use only once they are free on iOS, and right away on Android, where playback goes on and loads what it has not read yet from the network. To empty the cache completely, release the players first (unmount them, or `replaceSourceAsync(null)`).
+**Players can exist.** None of the functions fails because players exist. Files in use are kept, and are evicted later like any other file. To empty the cache completely, release the players first (unmount them, or call `replaceSourceAsync(null)`). The functions do their disk work off the JS thread.
 
-The platforms differ in what counts as "in use" and in when a download shows up in the size:
+The platforms differ in what "in use" means and in how a download is counted:
 
 | | iOS | Android |
 |---|---|---|
-| A file is in use | For as long as a player holds the source (until it is released or its source is replaced), playing or not. | Only while the file is being read or downloaded. A paused player that has buffered the whole file is not reading it, so `clearVideoCacheAsync` removes its file. Playback goes on from the buffer; a seek outside the buffer downloads the file again. |
-| A file that is downloading | Counts in `getVideoCacheSizeAsync` as the bytes arrive. It is not evicted until it is free, so the cache can be over the limit while it downloads. | Is written in parts of up to 5 MiB, and a part counts in `getVideoCacheSizeAsync` and against the limit only once it is written. During a download the size can read lower than what is on disk (a 6.7 MB file can read 0 for its first seconds), and the cache can be over the limit by up to 5 MiB per download. |
+| A file is in use | For as long as a player holds the source (until it is released or its source is replaced), playing or not. | Only while the file is being read or downloaded. A paused player that has buffered the whole file is not reading it, so `clearVideoCacheAsync` removes its file; playback goes on from the buffer, and a seek outside the buffer downloads the file again. |
+| A lower limit and files in use | Files in use stay and are evicted once they are free. | Files in use are evicted too. Playback goes on and loads what it has not read yet from the network. |
+| A file that is downloading | Counts in the size as the bytes arrive. It is not evicted until it is free, so the cache can be over the limit while it downloads. | Is written in parts of up to 5 MiB, and a part counts in the size and against the limit only once it is written. During a download the size can read lower than what is on disk (a 6.7 MB file can read 0 for its first seconds), and the cache can be over the limit by up to 5 MiB per download. |
 
-The functions do their disk work off the JS thread. On web they do nothing: `getVideoCacheSizeAsync` resolves `0` and `removeFromVideoCacheAsync` resolves `false`, because the web player has no cache of its own (the browser's HTTP cache applies).
+On web there is no cache to manage: `getVideoCacheSizeAsync` resolves `0`, `removeFromVideoCacheAsync` resolves `false`, and `clearVideoCacheAsync` and a valid `setVideoCacheSizeAsync` do nothing.
 
 ### Buffer Config
 
