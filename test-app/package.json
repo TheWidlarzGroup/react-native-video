@@ -16,7 +16,7 @@
   "dependencies": {
     "react": "19.2.3",
     "react-native": "0.84.1",
-    "react-native-nitro-modules": "0.37.1",
+    "react-native-nitro-modules": "0.37.2",
     "react-native-video": "*"
   },
   "devDependencies": {

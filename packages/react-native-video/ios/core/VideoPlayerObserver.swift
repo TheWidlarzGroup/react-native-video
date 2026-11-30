@@ -58,6 +58,7 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   var playerTimeControlStatusObserver: NSKeyValueObservation?
   var playerExternalPlaybackActiveObserver: NSKeyValueObservation?
   var playerVolumeObserver: NSKeyValueObservation?
+  var playerMutedObserver: NSKeyValueObservation?
   var playerTimedMetadataObserver: NSKeyValueObservation?
   var playerStatusObserver: NSKeyValueObservation?
   var playerProgressPeriodicObserver: Any?
@@ -140,6 +141,11 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
       guard let volume = change.newValue else { return }
       self?.delegate?.onVolumeChanged(volume: volume)
     }
+
+    // The native controls mute the player without the library's `muted` setter.
+    playerMutedObserver = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+      self?.delegate?.onVolumeChanged(volume: player.volume)
+    }
     
     playerStatusObserver = player.observe(\.status, options: [.new]) { [weak self] player, _ in
       self?.delegate?.onPlayerStatusChanged(status: player.status)
@@ -149,7 +155,10 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   }
 
   private func addProgressObserver(player: AVPlayer) {
-    let interval = CMTime(seconds: progressUpdateInterval / 1000, preferredTimescale: 600)
+    // AVPlayer throws on an interval of 0, which is what less than one tick of the time scale
+    // becomes, and on one that does not fit a CMTime: hence the microseconds and the limits.
+    let milliseconds = min(max(progressUpdateInterval, 1), 1e12)
+    let interval = CMTime(seconds: milliseconds / 1000, preferredTimescale: 1_000_000)
     playerProgressPeriodicObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
       guard let self, let player = self.player, let delegate = self.delegate else { return }
       
@@ -264,6 +273,8 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     playerExternalPlaybackActiveObserver = nil
     playerVolumeObserver?.invalidate()
     playerVolumeObserver = nil
+    playerMutedObserver?.invalidate()
+    playerMutedObserver = nil
     playerStatusObserver?.invalidate()
     playerStatusObserver = nil
     // Remove periodic time observer from player

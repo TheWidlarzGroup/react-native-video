@@ -33,9 +33,8 @@ measured by regressions caught before merge, not by matrix size.
 
 ## RN 0.87 support
 
-The version swap works: bun nests `test-app/node_modules/{react-native,react,
-react-native-nitro-modules}` while the root stays on 0.84 / nitro 0.35 for the library,
-and CocoaPods follows the nested copy. RNTA 5.4.9 declares `react-native: 0.76 - 0.87`, so
+The version swap works: bun nests `test-app/node_modules/{react-native,react}` while the root
+stays on 0.84 for the library, and CocoaPods follows the nested copy. RNTA 5.4.9 declares `react-native: 0.76 - 0.87`, so
 the pinned version (with the deep-link patch in `test-app/patches/`) covers the whole
 matrix.
 
@@ -53,15 +52,16 @@ RN 0.87 needed three changes, all in place:
    - `ios/view/fabric/RCTVideoViewViewManager.mm` — `<React/RCTBridge.h>`
    - `ios/view/paper/RCTVideoViewViewManager.m` — `<React/RCTEventDispatcher.h>`
    - `ios/view/fabric/RCTVideoViewComponentView.mm` — `<React/RCTFabricComponentsPlugins.h>`
-3. `react-native-nitro-modules` is `0.37.1` on the floor and in the 0.87 overlay. With 0.35.0 the
-   app builds and launches, then red-screens with `Failed to install Nitro:
-   installJSIBindingsWithRuntime: was not called`.
+3. `react-native-nitro-modules` is `0.37.2` on the floor and in the 0.87 overlay, the same version
+   as the library. RN 0.87 on iOS only calls `installJSIBindingsWithRuntime:callInvoker:`, which
+   Nitro has had since 0.36.2: with 0.35.0 the app builds and launches, then red-screens with
+   `Failed to install Nitro: installJSIBindingsWithRuntime: was not called`. RN 0.84 still falls
+   back to the method 0.35.0 has.
 
 Verified locally (Xcode 26.6): the full Maestro suite passes on RN 0.87.1 on an iOS 26.5
 simulator and an Android API 36 emulator, and on RN 0.77 on iOS with changes 1 and 2
-applied. The library's committed nitrogen-0.35 output runs against the Nitro 0.37.1
-runtime, so no regeneration is needed today; if that changes, the overlay would have to
-reach the root workspace and D12 must be revisited.
+applied. The library's generated files come from nitrogen 0.37.2, the version every
+variant runs, so the overlays only pin the runtime the root workspace already uses.
 
 
 ## Matrix
@@ -98,6 +98,10 @@ per PR, so five simultaneous PRs still fit; a sixth queues only its iOS job, not
 gate. A symmetric 3×2 gate would consume 3 macOS jobs per PR and queue from the second PR
 onward. Orchestrator-level `concurrency` with `cancel-in-progress` frees the macOS slot
 immediately on a new push to a pull request.
+
+Draft pull requests take no Mac: the iOS leg and the Xcode 16.4 build start with "Ready for
+review" (Android runs on drafts too). To see iOS earlier, run the `e2e` workflow by hand on the
+branch; a fork has no branch here, so it has to be marked ready.
 
 Nightly stays within the macOS limit (4–5 macOS jobs, 5 at a time).
 `timeout-minutes` is measured from when a job starts on a runner, so a queued job gets its
@@ -171,6 +175,10 @@ Reusable workflow inputs: `rn-version`, the device (`api-level` / `runner` + `io
 and `artifact-name` (the nightly orchestrator passes the name it expects to download, so
 its expected-row list and the actual uploads cannot drift).
 
+A coverage leg also leaves out the flows that check nothing of their own on its platform
+(`--exclude-tags=android-only` on iOS, `ios-only` on Android, added by the leg itself so that
+artifact names stay the same). Quarantine legs do not.
+
 Quarantine rides on Maestro's own tags: the gate runs `maestro test --exclude-tags=flaky`,
 nightly adds `--include-tags=flaky` legs when the tag is in use. Marking a flow unstable is
 a one-line change in its YAML — visible in review, greppable.
@@ -239,7 +247,6 @@ depend on `@react-native-video/drm`, and `example/` is not built in CI. Adding t
 
 ## Open risks
 
-- **Nitro 0.35-generated code against a 0.37 runtime is observed to work, not guaranteed.**
 - **API 36 emulator images on GitHub runners are assumed available and KVM-accelerated.**
   If boot times prove unstable, the PR Android device drops to API 35.
 - **Nightly issues need a human owner,** or a deduplicated issue simply stays open forever.

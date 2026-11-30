@@ -1,6 +1,6 @@
 {
   "name": "react-native-video-example",
-  "version": "7.0.0-beta.15",
+  "version": "7.0.0-rc.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -19,7 +19,7 @@
     "react-dom": "19.2.3",
     "react-native": "^0.84.0",
     "react-native-web": "^0.21.0",
-    "react-native-nitro-modules": "0.37.1",
+    "react-native-nitro-modules": "0.37.2",
     "react-native-video": "*",
     "@react-native-video/drm": "*"
   },

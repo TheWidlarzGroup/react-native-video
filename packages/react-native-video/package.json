@@ -1,6 +1,6 @@
 {
   "name": "react-native-video",
-  "version": "7.0.0-beta.15",
+  "version": "7.0.0-rc.0",
   "description": "<Video /> Component for React Native",
   "source": "./src/index.tsx",
   "main": "./lib/commonjs/index.js",
@@ -55,7 +55,7 @@
     "prepare": "bun run build",
     "build": "bob build",
     "specs": "nitrogen",
-    "release": "release-it --preRelease beta --npm.tag=beta"
+    "release": "release-it --preRelease rc --npm.tag=next"
   },
   "keywords": [
     "react-native",
@@ -87,20 +87,20 @@
     "eslint": "^8.51.0",
     "eslint-config-prettier": "^9.0.0",
     "eslint-plugin-prettier": "^5.0.1",
-    "nitrogen": "0.35.0",
+    "nitrogen": "0.37.2",
     "prettier": "^3.0.3",
     "@types/react-test-renderer": "^19.1.0",
     "react": "19.2.3",
     "react-native": "^0.84.0",
     "react-native-builder-bob": "^0.40.0",
     "react-test-renderer": "19.2.3",
-    "react-native-nitro-modules": "0.35.0",
+    "react-native-nitro-modules": "0.37.2",
     "typescript": "^5.2.2"
   },
   "peerDependencies": {
     "react": "*",
     "react-native": ">=0.84.0",
-    "react-native-nitro-modules": ">=0.35.0"
+    "react-native-nitro-modules": ">=0.37.2"
   },
   "release-it": {
     "npm": {

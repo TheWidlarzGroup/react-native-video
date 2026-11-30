@@ -29,6 +29,10 @@ on:
         description: 'Maestro tag selection, e.g. --exclude-tags=flaky'
         type: string
         default: '--exclude-tags=flaky'
+      enabled:
+        description: 'false => the maestro job is skipped, which reports Success under its own name'
+        type: boolean
+        default: true
       artifact-name:
         description: 'Artifact name to upload under. The nightly orchestrator passes the name it expects to download; when empty, one is derived from rn-version/ios-runtime/tags.'
         type: string
@@ -45,8 +49,14 @@ jobs:
     # The status context GitHub shows is "<caller job name> / <this job name>", so this
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
+    # !cancelled() replaces the implicit success(), so a failed `changes` job in the caller
+    # cannot skip this one: no answer means the leg runs.
+    if: ${{ !cancelled() && inputs.enabled }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    # The iOS suite took 46-56 min at 38 flows on hosted runners and 63-72 min at about 63 flows; a leg is about
+    # 18 min longer than its flows (build, warm-up, upload). On 30.11 a leg whose flows were all
+    # green was cut at 90.
+    timeout-minutes: 110
     continue-on-error: ${{ !inputs.blocking }}
     steps:
       - uses: actions/checkout@v7
@@ -192,14 +202,19 @@ jobs:
       # See e2e/warmup/ios-approve-open-link.yaml: warms the first launch after install
       # (far slower than the rest on a hosted runner) and the Maestro driver, and takes the
       # one-time "Open in app?" confirmation, after which the link is lost, out of the real
-      # flows' way. Never fails the leg.
+      # flows' way. Never fails the leg; when it does not pass, a warning shows on the run
+      # and its logs are uploaded even on a green leg (see the steps below).
       - name: Warm up (approve the deep-link confirmation once)
+        id: warmup
         env:
           # Which simulator the fixture server opens deep links on (open-link-ios.js).
           SIM_UDID: ${{ steps.sim.outputs.udid }}
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
-          maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" e2e/warmup/ios-approve-open-link.yaml || echo "warm-up flow did not pass (non-fatal)"
+          maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" e2e/warmup/ios-approve-open-link.yaml || {
+            echo "::warning::warm-up flow did not pass (non-fatal); its logs are in the artifact under maestro-tests/"
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          }
 
       - name: Run flows
         env:
@@ -215,6 +230,10 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
           set -euo pipefail
+          # Flows with nothing to check on iOS stay out of a coverage run. A quarantine run
+          # (--include-tags) takes every flow it names: Maestro refuses a filter that
+          # matches nothing.
+          case "$TAGS" in *--exclude-tags=*) TAGS="$TAGS --exclude-tags=android-only" ;; esac
           # shellcheck disable=SC2086 # $TAGS is a list of flags and must word-split
           maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" $TAGS \
             --format junit --output e2e-report.xml \
@@ -225,8 +244,11 @@ jobs:
       # or killed cleanly. --last matches timeout-minutes so the window can never be
       # shorter than the job. The screenshot shows whatever the simulator was left on,
       # which is the failing screen when Maestro stopped on an assertion.
+      # Only when something went wrong, like the Maestro logs and the debug output below: on a
+      # green leg they are not needed, and reading the log and uploading the 350-390 MB took
+      # about two minutes.
       - name: Collect device log and screenshot
-        if: always()
+        if: ${{ !success() }}
         run: |
           set -euo pipefail
           # A leg that died before the simulator booted has no log to collect; that is
@@ -237,7 +259,7 @@ jobs:
           fi
           mkdir -p post-mortem
           xcrun simctl io booted screenshot post-mortem/last-screen.png || true
-          xcrun simctl spawn booted log show --last 60m \
+          xcrun simctl spawn booted log show --last 110m \
             --predicate 'process CONTAINS "RNVideoE2E" OR process == "ReactTestApp"' > device.log
 
       - name: Job summary
@@ -251,7 +273,7 @@ jobs:
       # buried e2e-report.xml under work/<repo>/<repo>/, and the report job, which expects
       # it at the artifact root, scored every iOS leg `missing-report`.
       - name: Collect Maestro home logs
-        if: always()
+        if: ${{ !success() || steps.warmup.outputs.failed == 'true' }}
         run: |
           if [ -d "$HOME/.maestro/tests" ]; then
             rm -rf maestro-tests
@@ -266,8 +288,8 @@ jobs:
           name: ${{ steps.suffix.outputs.name }}
           path: |
             e2e-report.xml
-            maestro-debug/**
-            maestro-tests/**
-            post-mortem/**
-            device.log
+            ${{ job.status != 'success' && 'maestro-debug/**' || '' }}
+            ${{ (job.status != 'success' || steps.warmup.outputs.failed == 'true') && 'maestro-tests/**' || '' }}
+            ${{ job.status != 'success' && 'post-mortem/**' || '' }}
+            ${{ job.status != 'success' && 'device.log' || '' }}
           if-no-files-found: ignore

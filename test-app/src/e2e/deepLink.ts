@@ -3,19 +3,26 @@ export const SCENARIO_NAMES = [
   'mp4',
   'mp4-preload', // same clip, started with preload() instead of initialize()+play()
   'mp4-release-mid-playback', // same clip; replaceSourceAsync(null) once progress > 2 s
-  'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load
+  'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load, after values iOS used to crash on
   'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
+  'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
+  'mp4-required', // the same clip as a require()d asset in a VideoConfig, from the app itself
+  'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app
+  'mp4-buffer-config', // same clip, bufferConfig with minBufferMs only; more partial configs on other players
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off
+  'mp4-cache-manage', // same clip with shouldCache; then the cache functions (size, remove, clear, limit) from JS
   'mp4-fullscreen-rotate', // same clip; enterFullscreen() on landscape, exitFullscreen() on portrait
   // Native controls (#5272, Android only), checked once the clip has ended:
+  'mp4-media-session', // showNotificationControls: media keys reach the player (Android)
   'mp4-controls', // every control shown (the ids the other two flows rely on)
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
+  'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader
@@ -29,6 +36,33 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
+  'mp4-non-finite', // same clip; NaN for rate, volume, seekTo and seekBy while it plays
+  'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
+  'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
+  'mp4-seek-before-load', // seekTo(100) before onLoad
+  'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
+  'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
+  'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
+  'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
+  'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
+  // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
+  'mp4-replace-while-loading',
+  'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
+  'mp4-seek-by', // short.mp4; seekBy(+3), seekBy(-2), seekBy(-100) from JS during playback
+  'mp4-resize-modes', // short.mp4; the VideoView resizeMode prop changes four times while it plays
+  'mp4-loop-toggle', // short.mp4; loop set to true during the first pass and to false after the wrap
+  'mp4-audio-focus', // short.mp4 that repeats, so it still plays when the emulator's phone rings
+  'mp4-release-reuse', // short.mp4; release() mid-playback, then a new VideoPlayer on the same view
+  'mp4-two-views', // same clip in two VideoViews sharing one player; the second unmounts at 2 s
+  'mp4-view-remount', // same clip; its only VideoView unmounts at 2 s and mounts again 1.5 s later
+  'mp4-settings-replace', // same clip; rate, muted, volume, loop set, then replaceSourceAsync(hls)
+  'mp4-headers', // same clip with a request header; the fixture server counts who sent it
+  'hls-headers', // the HLS VOD with the same header, for the playlist and every segment
+  'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
+  'mp4-bg-pause', // the same with playInBackground: false
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
@@ -40,10 +74,22 @@ export const SCENARIO_NAMES = [
   'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
   'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
   'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
+  // External WebVTT subtitles on HLS (cues every 2 s, each naming its own interval). The hls
+  // fixture's segments start at 1.4 s (ffmpeg's default), hls-zero's at 0: the cues must follow
+  // the playback position in both (W124).
+  'hls-subs-offset',
+  'hls-zero-subs-offset',
+  'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
+  // Players that change views (SharedViewsScreen.tsx):
+  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
+
+/** Scenarios whose clip repeats, set before the load, for flows that need playback to go on. */
+export const LOOPING_SCENARIOS: readonly ScenarioName[] = ['mp4-audio-focus'];
 
 const isScenarioName = (value: string): value is ScenarioName =>
   SCENARIO_NAMES.some((name) => name === value);
@@ -90,17 +136,23 @@ export function rebaseFixtureUri(
 }
 
 /**
- * Points every source in the list at another fixture server, in place. A source listed
+ * Points every source in the list at another fixture server, in place, together with its
+ * external subtitles (their files are on the same server). A source or subtitle listed
  * twice is moved once, and a `uri` that is not a string (a bundled asset) is left alone.
  */
 export function rebaseFixtureSources(
-  sources: { uri: unknown }[],
+  sources: { uri: unknown; externalSubtitles?: { uri: unknown }[] }[],
   fromBase: string,
   toBase: string
 ): void {
-  for (const source of new Set(sources)) {
-    if (typeof source.uri === 'string') {
-      source.uri = rebaseFixtureUri(source.uri, fromBase, toBase);
+  const all = new Set<{ uri: unknown }>();
+  for (const source of sources) {
+    all.add(source);
+    source.externalSubtitles?.forEach((subtitle) => all.add(subtitle));
+  }
+  for (const entry of all) {
+    if (typeof entry.uri === 'string') {
+      entry.uri = rebaseFixtureUri(entry.uri, fromBase, toBase);
     }
   }
 }

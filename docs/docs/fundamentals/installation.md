@@ -18,13 +18,13 @@ React Native Video is a library that allows you to play various kinds of video i
 
 ### Minimal Package Requirements
 - `react-native` `0.84.0` or higher. It only has the New Architecture, which React Native Video requires.
-- `react-native-nitro-modules` `0.35.0` or higher
+- `react-native-nitro-modules` `0.37.2` or higher
 
 ## Installation
 
 1. Install dependencies:
 ```bash
-npm install react-native-video@beta react-native-nitro-modules
+npm install react-native-video@next react-native-nitro-modules
 ```
 
 2. Configure Library:
@@ -61,10 +61,19 @@ npx react-native run-android # run on Android
 import { VideoView, useVideoPlayer } from 'react-native-video';
 
 export default function App() {
-  const player = useVideoPlayer({
-    uri: 'https://www.w3schools.com/html/mov_bbb.mp4',
-  });
+  const player = useVideoPlayer(
+    { uri: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+    (_player) => {
+      _player.play();
+    }
+  );
 
-  return <VideoView player={player} />;
+  return (
+    <VideoView
+      player={player}
+      controls
+      style={{ width: '100%', aspectRatio: 16 / 9 }}
+    />
+  );
 }
 ```

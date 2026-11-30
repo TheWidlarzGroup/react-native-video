@@ -3,11 +3,7 @@ import type {
   AllPlayerEvents as PlayerEvents,
 } from '../types/Events';
 import type { ListenerSubscription } from '../types/EventEmitter';
-import {
-  tryParseNativeVideoError,
-  VideoError,
-  VideoRuntimeError,
-} from '../types/VideoError';
+import { VideoRuntimeError } from '../types/VideoError';
 import { VideoPlayerEventsBase } from './VideoPlayerEventsBase';
 
 export class VideoPlayerEvents extends VideoPlayerEventsBase {
@@ -29,16 +25,14 @@ export class VideoPlayerEvents extends VideoPlayerEventsBase {
         // Asynchronous native failures (e.g. a source that fails to load) have no
         // promise to reject, so native reports them through the emitter instead.
         this.nativeErrorSubscription ??= this.eventEmitter.addOnErrorListener(
-          (nativeError) => {
-            const parsed = tryParseNativeVideoError({ message: nativeError });
-            // A payload that does not parse is still a failure: report it rather
-            // than drop it, so `onError` never stays silent.
-            // A parsed error keeps its own code, whatever its class. Native only sends
-            // `player/*` codes here, so a `view/*` error is not expected.
-            const error =
-              parsed instanceof VideoError
-                ? (parsed as VideoRuntimeError)
-                : new VideoRuntimeError('player/playback-failed', nativeError);
+          ({ code, message }) => {
+            // Native sends the code and the message as fields, nothing to parse. An
+            // error without a code is still a failure: report it rather than drop it,
+            // so `onError` never stays silent. The code is passed on as native sent it.
+            const error = new VideoRuntimeError(
+              (code || 'player/playback-failed') as VideoRuntimeError['code'],
+              message
+            );
             this.triggerJSEvent('onError', error);
           }
         );
@@ -91,8 +85,9 @@ export class VideoPlayerEvents extends VideoPlayerEventsBase {
           callback as PlayerEvents['onSeek']
         );
       case 'onTrackChange':
-        return this.eventEmitter.addOnTrackChangeListener(
-          callback as PlayerEvents['onTrackChange']
+        // iOS sends undefined when the text track is turned off.
+        return this.eventEmitter.addOnTrackChangeListener((track) =>
+          (callback as PlayerEvents['onTrackChange'])(track ?? null)
         );
       case 'onVideoTrackChange':
         return this.eventEmitter.addOnVideoTrackChangeListener(

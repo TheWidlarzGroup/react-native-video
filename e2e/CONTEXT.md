@@ -89,7 +89,9 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   they have no path filter on `pull_request`. `lint-workflows` and `Test Documentation
   Build` are path-filtered and must stay optional, because a workflow skipped by a path
   filter leaves its check Pending, which blocks merging (a job skipped by `if:` reports
-  Success instead, so any future filter belongs on the callee `maestro` jobs).
+  Success instead, so a filter belongs on the callee `maestro` jobs). The iOS leg has one:
+  the `changes` job in `e2e.yml` and `scripts/e2e/needs-ios.mjs`, a list of paths that do
+  not reach the iOS test app. Anything not on the list runs the leg.
 
 ## Test app gotchas
 

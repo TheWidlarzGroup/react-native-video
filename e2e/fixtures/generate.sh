@@ -21,6 +21,39 @@ ffmpeg -y -i media/short.mp4 \
   -hls_segment_filename "media/hls/seg_%03d.ts" \
   media/hls/index.m3u8
 
+# The same HLS VOD with timestamps from 0 (ffmpeg's MPEG-TS muxer starts at 1.4 s by default,
+# so hls/ does not). The pair checks that external subtitles follow the playback position
+# whatever the stream's first timestamp is (W124).
+mkdir -p media/hls-zero media/subs
+ffmpeg -y -i media/short.mp4 \
+  -c copy -muxdelay 0 -muxpreload 0 -start_number 0 \
+  -hls_time 2 -hls_list_size 0 -hls_playlist_type vod \
+  -hls_segment_filename "media/hls-zero/seg_%03d.ts" \
+  media/hls-zero/index.m3u8
+
+# External WebVTT subtitles for the 8 s clips: one cue per 2 s, each naming its own interval,
+# so a flow can compare a cue with the position at which it was shown.
+cat > media/subs/cues.vtt <<'EOF'
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+cue 0-2
+
+00:00:02.000 --> 00:00:04.000
+cue 2-4
+
+00:00:04.000 --> 00:00:06.000
+cue 4-6
+
+00:00:06.000 --> 00:00:08.000
+cue 6-8
+EOF
+
+# The same cues and one whose time does not fit an integer (valid WebVTT: any number of hours).
+{ cat media/subs/cues.vtt; printf '\n%s\n%s\n' \
+  '99999999999999999999:00:00.000 --> 99999999999999999999:00:02.000' 'never shown'; } \
+  > media/subs/huge-time.vtt
+
 # Multi-audio HLS VOD (audio-track selection): one video rendition and two alternate audio
 # renditions (EXT-X-MEDIA), English = 440 Hz and Spanish = 880 Hz, so they are distinct.
 mkdir -p media/hls-audio
@@ -124,6 +157,15 @@ cat > media/hls-subtitles-forced/index.m3u8 <<'EOF'
 ../hls/index.m3u8
 EOF
 
+# The same HLS VOD behind a master playlist whose variant has no RESOLUTION, which is optional.
+mkdir -p media/hls-no-resolution
+cat > media/hls-no-resolution/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
+../hls/index.m3u8
+EOF
+
 # The same HLS VOD behind a uri without an extension (source `type`, #5275). The server sends
 # it as a playlist because of its first bytes, as a CDN would; the player cannot tell from
 # the uri.
@@ -185,3 +227,12 @@ ffmpeg -y \
 
 echo "Fixtures written to $(pwd)/media"
 ls -laR media
+
+# External subtitles for the 8 s clips (smoke-external-subtitles*.yaml): hand-written
+# WebVTT, three cues each, all inside the clip's duration.
+for lang in en:English es:Spanish; do
+  code="${lang%%:*}"
+  word="${lang##*:}"
+  printf 'WEBVTT\n\n00:00:00.500 --> 00:00:02.500\n%s one\n\n00:00:03.000 --> 00:00:05.000\n%s two\n\n00:00:05.500 --> 00:00:07.500\n%s three\n' \
+    "$word" "$word" "$word" > "media/subs-${code}.vtt"
+done

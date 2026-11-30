@@ -9,8 +9,14 @@
   },
   "autolinking": {
     "PluginManager": {
-      "swift": "PluginManager",
-      "kotlin": "PluginManager"
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "PluginManager"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "PluginManager"
+      }
     }
   },
   "ignorePaths": ["node_modules"]

@@ -1,0 +1,22 @@
+# The seek limits reached by other routes (scenario mp4-seek-edges): seekTo(Infinity),
+# seekTo(2), seekBy(1000), seekBy(-1000), and the currentTime setter set to 100 and -5. Past
+# the end each must stop at the clip's end and report it in onSeek, before the start at 0.
+# Judged like smoke-seek-events (same markers, same tolerance).
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-seek-edges
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-positions-ok"
+    timeout: 45000            # load, 1 s of playback, then 6 steps of 1.2 s
+- assertNotVisible:
+    id: "evt-seek-position-mismatch"
+- assertVisible:
+    id: "evt-seek-events-ok"

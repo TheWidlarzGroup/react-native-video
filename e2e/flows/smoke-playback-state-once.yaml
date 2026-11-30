@@ -1,0 +1,26 @@
+# onPlaybackStateChange is emitted only when isPlaying or isBuffering changes. Before the fix,
+# iOS sent it on every recomputation of the state: several identical reports while a source
+# started, and again every few seconds of steady playback (each time the item's buffer
+# filled up). evt-playback-state-repeated is set by a report equal to the one before it
+# (eventLog.ts).
+#
+# The HLS clip plays from start to end (8 s) with no taps.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 40000            # HLS first load is the slowest start in the suite
+- runFlow: ../shared/wait-for-end.yaml
+- assertVisible:
+    id: "evt-playing"
+- assertNotVisible:
+    id: "evt-playback-state-repeated"
+- assertNotVisible:
+    id: "evt-onError"

@@ -5,6 +5,7 @@
 # evt-video-track-auto only fires after it, so none passes without a real selection change.
 # Asserts on the selection the player reports, which is the same on both platforms; what
 # actually renders can differ (Android locks the rendition, iOS only caps it).
+# iOS also reads the information of the source: the size of the first rendition.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -21,6 +22,12 @@ tags: [smoke]
     visible:
       id: "evt-video-tracks-listed"
     timeout: 55000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "evt-asset-information-ok"
 # Interact only on an idle player (see smoke-mute-volume.yaml).
 - runFlow:
     file: ../shared/wait-for-end.yaml

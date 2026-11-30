@@ -1,6 +1,6 @@
 {
   "name": "@react-native-video/drm",
-  "version": "7.0.0-beta.15",
+  "version": "7.0.0-rc.0",
   "description": "DRM plugin for react-native-video",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -41,7 +41,7 @@
     "prepare": "bun run build",
     "build": "bob build",
     "specs": "nitrogen",
-    "release": "release-it --preRelease beta --npm.tag=beta"
+    "release": "release-it --preRelease rc --npm.tag=next"
   },
   "keywords": [
     "react-native",
@@ -71,12 +71,12 @@
     "eslint": "^8.51.0",
     "eslint-config-prettier": "9.0.0",
     "eslint-plugin-prettier": "^5.0.1",
-    "nitrogen": "0.35.0",
+    "nitrogen": "0.37.2",
     "prettier": "^3.0.3",
     "react": "19.2.3",
     "react-native": "^0.84.0",
     "react-native-builder-bob": "^0.40.13",
-    "react-native-nitro-modules": "0.35.0",
+    "react-native-nitro-modules": "0.37.2",
     "typescript": "^5.8.3",
     "react-native-video": "*"
   },
@@ -84,7 +84,7 @@
     "react": "*",
     "react-native": ">=0.84.0",
     "react-native-video": ">=7.0.0-alpha.3",
-    "react-native-nitro-modules": ">=0.35.0"
+    "react-native-nitro-modules": ">=0.37.2"
   },
   "jest": {
     "preset": "react-native",

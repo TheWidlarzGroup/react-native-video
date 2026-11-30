@@ -48,5 +48,9 @@ tags: [smoke]
     visible:
       id: "evt-volume-low"
     timeout: 5000
+# Each press changes something, and nothing changes the volume before them, so no event may
+# repeat the one before it (or a new player's volume 1, not muted).
+- assertNotVisible:
+    id: "evt-volume-change-repeated"
 - assertNotVisible:
     id: "evt-onError"

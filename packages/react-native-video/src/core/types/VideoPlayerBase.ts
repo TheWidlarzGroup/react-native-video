@@ -43,12 +43,15 @@ export interface VideoPlayerSpecBase {
   /**
    * The volume of the video (0.0 = 0%, 1.0 = 100%).
    * @note If the player is {@link muted}, the volume will be 0.0.
+   * @note A value outside 0.0–1.0 is clamped. `NaN` and `±Infinity` are ignored (with a
+   * warning in development).
    */
   volume: number;
 
   /**
    * The current time of the video in seconds (1.0 = 1 sec).
    * Returns NaN if the current time is not available.
+   * @note Setting it works like {@link seekTo}: out of range is clamped, `NaN` is ignored.
    */
   currentTime: number;
 
@@ -65,6 +68,7 @@ export interface VideoPlayerSpecBase {
   /**
    * Controls the speed at which the player should play.
    * @note if rate is = 0, it will pause video.
+   * @note `NaN` and `±Infinity` are ignored (with a warning in development).
    */
   rate: number;
 
@@ -187,6 +191,10 @@ export interface VideoPlayerSpecBase {
 
   /**
    * Manually initialize the player. You don't need to call this method manually, unless you set `initializeOnCreation` to false in {@link VideoConfig}
+   * @note A load that a newer `initialize()`, `preload()` or `replaceSourceAsync()` call replaces
+   * before it has finished rejects with `player/cancelled`, which is not reported to `onError`.
+   * iOS resolves once the new item is set up on the player, Android once the source has loaded
+   * (`onLoad`).
    */
   initialize(): Promise<void>;
 
@@ -194,6 +202,11 @@ export interface VideoPlayerSpecBase {
    * Preload the video.
    * This is useful to avoid delay when the user plays the video.
    * Preloading too many videos can lead to memory issues or performance issues.
+   * Resolves at once when the source is already loading or loaded.
+   * @note A load that a newer `initialize()`, `preload()` or `replaceSourceAsync()` call replaces
+   * before it has finished rejects with `player/cancelled`, which is not reported to `onError`.
+   * iOS resolves once the new item is set up on the player, Android once the source has loaded
+   * (`onLoad`).
    */
   preload(): Promise<void>;
 
@@ -211,6 +224,7 @@ export interface VideoPlayerSpecBase {
    * Seek by given time.
    * If the time is negative, it will seek backward.
    * time will be clamped if it is out of range (0 ~ {@link duration}).
+   * `NaN` is ignored (with a warning in development).
    * @param time - The time to seek from current time in seconds.
    */
   seekBy(time: number): void;
@@ -219,7 +233,9 @@ export interface VideoPlayerSpecBase {
    * Seek to a specific time in the video.
    * @param time - The time to seek to in seconds.
    * @note This have same effect as {@link currentTime} setter.
-   * @note time will be clamped if it is out of range (0 ~ {@link duration}).
+   * @note time will be clamped if it is out of range (0 ~ {@link duration}), `±Infinity`
+   * included; `+Infinity` with no known end (a live stream) is ignored. `NaN` is ignored (with a
+   * warning in development).
    */
   seekTo(time: number): void;
 
@@ -229,6 +245,10 @@ export interface VideoPlayerSpecBase {
    * @note Passing null unloads the source. On iOS and Android this releases the native player
    * like {@link release}: a later load rejects with `player/cancelled` (also reported to `onError`)
    * and no native events are delivered. On web the player can load a new source afterwards.
+   * @note A load that a newer `initialize()`, `preload()` or `replaceSourceAsync()` call replaces
+   * before it has finished rejects with `player/cancelled`, which is not reported to `onError`.
+   * iOS resolves once the new item is set up on the player, Android once the source has loaded
+   * (`onLoad`).
    * see {@link VideoPlayerSourceBase}
    */
   replaceSourceAsync(

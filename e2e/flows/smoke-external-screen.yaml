@@ -9,7 +9,7 @@
 #
 # Both presses wait for the end of a clip: iOS defers a tap during playback (shared/press.yaml).
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, ios-only]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:

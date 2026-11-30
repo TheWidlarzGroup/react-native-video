@@ -2,9 +2,19 @@ import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 
-const PORT = 8199;
+// A free port from the OS, so the test doesn't collide with whatever else listens on a
+// fixed one (and doesn't talk to that other server by mistake).
+const PORT = await new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once('error', reject);
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc;
 
@@ -46,6 +56,30 @@ test('serves a fixture with the right content type', async () => {
   expect(res.headers.get('content-type')).toBe('video/mp4');
 });
 
+test('serves a WebVTT subtitle file as text/vtt', async () => {
+  const res = await fetch(`${BASE}/subs-en.vtt`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('text/vtt');
+  expect((await res.text()).startsWith('WEBVTT')).toBe(true);
+});
+
+test('?delay=<ms> holds the response back, and only a whole number of milliseconds does', async () => {
+  const timed = async (query) => {
+    const started = Date.now();
+    const res = await fetch(`${BASE}/subs-en.vtt${query}`);
+    await res.arrayBuffer();
+    return { status: res.status, ms: Date.now() - started };
+  };
+  const delayed = await timed('?delay=400');
+  expect(delayed.status).toBe(200);
+  expect(delayed.ms).toBeGreaterThanOrEqual(390);
+  for (const query of ['', '?delay=abc', '?delay=-400', '?delay=1.5']) {
+    const plain = await timed(query);
+    expect(plain.status).toBe(200);
+    expect(plain.ms).toBeLessThan(390);
+  }
+});
+
 test('serves the HLS manifest from a subdirectory', async () => {
   const res = await fetch(`${BASE}/hls/index.m3u8`);
   expect(res.status).toBe(200);
@@ -78,6 +112,14 @@ test('counts the requests of a token', async () => {
 
 test('answers 503 under /__unavailable/', async () => {
   expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
+});
+
+test('asks for the header under /__protected/', async () => {
+  const url = `${BASE}/__protected/hls/index.m3u8`;
+  expect((await fetch(url)).status).toBe(401);
+  const res = await fetch(url, { headers: { 'x-e2e-key': 'fixture' } });
+  expect(res.status).toBe(200);
+  expect(await res.text()).toStartWith('#EXTM3U');
 });
 
 test('honours Range requests', async () => {
@@ -166,6 +208,18 @@ test('?hold with holdId holds every request of the id until one moment, then non
   expect((await elapsedMs(`${BASE}/short.mp4?hold=300&holdId=serve-test-2`)).ms).toBeGreaterThanOrEqual(290);
 });
 
+test('/__release ends the hold of an id, for waiting requests and later ones', async () => {
+  const url = `${BASE}/subs-en.vtt?hold=60000&holdId=released`;
+  const started = Date.now();
+  const waiting = fetch(url);
+  await new Promise((r) => setTimeout(r, 200));
+  expect((await fetch(`${BASE}/__release?holdId=released`)).status).toBe(200);
+  expect((await waiting).status).toBe(200);
+  expect((await fetch(url)).status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(5000);
+  expect((await fetch(`${BASE}/__release`)).status).toBe(400);
+});
+
 test('?hold ignores a value that is not a positive number', async () => {
   for (const hold of ['0', '-5', 'abc', '', 'NaN', '-Infinity']) {
     const { res, ms } = await elapsedMs(`${BASE}/short.mp4?hold=${hold}`);
@@ -196,6 +250,33 @@ test('a held request whose client went away is dropped, and the server keeps ser
   controller.abort();
   await expect(pending).rejects.toThrow();
   expect((await fetch(`${BASE}/short.mp4`, { method: 'HEAD' })).status).toBe(200);
+});
+
+test('/__header-watch counts the watched requests and the ones that carried the header', async () => {
+  const token = `t-${Date.now()}`;
+  expect((await fetch(`${BASE}/__header-watch?token=${token}&prefix=hls/`)).status).toBe(200);
+  await fetch(`${BASE}/hls/index.m3u8`, { headers: { 'X-RNV-Test': token } });
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers: { 'X-RNV-Test': token } });
+  await fetch(`${BASE}/hls/seg_001.ts`); // no header
+  await fetch(`${BASE}/short.mp4`, { headers: { 'X-RNV-Test': token } }); // not watched
+  const stats = await (await fetch(`${BASE}/__header-stats?token=${token}`)).json();
+  expect(stats).toEqual({ total: 3, withHeader: 2, segments: 2, segmentsWithHeader: 1 });
+});
+
+test('/__header-stats ends the watch: later requests are not counted', async () => {
+  const token = `t-end-${Date.now()}`;
+  await fetch(`${BASE}/__header-watch?token=${token}&prefix=short.mp4`);
+  await fetch(`${BASE}/short.mp4`, { method: 'HEAD', headers: { 'X-RNV-Test': token } });
+  const first = await (await fetch(`${BASE}/__header-stats?token=${token}`)).json();
+  expect(first).toEqual({ total: 1, withHeader: 1, segments: 0, segmentsWithHeader: 0 });
+  await fetch(`${BASE}/short.mp4`, { method: 'HEAD' });
+  expect(await (await fetch(`${BASE}/__header-stats?token=${token}`)).json()).toEqual(first);
+});
+
+test('/__header-watch needs a token and a prefix, and stats need a watch', async () => {
+  expect((await fetch(`${BASE}/__header-watch?token=x`)).status).toBe(400);
+  expect((await fetch(`${BASE}/__header-watch?prefix=hls/`)).status).toBe(400);
+  expect((await fetch(`${BASE}/__header-stats?token=never-watched`)).status).toBe(404);
 });
 
 test('/__open-link opens a scenario link on the simulator, retrying a failed attempt', async () => {

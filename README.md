@@ -14,7 +14,7 @@ The most battle-tested open-source video player component for React Native with 
 |---------|--------|
 | 📱 Plays all video formats natively supported by iOS/Android | ✅ Available |
 | ▶️ Local and remote playback | ✅ Available |
-| 🔁 Streaming: HLS • DASH • SmoothStreaming | ✅ Available |
+| 🔁 Streaming: HLS (iOS, Android, and web where the browser plays it) • DASH (Android) | ✅ Available |
 | 🧩 Expo plugin support | ✅ Available |
 | 📴 Offline playback, video download, support for side-tracks and side-captions (via [optional SDK](https://docs.thewidlarzgroup.com/offline-video-sdk?utm_source=rnv&utm_medium=readme&utm_id=features-text)) | ✅ Available |
 | 📱 Picture in Picture | ✅ Available |
@@ -43,7 +43,7 @@ The most battle-tested open-source video player component for React Native with 
 
 - 📖 [Documentation](https://docs.thewidlarzgroup.com/react-native-video/docs/v7/intro)
 - 🤖 [AI agent skill](skills/react-native-video) — use react-native-video correctly with AI coding agents (Claude Code, Cursor, Codex); install with `npx skills add TheWidlarzGroup/react-native-video`
-- 📦 [Example: Basic Usage](https://github.com/TheWidlarzGroup/react-native-video/tree/v7/example)
+- 📦 [Example: Basic Usage](https://github.com/TheWidlarzGroup/react-native-video/tree/master/example)
 - 📦 [Example: Free DRM Stream](https://www.thewidlarzgroup.com/services/free-drm-token-generator-for-video?utm_source=rnv&utm_medium=readme&utm_id=free-drm)
 
 ## 🚀 Quick Start
@@ -52,11 +52,11 @@ The most battle-tested open-source video player component for React Native with 
 
 - React Native 0.84 or higher (the Old Architecture is not supported)
 - Xcode 16.4 or higher for iOS (required by Nitro Modules; on Xcode 16.1 Release builds crash the Swift compiler)
-- `react-native-nitro-modules` (>=0.35.0) - Please see [nitro requirements](https://nitro.margelo.com/docs/minimum-requirements)
+- `react-native-nitro-modules` (>=0.37.2) - Please see [nitro requirements](https://nitro.margelo.com/docs/minimum-requirements)
 
 ### Install
 
-`react-native-video` requires `react-native-nitro-modules` (>=0.35.0) in your project.
+`react-native-video` requires `react-native-nitro-modules` (>=0.37.2) in your project.
 ```bash
 npm install react-native-nitro-modules
 ```
@@ -64,8 +64,8 @@ npm install react-native-nitro-modules
 Then install `react-native-video`
 
 ```bash
-# Install the beta version of react-native-video v7
-npm install react-native-video@beta
+# Install the release candidate of react-native-video v7
+npm install react-native-video@next
 
 # Install pods
 cd ios && pod install
@@ -75,7 +75,7 @@ cd ios && pod install
 ```tsx
 import { useVideoPlayer, VideoView } from 'react-native-video';
 
-export default () => (
+export default function App() {
   const player = useVideoPlayer(
     'https://www.w3schools.com/html/mov_bbb.mp4',
     (_player) => {
@@ -83,12 +83,14 @@ export default () => (
     }
   );
 
-  <VideoView
-    player={player}
-    style={{ width: '100%', aspectRatio: 16 / 9 }}
-    controls
-  />
-);
+  return (
+    <VideoView
+      player={player}
+      style={{ width: '100%', aspectRatio: 16 / 9 }}
+      controls
+    />
+  );
+}
 ```
 
 ---
