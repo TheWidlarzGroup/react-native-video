@@ -15,7 +15,7 @@ function Player() {
 - Audio-only works the same way (create the player, no `VideoView`).
 
 ## Supported on web
-Play/pause/seek, volume/mute, loop, playback rate, **text tracks** (incl. external subtitles), `resizeMode`, **fullscreen**, **Picture-in-Picture** (browser-dependent), **Media Session** (lock-screen controls), `preload`, core playback events, **HLS** (via video.js).
+Play/pause/seek, volume/mute, loop, playback rate, **text tracks** (incl. external subtitles), `resizeMode`, **fullscreen**, **Picture-in-Picture** (browser-dependent), **Media Session** (lock-screen controls), `preload`, core playback events, **HLS** where the browser plays it itself (Safari, recent Chrome; no hls.js inside).
 
 ## Web-only extra: `WebVideoPlayer`
 `nativeHtmlVideoElement` is the underlying `<video>` element. Cast the player for typed access:
