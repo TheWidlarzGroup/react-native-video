@@ -23,7 +23,7 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
-  'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
+  'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8' and an external track
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader
   'error-404-loader-retry', // the same, then replaceSourceAsync() with the mp4 after onError
@@ -44,7 +44,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
-  'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  'hls-external-subs', // a master playlist whose variants have a query, with one external track (es)
   'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
   'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
   'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists

@@ -24,7 +24,20 @@ class HLSManifestParser {
     return manifestContent
   }
 
-  /// Converts relative URLs in a manifest line to absolute URLs
+  /// `uri` from a manifest as an absolute URL. `baseURL` is the URL of the manifest itself, with
+  /// its file name and query, so that the URL is resolved as a player resolves it: the query of
+  /// `uri` is kept, the one of the manifest is not, and `/path` starts at the host.
+  private static func absoluteURL(_ uri: String, baseURL: URL) -> String {
+    // Before iOS 17 `URL(string:)` gives nil for a character that should have been encoded.
+    let url =
+      URL(string: uri, relativeTo: baseURL)
+      ?? uri.addingPercentEncoding(
+        withAllowedCharacters: .urlFragmentAllowed.union(CharacterSet(charactersIn: "%#"))
+      ).flatMap { URL(string: $0, relativeTo: baseURL) }
+    return url?.absoluteString ?? uri
+  }
+
+  /// Converts relative URLs in a manifest line to absolute URLs. `baseURL` is the manifest's URL.
   static func convertRelativeURLsToAbsolute(line: String, baseURL: URL) -> String {
     let trimmedLine = line.trimmingCharacters(in: .whitespaces)
 
@@ -40,8 +53,7 @@ class HLSManifestParser {
     }
 
     if !trimmedLine.hasPrefix("http://") && !trimmedLine.hasPrefix("https://") {
-      let absoluteURL = baseURL.appendingPathComponent(trimmedLine)
-      return absoluteURL.absoluteString
+      return absoluteURL(trimmedLine, baseURL: baseURL)
     }
 
     return line
@@ -70,9 +82,8 @@ class HLSManifestParser {
         let uri = nsLine.substring(with: uriRange)
 
         if !uri.hasPrefix("http://") && !uri.hasPrefix("https://") {
-          let absoluteURL = baseURL.appendingPathComponent(uri)
           let fullRange = match.range(at: 0)
-          let replacement = "URI=\"\(absoluteURL.absoluteString)\""
+          let replacement = "URI=\"\(absoluteURL(uri, baseURL: baseURL))\""
           modifiedLine = (modifiedLine as NSString).replacingCharacters(
             in: fullRange,
             with: replacement

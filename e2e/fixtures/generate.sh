@@ -172,6 +172,16 @@ EOF
 mkdir -p media/hls-noext
 sed 's#^seg_#../hls/seg_#' media/hls/index.m3u8 > media/hls-noext/stream
 
+# The same HLS VOD behind a master playlist whose variant is an absolute path with a query, as
+# signed streams have.
+mkdir -p media/hls-query
+cat > media/hls-query/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
+/hls/index.m3u8?variant=1
+EOF
+
 # The same HLS VOD with a WebVTT subtitle rendition (onTextTrackDataChanged): three 1 s cues
 # with gaps between them, so each one appears and goes away. The ffmpeg segments start at
 # 1.4 s (MPEG-TS 126000), hence the timestamp map.

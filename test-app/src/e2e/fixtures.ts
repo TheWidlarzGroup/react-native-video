@@ -102,6 +102,7 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   'mp4-subs-404': ['en'],
   'mp4-subs-closed-port': ['en'],
   'hls-external-subs': ['es'],
+  'hls-type': ['es'],
 };
 
 export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
@@ -148,7 +149,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('__protected/hls-no-resolution/index.m3u8'),
     headers: { 'x-e2e-key': 'fixture' },
   },
-  'hls-type': { ...fixture('hls-noext/stream'), type: 'm3u8' },
+  'hls-type': {
+    ...fixture('hls-noext/stream'),
+    type: 'm3u8',
+    externalSubtitles: [subtitle('es', 'Spanish')],
+  },
   'error-404': fixture('does-not-exist.mp4'),
   'error-404-loader': fixture('does-not-exist.mp4'),
   'error-404-loader-retry': fixture('does-not-exist.mp4'),
@@ -222,7 +227,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   // hls/index.m3u8 is a media playlist: there is no master playlist to add the track to.
   'hls-external-subs': {
-    ...fixture('hls/index.m3u8'),
+    ...fixture('hls-query/index.m3u8?master=1'),
     externalSubtitles: [subtitle('es', 'Spanish')],
   },
   // The fixture server holds every response for this URL back by 4 s (`?delay`, serve.mjs),

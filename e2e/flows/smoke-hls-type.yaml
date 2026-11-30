@@ -1,7 +1,8 @@
 # Source `type` (#5275): an HLS VOD behind a uri without an extension (hls-noext/stream),
-# with type: 'm3u8'. The fixture server sends it as a playlist (by its first bytes), which
-# is enough for iOS, where `type` has no effect. Android picks the media source from the
-# uri, so without `type` it opens the playlist as a single file and fails with onError.
+# with type: 'm3u8' and an external track (es). The fixture server sends it as a playlist (by
+# its first bytes). Android picks the media source from the uri, so without `type` it opens the
+# playlist as a single file and fails with onError; iOS needs `type` to add the track as it does
+# for HLS, and not as for a file.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -16,6 +17,10 @@ tags: [smoke]
     timeout: 40000            # HLS first load is the slowest start in the suite
 - assertVisible:
     id: "evt-duration-fixture"
+- extendedWaitUntil:
+    visible:
+      id: "evt-text-track-languages-present"
+    timeout: 50000            # the list is polled for up to 5 s after onLoad
 - extendedWaitUntil:
     visible:
       id: "evt-progress-gt-2s"

@@ -110,7 +110,6 @@ class HLSSubtitleInjector: NSObject {
     var foundExtM3U = false
     var isAfterVersionOrM3U = false
     var hasSubtitleGroup = false
-    let baseURL = originalManifestUrl.deletingLastPathComponent()
 
     for line in lines {
       let trimmedLine = line.trimmingCharacters(in: .whitespaces)
@@ -135,7 +134,7 @@ class HLSSubtitleInjector: NSObject {
 
       let processedLine = HLSManifestParser.convertRelativeURLsToAbsolute(
         line: line,
-        baseURL: baseURL
+        baseURL: originalManifestUrl
       )
 
       // Handle existing subtitle groups and stream info lines
@@ -274,7 +273,8 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
   }
 
   private func handleMainManifest(url: URL, loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-    guard url.path.hasSuffix(".m3u8") else {
+    // The only URL with this scheme. Its path may have no extension (the source's `type`).
+    guard url.path == originalManifestUrl.path else {
       return false
     }
 
