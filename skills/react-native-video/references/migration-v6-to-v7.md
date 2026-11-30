@@ -330,10 +330,10 @@ The last column is the v6 payload → the v7 payload.
 | `onReadyForDisplay` | player event | `onReadyToDisplay` | No payload. |
 | `onProgress` | player event | `onProgress` | `{ currentTime, playableDuration, seekableDuration, currentPlaybackTime }` → `{ currentTime, bufferDuration }`. `seekableDuration` → `player.duration`. |
 | `onBuffer` | player event | `onBuffer` | `{ isBuffering }` → `boolean` |
-| `onPlaybackStateChanged` | player event | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` → `{ isPlaying, isBuffering }`. No `isSeeking`: set it when you call `seekTo()` and clear it in `onSeek`. |
+| `onPlaybackStateChanged` | player event | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` → `{ isPlaying, isBuffering }`. No `isSeeking`: set it when you call `seekTo()` and clear it in `onSeek`. After `7.0.0-beta.15` it fires only when a value changes. |
 | `onPlaybackRateChange` | player event | `onPlaybackRateChange` | `{ playbackRate }` → `number` |
 | `onVolumeChange` | player event | `onVolumeChange` | `{ volume }` → `{ volume, muted }` |
-| `onSeek` | player event | `onSeek` | `{ currentTime, seekTime }` → `number` (the new position) |
+| `onSeek` | player event | `onSeek` | `{ currentTime, seekTime }` → `number` (the new position). After `7.0.0-beta.15` on iOS when the seek is done; an interrupted seek sends none. |
 | `onEnd` | player event | `onEnd` | No payload. |
 | `onError` | player event | `onError` | `{ error: { errorString, errorCode, localizedDescription, … }, cause, target }` → an `Error` with `code` and `message`. |
 | `onIdle` | player event | `onStatusChange` | No payload → `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. |
@@ -362,12 +362,12 @@ The last column is the v6 payload → the v7 payload.
 
 | v6 | Where | v7 | Notes |
 |---|---|---|---|
-| `seek()` | player | `seekTo()` | Seconds. No `tolerance` argument. `seekBy()` is relative. |
+| `seek()` | player | `seekTo()` | Seconds. No `tolerance` argument. `seekBy()` is relative. Past the end it stops at the end (iOS: after `7.0.0-beta.15`). |
 | `pause()` | player | `pause()` | |
 | `resume()` | player | `play()` | |
 | `setVolume()` | player | `volume` | Assign it. |
 | `getCurrentPosition()` | player | `currentTime` | A property, not a promise. |
-| `setSource()` | player | `replaceSourceAsync()` | A promise. Call `play()` after it if the new source should start. |
+| `setSource()` | player | `replaceSourceAsync()` | A promise. Call `play()` after it if the new source should start. It resolves when the item is set up (iOS) or the source has loaded (Android, after `7.0.0-beta.15`), and a newer load rejects it with `player/cancelled` (on iOS also `source/cancelled`); so do `initialize()` and `preload()`. |
 | `presentFullscreenPlayer()` | ref | `enterFullscreen()` | |
 | `dismissFullscreenPlayer()` | ref | `exitFullscreen()` | |
 | `setFullScreen()` | ref | `enterFullscreen()` `exitFullscreen()` | |
@@ -452,7 +452,7 @@ Options of the Expo config plugin:
 | `enableAndroidPictureInPicture` | plugin | `enableAndroidPictureInPicture` | |
 | `enableBackgroundAudio` | plugin | `enableBackgroundAudio` | |
 | `androidExtensions` | plugin | `androidExtensions` | Only `useExoplayerDash` and `useExoplayerHls`. |
-| `reactNativeTestApp` | plugin | `reactNativeTestApp` | |
+| `reactNativeTestApp` | plugin | `reactNativeTestApp` | Accepted, has no effect. Leave it out. |
 | `enableADSExtension` | - | - | Ads, not in v7 yet. |
 | `enableCacheExtension` | - | - | Not needed for `shouldCache` †. |
 

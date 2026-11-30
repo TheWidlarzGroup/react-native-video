@@ -58,9 +58,11 @@ export function Player() {
       // type: 'widevine' | 'fairplay'  // optional; inferred by platform
       licenseUrl: 'https://license.example.com/widevine',
     },
+  }, (_player) => {
+    _player.play();
   });
 
-  return <VideoView player={player} />;
+  return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9 }} />;
 }
 ```
 
