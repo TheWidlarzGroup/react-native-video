@@ -236,7 +236,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       storedPlayerItem = nil
       return previous
     }) else { return PlayerError.cancelled.error() }
-    dropItemOfPreviousSource(context)
+    settleAfterFailedLoad(context)
     guard previous != .error else { return videoError }
     _eventEmitter?.onStatusChange(.error)
     if emitOnError {
@@ -245,18 +245,21 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return videoError
   }
 
-  /// After a replacement that failed before its item existed, the player still has the item
-  /// of the previous source. It must not play on: its progress would take the status back
-  /// to ready, and a later `initialize()` or `preload()` would find an item and load nothing.
-  private func dropItemOfPreviousSource(_ context: LoadContext) {
+  /// After a load that failed before its item existed, the player may still have the item of
+  /// the previous source. It must not play on: its progress would take the status back to
+  /// ready, and a later `initialize()` or `preload()` would find an item and load nothing.
+  /// Also without one, `play()` during the load reported buffering: nothing is coming now.
+  private func settleAfterFailedLoad(_ context: LoadContext) {
     DispatchQueue.main.async { [weak self] in
       // A newer load installs its own item, on this thread too.
-      guard let self, self.sourceLoader.isCurrent(context.token),
-        self.playerItem == nil, self.player.currentItem != nil
-      else { return }
-      self.player.replaceCurrentItem(with: nil)
+      guard let self, self.sourceLoader.isCurrent(context.token), self.playerItem == nil else {
+        return
+      }
+      if self.player.currentItem != nil {
+        self.player.replaceCurrentItem(with: nil)
+      }
       self.isCurrentlyBuffering = false
-      self.emitPlaybackStateIfChanged(isPlaying: false, isBuffering: false)
+      self.updateAndEmitPlaybackState()
     }
   }
 

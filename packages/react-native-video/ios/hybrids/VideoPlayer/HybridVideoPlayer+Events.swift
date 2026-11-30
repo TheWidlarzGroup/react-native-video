@@ -346,7 +346,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func updateAndEmitPlaybackState() {
-    let isPlaying = player.rate > 0 && !isCurrentlyBuffering
+    // After a failure `play()` still sets the rate to 1: there is nothing to play.
+    let isPlaying = player.rate > 0 && !isCurrentlyBuffering && !hasFailed
 
     emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
     if lastReportedBuffering != isCurrentlyBuffering {
@@ -357,7 +358,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
   /// The state is recomputed on many callbacks (rate, item status, buffer KVO, among them
   /// `isPlaybackBufferFull`, which flips while a long source plays). Report only changes.
-  func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
+  private func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
     if let last = lastReportedPlaybackState, last.isPlaying == isPlaying,
       last.isBuffering == isBuffering
     {
