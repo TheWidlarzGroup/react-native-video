@@ -41,6 +41,8 @@ const player = useVideoPlayer(
 | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | `string`, `boolean`, `boolean \| object` | Android: stream type as a file extension (`'m3u8'`), HLS preparation, Common Media Client Data. |
 | `initializeOnCreation` | `boolean` (default `true`) | If `false`, call `player.initialize()` yourself. |
 
+**Cache size.** The `shouldCache` cache has a default limit and evicts the least recently used files above it. Four functions exported from `react-native-video` manage it: `setVideoCacheSizeAsync(bytes)` (the limit is not stored: call it at every app start, before the first player with `shouldCache`), `getVideoCacheSizeAsync()`, `clearVideoCacheAsync()` and `removeFromVideoCacheAsync(source)` (by `uri` + `headers`, as during playback). Files in use are handled differently per platform; see [Managing the cache](https://docs.thewidlarzgroup.com/react-native-video/docs/v7/player/use-video-player#managing-the-cache).
+
 ## `useVideoPlayer` (hook) vs `new VideoPlayer` (class)
 
 Both create the same `VideoPlayer`; the hook just owns its lifecycle for you.
