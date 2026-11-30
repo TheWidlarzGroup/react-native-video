@@ -51,15 +51,45 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
-internal fun Player.setPlaybackRate(rate: Double) {
-  // PlaybackParameters throws on NaN or Infinity, on the main thread. JS ignores them too.
-  if (!rate.isFinite()) return
-  if (rate <= 0.0) {
+// Values from JS, checked before they reach ExoPlayer. JS already ignores NaN and ±Infinity;
+// these also guard callers that bypass it. Each setter checks first, before anything else.
+
+/**
+ * The speed for a rate, or null to ignore it. PlaybackParameters throws (on the main thread)
+ * for a speed that is not a finite float above 0, so the check is on the float: a double too
+ * large for a float is ignored, and 0, a negative rate or one too small for a float (1e-50
+ * becomes 0f) give 0f, which pauses, as rate 0 always did.
+ */
+internal fun playbackSpeedFor(rate: Double): Float? {
+  val speed = rate.toFloat()
+  if (!speed.isFinite()) return null
+  return if (speed <= 0f) 0f else speed
+}
+
+/** The volume for a value, or null to ignore it: clamped to 0-1, as documented. */
+internal fun volumeFor(value: Double): Double? =
+  if (value.isFinite()) value.coerceIn(0.0, 1.0) else null
+
+/**
+ * The position in ms for a seek time, or null to ignore it. NaN is no position. With a known
+ * duration the time is clamped to it, as on iOS (±Infinity included); with none, +Infinity
+ * is ignored and any other time is kept from 0.
+ */
+internal fun seekPositionMsFor(seconds: Double, durationSeconds: Double): Long? {
+  if (seconds.isNaN()) return null
+  val end = if (durationSeconds.isFinite() && durationSeconds > 0) durationSeconds else Double.POSITIVE_INFINITY
+  val target = seconds.coerceIn(0.0, end)
+  if (!target.isFinite()) return null
+  return (target * 1000).toLong()
+}
+
+internal fun Player.setPlaybackSpeed(speed: Float) {
+  if (speed <= 0f) {
     pause()
     return
   }
 
-  playbackParameters = playbackParameters.withSpeed(rate.toFloat())
+  playbackParameters = playbackParameters.withSpeed(speed)
 }
 
 @UnstableApi
@@ -250,7 +280,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Player Properties
   override var currentTime: Double by mainThreadProperty(
     get = { player.currentPosition.toDouble() / 1000.0 },
-    set = { value -> seekToSeconds(value) }
+    set = { value ->
+      val positionMs = seekPositionMsFor(value, duration) ?: return@mainThreadProperty
+      runOnMainThread { player.seekTo(positionMs) }
+    }
   )
 
   // volume defined by user
@@ -282,9 +315,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
-      // JS ignores non-finite values and clamps the rest; this guards callers that bypass it
-      if (!value.isFinite()) return@mainThreadProperty
-      val volume = value.coerceIn(0.0, 1.0)
+      val volume = volumeFor(value) ?: return@mainThreadProperty
       userVolume = volume
       player.volume = volume.toFloat()
       emitVolumeChangeIfChanged()
@@ -328,7 +359,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var rate: Double by mainThreadProperty(
     get = { player.playbackParameters.speed.toDouble() },
     set = { value ->
-      player.setPlaybackRate(value)
+      val speed = playbackSpeedFor(value) ?: return@mainThreadProperty
+      player.setPlaybackSpeed(speed)
     }
   )
 
@@ -592,17 +624,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     runOnMainThread {
       player.pause()
     }
-  }
-
-  // NaN is no position. ±Infinity clamp to the start or the end; +Infinity with no known
-  // duration is ignored, since (Infinity * 1000).toLong() would be Long.MAX_VALUE.
-  private fun seekToSeconds(value: Double) {
-    if (value.isNaN()) return
-    val target = when {
-      value == Double.POSITIVE_INFINITY -> duration.takeIf { it.isFinite() } ?: return
-      else -> value.coerceAtLeast(0.0)
-    }
-    runOnMainThread { player.seekTo((target * 1000).toLong()) }
   }
 
   override fun seekBy(time: Double) {
