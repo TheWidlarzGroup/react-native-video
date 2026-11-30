@@ -12,6 +12,7 @@ export const SCENARIO_NAMES = [
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off
   'mp4-fullscreen-rotate', // same clip; enterFullscreen() on landscape, exitFullscreen() on portrait
   // Native controls (#5272, Android only), checked once the clip has ended:
+  'mp4-media-session', // showNotificationControls: media keys reach the player (Android)
   'mp4-controls', // every control shown (the ids the other two flows rely on)
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button

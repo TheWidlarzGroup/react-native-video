@@ -13,7 +13,7 @@
 # system rotation setting, which a landscape-locked activity must ignore. On iOS the
 # scenario only opens and closes fullscreen; the lock is not asserted there.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 onFlowComplete:
   - runFlow: ../shared/portrait.yaml
 ---
