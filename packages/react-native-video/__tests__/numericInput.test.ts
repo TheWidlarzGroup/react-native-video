@@ -82,7 +82,9 @@ test('an ignored value warns in development only', () => {
   player.seekTo(NaN);
   expect(warnings.length).toBe(2);
   expect(warnings[0]).toContain('rate = NaN was ignored');
-  expect(warnings[1]).toContain('seekTo = NaN was ignored, a time must be a number');
+  expect(warnings[1]).toContain(
+    'seekTo = NaN was ignored, a time must be a number'
+  );
 });
 
 test('web seek clamp: within 0..duration, no position for +Infinity with no duration', () => {

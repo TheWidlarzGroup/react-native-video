@@ -12,7 +12,9 @@ export function warnIgnoredValue(
 ) {
   // `__DEV__` does not exist in a web bundle
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    console.warn(`react-native-video: ${name} = ${value} was ignored, ${rule}.`);
+    console.warn(
+      `react-native-video: ${name} = ${value} was ignored, ${rule}.`
+    );
   }
 }
 
