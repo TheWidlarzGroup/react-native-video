@@ -3,7 +3,7 @@
 # and the play/pause button must not. The ids are checked by smoke-controls-default.
 # iOS ignores controlsStyles and only plays the clip.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:

@@ -115,7 +115,8 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
             token: request.token,
             isCurrent: { true }
           )
-          let information = try await prepared.asset.getAssetInformation()
+          let information = try await prepared.asset.getAssetInformation(
+            headers: self.config.headers ?? [:])
           return AssetInformationResult(
             preparedAsset: prepared,
             information: information

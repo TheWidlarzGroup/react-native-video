@@ -1,0 +1,28 @@
+# Request headers from the source config reach the server (scenario hls-headers). The
+# source carries `X-RNV-Test: <token>`; before the load the app asks the fixture server to
+# watch this source's requests (`/__header-watch`), and after onEnd it reads what the
+# server saw (`/__header-stats`): every watched request must carry the header, the
+# playlist and every segment alike, and there must be segments among them.
+# - evt-headers-sent; evt-headers-missing must not appear. The log line shows the counts.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-headers
+- extendedWaitUntil:
+    visible:
+      id: "evt-onEnded"
+    timeout: 40000            # the 8 s clip after a cold start; HLS loads segments one by one
+- extendedWaitUntil:
+    visible:
+      id: "evt-headers-sent"
+    timeout: 50000
+- assertNotVisible:
+    id: "evt-headers-missing"
+- assertNotVisible:
+    id: "evt-onError"

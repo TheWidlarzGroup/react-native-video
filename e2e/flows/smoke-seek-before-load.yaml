@@ -22,7 +22,7 @@ tags: [smoke]
       - extendedWaitUntil:
           visible:
             id: "evt-seek-positions-ok"
-          timeout: 30000            # load, then 0.7 s
+          timeout: 30000            # load, then 0.7 s, up to 10 s for a late onSeek
       - assertNotVisible:
           id: "evt-seek-position-mismatch"
       - assertVisible:

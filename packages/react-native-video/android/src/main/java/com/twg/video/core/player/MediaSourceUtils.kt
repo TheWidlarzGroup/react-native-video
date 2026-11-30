@@ -105,6 +105,10 @@ fun buildExternalSubtitlesMediaSource(context: Context, source: HybridVideoPlaye
 
   overriddenMimeType(source.config)?.let { mediaItemBuilderWithSubtitles.setMimeType(it) }
 
+  source.config.bufferConfig?.livePlayback?.let { livePlaybackParams ->
+    mediaItemBuilderWithSubtitles.setLiveConfiguration(getLiveConfiguration(livePlaybackParams))
+  }
+
   source.config.metadata?.let { metadata ->
     mediaItemBuilderWithSubtitles.setMediaMetadata(getCustomMetadata(metadata))
   }
