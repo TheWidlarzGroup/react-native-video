@@ -62,7 +62,7 @@ function Player() {
 | Field | Type | Platform | Notes |
 |---|---|---|---|
 | `type` | `'widevine' \| 'fairplay' \| string` | all | Defaults to `widevine` on Android and `fairplay` on iOS. |
-| `licenseUrl` | `string` | all | License server URL (required on both platforms, also with `getLicense`). |
+| `licenseUrl` | `string` | all | License server URL. iOS: required, also with `getLicense`. Android: required unless the stream carries it. |
 | `certificateUrl` | `string` | iOS | FairPlay app certificate (**required for FairPlay**). |
 | `contentId` | `string` | iOS | Derived from the `skd://` key URL if omitted. |
 | `licenseHeaders` | `Record<string,string>` | **Android** | Headers on the license request. |

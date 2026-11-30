@@ -14,7 +14,7 @@ The most battle-tested open-source video player component for React Native with 
 |---------|--------|
 | 📱 Plays all video formats natively supported by iOS/Android | ✅ Available |
 | ▶️ Local and remote playback | ✅ Available |
-| 🔁 Streaming: HLS (iOS, Android, web) • DASH (Android) | ✅ Available |
+| 🔁 Streaming: HLS (iOS, Android, and web where the browser plays it) • DASH (Android) | ✅ Available |
 | 🧩 Expo plugin support | ✅ Available |
 | 📴 Offline playback, video download, support for side-tracks and side-captions (via [optional SDK](https://docs.thewidlarzgroup.com/offline-video-sdk?utm_source=rnv&utm_medium=readme&utm_id=features-text)) | ✅ Available |
 | 📱 Picture in Picture | ✅ Available |

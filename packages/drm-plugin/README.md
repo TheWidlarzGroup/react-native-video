@@ -67,12 +67,12 @@ From `@react-native-video/drm`:
 
 - `enable(): void` — registers the plugin. Call once during app startup (Android requires it; iOS tries to auto-enable, but calling is safe).
 - `disable(): void` — unregisters the plugin.
-- `isEnabled: boolean` — whether the plugin was registered when the package was imported; it does not change after `enable()` or `disable()`.
+- `isEnabled: boolean` — whether the plugin was registered when the package was imported: `true` on iOS, where it enables itself, and `false` on Android. It does not change after `enable()` or `disable()`.
 
 DRM params (provided via `useVideoPlayer({ drm: ... })` or equivalent config in react-native-video):
 
 - `type?: 'widevine' | 'fairplay' | string` — DRM system. Defaults: Android → widevine, iOS → fairplay.
-- `licenseUrl?: string` — license server URL. Required for Widevine and FairPlay, also with `getLicense`.
+- `licenseUrl?: string` — license server URL. iOS: required, also with `getLicense`. Android: required unless the stream carries the license address.
 - `licenseHeaders?: Record<string, string>` — headers for license requests (Android only).
 - `multiSession?: boolean` — allow multiple sessions (Android only).
 - `certificateUrl?: string` — FairPlay application certificate URL (iOS). Required for FairPlay.
@@ -91,7 +91,7 @@ DRM params (provided via `useVideoPlayer({ drm: ... })` or equivalent config in 
 ## Troubleshooting
 
 - “Failed to fetch certificate” or “License request failed with status code …” (iOS) — verify URLs are reachable and correct, and that headers/tokens are included. On iOS default flow, set headers in `source.headers`.
-- “Unsupported DRM type” (iOS) or “DRM UUID is not set” (Android) — set `drm.type` appropriately or omit it to use platform defaults.
+- “Failed to create content key request for DRM” in the device log (iOS) or “DRM UUID is not set” (Android) — set `drm.type` appropriately or omit it to use platform defaults.
 - “DRM not working on simulator” — FairPlay does not work on the iOS simulator.
 
 ## License
