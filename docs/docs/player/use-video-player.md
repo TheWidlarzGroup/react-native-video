@@ -199,7 +199,7 @@ const player = useVideoPlayer({
 ```
 
 #### Android
-Properties below are Android‑only
+Properties below are Android‑only. A duration you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. `NaN` and negative durations count as left out. Set durations that contradict each other throw [`player/invalid-buffer-config`](./errors.md).
 
 | Property | Type | Description |
 |----------|------|-------------|
