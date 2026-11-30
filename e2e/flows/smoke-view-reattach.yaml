@@ -1,0 +1,31 @@
+# A VideoView that leaves the window and comes back without being unmounted, as under a
+# covered screen or in a list that clips its rows (scenario mp4-view-reattach). Then a second
+# view of the same player mounts and unmounts: the player must return to the first view. On
+# Android the library no longer knew a view that had come back, so the player stayed with the
+# view that was gone and the first one stopped on its last frame.
+#
+# Maestro does not see that, so the scenario loads the source again at the end:
+# the player draws the first frame of it, and reports onReadyToDisplay (#5282), only if it
+# has a view.
+# - evt-views-moved: the second view is gone and the source is being loaded again;
+# - evt-frame-after-move-first: the player drew a frame after that.
+#
+# No taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-view-reattach
+- extendedWaitUntil:
+    visible:
+      id: "evt-views-moved"
+    timeout: 30000            # decoder cold start, then four steps of 0.8 s
+- extendedWaitUntil:
+    visible:
+      id: "evt-frame-after-move-first"
+    timeout: 45000
+- assertNotVisible:
+    id: "evt-onError"

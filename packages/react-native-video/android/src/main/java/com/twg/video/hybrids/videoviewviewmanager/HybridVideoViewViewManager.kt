@@ -54,6 +54,11 @@ class HybridVideoViewViewManager(nitroId: Int): HybridVideoViewViewManagerSpec()
   }
 
   override fun enterPictureInPicture() {
+    // Checked here: JS gets the error only from its own thread, on the main one it ends the app.
+    if (videoView.get()?.pictureInPictureEnabled == true && !canEnterPictureInPicture()) {
+      throw VideoViewError.PictureInPictureNotSupported
+    }
+
     Threading.runOnMainThread {
       videoView.get()?.enterPictureInPicture()
     }

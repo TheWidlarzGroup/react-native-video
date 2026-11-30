@@ -1,0 +1,29 @@
+# A bufferConfig with only some of the durations (mp4-buffer-config): the missing ones follow the
+# given ones, where Media3 throws on e.g. a minimum over the default maximum. The clip of a
+# { minBufferMs: 15000 } player loads and plays; other partial configs each make a player, and
+# given values that contradict each other throw player/invalid-buffer-config.
+# Android only: iOS has no such durations.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: mp4-buffer-config
+      - extendedWaitUntil:
+          visible:
+            id: "evt-onLoad"
+          timeout: 20000            # generous: emulator software decoder cold start
+      - assertVisible:
+          id: "evt-buffer-configs-ok"
+      - extendedWaitUntil:
+          visible:
+            id: "evt-progress-gt-2s"
+          timeout: 35000
+      - assertNotVisible:
+          id: "evt-onError"
