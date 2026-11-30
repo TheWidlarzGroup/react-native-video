@@ -51,6 +51,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-by', // short.mp4; seekBy(+3), seekBy(-2), seekBy(-100) from JS during playback
   'mp4-resize-modes', // short.mp4; the VideoView resizeMode prop changes four times while it plays
   'mp4-loop-toggle', // short.mp4; loop set to true during the first pass and to false after the wrap
+  'mp4-audio-focus', // short.mp4 that repeats, so it still plays when the emulator's phone rings
   'mp4-release-reuse', // short.mp4; release() mid-playback, then a new VideoPlayer on the same view
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
@@ -76,6 +77,9 @@ export const SCENARIO_NAMES = [
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
+
+/** Scenarios whose clip repeats, set before the load, for flows that need playback to go on. */
+export const LOOPING_SCENARIOS: readonly ScenarioName[] = ['mp4-audio-focus'];
 
 const isScenarioName = (value: string): value is ScenarioName =>
   SCENARIO_NAMES.some((name) => name === value);
