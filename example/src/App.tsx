@@ -36,6 +36,7 @@ import {
 import AudioTrackManager from './components/AudioTrackManager';
 import SubtitleStyleManager from './components/SubtitleStyleManager';
 import TextTrackManager from './components/TextTrackManager';
+import VideoCacheManager from './components/VideoCacheManager';
 import VideoQualityManager from './components/VideoQualityManager';
 import { styles } from './styles';
 import {
@@ -388,6 +389,11 @@ const VideoDemo = () => {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Video Quality</Text>
         <VideoQualityManager player={player} />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Video Cache</Text>
+        <VideoCacheManager player={player} />
       </View>
 
       <View style={styles.section}>

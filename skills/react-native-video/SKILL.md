@@ -55,6 +55,7 @@ Full decision guide: `references/choosing-version.md`. Migration: `references/mi
 **v7** (player model — verified against 7.0.0-beta.x):
 
 ```tsx
+import { Button } from 'react-native';
 import { useVideoPlayer, VideoView, useEvent } from 'react-native-video';
 
 function Player() {

@@ -32,7 +32,6 @@ import com.margelo.nitro.video.SurfaceType
 import com.margelo.nitro.video.VideoViewEventsEmitter
 import com.twg.video.core.LibraryError
 import com.twg.video.core.VideoManager
-import com.twg.video.core.VideoViewError
 import com.twg.video.core.fragments.FullscreenVideoFragment
 import com.twg.video.core.fragments.PictureInPictureHelperFragment
 import com.twg.video.core.utils.PictureInPictureUtils.canEnterPictureInPicture
@@ -47,6 +46,7 @@ import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.core.utils.SubtitleStyleUtils
 import com.twg.video.R.layout.player_view_surface
 import com.twg.video.R.layout.player_view_texture
+import java.lang.ref.WeakReference
 
 @UnstableApi
 class VideoView @JvmOverloads constructor(
@@ -54,18 +54,24 @@ class VideoView @JvmOverloads constructor(
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
-  var hybridPlayer: HybridVideoPlayer? = null
+  // Weak: ExoPlayer holds the PlayerView it draws on, also after this view is unmounted, so a strong
+  // reference would keep a player that JS dropped alive. While the view is mounted, its `player` prop
+  // holds the player.
+  private var hybridPlayerReference: WeakReference<HybridVideoPlayer>? = null
+
+  var hybridPlayer: HybridVideoPlayer?
+    get() = hybridPlayerReference?.get()
     set(value) {
       // The view leaves the previous player, also when it takes another one: a player must not be
       // handed back to a view that shows another player, nor clear it when it is released.
-      val previous = field
+      val previous = hybridPlayer
       if (previous != null && previous !== value) {
         VideoManager.removeViewFromPlayer(this, previous)
       }
 
-      field = value
+      hybridPlayerReference = value?.let { WeakReference(it) }
 
-      field?.movePlayerToVideoView(this)
+      value?.movePlayerToVideoView(this)
     }
 
   var nitroId: Int = -1
@@ -488,8 +494,9 @@ class VideoView @JvmOverloads constructor(
       return
     }
 
+    // The caller reports this to JS, unless the activity went away since it checked.
     if (!canEnterPictureInPicture()) {
-      throw VideoViewError.PictureInPictureNotSupported
+      return
     }
 
     // Use centralized PiP manager to handle multiple videos

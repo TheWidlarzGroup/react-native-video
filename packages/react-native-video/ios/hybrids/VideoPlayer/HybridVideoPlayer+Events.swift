@@ -323,6 +323,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onPlayerItemChange(player _: AVPlayer, playerItem: AVPlayerItem?) {
+    if let playerItem { preloadLegibleGroup(of: playerItem) }
     // The new item starts with its own selection.
     emitSelectedTextTrackIfChanged()
     guard showNotificationControls, let playerItem else { return }
@@ -332,6 +333,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onPlayerItemWillChange(hasNewPlayerItem: Bool) {
+    clearLegibleGroupCache()
     // The old item's outputs are gone, so a subtitle it showed will not be cleared by them.
     clearTextTrackDataIfShown()
     if hasNewPlayerItem {
@@ -379,7 +381,7 @@ extension HybridVideoPlayer {
   /// sideloaded subtitles on non-HLS sources, which manage their own selection.
   func commitInitialTextTrackSelection(of item: AVPlayerItem) {
     guard item.sideloadedTextTracks == nil,
-      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible),
+      let group = legibleGroup(of: item),
       let option = item.currentMediaSelection.selectedMediaOption(in: group)
     else { return }
     item.select(option, in: group)
