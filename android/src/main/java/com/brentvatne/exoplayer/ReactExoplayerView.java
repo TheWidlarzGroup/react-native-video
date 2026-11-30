@@ -987,6 +987,11 @@ public class ReactExoplayerView extends FrameLayout implements
         }
         player.prepare();
         playerNeedsSource = false;
+        // A new source in a view whose previous clip ended starts with playWhenReady still set,
+        // so setPlayWhenReady() is not called again: ask for the focus given back at that end.
+        if (player.getPlayWhenReady()) {
+            ensureAudioFocus();
+        }
 
         reLayoutControls();
 
@@ -1428,6 +1433,12 @@ public class ReactExoplayerView extends FrameLayout implements
         }
 
         if (playWhenReady) {
+            if (player.getPlaybackState() == Player.STATE_ENDED) {
+                // Nothing plays until a seek, so don't take focus from another app (for example
+                // when the app comes back to the foreground with a finished video).
+                player.setPlayWhenReady(true);
+                return;
+            }
             this.hasAudioFocus = requestAudioFocus();
             if (this.hasAudioFocus) {
                 player.setPlayWhenReady(true);
@@ -1442,7 +1453,7 @@ public class ReactExoplayerView extends FrameLayout implements
      * through setPlayWhenReady(), so audio focus may be missing by then.
      */
     private void ensureAudioFocus() {
-        if (player == null || hasAudioFocus) {
+        if (player == null || hasAudioFocus || player.getPlaybackState() == Player.STATE_ENDED) {
             return;
         }
         hasAudioFocus = requestAudioFocus();
@@ -1476,6 +1487,9 @@ public class ReactExoplayerView extends FrameLayout implements
 
     private void onStopPlayback() {
         audioManager.abandonAudioFocus(audioFocusChangeListener);
+        // The focus is given back here (end of the clip, view removed), so the next start, such
+        // as a new source in the same view, has to ask for it again.
+        hasAudioFocus = false;
     }
 
     private void updateResumePosition() {
