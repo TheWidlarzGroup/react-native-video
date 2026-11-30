@@ -75,11 +75,13 @@ tags: [smoke]
           text: "More Controls"
       - tapOn:
           text: "Subtitles.*"
+      - evalScript: "${output.languageMenu = false}"
       - runFlow:
           when:
             visible:
               text: "Language.*"      # iOS 27 lists the tracks one level deeper
           commands:
+            - evalScript: "${output.languageMenu = true}"
             - tapOn:
                 text: "Language.*"
       - assertVisible:
@@ -90,5 +92,24 @@ tags: [smoke]
           visible:
             id: "evt-text-track-es-after-off"
           timeout: 15000
+      # iOS 27 remembers the language picked in the menu and selects it in the next video, also
+      # after the app was reinstalled: leave it on the first track, as it was.
+      - runFlow:
+          when:
+            true: ${output.languageMenu}
+          commands:
+            - runFlow:
+                when:
+                  notVisible:
+                    text: "English"     # the pick closed the menu
+                commands:
+                  - tapOn:
+                      text: "More Controls"
+                  - tapOn:
+                      text: "Subtitles.*"
+                  - tapOn:
+                      text: "Language.*"
+            - tapOn:
+                text: "English"
 - assertNotVisible:
     id: "evt-onError"
