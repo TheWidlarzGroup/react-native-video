@@ -104,6 +104,9 @@ Prefer the player's own API for playback state: changes made on the element bypa
 
 ## Known limitations
 
-- `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput` are no-ops on web
+- `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput`, `disableAudioSessionManagement` and `initialize()` are no-ops on web
+- These fields of the source are ignored on web: `headers`, `bufferConfig`, `cropStart`, `cropEnd`, `shouldCache`, `initializeOnCreation` and the [loading options](../player/video-player.md#loading-options)
+- These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`
+- `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
 - Video sources must be URLs (strings) - `require('./video.mp4')` is not supported on web
 - DRM and Ads are not yet supported
