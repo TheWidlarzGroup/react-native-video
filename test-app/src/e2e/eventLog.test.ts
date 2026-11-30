@@ -1065,6 +1065,13 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test("the asset information is marked only for the fixture clip's", () => {
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: NaN });
+    expect(markers()).toEqual([]);
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: 8.01 });
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+  });
+
   test('a view mounted after the failure is marked', () => {
     feed({ type: 'lateViewMounted' });
     expect(markers()).toEqual(['evt-late-view-mounted']);

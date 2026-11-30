@@ -1,6 +1,7 @@
 # A require()d video inside a VideoConfig, `{ uri: require('./clip.mp4') }`: loads, plays and ends.
 # The app's bundle is embedded, so on Android the asset is a resource of the app and its uri is
-# the bare resource name, as in every release build (#4783).
+# the bare resource name, as in every release build (#4783). Its size and duration can be read
+# (evt-asset-information-ok).
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -23,5 +24,7 @@ tags: [smoke]
     visible:
       id: "evt-onEnded"
     timeout: 55000            # clip is 8 s; must arrive well within this
+- assertVisible:
+    id: "evt-asset-information-ok"
 - assertNotVisible:
     id: "evt-onError"
