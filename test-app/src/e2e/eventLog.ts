@@ -12,7 +12,7 @@
  * it is unit-tested without React Native (eventLog.test.ts). ScenarioScreen only maps the
  * player's listener payloads onto `PlayerEvent`s.
  */
-import type { VideoPlayerStatus } from 'react-native-video';
+import type { ThumbnailTile, VideoPlayerStatus } from 'react-native-video';
 
 // Every marker, in the order EventLogPanel renders them.
 export const MARKER_IDS = [
@@ -88,6 +88,12 @@ export const MARKER_IDS = [
   'evt-external-screen-default', // usesExternalPlaybackWhileExternalScreenIsActive reads false before it is set (#5299)
   'evt-external-screen-on', // ...then reads back true once set
   'evt-external-screen-kept', // ...and still true once a replacement source has loaded
+  // loadThumbnailTrackAsync (hls-thumbnail-track): the four tiles of the fixture, in order, from...
+  'evt-thumbnail-track-vtt', // ...a WebVTT storyboard
+  'evt-thumbnail-track-hls', // ...the image playlist of the HLS source
+  'evt-thumbnail-track-none', // null for a playlist without images
+  'evt-thumbnail-track-failed', // a call rejected
+  'evt-thumbnail-track-image', // the image of a tile loaded in an <Image>
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
   // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
@@ -294,6 +300,14 @@ export type PlayerEvent =
   // value is String(read value): 'false' before it is set, 'undefined' without the property.
   | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
+  // loadThumbnailTrackAsync (hls-thumbnail-track): `tiles` as it resolved, or the error.
+  | {
+      type: 'thumbnailTrack';
+      from: 'vtt' | 'hls' | 'no-images';
+      tiles: readonly ThumbnailTile[] | null;
+    }
+  | { type: 'thumbnailTrackFailed'; message: string }
+  | { type: 'thumbnailTrackImage' }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
   // The renderLoader element mounted (shown) or unmounted (hidden) inside VideoView. `at`
@@ -523,6 +537,14 @@ export const STATUS_SETTLE_MS = 750;
 // after it mounted did not.
 export const LOADER_SOURCE_HOLD_MS = 4000;
 export const LOADER_HELD_MIN_MS = 2500;
+// hls-thumbnail-track: the 2x2 sprite of e2e/fixtures/make-sprite.mjs, 2 s per tile.
+const THUMBNAIL_SECONDS = 2;
+const THUMBNAIL_REGIONS = [
+  [0, 0],
+  [160, 0],
+  [0, 90],
+  [160, 90],
+] as const;
 // How far from its interval a cue may arrive and still count as in sync: the position is read
 // in JS when the event arrives, after the player has drawn the cue.
 export const SUBTITLE_TOLERANCE_SECONDS = 0.5;
@@ -1333,6 +1355,41 @@ function apply(event: PlayerEvent) {
           mark('evt-external-screen-kept');
       }
       append(`externalScreen ${event.phase} ${event.value}`);
+      return;
+
+    case 'thumbnailTrack': {
+      const { from, tiles } = event;
+      if (from === 'no-images') {
+        if (tiles === null) mark('evt-thumbnail-track-none');
+      } else if (
+        tiles?.length === THUMBNAIL_REGIONS.length &&
+        tiles.every(({ start, end, uri, region }, i) => {
+          const [x, y] = THUMBNAIL_REGIONS[i]!;
+          return (
+            start === i * THUMBNAIL_SECONDS &&
+            end === (i + 1) * THUMBNAIL_SECONDS &&
+            uri.endsWith('/hls-thumbs/sprite.png') &&
+            region?.x === x &&
+            region.y === y &&
+            region.width === 160 &&
+            region.height === 90
+          );
+        })
+      ) {
+        mark(`evt-thumbnail-track-${from}`);
+      }
+      append(`thumbnail track ${from}: ${tiles?.length ?? 'null'}`);
+      return;
+    }
+
+    case 'thumbnailTrackFailed':
+      mark('evt-thumbnail-track-failed');
+      append(`thumbnail track failed: ${event.message}`);
+      return;
+
+    case 'thumbnailTrackImage':
+      mark('evt-thumbnail-track-image');
+      append('thumbnail track image loaded');
       return;
 
     case 'onAudioFocusChange':

@@ -39,7 +39,7 @@ describe('parseStoryboard', () => {
 
   test('reads a BOM, CRLF, a header, cue ids, settings and pixel: regions', () => {
     const text =
-      '﻿WEBVTT storyboard\r\nKind: metadata\r\n\r\nNOTE\r\n00:00.000 --> 00:01.000\r\nno.jpg\r\n\r\n' +
+      '\uFEFFWEBVTT storyboard\r\nKind: metadata\r\n\r\nNOTE\r\n00:00.000 --> 00:01.000\r\nno.jpg\r\n\r\n' +
       'STYLE\r\n::cue {}\r\n\r\n1\r\n00:01.000 --> 00:02.000 align:start\r\ns.jpg#xywh=pixel:1,2,3,4\r\n';
     expect(parseStoryboard(text, BASE)).toEqual([
       {

@@ -46,3 +46,11 @@ export {
   removeFromVideoCacheAsync,
   setVideoCacheSizeAsync,
 } from './core/utils/videoCache';
+export {
+  loadThumbnailTrackAsync,
+  type ThumbnailTrackSource,
+} from './core/thumbnails/loadThumbnailTrack';
+export {
+  findThumbnailTile,
+  type ThumbnailTile,
+} from './core/thumbnails/storyboard';

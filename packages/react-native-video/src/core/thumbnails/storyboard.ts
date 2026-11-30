@@ -80,7 +80,7 @@ export const parseStoryboard = (
   text: string,
   baseUri: string
 ): ThumbnailTile[] => {
-  const lines = text.replace(/^﻿/, '').split(/\r\n|\n|\r/);
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
   if (!/^WEBVTT(?:[ \t]|$)/.test(lines[0] ?? '')) {
     throw new Error('The thumbnail track is not a WebVTT file.');
   }

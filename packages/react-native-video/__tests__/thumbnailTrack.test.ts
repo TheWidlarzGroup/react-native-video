@@ -3,7 +3,7 @@ import {
   findImageStream,
   parseImagePlaylist,
 } from '../src/core/thumbnails/imagePlaylist';
-import { loadThumbnailTrack } from '../src/core/thumbnails/loadThumbnailTrack';
+import { loadThumbnailTrackAsync } from '../src/core/thumbnails/loadThumbnailTrack';
 
 const BASE = 'https://cdn.x/v/img.m3u8?t=1';
 const END = '#EXT-X-ENDLIST\n';
@@ -177,7 +177,7 @@ describe('loadThumbnailTrack', () => {
       },
     });
     expect(
-      await loadThumbnailTrack({ uri: 'https://a/s.vtt', headers })
+      await loadThumbnailTrackAsync({ uri: 'https://a/s.vtt', headers })
     ).toEqual([{ start: 0, end: 1, uri: 'https://b/x/i.jpg' }]);
     expect(calls).toEqual([['https://a/s.vtt', headers]]);
   });
@@ -192,7 +192,7 @@ describe('loadThumbnailTrack', () => {
         'https://a/m.m3u8': { text: master(uri) },
         [uri]: { text: images },
       });
-      const tiles = await loadThumbnailTrack({
+      const tiles = await loadThumbnailTrackAsync({
         uri: 'https://a/m.m3u8',
         headers,
       });
@@ -205,9 +205,9 @@ describe('loadThumbnailTrack', () => {
 
   test('an image playlist by itself', async () => {
     serve({ 'https://a/i.m3u8': { text: images } });
-    expect(await loadThumbnailTrack({ uri: 'https://a/i.m3u8' })).toHaveLength(
-      1
-    );
+    expect(
+      await loadThumbnailTrackAsync({ uri: 'https://a/i.m3u8' })
+    ).toHaveLength(1);
   });
 
   test('null when the stream has no images, video segments are not images', async () => {
@@ -215,8 +215,12 @@ describe('loadThumbnailTrack', () => {
       'https://a/m.m3u8': { text: '#EXTM3U\n#EXT-X-STREAM-INF:B=1\nv\n' },
       'https://a/v.m3u8': { text: `#EXTM3U\n#EXTINF:1,\na.ts\n${END}` },
     });
-    expect(await loadThumbnailTrack({ uri: 'https://a/m.m3u8' })).toBeNull();
-    expect(await loadThumbnailTrack({ uri: 'https://a/v.m3u8' })).toBeNull();
+    expect(
+      await loadThumbnailTrackAsync({ uri: 'https://a/m.m3u8' })
+    ).toBeNull();
+    expect(
+      await loadThumbnailTrackAsync({ uri: 'https://a/v.m3u8' })
+    ).toBeNull();
   });
 
   test('rejects on an HTTP error and on another file', async () => {
@@ -225,7 +229,7 @@ describe('loadThumbnailTrack', () => {
       'https://a/m': { text: master('gone.m3u8') },
     });
     const failure = (uri: string) =>
-      loadThumbnailTrack({ uri }).then(
+      loadThumbnailTrackAsync({ uri }).then(
         () => 'loaded',
         (error: Error) => error.message
       );
@@ -241,7 +245,7 @@ describe('loadThumbnailTrack', () => {
         text: `#EXTM3U\n#EXT-X-TILES:LAYOUT=2x1\n#EXTINF:2,\ns.jpg\n${END}`,
       },
     });
-    const tiles = await loadThumbnailTrack({ uri: 'https://a/m' });
+    const tiles = await loadThumbnailTrackAsync({ uri: 'https://a/m' });
     expect(tiles?.[1]?.region).toEqual({ x: 2, y: 0, width: 2, height: 2 });
   });
 });

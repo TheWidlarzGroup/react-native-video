@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -11,7 +12,9 @@ import {
 // v7 API only — never <Video>, never v6 props (see e2e/CONTEXT.md)
 import {
   clearVideoCacheAsync,
+  findThumbnailTile,
   getVideoCacheSizeAsync,
+  loadThumbnailTrackAsync,
   removeFromVideoCacheAsync,
   setVideoCacheSizeAsync,
   useVideoPlayer,
@@ -19,6 +22,7 @@ import {
   VideoView,
   type ControlsStyles,
   type ResizeMode,
+  type ThumbnailTile,
   type VideoConfig,
   type VideoPlayer,
   type VideoTrack,
@@ -1743,6 +1747,74 @@ const SUBTITLE_PROBE_SETTLE_MS = 700;
 // How long after a selection lost before the first cue the track is chosen again, once.
 const SUBTITLE_RESELECT_MS = 300;
 
+/** A tile of a sprite: the whole image, moved so that only the tile's region shows. */
+function TileImage({ tile }: { tile: ThumbnailTile }) {
+  const [sheet, setSheet] = useState<{ width: number; height: number }>();
+  useEffect(() => {
+    let cancelled = false;
+    Image.getSize(
+      tile.uri,
+      (width, height) => {
+        if (!cancelled) setSheet({ width, height });
+      },
+      (error) =>
+        eventLog.handle({
+          type: 'thumbnailTrackFailed',
+          message: String(error),
+        })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [tile.uri]);
+
+  if (!sheet) return null;
+  const { x, y, width, height } = tile.region ?? { x: 0, y: 0, ...sheet };
+  return (
+    <View style={[styles.tile, { width, height }]}>
+      <Image
+        source={{ uri: tile.uri }}
+        style={[styles.sheet, sheet, { left: -x, top: -y }]}
+        onLoad={() => eventLog.handle({ type: 'thumbnailTrackImage' })}
+      />
+    </View>
+  );
+}
+
+/**
+ * hls-thumbnail-track: the same four tiles from the WebVTT storyboard and from the HLS
+ * source, null from a playlist without images, and the tile of 3 s (the green one) shown.
+ */
+function ThumbnailTrack() {
+  const [tile, setTile] = useState<ThumbnailTile>();
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      for (const [from, path] of [
+        ['vtt', 'hls-thumbs/storyboard.vtt'],
+        ['hls', 'hls-thumbs/index.m3u8'],
+        ['no-images', 'hls/index.m3u8'],
+      ] as const) {
+        const tiles = await loadThumbnailTrackAsync({
+          uri: `${FIXTURE_BASE}/${path}`,
+        });
+        if (cancelled) return;
+        eventLog.handle({ type: 'thumbnailTrack', from, tiles });
+        if (from === 'hls' && tiles) setTile(findThumbnailTile(tiles, 3));
+      }
+    };
+    run().catch((error) => {
+      if (cancelled) return;
+      eventLog.handle({ type: 'thumbnailTrackFailed', message: String(error) });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return tile ? <TileImage tile={tile} /> : null;
+}
+
 /**
  * One screen per scenario; App.tsx keys it on the scenario, so each one gets a fresh
  * player. Sources set `initializeOnCreation: false`, which makes useVideoPlayer run the
@@ -1881,6 +1953,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           />
         ))}
       </View>
+      {scenario === 'hls-thumbnail-track' ? <ThumbnailTrack /> : null}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}
       <EventLogPanel />
     </View>
@@ -1892,6 +1965,8 @@ const styles = StyleSheet.create({
   video: { width: '100%', aspectRatio: 16 / 9 },
   secondVideo: { width: 160, height: 90 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { overflow: 'hidden' },
+  sheet: { position: 'absolute' },
   loader: {
     flex: 1,
     alignItems: 'center',

@@ -22,7 +22,7 @@ const pair = (text: string | undefined): [number, number] | undefined => {
 
 const linesOf = (text: string) =>
   text
-    .replace(/^﻿/, '')
+    .replace(/^\uFEFF/, '')
     .split(/\r\n|\n|\r/)
     .map((line) => line.trim())
     .filter((line) => line !== '');

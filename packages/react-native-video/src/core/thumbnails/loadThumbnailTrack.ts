@@ -30,12 +30,12 @@ const load = async (uri: string, headers?: Record<string, string>) => {
  * live one).
  * @throws when a file does not load or is neither WebVTT nor HLS.
  */
-export const loadThumbnailTrack = async ({
+export const loadThumbnailTrackAsync = async ({
   uri,
   headers,
 }: ThumbnailTrackSource): Promise<ThumbnailTile[] | null> => {
   const file = await load(uri, headers);
-  if (!/^﻿?#EXTM3U/.test(file.text)) {
+  if (!/^\uFEFF?#EXTM3U/.test(file.text)) {
     return parseStoryboard(file.text, file.uri);
   }
 
