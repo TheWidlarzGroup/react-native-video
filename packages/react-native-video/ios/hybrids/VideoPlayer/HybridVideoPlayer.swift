@@ -64,7 +64,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private func beginPreloadIfNeeded() throws -> LoadContext? {
     var source: (any HybridVideoPlayerSourceSpec)?
     guard let token = try sourceLoader.begin(
-      if: { storedStatus == .idle },
+      // After a load that failed before its item existed (status error, no item) a new
+      // preload() retries it, as it did while that failure left the status idle.
+      if: { storedStatus == .idle || (storedStatus == .error && storedPlayerItem == nil) },
       onBegin: { source = storedSource }
     ) else { return nil }
     guard let source else { throw CancellationError() }
@@ -129,7 +131,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           let loadedPlayerItem = try await self.loadPlayerItem(for: initialLoadContext)
           try await self.commitPlayerItem(loadedPlayerItem)
         } catch {
-          // Ignore cancellation errors during initialization
+          // No promise to reject: the error status and onError are all the app gets.
+          _ = self.loadFailed(error, context: initialLoadContext, emitOnError: true)
         }
       }
     }
@@ -198,6 +201,43 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     _eventEmitter?.onStatusChange(.error)
     let failure = PlayerError.playbackFailed(error: error)
     _eventEmitter?.onError(PlayerErrorEvent(code: failure.code, message: failure.message))
+  }
+
+  /// A load that failed before its player item existed (the asset, a plugin or the
+  /// subtitle composition threw). The player goes to the error status, as for a playback
+  /// failure and as on Android, and the returned error is a library error
+  /// (`player/playback-failed` with the NSError domain, code and description when it was
+  /// not one already). Loads started from JS reject with it and `wrapLoad` reports it to
+  /// `onError` once; `emitOnError` is for the load on creation, which has no promise.
+  /// A superseded or cancelled load changes nothing and becomes `player/cancelled`.
+  private func loadFailed(_ error: Error, context: LoadContext, emitOnError: Bool = false)
+    -> Error
+  {
+    let videoError: Error
+    if let runtimeError = error as? RuntimeError,
+      case let .error(withMessage: message) = runtimeError,
+      message.hasPrefix("{%@")
+    {
+      if message.contains("/cancelled::") { return error }
+      videoError = error
+    } else if error is CancellationError {
+      return PlayerError.cancelled.error()
+    } else {
+      videoError = PlayerError.playbackFailed(error: error).error()
+    }
+
+    guard sourceLoader.isCurrent(context.token) else { return videoError }
+    let previous = sourceLoader.withState { () -> VideoPlayerStatus in
+      let previous = storedStatus
+      storedStatus = .error
+      return previous
+    }
+    guard previous != .error else { return videoError }
+    _eventEmitter?.onStatusChange(.error)
+    if emitOnError {
+      _eventEmitter?.onError(PlayerErrorEvent(videoError))
+    }
+    return videoError
   }
 
   var isReleased: Bool { sourceLoader.isClosed }
@@ -739,10 +779,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         let loadedPlayerItem = try await self.loadPlayerItem(for: context)
         try await self.commitPlayerItem(loadedPlayerItem)
       } catch {
-        if error is CancellationError {
-          throw PlayerError.cancelled.error()
-        }
-        throw error
+        throw self.loadFailed(error, context: context)
       }
     }
   }
@@ -861,11 +898,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         try await self.commitPlayerItem(loadedPlayerItem)
         promise.resolve(withResult: ())
       } catch {
-        if error is CancellationError {
-          promise.reject(withError: PlayerError.cancelled.error())
-        } else {
-          promise.reject(withError: error)
-        }
+        promise.reject(withError: self.loadFailed(error, context: context))
       }
     }
 
@@ -962,11 +995,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           try await self.commitPlayerItem(loadedPlayerItem)
           promise.resolve(withResult: ())
         } catch {
-          if error is CancellationError {
-            promise.reject(withError: PlayerError.cancelled.error())
-          } else {
-            promise.reject(withError: error)
-          }
+          promise.reject(withError: self.loadFailed(error, context: replacementContext))
         }
       }
     }
