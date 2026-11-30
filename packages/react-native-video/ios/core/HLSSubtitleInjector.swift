@@ -97,8 +97,10 @@ class HLSSubtitleInjector: NSObject {
   /// source's server: URLSession drops it from a redirected request, so a request made for an
   /// address from the redirected manifest does not carry it to another server either.
   private func headers(forStreamAt url: URL) -> [String: String] {
-    if url.scheme == originalManifestUrl.scheme, url.host == originalManifestUrl.host,
-      url.port == originalManifestUrl.port
+    // URLSession gives the final URL with its scheme and host in lower case
+    let source = originalManifestUrl
+    if url.scheme?.lowercased() == source.scheme?.lowercased(),
+      url.host?.lowercased() == source.host?.lowercased(), url.port == source.port
     {
       return headers
     }
