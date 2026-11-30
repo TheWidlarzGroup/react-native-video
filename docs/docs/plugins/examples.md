@@ -60,6 +60,12 @@ let plugin = MyPlugin() // Automatically registered
 
 Implement custom DRM handling for protected content: return a `DRMManagerSpec` for the sources your plugin handles, and `null` for the others. `CustomDRMManager` stands for your implementation; [`@react-native-video/drm`](../player/drm.md) is a complete one.
 
+:::note
+
+`@react-native-video/drm` returns a manager for every source, and the first plugin that returns one wins. On iOS the order of the plugins is not defined, so next to it your plugin may not be asked. On Android register yours before calling `enable()`.
+
+:::
+
 ```kotlin title="Android"
 class CustomDRMPlugin : ReactNativeVideoPlugin("CustomDRM") {
     override fun getDRMManager(source: NativeVideoPlayerSource): DRMManagerSpec? {
