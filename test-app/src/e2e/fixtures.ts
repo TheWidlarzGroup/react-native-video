@@ -117,6 +117,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture(`short.mp4?token=${CACHE_TOKEN}`),
     shouldCache: true,
   },
+  // A token per launch too: its own cache key, never the one smoke-cache.yaml fills.
+  'mp4-cache-manage': {
+    ...fixture(`short.mp4?token=cache-manage-${CACHE_TOKEN}`),
+    shouldCache: true,
+  },
   'mp4-fullscreen-rotate': fixture('short.mp4'),
   'mp4-media-session': fixture('short.mp4'),
   'mp4-controls': fixture('short.mp4'),
@@ -229,6 +234,18 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
 export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
 );
+
+// mp4-cache-manage plays this second cached file after its own, so the limit step has an older
+// and a newer file on disk.
+// Set on the object fixture() returns, not on a copy: setFixturePort moves only the objects
+// fixture() handed out (and SCENARIO_SOURCES), so a copy would stay on the default port.
+export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
+  fixture(`short.mp4?token=cache-manage-newer-${CACHE_TOKEN}`),
+  { shouldCache: true }
+);
+
+// mp4-cache-manage loads this (not cached) to free its cached file before managing it.
+export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
 
 // mp4-media-session: held back far longer than the flow waits for the stop to end the load.
 export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(

@@ -10,6 +10,10 @@ import {
 } from 'react-native';
 // v7 API only — never <Video>, never v6 props (see e2e/CONTEXT.md)
 import {
+  clearVideoCacheAsync,
+  getVideoCacheSizeAsync,
+  removeFromVideoCacheAsync,
+  setVideoCacheSizeAsync,
   useVideoPlayer,
   VideoPlayer as VideoPlayerClass,
   VideoView,
@@ -22,6 +26,7 @@ import {
 import {
   cueInterval,
   eventLog,
+  type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
   STATUS_SETTLE_MS,
@@ -35,6 +40,8 @@ import type { ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
   BACKGROUND_HOLD_ID,
+  CACHE_FREE_SOURCE,
+  CACHE_NEWER_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
   HELD_REPLACEMENT_SOURCE,
@@ -250,6 +257,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         replaceSource(player, 'null');
       }
     });
+  }
+
+  if (scenario === 'mp4-cache-manage') {
+    runCacheManagement(player, eventLog.forSession());
   }
 
   if (
@@ -582,6 +593,96 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   load.catch(() => {
     // Surfaced by the onError listener.
   });
+}
+
+// How long mp4-cache-manage waits after the replacement that frees the cached file: the
+// previous source's asset (iOS) or data source (Android) goes away just after it.
+const CACHE_FREE_SETTLE_MS = 1500;
+
+/**
+ * mp4-cache-manage: the cache functions, called from JS in a fixed order with no taps. Each
+ * step starts once the clip has played to its end with shouldCache (so the whole file is on
+ * disk), and once a source without the cache has replaced it, so no player holds the file:
+ * files in use are kept by design. Steps: the size is above 0; removeFromVideoCacheAsync()
+ * removes the file; after another play clearVideoCacheAsync() empties the cache; then the
+ * clip plays again and a second cached file after it, and a limit of three quarters of the
+ * size trims the older file and keeps the newer one. Every result goes to the log as a
+ * 'cache' event, and eventLog derives the markers.
+ */
+function runCacheManagement(
+  player: VideoPlayer,
+  handle: (event: PlayerEvent) => void
+) {
+  const cached = SCENARIO_SOURCES['mp4-cache-manage'];
+  let onEnd: (() => void) | null = null;
+  player.addEventListener('onEnd', () => onEnd?.());
+  const ended = () =>
+    new Promise<void>((resolve) => {
+      onEnd = () => {
+        onEnd = null;
+        resolve();
+      };
+    });
+  const playAgain = async (source = cached) => {
+    const end = ended();
+    await player.replaceSourceAsync(source);
+    player.play();
+    await end;
+  };
+  const free = async () => {
+    await player.replaceSourceAsync(CACHE_FREE_SOURCE);
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, CACHE_FREE_SETTLE_MS)
+    );
+  };
+
+  (async () => {
+    await ended();
+    handle({
+      type: 'cache',
+      step: 'filled',
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await free();
+    const removed = await removeFromVideoCacheAsync(cached);
+    handle({
+      type: 'cache',
+      step: 'removed',
+      removed,
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await playAgain();
+    await free();
+    await clearVideoCacheAsync();
+    handle({
+      type: 'cache',
+      step: 'cleared',
+      size: await getVideoCacheSizeAsync(),
+    });
+
+    await playAgain();
+    await playAgain(CACHE_NEWER_SOURCE);
+    await free();
+    // Two files of the same size: three quarters of both fits the newer one only.
+    const sizeBefore = await getVideoCacheSizeAsync();
+    const bytes = Math.floor((sizeBefore * 3) / 4);
+    await setVideoCacheSizeAsync(bytes);
+    const size = await getVideoCacheSizeAsync();
+    // Read after the size: removing changes it. false = the trim already removed it.
+    const olderLeft = await removeFromVideoCacheAsync(cached);
+    handle({
+      type: 'cache',
+      step: 'limited',
+      sizeBefore,
+      bytes,
+      size,
+      olderLeft,
+    });
+  })().catch((error) =>
+    handle({ type: 'cacheFailed', message: String(error) })
+  );
 }
 
 // mp4-background-loading: how long the app has to stay away after the load ended there.

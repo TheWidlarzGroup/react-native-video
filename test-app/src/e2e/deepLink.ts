@@ -11,6 +11,7 @@ export const SCENARIO_NAMES = [
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off
+  'mp4-cache-manage', // same clip with shouldCache; then the cache functions (size, remove, clear, limit) from JS
   'mp4-fullscreen-rotate', // same clip; enterFullscreen() on landscape, exitFullscreen() on portrait
   // Native controls (#5272, Android only), checked once the clip has ended:
   'mp4-media-session', // showNotificationControls: media keys reach the player (Android)
