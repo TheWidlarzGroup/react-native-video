@@ -56,6 +56,17 @@ test('android: adds the deep-link filter and cleartext', () => {
   expect(componentActivity).toEqual(originalComponentActivity);
 });
 
+test('android: declares the playback service and its permissions once', () => {
+  const m = applyAndroidManifest(applyAndroidManifest(freshManifest()));
+  expect(m.manifest.application[0].service.map((s) => s.$['android:name'])).toEqual([
+    'com.twg.video.core.services.playback.VideoPlaybackService',
+  ]);
+  expect(m.manifest['uses-permission'].map((p) => p.$['android:name'])).toEqual([
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  ]);
+});
+
 test('android: applying the transform again changes nothing', () => {
   const once = applyAndroidManifest(freshManifest());
   const snapshot = structuredClone(once);
