@@ -175,7 +175,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | :--- | :--- | :--- |
 | `style`, `testID` and other view props | Same | |
 | `controls` | `controls` | |
-| `resizeMode` | `resizeMode` | Same values: `'none'`, `'contain'`, `'cover'`, `'stretch'`. |
+| `resizeMode` | `resizeMode` | Same values: `'none'` (shown like `'contain'`), `'contain'`, `'cover'`, `'stretch'`. |
 | `enterPictureInPictureOnLeave` | `autoEnterPictureInPicture` | |
 | `preventsDisplaySleepDuringVideoPlayback` | `keepScreenAwake` | Still `true` by default. |
 | `viewType`, `useTextureView`, `useSecureView` | `surfaceType` | Android. `'surface'` (default) or `'texture'`. `ViewType.SURFACE_SECURE` and `useSecureView` are `'secureSurface'` from the release after `7.0.0-beta.15`. |
@@ -214,7 +214,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web `'idle'` comes at the end. |
 | `onBandwidthUpdate` | `onBandwidthUpdate` | `trackId` is gone. Android and iOS. |
 | `onTimedMetadata` | `onTimedMetadata` | Unchanged. |
-| `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. |
+| `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. From the release after `7.0.0-beta.15` it also comes with `[]` when the subtitle goes away. |
 | `onAudioTracks` | `onAudioTrackChange` | `{ audioTracks }` is now `{ availableTracks, selectedTrackId }`. It also fires when the selected track changes. |
 | `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
