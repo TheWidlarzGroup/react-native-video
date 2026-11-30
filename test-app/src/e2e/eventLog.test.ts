@@ -1540,6 +1540,37 @@ describe('external subtitles', () => {
     expect(markers()).not.toContain('evt-track-change-repeated');
   });
 
+  test('undefined in place of a track is neither a selection nor a cleared track', () => {
+    feed(
+      { type: 'textTracks', tracks: listed, expectedLanguages },
+      { type: 'textTrackSelect', id: 'external-0' },
+      {
+        type: 'onTrackChange',
+        id: 'undefined',
+        language: null,
+        selectedId: null,
+      }
+    );
+    expect(markers()).not.toContain('evt-track-change-selected');
+    feed(
+      {
+        type: 'onTrackChange',
+        id: 'external-0',
+        language: 'en',
+        selectedId: 'external-0',
+      },
+      { type: 'textTrackClear' },
+      {
+        type: 'onTrackChange',
+        id: 'undefined',
+        language: null,
+        selectedId: null,
+      }
+    );
+    expect(markers()).toContain('evt-track-change-selected');
+    expect(markers()).not.toContain('evt-track-cleared');
+  });
+
   test('the id must be the requested one, be in the list and match the getter', () => {
     const select = { type: 'textTrackSelect', id: 'external-1' } as const;
     // Another track than the requested one.
