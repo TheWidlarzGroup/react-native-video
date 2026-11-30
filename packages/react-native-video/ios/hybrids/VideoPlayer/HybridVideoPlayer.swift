@@ -898,13 +898,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private static func makePlayerItem(
     asset: AVAsset,
     config: NativeVideoConfig,
-    drmManager: DRMManagerSpec?
+    drmSource: HybridVideoPlayerSource?
   ) async throws -> AVPlayerItem {
     // Returns a plain `AVPlayerItem(asset:)` when the source has no external subtitles.
     let playerItem = try await AVPlayerItem.withExternalSubtitles(for: asset, config: config)
 
     // HLS with external subtitles plays an asset of its own, which has to receive the keys too.
-    if let drmManager, let drmParams = config.drm,
+    if let drmManager = drmSource?.drmManager, let drmParams = drmSource?.config.drm,
       let playedAsset = playerItem.asset as? AVURLAsset, playedAsset !== asset
     {
       do {
@@ -966,7 +966,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let playerItem = try await Self.makePlayerItem(
       asset: asset,
       config: source.config,
-      drmManager: (_source as? HybridVideoPlayerSource)?.drmManager
+      drmSource: _source as? HybridVideoPlayerSource
     )
     try ensureCurrentLoad(context)
 
