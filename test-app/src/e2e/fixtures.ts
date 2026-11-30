@@ -95,6 +95,9 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   Record<ScenarioName, readonly string[]>
 > = {
   'mp4-external-subs': ['en', 'es'],
+  // The es file can't be loaded: the video plays and the list has only en.
+  'mp4-subs-404': ['en'],
+  'mp4-subs-closed-port': ['en'],
   'hls-external-subs': ['es'],
 };
 
@@ -113,6 +116,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     shouldCache: true,
   },
   'mp4-fullscreen-rotate': fixture('short.mp4'),
+  'mp4-media-session': fixture('short.mp4'),
   'mp4-controls': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
   'mp4-controls-no-play-pause': fixture('short.mp4'),
@@ -166,6 +170,29 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('short.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
   },
+  'mp4-subs-404': {
+    ...fixture('short.mp4'),
+    externalSubtitles: [
+      subtitle('en', 'English'),
+      { ...subtitle('es', 'Spanish'), uri: `${FIXTURE_BASE}/subs-missing.vtt` },
+    ],
+  },
+  // Port 9 (discard) has no server on the host, so the connection is refused at once. The
+  // uri is not on the fixture server, so it stays on port 9 when a run moves the port.
+  'mp4-subs-closed-port': {
+    ...fixture('short.mp4'),
+    externalSubtitles: [
+      subtitle('en', 'English'),
+      {
+        ...subtitle('es', 'Spanish'),
+        uri: `${FIXTURE_BASE.replace(/:\d+$/, ':9')}/subs-es.vtt`,
+      },
+    ],
+  },
+  'mp4-subs-main-404': {
+    ...fixture('does-not-exist.mp4'),
+    externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
+  },
   // hls/index.m3u8 is a media playlist: there is no master playlist to add the track to.
   'hls-external-subs': {
     ...fixture('hls/index.m3u8'),
@@ -179,6 +206,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-resize-modes': fixture('short.mp4'),
   'mp4-loop-toggle': fixture('short.mp4'),
   'mp4-release-reuse': fixture('short.mp4'),
+  'mp4-swap-players': fixture('short.mp4'),
+  'mp4-view-reattach': fixture('short.mp4'),
   'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
   'hls-subtitles-late-view': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-bg': fixture('hls-subtitles/index.m3u8'),
@@ -210,6 +239,12 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
 // under another URL. audio-tracks-replace switches to it with replaceSourceAsync() (#5291).
 export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
+);
+
+// mp4-media-session: held back far longer than the flow waits for the stop to end the load.
+export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(
+  'short.mp4',
+  60000
 );
 
 /**

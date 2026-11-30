@@ -2,9 +2,19 @@ import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 
-const PORT = 8199;
+// A free port from the OS, so the test doesn't collide with whatever else listens on a
+// fixed one (and doesn't talk to that other server by mistake).
+const PORT = await new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once('error', reject);
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc;
 

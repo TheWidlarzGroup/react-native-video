@@ -467,7 +467,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
     // doesn't report an error on this player.
-    currentPlayerView?.get()?.player = player
+    // The view gets the new player only while it still shows this one, as in completeRelease().
+    currentPlayerView?.get()?.let { view ->
+      if (view.player === previousPlayer) view.player = player
+    }
     previousPlayer.removeListener(playerListener)
     previousPlayer.removeAnalyticsListener(analyticsListener)
     previousPlayer.release()
@@ -699,7 +702,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     VideoManager.addViewToPlayer(videoView, this)
 
     runOnMainThreadSync {
-      PlayerView.switchTargetView(player, currentPlayerView?.get(), videoView.playerView)
+      // switchTargetView() takes whatever player the previous view has off it. That view may have
+      // moved on to another player (two views that swap their players), and keeps that one.
+      val previousView = currentPlayerView?.get()?.takeIf { it.player === player }
+      PlayerView.switchTargetView(player, previousView, videoView.playerView)
       currentPlayerView = WeakReference(videoView.playerView)
     }
   }

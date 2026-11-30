@@ -5,7 +5,7 @@
 # Media3's (androidx.media3.ui); smoke-controls-default checks that they are found when
 # shown. iOS ignores controlsStyles and only plays the clip.
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:

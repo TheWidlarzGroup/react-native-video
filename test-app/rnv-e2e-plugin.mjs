@@ -8,6 +8,11 @@
 import { withAndroidManifest, withInfoPlist } from "@expo/config-plugins";
 
 const URL_SCHEME = "rnvtest";
+const PLAYBACK_SERVICE = "com.twg.video.core.services.playback.VideoPlaybackService";
+const PLAYBACK_PERMISSIONS = [
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+];
 
 export function applyInfoPlist(plist) {
   const urlTypes = (plist.CFBundleURLTypes ??= []);
@@ -24,6 +29,32 @@ export function applyInfoPlist(plist) {
 export function applyAndroidManifest(manifest) {
   const app = manifest.manifest.application[0];
   app.$["android:usesCleartextTraffic"] = "true";
+
+  // What the library's own config plugin adds for `showNotificationControls`. Without the
+  // service the player has no media session, so no flow could send it a media key.
+  const services = (app.service ??= []);
+  if (!services.some((s) => s.$["android:name"] === PLAYBACK_SERVICE)) {
+    services.push({
+      $: {
+        "android:name": PLAYBACK_SERVICE,
+        "android:exported": "false",
+        "android:foregroundServiceType": "mediaPlayback",
+      },
+      "intent-filter": [
+        {
+          action: [
+            { $: { "android:name": "androidx.media3.session.MediaSessionService" } },
+          ],
+        },
+      ],
+    });
+  }
+  const permissions = (manifest.manifest["uses-permission"] ??= []);
+  for (const name of PLAYBACK_PERMISSIONS) {
+    if (!permissions.some((p) => p.$["android:name"] === name)) {
+      permissions.push({ $: { "android:name": name } });
+    }
+  }
 
   // The OS routes rnvtest:// to the LAUNCHER activity; in singleApp mode it forwards the
   // link to ComponentActivity (see test-app/patches/).

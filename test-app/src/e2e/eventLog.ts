@@ -233,6 +233,12 @@ export const MARKER_IDS = [
   // The selected track was turned off (onTrackChange none) though the scenario never did that.
   // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
   'evt-subs-selection-lost',
+  // Players that change views (smoke-swap-players.yaml, smoke-view-reattach.yaml). The scenario
+  // moves the views and then loads the source again: a player that has a view draws the first
+  // frame of it (onReadyToDisplay), one that was left without a view never does.
+  'evt-views-moved', // the views have been moved and the sources are being loaded again
+  'evt-frame-after-move-first', // the first player drew a frame after that
+  'evt-frame-after-move-second', // ...and the second one (mp4-swap-players only)
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -337,7 +343,7 @@ export type PlayerEvent =
       type: 'replaceSource';
       phase: 'requested' | 'resolved' | 'rejected';
       // 'cache': the mp4-cache source again, with the fixture server cut off.
-      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache';
+      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
     }
   // An event of the second player the release scenario creates.
   | { type: 'secondPlayer'; event: 'onLoad' | 'onError' }
@@ -412,7 +418,9 @@ export type PlayerEvent =
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
-  | { type: 'subtitleSelectionLost' };
+  | { type: 'subtitleSelectionLost' }
+  | { type: 'viewsMoved' }
+  | { type: 'frameAfterMove'; player: 'first' | 'second' };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -999,6 +1007,20 @@ function apply(event: PlayerEvent) {
       append(`loader hidden after ${shownMs} ms`);
       return;
     }
+
+    case 'viewsMoved':
+      mark('evt-views-moved');
+      append('views moved, loading again');
+      return;
+
+    case 'frameAfterMove':
+      mark(
+        event.player === 'first'
+          ? 'evt-frame-after-move-first'
+          : 'evt-frame-after-move-second'
+      );
+      append(`first frame after the move: ${event.player} player`);
+      return;
 
     case 'lateViewMounted':
       mark('evt-late-view-mounted');
