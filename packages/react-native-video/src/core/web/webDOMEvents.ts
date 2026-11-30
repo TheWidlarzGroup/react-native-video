@@ -77,6 +77,9 @@ export function attachPlaybackListeners(
   ];
 }
 
+// HTMLMediaElement.HAVE_METADATA: the duration and the size of the video are known.
+const HAVE_METADATA = 1;
+
 // --- Media info: load, loadstart, ready, volume, error ---
 
 export function attachMediaInfoListeners(
@@ -84,19 +87,33 @@ export function attachMediaInfoListeners(
   media: WebMediaProxy,
   emit: Emit
 ): Cleanup[] {
+  // `onLoad` is once per load, and `loadstart` begins one. `durationchange` also comes while the
+  // duration of a loaded source grows (a live playlist, a file without a known length), and with
+  // Media Source Extensions before the size of the video is known.
+  let isLoadReported = false;
+  const reportLoad = () => {
+    if (
+      isLoadReported ||
+      video.readyState < HAVE_METADATA ||
+      !(video.duration > 0)
+    ) {
+      return;
+    }
+    isLoadReported = true;
+    emit('onLoad', {
+      currentTime: video.currentTime,
+      duration: video.duration,
+      width: video.videoWidth,
+      height: video.videoHeight,
+      orientation: 'unknown',
+    });
+  };
+
   return [
-    on(video, 'durationchange', () => {
-      if (video.duration > 0) {
-        emit('onLoad', {
-          currentTime: video.currentTime,
-          duration: video.duration,
-          width: video.videoWidth,
-          height: video.videoHeight,
-          orientation: 'unknown',
-        });
-      }
-    }),
+    on(video, 'durationchange', reportLoad),
+    on(video, 'loadedmetadata', reportLoad),
     on(video, 'loadstart', () => {
+      isLoadReported = false;
       emit('onLoadStart', {
         sourceType: 'network',
         source: {

@@ -271,7 +271,14 @@ function respond(req, res) {
       });
       return;
     }
-    const file = join(root, normalize(path));
+    // Files under /__protected/ need a request header, as on a protected CDN.
+    const isProtected = path.startsWith('/__protected/');
+    if (isProtected && req.headers['x-e2e-key'] !== 'fixture') {
+      res.writeHead(401).end();
+      return;
+    }
+
+    const file = join(root, normalize(isProtected ? path.slice('/__protected'.length) : path));
 
     if (!file.startsWith(root)) {
       res.writeHead(404).end();

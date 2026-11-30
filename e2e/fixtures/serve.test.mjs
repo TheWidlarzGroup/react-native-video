@@ -114,6 +114,14 @@ test('answers 503 under /__unavailable/', async () => {
   expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
 });
 
+test('asks for the header under /__protected/', async () => {
+  const url = `${BASE}/__protected/hls/index.m3u8`;
+  expect((await fetch(url)).status).toBe(401);
+  const res = await fetch(url, { headers: { 'x-e2e-key': 'fixture' } });
+  expect(res.status).toBe(200);
+  expect(await res.text()).toStartWith('#EXTM3U');
+});
+
 test('honours Range requests', async () => {
   const res = await fetch(`${BASE}/short.mp4`, { headers: { Range: 'bytes=0-99' } });
   expect(res.status).toBe(206);
