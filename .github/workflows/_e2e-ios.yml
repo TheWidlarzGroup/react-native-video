@@ -202,14 +202,19 @@ jobs:
       # See e2e/warmup/ios-approve-open-link.yaml: warms the first launch after install
       # (far slower than the rest on a hosted runner) and the Maestro driver, and takes the
       # one-time "Open in app?" confirmation, after which the link is lost, out of the real
-      # flows' way. Never fails the leg.
+      # flows' way. Never fails the leg; when it does not pass, a warning shows on the run
+      # and its logs are uploaded even on a green leg (see the steps below).
       - name: Warm up (approve the deep-link confirmation once)
+        id: warmup
         env:
           # Which simulator the fixture server opens deep links on (open-link-ios.js).
           SIM_UDID: ${{ steps.sim.outputs.udid }}
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
-          maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" e2e/warmup/ios-approve-open-link.yaml || echo "warm-up flow did not pass (non-fatal)"
+          maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" e2e/warmup/ios-approve-open-link.yaml || {
+            echo "::warning::warm-up flow did not pass (non-fatal); its logs are in the artifact under maestro-tests/"
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          }
 
       - name: Run flows
         env:
@@ -268,7 +273,7 @@ jobs:
       # buried e2e-report.xml under work/<repo>/<repo>/, and the report job, which expects
       # it at the artifact root, scored every iOS leg `missing-report`.
       - name: Collect Maestro home logs
-        if: ${{ !success() }}
+        if: ${{ !success() || steps.warmup.outputs.failed == 'true' }}
         run: |
           if [ -d "$HOME/.maestro/tests" ]; then
             rm -rf maestro-tests
@@ -284,7 +289,7 @@ jobs:
           path: |
             e2e-report.xml
             ${{ job.status != 'success' && 'maestro-debug/**' || '' }}
-            ${{ job.status != 'success' && 'maestro-tests/**' || '' }}
+            ${{ (job.status != 'success' || steps.warmup.outputs.failed == 'true') && 'maestro-tests/**' || '' }}
             ${{ job.status != 'success' && 'post-mortem/**' || '' }}
             ${{ job.status != 'success' && 'device.log' || '' }}
           if-no-files-found: ignore
