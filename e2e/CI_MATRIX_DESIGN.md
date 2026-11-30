@@ -175,6 +175,10 @@ Reusable workflow inputs: `rn-version`, the device (`api-level` / `runner` + `io
 and `artifact-name` (the nightly orchestrator passes the name it expects to download, so
 its expected-row list and the actual uploads cannot drift).
 
+A coverage leg also leaves out the flows that check nothing of their own on its platform
+(`--exclude-tags=android-only` on iOS, `ios-only` on Android, added by the leg itself so that
+artifact names stay the same). Quarantine legs do not.
+
 Quarantine rides on Maestro's own tags: the gate runs `maestro test --exclude-tags=flaky`,
 nightly adds `--include-tags=flaky` legs when the tag is in use. Marking a flow unstable is
 a one-line change in its YAML — visible in review, greppable.

@@ -66,7 +66,7 @@ The plugin accepts an optional configuration object with the following propertie
 
 -   **Type:** `boolean`
 -   **Default:** `false`
--   **Description:** Adds the `audio` background mode to `UIBackgroundModes` in `Info.plist`, which iOS requires for audio to keep playing while the app is in the background. Android needs no project configuration for this: set `playInBackground` on the player, which uses the playback service the plugin always registers (see below).
+-   **Description:** Adds the `audio` background mode to `UIBackgroundModes` in `Info.plist`, which iOS requires for audio to keep playing while the app is in the background. Android needs no project configuration for this: set `playInBackground` on the player, which uses the playback service the plugin registers by default (see below).
 
 ### `androidExtensions` (optional)
 
@@ -81,12 +81,6 @@ The plugin accepts an optional configuration object with the following propertie
 -   **Type:** `boolean`
 -   **Default:** `true`
 -   **Description:** Registers the Android playback service and the foreground service permissions it needs (see below). The player starts this service when `playInBackground` or `showNotificationControls` is enabled at runtime, so leave this on unless your app uses neither. Setting it to `false` keeps the two permissions out of your manifest, which also spares you the foreground service declaration in the Play Console.
-
-### `reactNativeTestApp` (optional)
-
--   **Type:** `boolean`
--   **Default:** `false`
--   **Description:** Whether to use `react-native-test-app` compatible mode.
 
 ## What the plugin changes
 
@@ -104,7 +98,7 @@ The player starts this service at runtime when `playInBackground` or `showNotifi
 
 ### iOS
 
--   `enableBackgroundAudio`: adds `audio` to `UIBackgroundModes` in `Info.plist` (and removes it when set to `false`).
+-   `enableBackgroundAudio`: adds `audio` to `UIBackgroundModes` in `Info.plist`. `false` leaves the list as it is, so remove an entry that is already there yourself or run `npx expo prebuild --clean`.
 
 ## Usage
 

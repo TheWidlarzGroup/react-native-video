@@ -107,6 +107,9 @@ export const MARKER_IDS = [
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
   'evt-ready-after-loading', // the FIRST readyToPlay came after a loading status
+  // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
+  'evt-asset-information-ok',
+  'evt-asset-information-no-size', // ...or its duration and no size (hls-no-resolution)
   'evt-duration-fixture', // onLoad duration within FIXTURE_DURATION_SECONDS +- tolerance
   'evt-replace-resolved', // replaceSourceAsync() resolved
   'evt-replace-rejected', // replaceSourceAsync() rejected
@@ -132,11 +135,23 @@ export const MARKER_IDS = [
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
   'evt-fullscreen-turned-portrait', // ...and later portrait while still in fullscreen (lock lost)
   'evt-portrait-after-exit', // portrait again once fullscreen closed (the app's own setting back)
+  // mp4-cache-manage (smoke-cache-manage.yaml), the cache functions called from JS, each once
+  // no player holds the cached file any more:
+  'evt-cache-filled', // getVideoCacheSizeAsync() > 0 after the clip played with shouldCache
+  'evt-cache-removed', // removeFromVideoCacheAsync(source) resolved true and the size is 0
+  'evt-cache-cleared', // the size is 0 after clearVideoCacheAsync()
+  'evt-cache-within-limit', // the size is at most the limit after setVideoCacheSizeAsync(limit)
+  'evt-cache-newest-kept', // ...and the trim removed the older file and kept the newer one
+  'evt-cache-call-failed', // one of the cache functions threw or rejected
   // Seeks from JS (mp4-seek-events), each judged on its onSeek value and the position after it:
   'evt-seek-events-ok', // every step's onSeek reported the expected time
   'evt-seek-event-mismatch',
   'evt-seek-positions-ok', // every step's position landed where expected
   'evt-seek-position-mismatch',
+  // NaN for rate, volume, seekTo and seekBy during playback (mp4-non-finite): ignored means
+  // the clip played on from where it was, at the same rate and volume.
+  'evt-non-finite-ignored',
+  'evt-non-finite-applied',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -195,6 +210,22 @@ export const MARKER_IDS = [
   // RELEASED_PLAYER_ERROR_CODE, not be accepted and not fail with something else.
   'evt-released-call-rejected',
   'evt-released-call-accepted',
+  // A VideoView taken off the screen while its player plays (mp4-two-views, mp4-view-remount):
+  'evt-view-unmounted',
+  'evt-played-on-after-unmount', // progress went PLAYED_ON_SECONDS past the position at unmount, no pause between
+  'evt-paused-after-unmount', // isPlaying went false after a view was unmounted, before playback went on
+  'evt-view-remounted',
+  'evt-continued-after-remount', // first progress after the remount is not before the position at unmount
+  'evt-onLoad-after-remount', // an onLoad after the remount: the source was loaded again
+  // Player settings read after replaceSourceAsync() (mp4-settings-replace):
+  'evt-settings-kept-after-replace',
+  'evt-settings-lost-after-replace',
+  // Request headers seen by the fixture server for the scenario's source (mp4/hls-headers):
+  'evt-headers-sent', // every watched request carried the header (and, for HLS, segments were watched)
+  'evt-headers-missing',
+  // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
+  'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
+  'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
   // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   // onTrackChange reported the Spanish subtitle after btn-subs-off had cleared the selection:
@@ -220,6 +251,12 @@ export const MARKER_IDS = [
   // The selected track was turned off (onTrackChange none) though the scenario never did that.
   // Not asserted by the flows: the scenario chooses the track again, this keeps it visible.
   'evt-subs-selection-lost',
+  // mp4-background-loading: onLoad came while the app was in the background, and it stayed there...
+  'evt-load-in-background',
+  // ...and the position moved there (no playInBackground).
+  'evt-progress-in-background',
+  // mp4-buffer-config: every partial bufferConfig made a player, a contradictory one threw.
+  'evt-buffer-configs-ok',
   // Players that change views (smoke-swap-players.yaml, smoke-view-reattach.yaml). The scenario
   // moves the views and then loads the source again: a player that has a view draws the first
   // frame of it (onReadyToDisplay), one that was left without a view never does.
@@ -235,6 +272,14 @@ export type LogEntry = { readonly id: number; readonly text: string };
 export type PlayerEvent =
   | { type: 'onLoadStart' }
   | { type: 'onLoad'; duration: number }
+  | {
+      type: 'assetInformation';
+      width: number;
+      height: number;
+      duration: number;
+      // mp4-required only: an HLS source has no file size.
+      fileSize?: number | bigint;
+    }
   // bufferDuration is optional so tests of the other markers need not pass it.
   | { type: 'onProgress'; currentTime: number; bufferDuration?: number }
   | { type: 'onEnd' }
@@ -268,6 +313,35 @@ export type PlayerEvent =
       call: 'enterFullscreen' | 'exitFullscreen';
       message: string;
     }
+  // A VideoView of the scenario was unmounted or mounted again; currentTime read then.
+  | { type: 'view'; phase: 'unmounted' | 'remounted'; currentTime: number }
+  // Player settings read by mp4-settings-replace once the replacement has loaded.
+  | {
+      type: 'settingsRead';
+      rate: number;
+      muted: boolean;
+      volume: number;
+      loop: boolean;
+    }
+  // What the fixture server saw for the scenario's watched requests (`/__header-stats`).
+  | {
+      type: 'headerStats';
+      total: number;
+      withHeader: number;
+      segments: number;
+      segmentsWithHeader: number;
+      expectSegments: boolean;
+    }
+  // AppState left active (inactive or background) or came back to active; `at` is a
+  // millisecond clock reading.
+  | { type: 'backgroundPlayback'; isPlaying: boolean; at: number }
+  | {
+      type: 'appState';
+      state: 'inactive' | 'background' | 'active';
+      at: number;
+      currentTime: number;
+      isPlaying: boolean;
+    }
   // One seek of mp4-seek-events: the onSeek value seen for it (null if none) and the
   // position read after it, against the expected time.
   | {
@@ -278,6 +352,14 @@ export type PlayerEvent =
       expected: number;
     }
   | { type: 'seekChecksDone' }
+  // mp4-non-finite: the player read before the NaN writes and 1 s after them.
+  | {
+      type: 'nonFiniteCheck';
+      before: number;
+      after: number;
+      rate: number;
+      volume: number;
+    }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
   // Player properties read by mp4-props-before-init after initialize().
@@ -301,8 +383,22 @@ export type PlayerEvent =
       type: 'replaceSource';
       phase: 'requested' | 'resolved' | 'rejected';
       // 'cache': the mp4-cache source again, with the fixture server cut off.
-      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache';
+      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
     }
+  // mp4-cache-manage: what the cache functions reported. `size` is getVideoCacheSizeAsync()
+  // right after the step; `bytes` is the limit for 'limited'.
+  | { type: 'cache'; step: 'filled' | 'cleared'; size: number }
+  | { type: 'cache'; step: 'removed'; removed: boolean; size: number }
+  | {
+      type: 'cache';
+      step: 'limited';
+      sizeBefore: number;
+      bytes: number;
+      size: number;
+      // removeFromVideoCacheAsync(older file) after the trim: true if the trim left it.
+      olderLeft: boolean;
+    }
+  | { type: 'cacheFailed'; message: string }
   // An event of the second player the release scenario creates.
   | { type: 'secondPlayer'; event: 'onLoad' | 'onError' }
   | { type: 'secondPlayer'; event: 'onProgress'; currentTime: number }
@@ -377,6 +473,9 @@ export type PlayerEvent =
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
   | { type: 'subtitleSelectionLost' }
+  | { type: 'loadInBackground' }
+  | { type: 'progressInBackground'; currentTime: number }
+  | { type: 'bufferConfigs'; failures: readonly string[] }
   | { type: 'viewsMoved' }
   | { type: 'frameAfterMove'; player: 'first' | 'second' };
 
@@ -473,6 +572,27 @@ export const LOOP_OFF_SETTLE_MS = 2000;
 export const RESIZE_MODES = ['contain', 'cover', 'stretch', 'none'] as const;
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
+// mp4-two-views: how far playback must go past the unmount for the marker.
+export const PLAYED_ON_SECONDS = 1;
+// mp4-view-remount: how far before the unmount position the first progress may land.
+export const REMOUNT_TOLERANCE_SECONDS = 0.25;
+// mp4-settings-replace: set before the replacement, expected after it.
+export const SETTINGS_FOR_REPLACE = {
+  rate: 0.5,
+  muted: true,
+  volume: 0.3,
+  loop: true,
+} as const;
+// mp4-bg-*: the player held if it was stopped for at least this part of the time away...
+export const BG_HELD_MIN_SHARE = 0.75;
+// ...and came back at the position it had: at most this much ahead, not counting what it
+// played between its resume and the moment JS heard that the app is active...
+export const BG_HELD_MAX_SECONDS = 0.5;
+// ...or back by at most one keyframe interval of the fixture (2 s). iOS 26 rebuilds its
+// pipeline while the app is suspended and puts a paused player on the keyframe before it.
+export const BG_HELD_MAX_BACK_SECONDS = 2;
+// ...and while it plays on, a step back by more than this is a loop pass, not a correction.
+export const BG_LOOP_STEP_BACK_SECONDS = FIXTURE_DURATION_SECONDS / 2;
 // mp4-seek-events: how far an onSeek value or a position may be from the expected time.
 export const SEEK_CHECK_TOLERANCE_SECONDS = 0.3;
 
@@ -534,6 +654,22 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // mp4-two-views / mp4-view-remount: position when a view was unmounted (null before),
+  // whether a pause came after it, and whether the next progress after a remount is due.
+  unmountedAt: number | null;
+  pausedSinceUnmount: boolean;
+  remountPending: boolean;
+  // mp4-bg-*: the moment and position when the app went to the background.
+  // `last` and `played` follow its position while it is away.
+  background: {
+    at: number;
+    currentTime: number;
+    endCount: number;
+    last: number;
+    played: number;
+  } | null;
+  // mp4-bg-*: the stretches in which the player was stopped; `to` is null while one lasts.
+  stops: readonly { from: number; to: number | null }[];
   // mp4-seek-events: steps seen and how many matched.
   seekChecks: number;
   seekEventsOk: number;
@@ -595,6 +731,11 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  unmountedAt: null,
+  pausedSinceUnmount: false,
+  remountPending: false,
+  background: null,
+  stops: [],
   seekChecks: 0,
   seekEventsOk: 0,
   seekPositionsOk: 0,
@@ -624,6 +765,19 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
+// mp4-bg-*: adds what played since the last position seen while the app is away. A step back
+// by more than half the clip is a loop pass; a shorter one is not playback.
+function followBackground(position: number) {
+  const background = state.background;
+  if (background === null) return;
+  const step = position - background.last;
+  if (step >= 0) background.played += step;
+  else if (step < -BG_LOOP_STEP_BACK_SECONDS) {
+    background.played += step + FIXTURE_DURATION_SECONDS;
+  }
+  background.last = position;
+}
+
 function mark(id: MarkerId) {
   if (!state.markers.has(id)) {
     state.markers = new Set(state.markers).add(id);
@@ -636,6 +790,18 @@ function append(line: string) {
     text: `${new Date().toISOString().slice(11, 23)} ${line}`,
   };
   state.entries = [...state.entries, entry].slice(-MAX_ENTRIES);
+}
+
+function startStop(at: number) {
+  const last = state.stops[state.stops.length - 1];
+  if (last !== undefined && last.to === null) return;
+  state.stops = [...state.stops, { from: at, to: null }];
+}
+
+function endStop(at: number) {
+  const last = state.stops[state.stops.length - 1];
+  if (last === undefined || last.to !== null) return;
+  state.stops = [...state.stops.slice(0, -1), { ...last, to: at }];
 }
 
 // 'en-US', 'en_US' and 'EN' are all 'en': the platforms report language tags differently.
@@ -688,12 +854,36 @@ function apply(event: PlayerEvent) {
       ) {
         mark('evt-duration-fixture');
       }
+      if (state.markers.has('evt-view-remounted'))
+        mark('evt-onLoad-after-remount');
       append(`onLoad duration=${event.duration} (#${state.loadCount})`);
+      return;
+
+    case 'assetInformation':
+      if (
+        Math.abs(event.duration - FIXTURE_DURATION_SECONDS) <=
+        FIXTURE_DURATION_TOLERANCE_SECONDS
+      ) {
+        if (
+          event.width === 640 &&
+          event.height === 360 &&
+          (event.fileSize === undefined || event.fileSize > 0)
+        ) {
+          mark('evt-asset-information-ok');
+        }
+        if (Number.isNaN(event.width) && Number.isNaN(event.height)) {
+          mark('evt-asset-information-no-size');
+        }
+      }
+      append(
+        `info ${event.width}x${event.height} ${event.duration} s ${event.fileSize ?? '?'} B`
+      );
       return;
 
     case 'onProgress': {
       mark('evt-onProgress');
       const t = event.currentTime;
+      followBackground(t);
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
       // Only in a scenario that read its properties after initialize() (propsRead): there
@@ -806,6 +996,22 @@ function apply(event: PlayerEvent) {
         t < LOOP_WRAP_TO_SECONDS
       ) {
         mark('evt-loop-verified');
+      }
+      if (
+        state.unmountedAt !== null &&
+        !state.pausedSinceUnmount &&
+        t >= state.unmountedAt + PLAYED_ON_SECONDS
+      ) {
+        mark('evt-played-on-after-unmount');
+      }
+      if (state.remountPending) {
+        state.remountPending = false;
+        if (
+          state.unmountedAt !== null &&
+          t >= state.unmountedAt - REMOUNT_TOLERANCE_SECONDS
+        ) {
+          mark('evt-continued-after-remount');
+        }
       }
       state.lastProgress = t;
       return;
@@ -933,6 +1139,41 @@ function apply(event: PlayerEvent) {
       append(`onError code=${event.code}`);
       return;
 
+    case 'cache':
+      switch (event.step) {
+        case 'filled':
+          if (event.size > 0) mark('evt-cache-filled');
+          append(`cache: size ${event.size} after play`);
+          return;
+        case 'removed':
+          if (event.removed && event.size === 0) mark('evt-cache-removed');
+          append(`cache: remove=${event.removed}, size ${event.size}`);
+          return;
+        case 'cleared':
+          if (event.size === 0) mark('evt-cache-cleared');
+          append(`cache: size ${event.size} after clear`);
+          return;
+        case 'limited':
+          // Only a limit below what was on disk proves the trim.
+          if (event.sizeBefore > event.bytes && event.size <= event.bytes) {
+            mark('evt-cache-within-limit');
+            // Only the newer file can be what is left.
+            if (event.size > 0 && !event.olderLeft) {
+              mark('evt-cache-newest-kept');
+            }
+          }
+          append(
+            `cache: limit ${event.bytes}, size ${event.sizeBefore} -> ${event.size}, older left=${event.olderLeft}`
+          );
+          return;
+      }
+      return;
+
+    case 'cacheFailed':
+      mark('evt-cache-call-failed');
+      append(`cache call failed: ${event.message}`);
+      return;
+
     case 'requestCount':
       if (event.count === RETRIED_ONCE_REQUESTS) mark('evt-retried-once');
       append(`requests: ${event.count}`);
@@ -976,6 +1217,15 @@ function apply(event: PlayerEvent) {
         if (state.markers.has('evt-paused')) mark('evt-resumed');
       } else if (state.markers.has('evt-playing')) {
         mark('evt-paused');
+      }
+      // Only a pause before playback went on counts: the clip's own end pauses it too.
+      if (
+        !event.isPlaying &&
+        state.unmountedAt !== null &&
+        !state.markers.has('evt-played-on-after-unmount')
+      ) {
+        state.pausedSinceUnmount = true;
+        mark('evt-paused-after-unmount');
       }
       {
         const playbackState = `${event.isPlaying}/${event.isBuffering}`;
@@ -1050,6 +1300,17 @@ function apply(event: PlayerEvent) {
       else mark('evt-seek-position-mismatch');
       append(
         `seek ${event.label}: onSeek=${event.eventTime ?? 'none'} position=${event.position.toFixed(2)} expected=${event.expected}`
+      );
+      return;
+    }
+
+    case 'nonFiniteCheck': {
+      // Played on (not sent back to 0 or stopped) at rate 1 and volume 1
+      const ignored =
+        event.after > event.before && event.rate === 1 && event.volume === 1;
+      mark(ignored ? 'evt-non-finite-ignored' : 'evt-non-finite-applied');
+      append(
+        `non-finite: position ${event.before.toFixed(2)} -> ${event.after.toFixed(2)}, rate ${event.rate}, volume ${event.volume}`
       );
       return;
     }
@@ -1321,7 +1582,12 @@ function apply(event: PlayerEvent) {
       if (state.textTrackRequest === 'none') return;
       state.trackChangesSinceRequest += 1;
       if (state.trackChangesSinceRequest > 1) mark('evt-track-change-repeated');
-      if (state.textTrackRequest === 'select' && event.id !== null) {
+      // 'undefined' is what the scenario screen passes on for undefined: no track either.
+      if (
+        state.textTrackRequest === 'select' &&
+        event.id !== null &&
+        event.id !== 'undefined'
+      ) {
         mark('evt-track-change-selected');
         if (
           event.id === state.requestedTextTrackId &&
@@ -1338,6 +1604,118 @@ function apply(event: PlayerEvent) {
       ) {
         mark('evt-track-cleared');
       }
+      return;
+
+    case 'view':
+      if (event.phase === 'unmounted') {
+        state.unmountedAt = event.currentTime;
+        state.pausedSinceUnmount = false;
+        mark('evt-view-unmounted');
+      } else {
+        state.remountPending = true;
+        mark('evt-view-remounted');
+      }
+      append(`view ${event.phase} t=${event.currentTime.toFixed(2)}`);
+      return;
+
+    case 'settingsRead': {
+      const want = SETTINGS_FOR_REPLACE;
+      const kept =
+        event.rate === want.rate &&
+        event.muted === want.muted &&
+        Math.abs(event.volume - want.volume) < 0.01 &&
+        event.loop === want.loop;
+      mark(
+        kept
+          ? 'evt-settings-kept-after-replace'
+          : 'evt-settings-lost-after-replace'
+      );
+      append(
+        `settings after replace: rate=${event.rate} muted=${event.muted} volume=${event.volume} loop=${event.loop}`
+      );
+      return;
+    }
+
+    case 'headerStats': {
+      const all =
+        event.total > 0 &&
+        event.withHeader === event.total &&
+        event.segmentsWithHeader === event.segments &&
+        (!event.expectSegments || event.segments > 0);
+      mark(all ? 'evt-headers-sent' : 'evt-headers-missing');
+      append(
+        `headers: ${event.withHeader}/${event.total} requests, segments ${event.segmentsWithHeader}/${event.segments}`
+      );
+      return;
+    }
+
+    case 'backgroundPlayback':
+      if (event.isPlaying) endStop(event.at);
+      else startStop(event.at);
+      return;
+
+    case 'appState':
+      // The first state that leaves active is the moment the app left: iOS reports
+      // inactive before background, and JS may not run again until the app is back.
+      if (event.state !== 'active') {
+        if (state.background === null) {
+          state.background = {
+            at: event.at,
+            currentTime: event.currentTime,
+            endCount: state.endCount,
+            last: event.currentTime,
+            played: 0,
+          };
+        }
+        if (!event.isPlaying) startStop(event.at);
+      } else if (state.background !== null) {
+        const away = (event.at - state.background.at) / 1000;
+        const advanced = event.currentTime - state.background.currentTime;
+        // A looping clip may wrap several times while away: count each onEnd since
+        // the leave, or one wrap when the position went back before onEnd arrived.
+        const ends = state.endCount - state.background.endCount;
+        const wraps = Math.max(ends, advanced < 0 ? 1 : 0);
+        followBackground(event.currentTime);
+        // Android sends no onEnd for a loop pass, so the two positions alone lose a whole
+        // pass once the app is away for longer than the clip: take what onProgress showed.
+        const played = Math.max(
+          advanced + wraps * FIXTURE_DURATION_SECONDS,
+          state.background.played
+        );
+        const left = state.background.at;
+        const stopped =
+          state.stops.reduce((sum, { from, to }) => {
+            const overlap =
+              Math.min(to ?? event.at, event.at) - Math.max(from, left);
+            return sum + Math.max(0, overlap);
+          }, 0) / 1000;
+        const held = away > 0 && stopped >= away * BG_HELD_MIN_SHARE;
+        // A clip that stopped at its end (a lost loop) also sends onEnd, which counts as a
+        // pass above: a player that is still stopped on the return did not play on.
+        const stillStopped = state.stops[state.stops.length - 1]?.to === null;
+        if (!held && !stillStopped && away > 0 && played >= away / 2) {
+          mark('evt-bg-kept-playing');
+        }
+        // It may play again once back, so isPlaying is only logged. A step back without an
+        // onEnd is not a wrap here: the player was stopped.
+        const resumedAt = state.stops[state.stops.length - 1]?.to ?? event.at;
+        const sinceResume = Math.max(0, event.at - resumedAt) / 1000;
+        const moved = advanced + ends * FIXTURE_DURATION_SECONDS;
+        if (
+          held &&
+          moved <= sinceResume + BG_HELD_MAX_SECONDS &&
+          moved >= -BG_HELD_MAX_BACK_SECONDS
+        ) {
+          mark('evt-bg-paused');
+        }
+        append(
+          `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s`
+        );
+        state.background = null;
+      }
+      append(
+        `app ${event.state} t=${event.currentTime.toFixed(2)} playing=${event.isPlaying}`
+      );
       return;
 
     case 'textTrackAfterPlay':
@@ -1429,6 +1807,21 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'loadInBackground':
+      mark('evt-load-in-background');
+      append('loaded in the background');
+      return;
+
+    case 'bufferConfigs':
+      if (event.failures.length === 0) mark('evt-buffer-configs-ok');
+      append(`bufferConfigs ${event.failures.join('; ') || 'ok'}`);
+      return;
+
+    case 'progressInBackground':
+      mark('evt-progress-in-background');
+      append(`position ${event.currentTime.toFixed(1)} in the background`);
       return;
 
     case 'textTrackOff':

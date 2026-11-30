@@ -6,6 +6,7 @@ import { closeSync, createReadStream, openSync, readSync, statSync } from 'node:
 import { join, normalize, extname, resolve } from 'node:path';
 import { openLink, scenarioLink, simulatorDevice } from './open-link.mjs';
 import { gsm, gsmAction, emulatorSerial } from './gsm.mjs';
+import { mediaKey, sendMediaKey } from './media-key.mjs';
 
 const [, , rootArg = 'e2e/fixtures/media', portArg = '8090'] = process.argv;
 const root = resolve(rootArg);
@@ -39,6 +40,31 @@ function sniffType(file) {
 // Requests seen per `?token=`, for flows that count how often the player asked
 // (`GET /__requests?token=<t>` answers `{ "count": n }`; smoke-retry-count.yaml).
 const requestCounts = new Map();
+
+// Request headers of a source (`headers` in the source config). `GET
+// /__header-watch?token=<t>&prefix=<path>` starts counting every later request whose path
+// starts with `/<prefix>`: how many there were, how many carried `X-RNV-Test: <t>`, and the
+// same for HLS segments (`.ts`). `GET /__header-stats?token=<t>` answers the counts as JSON
+// and ends the watch: later reads answer the same counts, and the flows that run after it
+// are not counted or logged. Each watched request is logged with the header it carried
+// (smoke-headers-*.yaml).
+const HEADER_NAME = 'x-rnv-test';
+const headerWatches = new Map();
+
+function countHeaders(req, path) {
+  for (const [token, watch] of headerWatches) {
+    if (watch.ended || !path.startsWith(`/${watch.prefix}`)) continue;
+    const carried = req.headers[HEADER_NAME] === token;
+    const segment = extname(path) === '.ts';
+    watch.total += 1;
+    if (carried) watch.withHeader += 1;
+    if (segment) {
+      watch.segments += 1;
+      if (carried) watch.segmentsWithHeader += 1;
+    }
+    console.log(`[fixtures] header ${path}: ${HEADER_NAME}=${req.headers[HEADER_NAME] ?? '(none)'}`);
+  }
+}
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -95,14 +121,39 @@ async function handleGsm(req, res) {
   return json(result.ok ? 200 : 502, result);
 }
 
+// Android flows send a media key through here (see media-key.mjs). Loopback only and emulators
+// only, like gsm.
+async function handleMediaKey(req, res) {
+  const json = (status, body) =>
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+
+  if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { ok: false, error: 'loopback only' });
+  if (req.method !== 'POST') return json(405, { ok: false, error: 'POST only' });
+  const key = mediaKey(req.url);
+  if (!key) return json(400, { ok: false, error: 'expected ?key=play|pause|stop' });
+  const serial = emulatorSerial(req.url);
+  if (serial === null) return json(400, { ok: false, error: 'device must be an emulator serial' });
+
+  const result = await sendMediaKey({ key, serial: serial || process.env.E2E_ANDROID_SERIAL || undefined });
+  console.log(`[fixtures] media key ${key}: ${JSON.stringify(result)}`);
+  return json(result.ok ? 200 : 502, result);
+}
+
 // `?hold=<ms>` keeps a request waiting that long before it is answered, so a flow can
 // look at what the app shows while a source loads. With `&holdId=<id>`, every request
 // carrying the id waits until <ms> after the first one arrived, and once that moment has
 // passed none waits: AVPlayer fetches a clip in several range requests, some of them in
 // parallel, and holding each one by <ms> would multiply the wait. A client that goes away
-// cancels its wait. Capped at MAX_HOLD_MS.
+// cancels its wait. Capped at MAX_HOLD_MS. `GET /__release?holdId=<id>` ends the hold of an id:
+// smoke-background-while-loading.yaml lets the load go on once the app is in the background.
 const MAX_HOLD_MS = 120_000;
 const holdDeadlines = new Map();
+const heldResponses = new Map();
+
+function release(id) {
+  holdDeadlines.set(id, 0);
+  [...(heldResponses.get(id) ?? [])].forEach((respondNow) => respondNow());
+}
 
 function holdMs(url, now = Date.now()) {
   const { searchParams } = new URL(url, 'http://x');
@@ -126,8 +177,20 @@ const server = createServer((req, res) => {
   // where the timer is set, so a code scanner sees that the request-controlled delay is
   // limited.
   if (!(wait > 0 && wait <= MAX_HOLD_MS)) return respond(req, res);
-  const timer = setTimeout(() => respond(req, res), wait);
-  res.on('close', () => clearTimeout(timer));
+  const id = new URL(req.url, 'http://x').searchParams.get('holdId');
+  const held = heldResponses.get(id) ?? new Set();
+  const stopWaiting = () => {
+    clearTimeout(timer);
+    if (held.delete(respondNow) && held.size === 0) heldResponses.delete(id);
+  };
+  const respondNow = () => {
+    stopWaiting();
+    respond(req, res);
+  };
+  const timer = setTimeout(respondNow, wait);
+  held.add(respondNow);
+  heldResponses.set(id, held);
+  res.on('close', stopWaiting);
 });
 
 function respond(req, res) {
@@ -146,10 +209,49 @@ function respond(req, res) {
       res.writeHead(200).end('ok');
       return;
     }
+    if (path === '/__release') {
+      const id = url.searchParams.get('holdId');
+      if (id) release(id);
+      res.writeHead(id ? 200 : 400).end(id ? 'ok' : 'expected ?holdId=<id>');
+      return;
+    }
     if (token && offlineTokens.has(token)) {
       req.socket.destroy();
       return;
     }
+
+    if (path === '/__header-watch') {
+      const prefix = url.searchParams.get('prefix');
+      if (!token || !prefix) {
+        res.writeHead(400).end('expected ?token=<t>&prefix=<path>');
+        return;
+      }
+      headerWatches.set(token, {
+        prefix,
+        ended: false,
+        total: 0,
+        withHeader: 0,
+        segments: 0,
+        segmentsWithHeader: 0,
+      });
+      res.writeHead(200).end('ok');
+      return;
+    }
+    if (path === '/__header-stats') {
+      const watch = token ? headerWatches.get(token) : undefined;
+      if (watch) watch.ended = true;
+      res
+        .writeHead(watch ? 200 : 404, { 'Content-Type': 'application/json' })
+        .end(
+          JSON.stringify(
+            watch
+              ? { ...watch, prefix: undefined, ended: undefined }
+              : { error: 'no watch for this token' },
+          ),
+        );
+      return;
+    }
+    countHeaders(req, path);
 
     if (path === '/__requests') {
       res
@@ -171,6 +273,13 @@ function respond(req, res) {
       });
       return;
     }
+    if (path === '/__media-key') {
+      handleMediaKey(req, res).catch((err) => {
+        console.error(`[fixtures] media key failed: ${err.message}`);
+        res.destroy();
+      });
+      return;
+    }
     if (path === '/__open-link') {
       handleOpenLink(req, res).catch((err) => {
         console.error(`[fixtures] open-link failed: ${err.message}`);
@@ -178,7 +287,14 @@ function respond(req, res) {
       });
       return;
     }
-    const file = join(root, normalize(path));
+    // Files under /__protected/ need a request header, as on a protected CDN.
+    const isProtected = path.startsWith('/__protected/');
+    if (isProtected && req.headers['x-e2e-key'] !== 'fixture') {
+      res.writeHead(401).end();
+      return;
+    }
+
+    const file = join(root, normalize(isProtected ? path.slice('/__protected'.length) : path));
 
     if (!file.startsWith(root)) {
       res.writeHead(404).end();
