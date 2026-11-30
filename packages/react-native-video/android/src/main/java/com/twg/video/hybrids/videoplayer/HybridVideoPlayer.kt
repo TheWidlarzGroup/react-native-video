@@ -52,6 +52,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
 internal fun Player.setPlaybackRate(rate: Double) {
+  // PlaybackParameters throws on NaN or Infinity, on the main thread. JS ignores them too.
+  if (!rate.isFinite()) return
   if (rate <= 0.0) {
     pause()
     return
@@ -248,7 +250,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Player Properties
   override var currentTime: Double by mainThreadProperty(
     get = { player.currentPosition.toDouble() / 1000.0 },
-    set = { value -> runOnMainThread { player.seekTo((value * 1000).toLong()) } }
+    set = { value -> seekToSeconds(value) }
   )
 
   // volume defined by user
@@ -280,8 +282,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
-      userVolume = value
-      player.volume = value.toFloat()
+      // JS ignores non-finite values and clamps the rest; this guards callers that bypass it
+      if (!value.isFinite()) return@mainThreadProperty
+      val volume = value.coerceIn(0.0, 1.0)
+      userVolume = volume
+      player.volume = volume.toFloat()
       emitVolumeChangeIfChanged()
     }
   )
@@ -587,6 +592,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     runOnMainThread {
       player.pause()
     }
+  }
+
+  // NaN is no position. ±Infinity clamp to the start or the end; +Infinity with no known
+  // duration is ignored, since (Infinity * 1000).toLong() would be Long.MAX_VALUE.
+  private fun seekToSeconds(value: Double) {
+    if (value.isNaN()) return
+    val target = when {
+      value == Double.POSITIVE_INFINITY -> duration.takeIf { it.isFinite() } ?: return
+      else -> value.coerceAtLeast(0.0)
+    }
+    runOnMainThread { player.seekTo((target * 1000).toLong()) }
   }
 
   override fun seekBy(time: Double) {

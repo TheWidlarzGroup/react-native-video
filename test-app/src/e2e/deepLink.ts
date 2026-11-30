@@ -31,6 +31,7 @@ export const SCENARIO_NAMES = [
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
   'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
+  'mp4-non-finite', // same clip; NaN for rate, volume, seekTo and seekBy while it plays
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
   'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
   'mp4-seek-before-load', // seekTo(100) before onLoad

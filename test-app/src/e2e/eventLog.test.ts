@@ -2278,3 +2278,29 @@ describe('properties set before initialize()', () => {
     expect(markers()).toContain('evt-restarted-after-end');
   });
 });
+
+describe('non-finite writes', () => {
+  test('playing on at rate 1 and volume 1 is ignored', () => {
+    feed({
+      type: 'nonFiniteCheck',
+      before: 2.1,
+      after: 3.1,
+      rate: 1,
+      volume: 1,
+    });
+    expect(markers()).toEqual(['evt-non-finite-ignored']);
+  });
+
+  test('a jump back, a stop or a changed rate or volume is applied', () => {
+    for (const bad of [
+      { before: 2.1, after: 0.9, rate: 1, volume: 1 },
+      { before: 2.1, after: 2.1, rate: 1, volume: 1 },
+      { before: 2.1, after: 3.1, rate: NaN, volume: 1 },
+      { before: 2.1, after: 3.1, rate: 1, volume: 0 },
+    ]) {
+      eventLog.reset();
+      feed({ type: 'nonFiniteCheck', ...bad });
+      expect(markers()).toEqual(['evt-non-finite-applied']);
+    }
+  });
+});

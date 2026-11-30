@@ -209,7 +209,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var volume: Double {
     set {
-      player.volume = Float(newValue)
+      // JS ignores non-finite values and clamps the rest; this guards callers that bypass it
+      guard newValue.isFinite else { return }
+      player.volume = Float(min(max(newValue, 0), 1))
     }
     get {
       return Double(player.volume)
@@ -233,6 +235,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // With no item yet (the source is still opening, e.g. a slow server) AVPlayer drops
       // the seek. It waits for `.readyToPlay` instead, as in v6.
       // The latest call wins: a pending seek or report from an older call is dropped.
+      // NaN is no position (JS ignores it too); max(0, NaN) would seek to the start.
+      guard !newValue.isNaN else { return }
       guard player.currentItem != nil else {
         setPendingSeek(newValue)
         return
@@ -274,6 +278,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   var rate: Double {
     set {
+      // JS ignores non-finite values; this guards callers that bypass it
+      guard newValue.isFinite else { return }
       // AVPlayer can get stuck when its rate changes in the first milliseconds of playback: it
       // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
       // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
@@ -792,6 +798,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   func seekBy(time: Double) throws {
+    guard !time.isNaN else { return }
     guard let currentItem = player.currentItem else {
       throw PlayerError.notInitialized.error()
     }
