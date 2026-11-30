@@ -96,7 +96,7 @@ export type VideoConfig = {
    * Only progressive files loaded over the network (for example `.mp4`) are cached. HLS and
    * DASH streams, DRM content and sources with `externalSubtitles` play without the cache.
    * The cache is shared by all players, lives in the app's caches directory and evicts the
-   * least recently used files above its limit (100 MB unless set with
+   * least recently used files above its limit (500 MB unless set with
    * `setVideoCacheSizeAsync`). A file larger than the limit is never kept: it is downloaded
    * again on every play. Read the size, clear the cache or remove one source with
    * `getVideoCacheSizeAsync`, `clearVideoCacheAsync` and `removeFromVideoCacheAsync`.
