@@ -25,9 +25,12 @@ class HLSManifestParser {
   }
 
   /// `uri` from a manifest as an absolute URL. `baseURL` is the URL of the manifest itself, with
-  /// its file name and query, so that the URL is resolved as a player resolves it: the query of
-  /// `uri` is kept, the one of the manifest is not, and `/path` starts at the host.
+  /// its file name and query: the query of `uri` is kept, the one of the manifest is not, and
+  /// `/path` starts at the host. A `uri` with its own scheme (`skd:` of a key) stays as it is.
   private static func absoluteURL(_ uri: String, baseURL: URL) -> String {
+    if uri.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil {
+      return uri
+    }
     // Before iOS 17 `URL(string:)` gives nil for a character that should have been encoded.
     let url =
       URL(string: uri, relativeTo: baseURL)

@@ -225,7 +225,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('does-not-exist.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
   },
-  // hls/index.m3u8 is a media playlist: there is no master playlist to add the track to.
+  // A master playlist whose variant is an absolute path with a query (generate.sh).
   'hls-external-subs': {
     ...fixture('hls-query/index.m3u8?master=1'),
     externalSubtitles: [subtitle('es', 'Spanish')],

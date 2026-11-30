@@ -21,6 +21,10 @@ tags: [smoke]
     visible:
       id: "evt-text-track-languages-present"
     timeout: 50000            # the list is polled for up to 5 s after onLoad
+# The track starts unselected, as for HLS. iOS selects the track of a file by itself, and an HLS
+# stream taken for a file plays only that track: no picture, no sound.
+- assertVisible:
+    id: "evt-text-track-default-none"
 - extendedWaitUntil:
     visible:
       id: "evt-progress-gt-2s"
