@@ -437,15 +437,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   /// Main thread. Turns AVFoundation's automatic media selection on again once playback has run
-  /// with the choice from `selectTextTrack`, or (`force`) when its item is being replaced.
-  func releaseAutomaticSelectionHold(force: Bool = false) {
+  /// with the choice from `selectTextTrack`, or its item is not the current one any more.
+  func releaseAutomaticSelectionHold() {
     pendingLegibleSelectionLock.lock()
     guard let hold = automaticSelectionHold else {
       pendingLegibleSelectionLock.unlock()
       return
     }
-    let item = player.currentItem
-    if !force, let item, item === hold.item {
+    // nil when the item is gone or replaced
+    let item = player.currentItem === hold.item ? hold.item : nil
+    if item != nil {
       guard player.timeControlStatus == .playing else {
         automaticSelectionHold?.playingSince = nil
         pendingLegibleSelectionLock.unlock()
@@ -466,7 +467,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     // On iOS 27 turning it on applies the criteria at once, also to a group with a choice, so the
     // selections are made again. Read now, they include one made in the native controls meanwhile.
     var selections: [(group: AVMediaSelectionGroup, option: AVMediaSelectionOption?)] = []
-    if !force, let item, item === hold.item {
+    if let item {
       if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) {
         selections.append((group, item.currentMediaSelection.selectedMediaOption(in: group)))
       }
@@ -482,11 +483,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     for selection in selections {
       item?.select(selection.option, in: selection.group)
     }
-    if !force, hold.automaticAudioRequested, requestedAudioTrackId == nil {
+    if item != nil, hold.automaticAudioRequested, requestedAudioTrackId == nil {
       applyAudioTrackSelection()
     }
     // `selectTextTrack` may have started a new hold meanwhile; its choice is still pending.
-    if let item { applyAutomaticSelectionHold(to: item) }
+    if let item = player.currentItem { applyAutomaticSelectionHold(to: item) }
   }
 
   private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {
@@ -720,8 +721,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     NowPlayingInfoCenterManager.shared.removePlayer(player: player)
     playerItem = nil
-    releaseAutomaticSelectionHold(force: true)
     player.replaceCurrentItem(with: nil)
+    releaseAutomaticSelectionHold()
     status = .idle
 
     VideoManager.shared.unregister(player: self)
@@ -743,8 +744,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // the item is ready (`applyAudioTrackSelectionIfReady`).
       self.publishAudioTracks([], selectedTrackId: self.requestedAudioTrackId)
 
-      self.releaseAutomaticSelectionHold(force: true)
       self.player.replaceCurrentItem(with: loadedPlayerItem.item)
+      self.releaseAutomaticSelectionHold()
 
       // A player property, not an item one: set for every source so a source without the
       // option gets the AVPlayer default back. Written once the new item is in place and
