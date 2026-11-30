@@ -92,6 +92,7 @@ enum ExternalSubtitlesUtils {
     let playerItem = AVPlayerItem(asset: muxedAsset)
     // The composition shows the first external subtitle as well
     await playerItem.select(first, in: group)
+    MP4SubtitleLoader.waitOutFailures(of: muxedAsset)
     return playerItem
   }
 

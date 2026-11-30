@@ -43,7 +43,8 @@ final class MP4SubtitleLoader: NSObject {
     }
   }
 
-  // Both only on `queue`
+  // Only on `queue`
+  private var retriesFailures = false
   private var jobs: [Job] = []
   private var session: URLSession?
 
@@ -238,7 +239,18 @@ final class MP4SubtitleLoader: NSObject {
   }
 
   static func isServing(_ asset: AVAsset) -> Bool {
-    objc_getAssociatedObject(asset, &MP4SubtitleLoaderAssociatedKey) != nil
+    loader(of: asset) != nil
+  }
+
+  /// From now on a lost connection is waited out. Before that, while the asset loads, a failure
+  /// is reported at once, so that the caller can fall back.
+  static func waitOutFailures(of asset: AVAsset) {
+    guard let loader = loader(of: asset) else { return }
+    loader.queue.async { loader.retriesFailures = true }
+  }
+
+  private static func loader(of asset: AVAsset) -> MP4SubtitleLoader? {
+    objc_getAssociatedObject(asset, &MP4SubtitleLoaderAssociatedKey) as? MP4SubtitleLoader
   }
 
   // MARK: - Serving a request
@@ -355,16 +367,28 @@ final class MP4SubtitleLoader: NSObject {
     if job.position >= min(job.end, fileLength) {
       advance(job)
     } else {
-      retry(job)
+      retry(job, after: error ?? URLError(.networkConnectionLost))
     }
   }
 
+  private static let maxFailingTime: TimeInterval = 300
+  private static let lostConnection: Set<URLError.Code> = [
+    .timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost, .dnsLookupFailed,
+    .notConnectedToInternet, .internationalRoamingOff, .callIsActive, .dataNotAllowed,
+  ]
+
   /// AVFoundation stops asking for a file after a few failed requests and then waits forever, so a
   /// request stays open until the network is back or AVFoundation cancels it.
-  private func retry(_ job: Job) {
+  private func retry(_ job: Job, after error: Error) {
     let since = job.failingSince ?? Date()
     job.failingSince = since
     let elapsed = Date().timeIntervalSince(since)
+    guard retriesFailures, elapsed < Self.maxFailingTime,
+      let code = (error as? URLError)?.code, Self.lostConnection.contains(code)
+    else {
+      finish(job, error: error)
+      return
+    }
     queue.asyncAfter(deadline: .now() + min(max(elapsed, 0.5), 5)) { [weak self] in
       self?.advance(job)
     }
