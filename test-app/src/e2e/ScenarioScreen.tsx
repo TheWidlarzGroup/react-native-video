@@ -34,6 +34,7 @@ import { EventLogPanel } from './EventLogPanel';
 import type { ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
+  BACKGROUND_HOLD_ID,
   CACHE_TOKEN,
   FIXTURE_BASE,
   RETRY_TOKEN,
@@ -499,16 +500,22 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
 
   if (scenario === 'mp4-background-loading') {
-    // play() while the load is held: it must not start after the flow has left the app. How far
-    // it moved since then counts: on a slow machine the load can end before the flow leaves.
-    let leftAt: number | undefined;
-    player.addEventListener('onProgress', ({ currentTime }) => {
-      if (AppState.currentState !== 'background') {
-        leftAt = undefined;
-        return;
+    // play() while the load is held; the hold ends when the app goes to the background, so the
+    // load always ends there. Soon after that: Android 15 cuts the network of such an app.
+    const leaving = AppState.addEventListener('change', (state) => {
+      if (state !== 'background') return;
+      leaving.remove();
+      fetch(`${FIXTURE_BASE}/__release?holdId=${BACKGROUND_HOLD_ID}`).catch(
+        () => eventLog.log('release failed')
+      );
+    });
+    player.addEventListener('onLoad', () => {
+      if (AppState.currentState === 'background') {
+        eventLog.handle({ type: 'loadInBackground' });
       }
-      leftAt ??= currentTime;
-      if (currentTime - leftAt > 0.5) {
+    });
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (AppState.currentState === 'background' && currentTime > 0.5) {
         eventLog.handle({ type: 'progressInBackground', currentTime });
       }
     });

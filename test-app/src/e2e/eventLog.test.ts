@@ -1065,6 +1065,11 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test('a load that ends in the background is marked', () => {
+    feed({ type: 'loadInBackground' });
+    expect(markers()).toEqual(['evt-load-in-background']);
+  });
+
   test('a position reported in the background is marked', () => {
     feed({ type: 'progressInBackground', currentTime: 1.25 });
     expect(markers()).toEqual(['evt-progress-in-background']);

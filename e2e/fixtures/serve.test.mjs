@@ -190,6 +190,18 @@ test('?hold with holdId holds every request of the id until one moment, then non
   expect((await elapsedMs(`${BASE}/short.mp4?hold=300&holdId=serve-test-2`)).ms).toBeGreaterThanOrEqual(290);
 });
 
+test('/__release ends the hold of an id, for waiting requests and later ones', async () => {
+  const url = `${BASE}/subs-en.vtt?hold=60000&holdId=released`;
+  const started = Date.now();
+  const waiting = fetch(url);
+  await new Promise((r) => setTimeout(r, 200));
+  expect((await fetch(`${BASE}/__release?holdId=released`)).status).toBe(200);
+  expect((await waiting).status).toBe(200);
+  expect((await fetch(url)).status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(5000);
+  expect((await fetch(`${BASE}/__release`)).status).toBe(400);
+});
+
 test('?hold ignores a value that is not a positive number', async () => {
   for (const hold of ['0', '-5', 'abc', '', 'NaN', '-Infinity']) {
     const { res, ms } = await elapsedMs(`${BASE}/short.mp4?hold=${hold}`);

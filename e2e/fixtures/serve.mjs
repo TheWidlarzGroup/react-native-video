@@ -100,9 +100,18 @@ async function handleGsm(req, res) {
 // carrying the id waits until <ms> after the first one arrived, and once that moment has
 // passed none waits: AVPlayer fetches a clip in several range requests, some of them in
 // parallel, and holding each one by <ms> would multiply the wait. A client that goes away
-// cancels its wait. Capped at MAX_HOLD_MS.
+// cancels its wait. Capped at MAX_HOLD_MS. `GET /__release?holdId=<id>` ends the hold of an id:
+// smoke-background-while-loading.yaml lets the load go on once the app is in the background.
 const MAX_HOLD_MS = 120_000;
 const holdDeadlines = new Map();
+const heldResponses = new Map();
+
+function release(id) {
+  holdDeadlines.set(id, 0);
+  const held = heldResponses.get(id) ?? [];
+  heldResponses.delete(id);
+  held.forEach((respondNow) => respondNow());
+}
 
 function holdMs(url, now = Date.now()) {
   const { searchParams } = new URL(url, 'http://x');
@@ -126,8 +135,20 @@ const server = createServer((req, res) => {
   // where the timer is set, so a code scanner sees that the request-controlled delay is
   // limited.
   if (!(wait > 0 && wait <= MAX_HOLD_MS)) return respond(req, res);
-  const timer = setTimeout(() => respond(req, res), wait);
-  res.on('close', () => clearTimeout(timer));
+  let waiting = true;
+  const respondNow = () => {
+    if (!waiting) return;
+    waiting = false;
+    clearTimeout(timer);
+    respond(req, res);
+  };
+  const timer = setTimeout(respondNow, wait);
+  res.on('close', () => {
+    waiting = false;
+    clearTimeout(timer);
+  });
+  const id = new URL(req.url, 'http://x').searchParams.get('holdId');
+  if (id !== null) heldResponses.set(id, [...(heldResponses.get(id) ?? []), respondNow]);
 });
 
 function respond(req, res) {
@@ -144,6 +165,12 @@ function respond(req, res) {
       offlineTokens.add(token);
       console.log(`[fixtures] offline: ${token}`);
       res.writeHead(200).end('ok');
+      return;
+    }
+    if (path === '/__release') {
+      const id = url.searchParams.get('holdId');
+      if (id) release(id);
+      res.writeHead(id ? 200 : 400).end(id ? 'ok' : 'expected ?holdId=<id>');
       return;
     }
     if (token && offlineTokens.has(token)) {
