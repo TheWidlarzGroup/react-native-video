@@ -221,6 +221,8 @@ export const MARKER_IDS = [
   'evt-load-in-background',
   // ...and the position moved there (no playInBackground).
   'evt-progress-in-background',
+  // mp4-buffer-config: every partial bufferConfig made a player, a contradictory one threw.
+  'evt-buffer-configs-ok',
   // Players that change views (smoke-swap-players.yaml, smoke-view-reattach.yaml). The scenario
   // moves the views and then loads the source again: a player that has a view draws the first
   // frame of it (onReadyToDisplay), one that was left without a view never does.
@@ -380,6 +382,7 @@ export type PlayerEvent =
   | { type: 'subtitleSelectionLost' }
   | { type: 'loadInBackground' }
   | { type: 'progressInBackground'; currentTime: number }
+  | { type: 'bufferConfigs'; failures: readonly string[] }
   | { type: 'viewsMoved' }
   | { type: 'frameAfterMove'; player: 'first' | 'second' };
 
@@ -1430,6 +1433,11 @@ function apply(event: PlayerEvent) {
     case 'loadInBackground':
       mark('evt-load-in-background');
       append('loaded in the background');
+      return;
+
+    case 'bufferConfigs':
+      if (event.failures.length === 0) mark('evt-buffer-configs-ok');
+      append(`bufferConfigs ${event.failures.join('; ') || 'ok'}`);
       return;
 
     case 'progressInBackground':
