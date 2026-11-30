@@ -177,6 +177,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   // Set before the load, as an app does in the setup callback of useVideoPlayer.
   if (scenario === 'mp4-progress-1s') {
+    // iOS used to crash on 1 ms and below, and on one too long for its clock.
+    player.progressUpdateInterval = 1;
+    player.progressUpdateInterval = Number.MIN_VALUE;
+    player.progressUpdateInterval = Number.MAX_VALUE;
     player.progressUpdateInterval = 1000;
   }
 
