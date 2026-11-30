@@ -41,7 +41,7 @@
     "prepare": "bun run build",
     "build": "bob build",
     "specs": "nitrogen",
-    "release": "release-it --preRelease beta --npm.tag=beta"
+    "release": "release-it"
   },
   "keywords": [
     "react-native",
