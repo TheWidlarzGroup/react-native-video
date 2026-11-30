@@ -81,6 +81,16 @@ export class WebMediaProxy {
     this.store ? this.store.setPlaybackRate(v) : (this.video.playbackRate = v);
   }
 
+  /**
+   * Stops playback and drops the media. An element that no document holds (a player without
+   * a VideoView) plays on until it is stopped, and an element with a source keeps loading it.
+   */
+  unload() {
+    this.video.pause();
+    this.video.removeAttribute('src');
+    this.video.load();
+  }
+
   loadSource(src: string) {
     this.store ? this.store.loadSource(src) : (this.video.src = src);
   }

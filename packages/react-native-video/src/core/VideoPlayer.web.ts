@@ -138,9 +138,11 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   /** @internal */
   __destroy() {
     this.mediaSession?.disable();
+    // The listeners go first: the app hears nothing of the stop, as on iOS and Android.
     (this.eventEmitter as unknown as WebEventEmitter).destroy();
     this.clearAllEvents();
     this._media.setStore(null);
+    this._media.unload();
   }
 
   /** @internal */
