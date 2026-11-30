@@ -5,19 +5,52 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.webkit.URLUtil
+import com.margelo.nitro.NitroModules
 import com.margelo.nitro.video.VideoInformation
+import com.twg.video.core.LibraryError
 import androidx.core.net.toUri
 
 object VideoInformationUtils {
+  // The uri of a required asset (rawresource:///<id>) is one that only ExoPlayer understands.
+  private fun contentUri(packageName: String, uri: Uri): Uri =
+    if (uri.scheme == "rawresource") {
+      "android.resource://$packageName/${uri.lastPathSegment}".toUri()
+    } else {
+      uri
+    }
+
   fun fromUri(uri: String, headers: Map<String, String> = emptyMap()): VideoInformation {
     val retriever = MediaMetadataRetriever()
+    try {
+      return fromUri(uri, headers, retriever)
+    } finally {
+      retriever.release()
+    }
+  }
+
+  private fun fromUri(
+    uri: String,
+    headers: Map<String, String>,
+    retriever: MediaMetadataRetriever
+  ): VideoInformation {
+    var contentSize: Long? = null
 
     when {
       URLUtil.isFileUrl(uri) -> {
         retriever.setDataSource(uri.toUri().path)
       }
-      else -> {
+      URLUtil.isNetworkUrl(uri) -> {
         retriever.setDataSource(uri, headers)
+      }
+      else -> {
+        val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
+        val contentUri = contentUri(context.packageName, uri.toUri())
+        retriever.setDataSource(context, contentUri)
+        contentSize = try {
+          context.contentResolver.openAssetFileDescriptor(contentUri, "r")?.use { it.length }
+        } catch (_: Exception) {
+          null
+        }
       }
     }
 
@@ -46,11 +79,8 @@ object VideoInformationUtils {
       false
     }
 
-    // Clean up
-    retriever.release()
-
     // Get file size
-    val fileSize = VideoFileHelper.getFileSizeFromUri(uri)
+    val fileSize = contentSize ?: VideoFileHelper.getFileSizeFromUri(uri)
 
     val videoInfo = VideoInformation(
       bitrate = bitrate,
