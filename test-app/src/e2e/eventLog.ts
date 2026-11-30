@@ -137,6 +137,10 @@ export const MARKER_IDS = [
   'evt-seek-event-mismatch',
   'evt-seek-positions-ok', // every step's position landed where expected
   'evt-seek-position-mismatch',
+  // NaN for rate, volume, seekTo and seekBy during playback (mp4-non-finite): ignored means
+  // the clip played on from where it was, at the same rate and volume.
+  'evt-non-finite-ignored',
+  'evt-non-finite-applied',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -279,6 +283,14 @@ export type PlayerEvent =
       expected: number;
     }
   | { type: 'seekChecksDone' }
+  // mp4-non-finite: the player read before the NaN writes and 1 s after them.
+  | {
+      type: 'nonFiniteCheck';
+      before: number;
+      after: number;
+      rate: number;
+      volume: number;
+    }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
   // Player properties read by mp4-props-before-init after initialize().
@@ -1053,6 +1065,17 @@ function apply(event: PlayerEvent) {
       else mark('evt-seek-position-mismatch');
       append(
         `seek ${event.label}: onSeek=${event.eventTime ?? 'none'} position=${event.position.toFixed(2)} expected=${event.expected}`
+      );
+      return;
+    }
+
+    case 'nonFiniteCheck': {
+      // Played on (not sent back to 0 or stopped) at rate 1 and volume 1
+      const ignored =
+        event.after > event.before && event.rate === 1 && event.volume === 1;
+      mark(ignored ? 'evt-non-finite-ignored' : 'evt-non-finite-applied');
+      append(
+        `non-finite: position ${event.before.toFixed(2)} -> ${event.after.toFixed(2)}, rate ${event.rate}, volume ${event.volume}`
       );
       return;
     }

@@ -1,0 +1,22 @@
+# NaN written to rate, volume, seekTo and seekBy while the clip plays (scenario
+# mp4-non-finite) is ignored: the clip plays on from where it was, at rate 1 and volume 1,
+# with no error. Android used to throw from PlaybackParameters on the main thread (a crash),
+# and iOS moved a NaN seek to 0.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-non-finite
+- extendedWaitUntil:
+    visible:
+      id: "evt-non-finite-ignored"
+    timeout: 30000            # load, 2 s of playback, then 1 s
+- assertNotVisible:
+    id: "evt-non-finite-applied"
+- assertNotVisible:
+    id: "evt-onError"
