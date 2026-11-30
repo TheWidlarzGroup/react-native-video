@@ -41,6 +41,7 @@ import com.twg.video.core.ads.VideoAdsController
 import com.twg.video.core.ads.VideoAdsControllerFactory
 import com.twg.video.core.ads.VideoAdsHost
 import com.twg.video.core.extensions.updateService
+import com.twg.video.core.player.BufferDurations
 import com.twg.video.core.player.BufferingStrategyLoadControl
 import com.twg.video.core.player.DroppedPlayerCleaner
 import com.twg.video.core.player.WeakAnalyticsListener
@@ -61,13 +62,45 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
-internal fun Player.setPlaybackRate(rate: Double) {
-  if (rate <= 0.0) {
+// Values from JS, checked before they reach ExoPlayer. JS already ignores NaN and ±Infinity;
+// these also guard callers that bypass it. Each setter checks first, before anything else.
+
+/**
+ * The speed for a rate, or null to ignore it. PlaybackParameters throws (on the main thread)
+ * for a speed that is not a finite float above 0, so the check is on the float: a double too
+ * large for a float is ignored, and 0, a negative rate or one too small for a float (1e-50
+ * becomes 0f) give 0f, which pauses, as rate 0 always did.
+ */
+internal fun playbackSpeedFor(rate: Double): Float? {
+  val speed = rate.toFloat()
+  if (!speed.isFinite()) return null
+  return if (speed <= 0f) 0f else speed
+}
+
+/** The volume for a value, or null to ignore it: clamped to 0-1, as documented. */
+internal fun volumeFor(value: Double): Double? =
+  if (value.isFinite()) value.coerceIn(0.0, 1.0) else null
+
+/**
+ * The position in ms for a seek time, or null to ignore it. NaN is no position. With a known
+ * duration the time is clamped to it, as on iOS (±Infinity included); with none, +Infinity
+ * is ignored and any other time is kept from 0.
+ */
+internal fun seekPositionMsFor(seconds: Double, durationSeconds: Double): Long? {
+  if (seconds.isNaN()) return null
+  val end = if (durationSeconds.isFinite() && durationSeconds > 0) durationSeconds else Double.POSITIVE_INFINITY
+  val target = seconds.coerceIn(0.0, end)
+  if (!target.isFinite()) return null
+  return (target * 1000).toLong()
+}
+
+internal fun Player.setPlaybackSpeed(speed: Float) {
+  if (speed <= 0f) {
     pause()
     return
   }
 
-  playbackParameters = playbackParameters.withSpeed(rate.toFloat())
+  playbackParameters = playbackParameters.withSpeed(speed)
 }
 
 @UnstableApi
@@ -242,11 +275,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     const val DEFAULT_AD_REQUEST_TIMEOUT_MS = 8000L
     const val MIN_AD_REQUEST_TIMEOUT_MS = 1000L
     private const val TAG = "HybridVideoPlayer"
-    private const val DEFAULT_MIN_BUFFER_DURATION_MS = 5000
-    private const val DEFAULT_MAX_BUFFER_DURATION_MS = 10000
-    private const val DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS = 1000
-    private const val DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS = 2000
-    private const val DEFAULT_BACK_BUFFER_DURATION_MS = 0
   }
 
   override var status: VideoPlayerStatus = VideoPlayerStatus.IDLE
@@ -272,7 +300,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // sees the ad's own 0..N s clock as the video's time. iOS behaves the same way.
   override var currentTime: Double by mainThreadProperty(
     get = { player.contentPosition.toDouble() / 1000.0 },
-    set = { value -> runOnMainThread { player.seekTo((value * 1000).toLong()) } }
+    set = { value ->
+      val positionMs = seekPositionMsFor(value, duration) ?: return@mainThreadProperty
+      runOnMainThread { player.seekTo(positionMs) }
+    }
   )
 
   // volume defined by user
@@ -304,8 +335,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
-      userVolume = value
-      player.volume = value.toFloat()
+      val volume = volumeFor(value) ?: return@mainThreadProperty
+      userVolume = volume
+      player.volume = volume.toFloat()
       emitVolumeChangeIfChanged()
     }
   )
@@ -347,7 +379,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var rate: Double by mainThreadProperty(
     get = { player.playbackParameters.speed.toDouble() },
     set = { value ->
-      player.setPlaybackRate(value)
+      val speed = playbackSpeedFor(value) ?: return@mainThreadProperty
+      player.setPlaybackSpeed(speed)
     }
   )
 
@@ -833,14 +866,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
 
     // Create a LoadControl with the allocator
-    val minBufferMs = bufferConfig?.minBufferMs?.toInt() ?: DEFAULT_MIN_BUFFER_DURATION_MS
-    val maxBufferMs = bufferConfig?.maxBufferMs?.toInt() ?: DEFAULT_MAX_BUFFER_DURATION_MS
-    val bufferForPlaybackMs = bufferConfig?.bufferForPlaybackMs?.toInt()
-      ?: DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS
-    val bufferForPlaybackAfterRebufferMs = bufferConfig?.bufferForPlaybackAfterRebufferMs?.toInt()
-      ?: DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS
-    val backBufferDurationMs = bufferConfig?.backBufferDurationMs?.toInt()
-      ?: DEFAULT_BACK_BUFFER_DURATION_MS
+    val (
+      minBufferMs,
+      maxBufferMs,
+      bufferForPlaybackMs,
+      bufferForPlaybackAfterRebufferMs,
+      backBufferDurationMs
+    ) = BufferDurations.from(bufferConfig)
     val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
 
     val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {

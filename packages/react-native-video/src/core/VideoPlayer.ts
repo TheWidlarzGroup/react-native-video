@@ -20,6 +20,11 @@ import type { VideoAdState } from './types/VideoAdsConfig';
 import { createPlayer } from './utils/playerFactory';
 import { createSource } from './utils/sourceFactory';
 import { VideoPlayerEvents } from './events/VideoPlayerEvents';
+import {
+  acceptFinite,
+  acceptSeekTime,
+  clampVolume,
+} from './utils/numericInput';
 
 const isCancellation = (error: unknown) =>
   error instanceof VideoRuntimeError &&
@@ -181,7 +186,8 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   set volume(value: number) {
-    this.player.volume = value;
+    if (!acceptFinite('volume', value)) return;
+    this.player.volume = clampVolume(value);
   }
 
   // Current Time
@@ -190,6 +196,7 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   set currentTime(value: number) {
+    if (!acceptSeekTime('currentTime', value)) return;
     this.player.currentTime = value;
   }
 
@@ -217,6 +224,7 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   set rate(value: number) {
+    if (!acceptFinite('rate', value)) return;
     this.player.rate = value;
   }
 
@@ -417,6 +425,7 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   seekBy(time: number): void {
+    if (!acceptSeekTime('seekBy', time)) return;
     try {
       this.player.seekBy(time);
     } catch (error) {
@@ -425,6 +434,7 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   seekTo(time: number): void {
+    if (!acceptSeekTime('seekTo', time)) return;
     try {
       this.player.seekTo(time);
     } catch (error) {

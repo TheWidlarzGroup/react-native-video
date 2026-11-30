@@ -124,18 +124,31 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4': fixture('short.mp4'), // 8 s, testsrc + sine audio
   'mp4-preload': fixture('short.mp4'),
   'mp4-release-mid-playback': fixture('short.mp4'),
-  'mp4-progress-1s': fixture('short.mp4'),
+  // iOS used to crash on a negative forward buffer; it is ignored now.
+  'mp4-progress-1s': {
+    ...fixture('short.mp4'),
+    bufferConfig: { preferredForwardBufferDurationMs: -1 },
+  },
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
   'mp4-background-loading': fixture(
     `short.mp4?hold=60000&holdId=${BACKGROUND_HOLD_ID}`
   ),
+  'mp4-buffer-config': {
+    ...fixture('short.mp4'),
+    bufferConfig: { minBufferMs: 15000 },
+  },
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
   'mp4-cache': {
     ...fixture(`short.mp4?token=${CACHE_TOKEN}`),
+    shouldCache: true,
+  },
+  // A token per launch too: its own cache key, never the one smoke-cache.yaml fills.
+  'mp4-cache-manage': {
+    ...fixture(`short.mp4?token=cache-manage-${CACHE_TOKEN}`),
     shouldCache: true,
   },
   'mp4-fullscreen-rotate': fixture('short.mp4'),
@@ -145,6 +158,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-controls-no-play-pause': fixture('short.mp4'),
   'mp4-fullscreen-cycle': fixture('short.mp4'),
   'hls': fixture('hls/index.m3u8'), // ~8 s VOD, 2 s segments
+  // The server answers 401 to a request without the header.
+  'hls-no-resolution': {
+    ...fixture('__protected/hls-no-resolution/index.m3u8'),
+    headers: { 'x-e2e-key': 'fixture' },
+  },
   'hls-type': { ...fixture('hls-noext/stream'), type: 'm3u8' },
   'error-404': fixture('does-not-exist.mp4'),
   'error-404-loader': fixture('does-not-exist.mp4'),
@@ -169,6 +187,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
+  'mp4-non-finite': fixture('short.mp4'),
   'mp4-seek-edges': fixture('short.mp4'),
   'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
   'mp4-seek-before-load': fixture('short.mp4'),
@@ -215,6 +234,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-seek-by': fixture('short.mp4'),
   'mp4-resize-modes': fixture('short.mp4'),
   'mp4-loop-toggle': fixture('short.mp4'),
+  'mp4-audio-focus': fixture('short.mp4'),
   'mp4-release-reuse': fixture('short.mp4'),
   'mp4-swap-players': fixture('short.mp4'),
   'mp4-view-reattach': fixture('short.mp4'),
@@ -266,6 +286,18 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
 export const AUDIO_REPLACEMENT_SOURCE: VideoConfig = fixture(
   'hls-audio/index.m3u8?episode=2'
 );
+
+// mp4-cache-manage plays this second cached file after its own, so the limit step has an older
+// and a newer file on disk.
+// Set on the object fixture() returns, not on a copy: setFixturePort moves only the objects
+// fixture() handed out (and SCENARIO_SOURCES), so a copy would stay on the default port.
+export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
+  fixture(`short.mp4?token=cache-manage-newer-${CACHE_TOKEN}`),
+  { shouldCache: true }
+);
+
+// mp4-cache-manage loads this (not cached) to free its cached file before managing it.
+export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
 
 // mp4-media-session: held back far longer than the flow waits for the stop to end the load.
 export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(
