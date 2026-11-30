@@ -264,7 +264,7 @@ const viewRef = useRef<VideoViewRef>(null);
 | `resume()` | `player.play()` | |
 | `setVolume(volume)` | `player.volume = volume` | |
 | `getCurrentPosition()` | `player.currentTime` | A synchronous property, not a promise. |
-| `setSource(source)` | `player.replaceSourceAsync(source)` | Passing `null` unloads the source. On iOS and Android it also releases the player. The promise, like those of `initialize()` and `preload()`, resolves on iOS when the new item is set up and on Android, from the release after `7.0.0-beta.15`, when the source has loaded. A newer load rejects it with `player/cancelled`. |
+| `setSource(source)` | `player.replaceSourceAsync(source)` | Passing `null` unloads the source. On iOS and Android it also releases the player. The promise, like those of `initialize()` and `preload()`, resolves on iOS when the new item is set up and on Android, from the release after `7.0.0-beta.15`, when the source has loaded. A newer load rejects it with `player/cancelled` (on iOS also `source/cancelled`). |
 | `presentFullscreenPlayer()`, `setFullScreen(true)` | `viewRef.current.enterFullscreen()` | |
 | `dismissFullscreenPlayer()`, `setFullScreen(false)` | `viewRef.current.exitFullscreen()` | |
 | `enterPictureInPicture()` | `viewRef.current.enterPictureInPicture()` | `canEnterPictureInPicture()` tells you whether it is available. |
@@ -342,7 +342,7 @@ If your app needs ads or TV platforms, stay on v6 for now.
 | Seeking | the `tolerance` argument of `seek`, `seekableDuration` in `onProgress`, `isSeeking` in `onPlaybackStateChanged` | Read `player.duration` instead of `seekableDuration`. |
 | Stream types | RTSP and SmoothStreaming on Android | |
 | Controls | `onControlsVisibilityChange` | `onControlsVisibleChange` is in the types but is not emitted yet. |
-| Audio | `onAudioBecomingNoisy` on iOS | |
+| Audio | `onAudioBecomingNoisy` | In the types, but not emitted yet. |
 | Decoder info | `VideoDecoderProperties.getWidevineLevel`, `isCodecSupported`, `isHEVCSupported` | |
 | Saving and local encryption | `save()`, `currentPlaybackTime`, `localSourceEncryptionKeyScheme`, `drm.base64Certificate` | |
 

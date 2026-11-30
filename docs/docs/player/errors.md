@@ -106,10 +106,10 @@ export function PictureInPictureButton() {
 | `player/invalid-track-url` | iOS | The `uri` of an entry in `externalSubtitles` is not a valid URL. |
 | `player/playback-failed` | iOS, Android | The native player failed after loading started (HTTP 404, network loss, decoder failure). `message` holds the ExoPlayer `errorCodeName` on Android, or the `NSError` domain, code and description on iOS. Delivered through `onError`, together with `onStatusChange('error')`. |
 | `player/cancelled` | iOS, Android | A load did not finish: a newer `initialize()`, `preload()` or `replaceSourceAsync()` replaced it (not reported to `onError`), or the native player had been released (reported). |
-| `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. On iOS also when the playlist or a subtitle file of an HLS source with `externalSubtitles` cannot be read. |
+| `source/invalid-uri` | iOS, Android | The `uri` is missing. On iOS also when it cannot be parsed, and from `getAssetInformationAsync()` when the playlist of an HLS source cannot be read. |
 | `source/photo-library-asset-not-found` | iOS | A photo library (`ph://`) asset does not exist. |
-| `source/missing-read-file-permission` | iOS, Android | The app may not read the local file. On iOS also when there is no such file. Only from `getAssetInformationAsync()`; a player reports `player/playback-failed`. |
-| `source/file-does-not-exist` | Android | There is no file at the local `uri`. Only from `getAssetInformationAsync()`; a player reports `player/playback-failed`. |
+| `source/missing-read-file-permission` | iOS | The app may not read the local file, or there is no such file. Only from `getAssetInformationAsync()`, which on Android rejects with an error without a code then. A player reports `player/playback-failed`. |
+| `source/file-does-not-exist` | - | Reserved. Not reported at the moment. |
 | `source/failed-to-initialize-asset` | iOS | The media item could not be created from the source. |
 | `source/unsupported-content-type` | iOS, Android | The type of the content is not supported. |
 | `source/cancelled` | iOS, Android | Loading the source was cancelled, as for `player/cancelled`. |

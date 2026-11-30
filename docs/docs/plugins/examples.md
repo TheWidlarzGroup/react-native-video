@@ -62,7 +62,7 @@ Implement custom DRM handling for protected content: return a `DRMManagerSpec` f
 
 :::note
 
-`@react-native-video/drm` returns a manager for every source, and the first plugin that returns one wins. On iOS the order of the plugins is not defined, so next to it your plugin may not be asked. On Android register yours before calling `enable()`.
+`@react-native-video/drm` returns a manager for every source (except on the iOS Simulator), and the first plugin that returns one wins. On iOS the order of the plugins is not defined, so next to it your plugin may not be asked. On Android register yours before calling `enable()`.
 
 :::
 

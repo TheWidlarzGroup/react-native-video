@@ -367,7 +367,7 @@ The last column is the v6 payload → the v7 payload.
 | `resume()` | player | `play()` | |
 | `setVolume()` | player | `volume` | Assign it. |
 | `getCurrentPosition()` | player | `currentTime` | A property, not a promise. |
-| `setSource()` | player | `replaceSourceAsync()` | A promise. Call `play()` after it if the new source should start. It resolves when the item is set up (iOS) or the source has loaded (Android, after `7.0.0-beta.15`), and a newer load rejects it with `player/cancelled`; so do `initialize()` and `preload()`. |
+| `setSource()` | player | `replaceSourceAsync()` | A promise. Call `play()` after it if the new source should start. It resolves when the item is set up (iOS) or the source has loaded (Android, after `7.0.0-beta.15`), and a newer load rejects it with `player/cancelled` (on iOS also `source/cancelled`); so do `initialize()` and `preload()`. |
 | `presentFullscreenPlayer()` | ref | `enterFullscreen()` | |
 | `dismissFullscreenPlayer()` | ref | `exitFullscreen()` | |
 | `setFullScreen()` | ref | `enterFullscreen()` `exitFullscreen()` | |
@@ -452,7 +452,7 @@ Options of the Expo config plugin:
 | `enableAndroidPictureInPicture` | plugin | `enableAndroidPictureInPicture` | |
 | `enableBackgroundAudio` | plugin | `enableBackgroundAudio` | |
 | `androidExtensions` | plugin | `androidExtensions` | Only `useExoplayerDash` and `useExoplayerHls`. |
-| `reactNativeTestApp` | plugin | `reactNativeTestApp` | |
+| `reactNativeTestApp` | plugin | `reactNativeTestApp` | Accepted, has no effect. Leave it out. |
 | `enableADSExtension` | - | - | Ads, not in v7 yet. |
 | `enableCacheExtension` | - | - | Not needed for `shouldCache` †. |
 
