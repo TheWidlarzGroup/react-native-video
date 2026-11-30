@@ -238,8 +238,11 @@ jobs:
       # or killed cleanly. --last matches timeout-minutes so the window can never be
       # shorter than the job. The screenshot shows whatever the simulator was left on,
       # which is the failing screen when Maestro stopped on an assertion.
+      # Only when something went wrong, like the Maestro logs and the debug output below: on a
+      # green leg they are not needed, and reading the log and uploading the 350-390 MB took
+      # about two of the 90 minutes.
       - name: Collect device log and screenshot
-        if: always()
+        if: ${{ !success() }}
         run: |
           set -euo pipefail
           # A leg that died before the simulator booted has no log to collect; that is
@@ -264,7 +267,7 @@ jobs:
       # buried e2e-report.xml under work/<repo>/<repo>/, and the report job, which expects
       # it at the artifact root, scored every iOS leg `missing-report`.
       - name: Collect Maestro home logs
-        if: always()
+        if: ${{ !success() }}
         run: |
           if [ -d "$HOME/.maestro/tests" ]; then
             rm -rf maestro-tests
@@ -279,8 +282,8 @@ jobs:
           name: ${{ steps.suffix.outputs.name }}
           path: |
             e2e-report.xml
-            maestro-debug/**
-            maestro-tests/**
-            post-mortem/**
-            device.log
+            ${{ job.status != 'success' && 'maestro-debug/**' || '' }}
+            ${{ job.status != 'success' && 'maestro-tests/**' || '' }}
+            ${{ job.status != 'success' && 'post-mortem/**' || '' }}
+            ${{ job.status != 'success' && 'device.log' || '' }}
           if-no-files-found: ignore
