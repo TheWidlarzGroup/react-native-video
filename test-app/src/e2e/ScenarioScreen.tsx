@@ -37,7 +37,7 @@ import {
   SUBTITLE_PROBE_SECONDS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
-import type { ScenarioName } from './deepLink';
+import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
 import {
   AUDIO_REPLACEMENT_SOURCE,
   BACKGROUND_HOLD_ID,
@@ -170,6 +170,10 @@ function reportExternalScreen(player: VideoPlayer, phase: 'default' | 'read') {
 
 function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   eventLog.handle({ type: 'initialStatus', status: player.status });
+
+  if (LOOPING_SCENARIOS.includes(scenario)) {
+    player.loop = true;
+  }
 
   // Set before the load, as an app does in the setup callback of useVideoPlayer.
   if (scenario === 'mp4-progress-1s') {
