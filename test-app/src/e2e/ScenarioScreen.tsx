@@ -573,6 +573,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
 const SEEK_STEP_MS = 1200;
 const SEEK_READ_AFTER_MS = 700;
+// A seek made before onLoad reports once it is done, which a slow machine can take longer
+// than SEEK_READ_AFTER_MS after onLoad. A missing onSeek still fails, after this long.
+const SEEK_EVENT_TIMEOUT_MS = 10_000;
+const SEEK_EVENT_POLL_MS = 100;
 
 /**
  * mp4-seek-events: once the clip has loaded and played a second, it is paused and sought
@@ -631,7 +635,12 @@ function runSeekBeforeLoad(player: VideoPlayer) {
   player.addEventListener('onLoad', () => {
     if (checked) return;
     checked = true;
-    setTimeout(() => {
+    const giveUpAt = Date.now() + SEEK_EVENT_TIMEOUT_MS;
+    const check = () => {
+      if (lastSeek === null && Date.now() < giveUpAt) {
+        setTimeout(check, SEEK_EVENT_POLL_MS);
+        return;
+      }
       player.pause();
       eventLog.handle({
         type: 'seekCheck',
@@ -641,7 +650,8 @@ function runSeekBeforeLoad(player: VideoPlayer) {
         expected: player.duration,
       });
       eventLog.handle({ type: 'seekChecksDone' });
-    }, SEEK_READ_AFTER_MS);
+    };
+    setTimeout(check, SEEK_READ_AFTER_MS);
   });
 }
 

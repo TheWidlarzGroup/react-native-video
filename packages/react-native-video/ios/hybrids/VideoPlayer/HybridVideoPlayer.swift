@@ -64,7 +64,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private func beginPreloadIfNeeded() throws -> LoadContext? {
     var source: (any HybridVideoPlayerSourceSpec)?
     guard let token = try sourceLoader.begin(
-      if: { storedStatus == .idle },
+      // After a load that failed before its item existed (status error, no item) a new
+      // preload() retries it, as it did while that failure left the status idle.
+      if: { storedStatus == .idle || (storedStatus == .error && storedPlayerItem == nil) },
       onBegin: { source = storedSource }
     ) else { return nil }
     guard let source else { throw CancellationError() }
@@ -129,7 +131,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           let loadedPlayerItem = try await self.loadPlayerItem(for: initialLoadContext)
           try await self.commitPlayerItem(loadedPlayerItem)
         } catch {
-          // Ignore cancellation errors during initialization
+          // No promise to reject: the error status and onError are all the app gets.
+          _ = self.loadFailed(error, context: initialLoadContext, emitOnError: true)
         }
       }
     }
@@ -198,6 +201,43 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     _eventEmitter?.onStatusChange(.error)
     let failure = PlayerError.playbackFailed(error: error)
     _eventEmitter?.onError(PlayerErrorEvent(code: failure.code, message: failure.message))
+  }
+
+  /// A load that failed before its player item existed (the asset, a plugin or the
+  /// subtitle composition threw). The player goes to the error status, as for a playback
+  /// failure and as on Android, and the returned error is a library error
+  /// (`player/playback-failed` with the NSError domain, code and description when it was
+  /// not one already). Loads started from JS reject with it and `wrapLoad` reports it to
+  /// `onError` once; `emitOnError` is for the load on creation, which has no promise.
+  /// A superseded or cancelled load changes nothing and becomes `player/cancelled`.
+  private func loadFailed(_ error: Error, context: LoadContext, emitOnError: Bool = false)
+    -> Error
+  {
+    let videoError: Error
+    if let runtimeError = error as? RuntimeError,
+      case let .error(withMessage: message) = runtimeError,
+      message.hasPrefix("{%@")
+    {
+      if message.contains("/cancelled::") { return error }
+      videoError = error
+    } else if error is CancellationError {
+      return PlayerError.cancelled.error()
+    } else {
+      videoError = PlayerError.playbackFailed(error: error).error()
+    }
+
+    guard sourceLoader.isCurrent(context.token) else { return videoError }
+    let previous = sourceLoader.withState { () -> VideoPlayerStatus in
+      let previous = storedStatus
+      storedStatus = .error
+      return previous
+    }
+    guard previous != .error else { return videoError }
+    _eventEmitter?.onStatusChange(.error)
+    if emitOnError {
+      _eventEmitter?.onError(PlayerErrorEvent(videoError))
+    }
+    return videoError
   }
 
   var isReleased: Bool { sourceLoader.isClosed }
@@ -429,6 +469,60 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var pendingLegibleSelection: PendingLegibleSelection?
   private let pendingLegibleSelectionLock = NSLock()
 
+  /// The subtitle (legible) media selection group of the current item. The selection check runs
+  /// on every progress tick, and `mediaSelectionGroup(forMediaCharacteristic:)` is a
+  /// synchronous call on the main thread there, so the group is loaded once per item
+  /// (asynchronously when the item is set, see `preloadLegibleGroup`) and read from here.
+  /// `getAvailableTextTracks()` and `selectedTrack` run on the JS thread too, hence the lock.
+  private struct LegibleGroupCache {
+    weak var item: AVPlayerItem?
+    let group: AVMediaSelectionGroup?
+  }
+  private var legibleGroupCache: LegibleGroupCache?
+  private let legibleGroupCacheLock = NSLock()
+
+  /// The legible group of `item`: from the cache, or loaded now (and cached) when the
+  /// asynchronous load has not finished yet. Same value as
+  /// `item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)`.
+  func legibleGroup(of item: AVPlayerItem) -> AVMediaSelectionGroup? {
+    legibleGroupCacheLock.lock()
+    if let cache = legibleGroupCache, cache.item === item {
+      legibleGroupCacheLock.unlock()
+      return cache.group
+    }
+    legibleGroupCacheLock.unlock()
+
+    let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    storeLegibleGroup(group, for: item)
+    return group
+  }
+
+  private func storeLegibleGroup(_ group: AVMediaSelectionGroup?, for item: AVPlayerItem) {
+    legibleGroupCacheLock.lock()
+    legibleGroupCache = LegibleGroupCache(item: item, group: group)
+    legibleGroupCacheLock.unlock()
+  }
+
+  /// Forgets the cached group; the next item gets its own.
+  func clearLegibleGroupCache() {
+    legibleGroupCacheLock.lock()
+    legibleGroupCache = nil
+    legibleGroupCacheLock.unlock()
+  }
+
+  /// Loads the legible group of a new item off the main thread, so the first read on a progress
+  /// tick finds it cached.
+  func preloadLegibleGroup(of item: AVPlayerItem) {
+    guard #available(iOS 15, tvOS 15, *) else { return }
+    Task { [weak self, weak item] in
+      guard let item,
+        let group = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+      else { return }
+      guard let self, self.player.currentItem === item else { return }
+      self.storeLegibleGroup(group, for: item)
+    }
+  }
+
   private func selectLegibleOption(
     _ option: AVMediaSelectionOption?,
     in group: AVMediaSelectionGroup,
@@ -450,7 +544,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let pending else { return }
 
     guard let item = player.currentItem, item === pending.item,
-      let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+      let group = legibleGroup(of: item)
     else {
       clearPendingLegibleSelection(ifStill: pending)
       return
@@ -670,10 +764,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         let loadedPlayerItem = try await self.loadPlayerItem(for: context)
         try await self.commitPlayerItem(loadedPlayerItem)
       } catch {
-        if error is CancellationError {
-          throw PlayerError.cancelled.error()
-        }
-        throw error
+        throw self.loadFailed(error, context: context)
       }
     }
   }
@@ -710,6 +801,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     playerObserver?.invalidatePlayerItemObservers()
     playerObserver?.invalidatePlayerObservers()
     playerObserver = nil
+    clearLegibleGroupCache()
 
     NowPlayingInfoCenterManager.shared.removePlayer(player: player)
     playerItem = nil
@@ -790,11 +882,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         try await self.commitPlayerItem(loadedPlayerItem)
         promise.resolve(withResult: ())
       } catch {
-        if error is CancellationError {
-          promise.reject(withError: PlayerError.cancelled.error())
-        } else {
-          promise.reject(withError: error)
-        }
+        promise.reject(withError: self.loadFailed(error, context: context))
       }
     }
 
@@ -891,11 +979,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           try await self.commitPlayerItem(loadedPlayerItem)
           promise.resolve(withResult: ())
         } catch {
-          if error is CancellationError {
-            promise.reject(withError: PlayerError.cancelled.error())
-          } else {
-            promise.reject(withError: error)
-          }
+          promise.reject(withError: self.loadFailed(error, context: replacementContext))
         }
       }
     }
@@ -1038,9 +1122,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return tracks
     }
 
-    if let mediaSelection = currentItem.asset.mediaSelectionGroup(
-      forMediaCharacteristic: .legible
-    ) {
+    if let mediaSelection = legibleGroup(of: currentItem) {
       for (index, option) in mediaSelection.options.enumerated() {
         let isSelected =
           currentItem.currentMediaSelection.selectedMediaOption(
@@ -1087,9 +1169,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     guard
-      let mediaSelection = currentItem.asset.mediaSelectionGroup(
-        forMediaCharacteristic: .legible
-      )
+      let mediaSelection = legibleGroup(of: currentItem)
     else {
       return
     }
@@ -1194,9 +1274,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     guard
-      let mediaSelection = currentItem.asset.mediaSelectionGroup(
-        forMediaCharacteristic: .legible
-      )
+      let mediaSelection = legibleGroup(of: currentItem)
     else {
       return nil
     }
