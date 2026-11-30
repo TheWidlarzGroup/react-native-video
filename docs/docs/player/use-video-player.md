@@ -177,13 +177,6 @@ The platforms differ in what "in use" means and in how a download is counted:
 
 On web there is no cache to manage: `getVideoCacheSizeAsync` resolves `0`, `removeFromVideoCacheAsync` resolves `false`, and `clearVideoCacheAsync` and a valid `setVideoCacheSizeAsync` do nothing.
 
-#### After upgrading from v6
-
-v7 does not play files that v6 cached, because it names cached files differently. What happens to them depends on the platform:
-
-- **Android:** v6 (with `cacheSizeMB`) used the same folder, `cacheDir/RNVCache`. Its files stay there and count in `getVideoCacheSizeAsync` and against the size limit until they are evicted as the least recently used. To free the space at once, call `clearVideoCacheAsync()` once after the upgrade: it removes the v6 files too.
-- **iOS:** v6 (built with video caching) used `Library/Caches/rct.video.cache`. v7 neither counts nor removes that folder, and `clearVideoCacheAsync()` does not touch it. The system may delete it when the device runs low on storage; to free the space sooner, delete the folder from your app with a file system library, for example `${CachesDirectoryPath}/rct.video.cache` with `react-native-fs`.
-
 ### Buffer Config
 
 You can fine‑tune buffering via `bufferConfig` on the `VideoConfig` you pass to `useVideoPlayer`/`VideoPlayer`. This controls how much data is buffered, live latency targets, and iOS network constraints.
