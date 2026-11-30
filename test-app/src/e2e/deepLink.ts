@@ -39,6 +39,9 @@ export const SCENARIO_NAMES = [
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
+  'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
+  'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
   'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
@@ -64,6 +67,9 @@ export const SCENARIO_NAMES = [
   'hls-zero-subs-offset',
   'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
+  // Players that change views (SharedViewsScreen.tsx):
+  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

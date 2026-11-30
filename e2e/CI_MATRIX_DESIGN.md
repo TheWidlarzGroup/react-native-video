@@ -99,6 +99,10 @@ gate. A symmetric 3×2 gate would consume 3 macOS jobs per PR and queue from the
 onward. Orchestrator-level `concurrency` with `cancel-in-progress` frees the macOS slot
 immediately on a new push to a pull request.
 
+Draft pull requests take no Mac: the iOS leg and the Xcode 16.4 build start with "Ready for
+review" (Android runs on drafts too). To see iOS earlier, run the `e2e` workflow by hand on the
+branch; a fork has no branch here, so it has to be marked ready.
+
 Nightly stays within the macOS limit (4–5 macOS jobs, 5 at a time).
 `timeout-minutes` is measured from when a job starts on a runner, so a queued job gets its
 own full budget; worst case is about two hours, which is acceptable overnight.

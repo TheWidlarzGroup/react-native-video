@@ -221,6 +221,12 @@ export const MARKER_IDS = [
   'evt-load-in-background',
   // ...and the position moved there (no playInBackground).
   'evt-progress-in-background',
+  // Players that change views (smoke-swap-players.yaml, smoke-view-reattach.yaml). The scenario
+  // moves the views and then loads the source again: a player that has a view draws the first
+  // frame of it (onReadyToDisplay), one that was left without a view never does.
+  'evt-views-moved', // the views have been moved and the sources are being loaded again
+  'evt-frame-after-move-first', // the first player drew a frame after that
+  'evt-frame-after-move-second', // ...and the second one (mp4-swap-players only)
 ] as const;
 
 export type MarkerId = (typeof MARKER_IDS)[number];
@@ -373,7 +379,9 @@ export type PlayerEvent =
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
   | { type: 'subtitleSelectionLost' }
   | { type: 'loadInBackground' }
-  | { type: 'progressInBackground'; currentTime: number };
+  | { type: 'progressInBackground'; currentTime: number }
+  | { type: 'viewsMoved' }
+  | { type: 'frameAfterMove'; player: 'first' | 'second' };
 
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
@@ -874,6 +882,20 @@ function apply(event: PlayerEvent) {
       append(`loader hidden after ${shownMs} ms`);
       return;
     }
+
+    case 'viewsMoved':
+      mark('evt-views-moved');
+      append('views moved, loading again');
+      return;
+
+    case 'frameAfterMove':
+      mark(
+        event.player === 'first'
+          ? 'evt-frame-after-move-first'
+          : 'evt-frame-after-move-second'
+      );
+      append(`first frame after the move: ${event.player} player`);
+      return;
 
     case 'lateViewMounted':
       mark('evt-late-view-mounted');
