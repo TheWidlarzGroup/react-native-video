@@ -4,7 +4,7 @@
 # AVPlayer is not deterministic for this source, so iOS has nothing stable to assert
 # (e2e/CONTEXT.md, "Test app gotchas").
 appId: ${APP_ID}
-tags: [smoke]
+tags: [smoke, android-only]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:

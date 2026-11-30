@@ -29,6 +29,10 @@ on:
         description: 'Maestro tag selection, e.g. --exclude-tags=flaky'
         type: string
         default: '--exclude-tags=flaky'
+      enabled:
+        description: 'false => the maestro job is skipped, which reports Success under its own name'
+        type: boolean
+        default: true
       artifact-name:
         description: 'Artifact name to upload under. The nightly orchestrator passes the name it expects to download; when empty, one is derived from rn-version/ios-runtime/tags.'
         type: string
@@ -45,6 +49,9 @@ jobs:
     # The status context GitHub shows is "<caller job name> / <this job name>", so this
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
+    # !cancelled() replaces the implicit success(), so a failed `changes` job in the caller
+    # cannot skip this one: no answer means the leg runs.
+    if: ${{ !cancelled() && inputs.enabled }}
     runs-on: ${{ inputs.runner }}
     # The iOS suite took 46-56 min at 38 flows on hosted runners; the flows added with it
     # push a run past 60 min, so the limit has headroom again.
@@ -217,6 +224,10 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
           set -euo pipefail
+          # Flows with nothing to check on iOS stay out of a coverage run. A quarantine run
+          # (--include-tags) takes every flow it names: Maestro refuses a filter that
+          # matches nothing.
+          case "$TAGS" in *--exclude-tags=*) TAGS="$TAGS --exclude-tags=android-only" ;; esac
           # shellcheck disable=SC2086 # $TAGS is a list of flags and must word-split
           maestro test -e APP_ID=${{ env.APP_ID }} -e SIM_UDID="$SIM_UDID" $TAGS \
             --format junit --output e2e-report.xml \

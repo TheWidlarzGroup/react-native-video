@@ -58,7 +58,7 @@ useVideoPlayer({
 
 ## Video quality (track) selection
 
-Real selection on native (Android/iOS) — pin a specific HLS rendition, or go back to automatic adaptive selection:
+Real selection on native (Android/iOS) — pin a specific rendition (HLS; on Android also DASH), or go back to automatic adaptive selection:
 
 ```tsx
 const tracks = player.getAvailableVideoTracks(); // VideoTrack[]
@@ -82,7 +82,7 @@ player.selectAudioTrack(tracks[0].id);           // or call with no argument for
 const currentId = player.selectedAudioTrackId;   // the active track's id (the default track when none was picked); undefined only before tracks are known
 ```
 
-`AudioTrack = { id, label, language?, selected, channels? }` — `channels` is only ever populated for the track actually being rendered.
+`AudioTrack = { id, label, language?, selected, channels? }` — on iOS `channels` is only populated for the track actually being rendered.
 
 React to changes via `onAudioTrackChange` → `{ availableTracks: AudioTrack[], selectedTrackId?: string }` (see `events.md`).
 

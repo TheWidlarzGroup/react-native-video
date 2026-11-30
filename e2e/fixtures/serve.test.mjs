@@ -2,9 +2,19 @@ import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 
-const PORT = 8199;
+// A free port from the OS, so the test doesn't collide with whatever else listens on a
+// fixed one (and doesn't talk to that other server by mistake).
+const PORT = await new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once('error', reject);
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc;
 
@@ -104,6 +114,14 @@ test('answers 503 under /__unavailable/', async () => {
   expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
 });
 
+test('asks for the header under /__protected/', async () => {
+  const url = `${BASE}/__protected/hls/index.m3u8`;
+  expect((await fetch(url)).status).toBe(401);
+  const res = await fetch(url, { headers: { 'x-e2e-key': 'fixture' } });
+  expect(res.status).toBe(200);
+  expect(await res.text()).toStartWith('#EXTM3U');
+});
+
 test('honours Range requests', async () => {
   const res = await fetch(`${BASE}/short.mp4`, { headers: { Range: 'bytes=0-99' } });
   expect(res.status).toBe(206);
@@ -188,6 +206,18 @@ test('?hold with holdId holds every request of the id until one moment, then non
   expect((await elapsedMs(url)).ms).toBeLessThan(250);
   // Another id waits again.
   expect((await elapsedMs(`${BASE}/short.mp4?hold=300&holdId=serve-test-2`)).ms).toBeGreaterThanOrEqual(290);
+});
+
+test('/__release ends the hold of an id, for waiting requests and later ones', async () => {
+  const url = `${BASE}/subs-en.vtt?hold=60000&holdId=released`;
+  const started = Date.now();
+  const waiting = fetch(url);
+  await new Promise((r) => setTimeout(r, 200));
+  expect((await fetch(`${BASE}/__release?holdId=released`)).status).toBe(200);
+  expect((await waiting).status).toBe(200);
+  expect((await fetch(url)).status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(5000);
+  expect((await fetch(`${BASE}/__release`)).status).toBe(400);
 });
 
 test('?hold ignores a value that is not a positive number', async () => {
