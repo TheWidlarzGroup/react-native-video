@@ -103,7 +103,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4': fixture('short.mp4'), // 8 s, testsrc + sine audio
   'mp4-preload': fixture('short.mp4'),
   'mp4-release-mid-playback': fixture('short.mp4'),
-  'mp4-progress-1s': fixture('short.mp4'),
+  // iOS used to crash on a negative forward buffer; it is ignored now.
+  'mp4-progress-1s': {
+    ...fixture('short.mp4'),
+    bufferConfig: { preferredForwardBufferDurationMs: -1 },
+  },
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
