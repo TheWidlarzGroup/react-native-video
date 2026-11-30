@@ -42,6 +42,9 @@ import com.twg.video.core.ads.VideoAdsControllerFactory
 import com.twg.video.core.ads.VideoAdsHost
 import com.twg.video.core.extensions.updateService
 import com.twg.video.core.player.BufferingStrategyLoadControl
+import com.twg.video.core.player.DroppedPlayerCleaner
+import com.twg.video.core.player.WeakAnalyticsListener
+import com.twg.video.core.player.WeakPlayerListener
 import com.twg.video.core.recivers.AudioBecomingNoisyReceiver
 import com.twg.video.core.services.playback.VideoPlaybackService
 import com.twg.video.core.services.playback.VideoPlaybackServiceConnection
@@ -89,6 +92,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // Build Temporary player that will be replaced when source is loaded
     return@runOnMainThreadSync ExoPlayer.Builder(context).build()
   }
+
+  // Releases the native player if this object is dropped without release().
+  private val trackedPlayer = DroppedPlayerCleaner.track(this, player)
 
   var loadedWithSource = false
   private val releaseStarted = AtomicBoolean(false)
@@ -884,6 +890,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     player.repeatMode = previousPlayer.repeatMode
     player.volume = previousPlayer.volume
     player.playbackParameters = previousPlayer.playbackParameters
+    trackedPlayer.exoPlayer = player
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
     // doesn't report an error on this player.
@@ -891,8 +898,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     currentPlayerView?.get()?.let { view ->
       if (view.player === previousPlayer) view.player = player
     }
-    previousPlayer.removeListener(playerListener)
-    previousPlayer.removeAnalyticsListener(analyticsListener)
+    previousPlayer.removeListener(weakPlayerListener)
+    previousPlayer.removeAnalyticsListener(weakAnalyticsListener)
     previousPlayer.release()
     // A media session created before initialize() still holds the previous player
     VideoPlaybackService.updateService(videoPlaybackServiceConnection)
@@ -902,8 +909,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     applyVideoQualityConstraints()
     applyAudioOutput()
 
-    player.addListener(playerListener)
-    player.addAnalyticsListener(analyticsListener)
+    player.addListener(weakPlayerListener)
+    player.addAnalyticsListener(weakAnalyticsListener)
     // The volume was copied above, before the listener was added: send it if it was not reported yet.
     emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
@@ -1150,8 +1157,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
       eventEmitter.clearAllListeners()
 
-      player.removeListener(playerListener)
-      player.removeAnalyticsListener(analyticsListener)
+      player.removeListener(weakPlayerListener)
+      player.removeAnalyticsListener(weakAnalyticsListener)
       // Unbind the view before releasing. The released player stays in memory until JS
       // collects this hybrid object, and its image renderer would keep the last PlayerView
       // and with it the whole VideoView alive (about 40 views per player). A released player
@@ -1166,6 +1173,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       // Media3's documented teardown order for an ad-enabled player, all on the main thread:
       // ImaAdsLoader.setPlayer(null) -> player.release() -> ImaAdsLoader.release().
       controller?.detachPlayer()
+      DroppedPlayerCleaner.untrack(trackedPlayer)
       player.release() // Release player
       controller?.release()
 
@@ -1266,29 +1274,38 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   private fun startProgressUpdates() {
     stopProgressUpdates() // Ensure no multiple runnables
-    progressRunnable = object : Runnable {
-      override fun run() {
-        if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
-          // onProgress describes the content. While an ad plays the player's position is the
-          // ad's, so nothing is reported (ad progress has its own event, onAdProgress).
-          if (!player.isPlayingAd) {
-            val currentTimeSeconds = player.currentPosition / 1000.0
-            val bufferedDurationSeconds = player.bufferedPosition / 1000.0
-            // bufferDuration is the time from current time that is buffered.
-            val playableDurationFromNow = max(0.0, bufferedDurationSeconds - currentTimeSeconds)
-
-            eventEmitter.onProgress(
-              onProgressData(
-                currentTime = currentTimeSeconds,
-                bufferDuration = playableDurationFromNow
-              )
-            )
-          }
-          progressHandler.postDelayed(this, progressUpdateIntervalMs)
-        }
-      }
-    }
+    progressRunnable = ProgressRunnable(this)
     progressHandler.post(progressRunnable ?: return)
+  }
+
+  /** The main looper keeps a posted runnable alive, so it must not keep a dropped player alive too. */
+  private class ProgressRunnable(player: HybridVideoPlayer) : Runnable {
+    private val player = WeakReference(player)
+
+    override fun run() {
+      player.get()?.reportProgress(this)
+    }
+  }
+
+  private fun reportProgress(runnable: Runnable) {
+    if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
+      // onProgress describes the content. While an ad plays the player's position is the
+      // ad's, so nothing is reported (ad progress has its own event, onAdProgress).
+      if (!player.isPlayingAd) {
+        val currentTimeSeconds = player.currentPosition / 1000.0
+        val bufferedDurationSeconds = player.bufferedPosition / 1000.0
+        // bufferDuration is the time from current time that is buffered.
+        val playableDurationFromNow = max(0.0, bufferedDurationSeconds - currentTimeSeconds)
+
+        eventEmitter.onProgress(
+          onProgressData(
+            currentTime = currentTimeSeconds,
+            bufferDuration = playableDurationFromNow
+          )
+        )
+      }
+      progressHandler.postDelayed(runnable, progressUpdateIntervalMs)
+    }
   }
 
   private fun stopProgressUpdates() {
@@ -1296,7 +1313,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     progressRunnable = null
   }
 
-  private val analyticsListener = object: AnalyticsListener {
+  internal val analyticsListener: AnalyticsListener = object: AnalyticsListener {
     override fun onBandwidthEstimate(
       eventTime: AnalyticsListener.EventTime,
       totalLoadTimeMs: Int,
@@ -1326,7 +1343,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
-  private val playerListener = object : Player.Listener {
+  internal val playerListener: Player.Listener = object : Player.Listener {
     override fun onRenderedFirstFrame() {
       // Called for the first frame after the source, the surface or the renderer changes, so
       // also after a seek or when the view moves to fullscreen; only the first one counts.
@@ -1560,6 +1577,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       reportAudioTracksChanged()
     }
   }
+
+  // What ExoPlayer holds in place of the two listeners above, see WeakPlayerListener.
+  private val weakPlayerListener = WeakPlayerListener(this)
+  private val weakAnalyticsListener = WeakAnalyticsListener(this)
 
   // MARK: - Text Track Management
 
