@@ -52,7 +52,7 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `seekBy(time: number)` | Seeks the video forward or backward by the specified number of seconds. |
 | `seekTo(time: number)` | Seeks the video to a specific time in seconds. |
 | `replaceSourceAsync(source: VideoSource \| VideoConfig \| null)` | Replaces the current video source with a new one. Pass `null` to release the current source without replacing it. |
-| `initialize()` | Manually initialize the underlying native player item when `initializeOnCreation` was set to `false`. No-op if already initialized. |
+| `initialize()` | Manually initialize the underlying native player item when `initializeOnCreation` was set to `false`. On iOS a no-op if already initialized. On Android it builds the player again and loads the source from the start, paused. No effect on web. |
 | `preload()` | Ensures the media source is set and prepared (buffering started) without starting playback. If not yet initialized it will initialize first. |
 | `release()` | Releases the player's native resources. The player is no longer usable after calling this method. **Note:** on iOS and Android `replaceSourceAsync(null)` releases the native player the same way; to play another video, call `replaceSourceAsync(newSource)` on a live player or create a new one. |
 | `addEventListener(event, callback)` | Subscribes to a player event and returns a subscription; call `remove()` on it to stop listening. See [Events](./events.md). |
@@ -76,10 +76,11 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | `mixAudioMode` | Read/Write | `MixAudioMode` | Controls how this player's audio mixes with other audio sources (see [MixAudioMode](../api-reference/type-aliases/MixAudioMode.md)). |
 | `ignoreSilentSwitchMode` | Read/Write | `IgnoreSilentSwitchMode` | iOS-only. Determines how audio should behave when the hardware mute (silent) switch is on. |
 | `playInBackground` | Read/Write | `boolean` | Whether playback should continue when the app goes to the background. |
-| `playWhenInactive` | Read/Write | `boolean` | Whether playback should continue when the app is inactive (e.g., during a phone call). |
+| `playWhenInactive` | Read/Write | `boolean` | iOS-only. Whether playback should continue when the app is inactive (e.g., while Control Center is open). |
 | `allowsExternalPlayback` | Read/Write | `boolean` | iOS-only. Whether the video can be sent to an AirPlay device. Defaults to `true`. With `false` the video stays on the device. |
 | `usesExternalPlaybackWhileExternalScreenIsActive` | Read/Write | `boolean` | iOS-only. While the screen is mirrored to a TV (AirPlay or cable), play the video full screen on the TV instead of inside the mirrored app. Defaults to `false`. Has no effect while `allowsExternalPlayback` is `false`. |
 | `audioOutput` | Read/Write | `'speaker' \| 'earpiece'` | Where the audio plays on a phone. `'earpiece'` uses the receiver, as in a phone call. Defaults to `'speaker'`. On iOS `'earpiece'` is ignored while any `VideoView` has `pictureInPicture` on, also before Picture in Picture starts, and while any player uses `playInBackground` or `showNotificationControls`. On Android, add the `MODIFY_AUDIO_SETTINGS` permission to your manifest so the player can switch the audio mode; the app's audio mode is then set to communication, as in a call, as long as any player has `'earpiece'`, also a paused one. No effect on web. |
+| `progressUpdateInterval` | Read/Write | `number` | Time between two `onProgress` events in milliseconds. Defaults to `250` on Android and web and `500` on iOS. On web the browser limits it to about 250 ms at best. |
 | `isPlaying` | Read-only | `boolean` | Returns `true` if the video is currently playing. |
 | `selectedTrack` | Read-only | `TextTrack \| undefined` | Currently selected text track, or `undefined` when no track is selected. |
 | `selectedVideoTrackId` | Read-only | `string \| undefined` | The id passed to the last `selectVideoTrack()` call, or `undefined` while selection is automatic. |
@@ -101,8 +102,8 @@ Errors are delivered through the `onError` event: subscribe with `player.addEven
 | `drm` | `DrmParams` | iOS, Android | DRM configuration; needs the DRM plugin. See [DRM](./drm.md). |
 | `bufferConfig` | `BufferConfig` | iOS, Android | Buffering and network limits. See [Buffer Config](#buffer-config). |
 | `metadata` | `CustomVideoMetadata` | all | Information shown by the system with `showNotificationControls` (on web through the Media Session API): `title`, `subtitle`, `description`, `artist` and `imageUri` (artwork URL). |
-| `externalSubtitles` | `ExternalSubtitle[]` | all | Subtitle files loaded next to the video. Each entry has `uri`, `label`, `type` (`'vtt'`, `'srt'`, `'ssa'`, `'ass'` or `'auto'`, from the file extension) and optional `language` (ISO 639-1 or 639-2, default `'und'`). On iOS only WebVTT (`.vtt`) is supported, and the player may replace `label`. |
-| `initializeOnCreation` | `boolean` | all | Whether the native player item is created right away. Default: `true`. See [Deferred Initialization](#deferred-initialization-advanced). |
+| `externalSubtitles` | `ExternalSubtitle[]` | all | Subtitle files loaded next to the video. Each entry has `uri`, `label`, `type` (`'vtt'`, `'srt'`, `'ssa'`, `'ass'` or `'auto'`, from the file extension) and optional `language` (ISO 639-1 or 639-2, default `'und'`). On iOS only WebVTT (`.vtt`) is supported, and the player may replace `label`. On web the browser loads the file, and browsers support only WebVTT. |
+| `initializeOnCreation` | `boolean` | iOS, Android | Whether the native player item is created right away. Default: `true`. See [Deferred Initialization](#deferred-initialization-advanced). |
 
 ```tsx
 import { useVideoPlayer } from 'react-native-video';
@@ -256,9 +257,9 @@ These go on the `VideoConfig` next to `uri`. They cover v6 source props that con
 |----------|------|----------|-------------|
 | `minLoadRetryCount` | `number` | Android | How many times a failed load (manifest, segment or media file) is retried before the player reports an error. Default: 3. |
 | `disableDisconnectError` | `boolean` | Android | Keep retrying once a second while the device has no connection, instead of reporting an error after `minLoadRetryCount` attempts. Default: `false`. |
-| `type` | `string` | Android | The stream type, as a file extension, for a uri that does not show it: `m3u8` (HLS), `mpd` (DASH) or `ism` (SmoothStreaming). Without it the type is read from the uri. |
+| `type` | `string` | Android | The stream type, as a file extension, for a uri that does not show it: `m3u8` (HLS) or `mpd` (DASH). Without it the type is read from the uri. |
 | `textTracksAllowChunklessPreparation` | `boolean` | Android | Whether an HLS stream may be prepared from its playlists alone. Set it to `false` when subtitle or audio renditions without a `CODECS` attribute do not show up. Not applied when `externalSubtitles` is set. Default: `true`. |
-| `cmcd` | `boolean \| CmcdConfiguration` | Android | Send Common Media Client Data (CTA-5004) with the requests of an HLS, DASH or SmoothStreaming stream. `true` sends the standard keys in the `CMCD` query parameter. An object picks the mode (`'query'` or `'header'`) and adds custom keys per group: `request`, `session`, `object`, `status`. Custom keys need a hyphenated prefix, for example `com.example-tenant`. |
+| `cmcd` | `boolean \| CmcdConfiguration` | Android | Send Common Media Client Data (CTA-5004) with the requests of an HLS or DASH stream. `true` sends the standard keys in the `CMCD` query parameter. An object picks the mode (`'query'` or `'header'`) and adds custom keys per group: `request`, `session`, `object`, `status`. Custom keys need a hyphenated prefix, for example `com.example-tenant`. |
 
 ## DRM
 
@@ -341,7 +342,7 @@ By default, the player initializes automatically after construction. If you need
 -   `replaceSourceAsync(null)` releases the native player too (iOS and Android). It differs from `release()` only in that the JS object keeps answering (`status` reads `idle`) instead of throwing. There is no way to "park" a player without a source and load into it later: create a new one when it is needed again.
 
 :::danger
-After calling `release()`, the player instance becomes unusable. Any subsequent calls to its methods or property access will result in errors.
+After calling `release()`, the player instance becomes unusable. On iOS and Android calls to its methods and property access throw `player/released` once the native player is gone, up to 5 seconds later; until then they may still be accepted. On web they do not throw.
 :::
 
 ### Error Handling
