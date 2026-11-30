@@ -61,10 +61,19 @@ npx react-native run-android # run on Android
 import { VideoView, useVideoPlayer } from 'react-native-video';
 
 export default function App() {
-  const player = useVideoPlayer({
-    uri: 'https://www.w3schools.com/html/mov_bbb.mp4',
-  });
+  const player = useVideoPlayer(
+    { uri: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+    (_player) => {
+      _player.play();
+    }
+  );
 
-  return <VideoView player={player} />;
+  return (
+    <VideoView
+      player={player}
+      controls
+      style={{ width: '100%', aspectRatio: 16 / 9 }}
+    />
+  );
 }
 ```

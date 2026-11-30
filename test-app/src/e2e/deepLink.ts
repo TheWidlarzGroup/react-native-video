@@ -3,10 +3,12 @@ export const SCENARIO_NAMES = [
   'mp4',
   'mp4-preload', // same clip, started with preload() instead of initialize()+play()
   'mp4-release-mid-playback', // same clip; replaceSourceAsync(null) once progress > 2 s
-  'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load
+  'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load, after values iOS used to crash on
   'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
   'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
+  'mp4-required', // the same clip as a require()d asset in a VideoConfig, from the app itself
   'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app
+  'mp4-buffer-config', // same clip, bufferConfig with minBufferMs only; more partial configs on other players
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
@@ -20,6 +22,7 @@ export const SCENARIO_NAMES = [
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
+  'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a uri without an extension, with type: 'm3u8'
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader
@@ -51,6 +54,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-by', // short.mp4; seekBy(+3), seekBy(-2), seekBy(-100) from JS during playback
   'mp4-resize-modes', // short.mp4; the VideoView resizeMode prop changes four times while it plays
   'mp4-loop-toggle', // short.mp4; loop set to true during the first pass and to false after the wrap
+  'mp4-audio-focus', // short.mp4 that repeats, so it still plays when the emulator's phone rings
   'mp4-release-reuse', // short.mp4; release() mid-playback, then a new VideoPlayer on the same view
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
@@ -76,6 +80,9 @@ export const SCENARIO_NAMES = [
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
+
+/** Scenarios whose clip repeats, set before the load, for flows that need playback to go on. */
+export const LOOPING_SCENARIOS: readonly ScenarioName[] = ['mp4-audio-focus'];
 
 const isScenarioName = (value: string): value is ScenarioName =>
   SCENARIO_NAMES.some((name) => name === value);

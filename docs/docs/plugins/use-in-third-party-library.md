@@ -17,7 +17,7 @@ Add `react-native-video` as a dependency or peer dependency.
 ```json title="package.json"
 {
   "dependencies": {
-    "react-native-video": "latest"
+    "react-native-video": "beta" // "latest" is still v6
   }
   // OR
   "peerDependencies": {
@@ -43,7 +43,7 @@ Add `ReactNativeVideo` as a dependency in your `*.podspec` file.
 
 ```ruby title="*.podspec"
 Pod::Spec.new do |s|
-  // ...
+  # ...
 
   s.dependency 'ReactNativeVideo'
 end

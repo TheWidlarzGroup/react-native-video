@@ -1065,15 +1065,47 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test('the asset information is marked only with a file size where it was read', () => {
+    const info = {
+      type: 'assetInformation',
+      width: 640,
+      height: 360,
+      duration: 8.01,
+      fileSize: BigInt(211765),
+    } as const;
+    feed({ ...info, duration: NaN }, { ...info, fileSize: BigInt(-1) });
+    expect(markers()).toEqual([]);
+    feed(info);
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+  });
+
   test('a load that ends in the background is marked', () => {
     feed({ type: 'loadInBackground' });
     expect(markers()).toEqual(['evt-load-in-background']);
+  });
+
+  test('the buffer configs are marked only when none failed', () => {
+    feed({ type: 'bufferConfigs', failures: ['{} threw'] });
+    expect(markers()).toEqual([]);
+    feed({ type: 'bufferConfigs', failures: [] });
+    expect(markers()).toEqual(['evt-buffer-configs-ok']);
   });
 
   test('a position reported in the background is marked', () => {
     feed({ type: 'progressInBackground', currentTime: 1.25 });
     expect(markers()).toEqual(['evt-progress-in-background']);
     expect(lines()[0]).toBe('position 1.3 in the background');
+  });
+
+  test("the asset information is marked only for the fixture clip's", () => {
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: NaN });
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: -1 });
+    feed({ type: 'assetInformation', width: 320, height: 180, duration: 8 });
+    expect(markers()).toEqual([]);
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: 8.01 });
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: 8 });
+    expect(markers()).toContain('evt-asset-information-no-size');
   });
 
   test('a view mounted after the failure is marked', () => {
