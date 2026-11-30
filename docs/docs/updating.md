@@ -102,7 +102,7 @@ const Player = () => {
 | :--- | :--- | :--- |
 | Starting playback | The video plays as soon as it loads, unless `paused` is set. | The player stays paused until you call `player.play()`. |
 | Changing the source | Change the `source` prop. | `useVideoPlayer` creates a new player when its source argument changes. To keep the same player, call `player.replaceSourceAsync(source)`. |
-| Lifetime | The player lives as long as the component is mounted. | `useVideoPlayer` releases the player when the component unmounts. A player made with `new VideoPlayer(source)` lives until you call `player.release()`. |
+| Lifetime | The player lives as long as the component is mounted. | `useVideoPlayer` releases the player when the component unmounts. A player made with `new VideoPlayer(source)` lives until you call `player.release()`, or until nothing refers to it any more and JavaScript collects it. |
 | Event payloads | Always an object, such as `{ isBuffering }`. | Often a plain value, such as a `boolean`. See [Events](#events). |
 | Buffer on Android | ExoPlayer's defaults: `minBufferMs` and `maxBufferMs` are both `50000`. | `minBufferMs` is `5000` and `maxBufferMs` is `10000`. Set [`bufferConfig`](./player/use-video-player.md#buffer-config) if you relied on the larger buffer. |
 | Audio focus on Android | Playback takes audio focus when it starts, so other apps pause. `disableFocus` turns this off. | Up to `7.0.0-beta.15` the player does not take audio focus: other apps keep playing next to the video, and they do not pause it. From the release after `7.0.0-beta.15` it takes focus when playback starts. With the default `mixAudioMode: 'auto'` other apps lower their volume, with `'doNotMix'` they pause as in v6, and `'mixWithOthers'` does not take focus. See [Audio](./player/video-player.md#audio). |
@@ -157,17 +157,18 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `preferredForwardBufferDuration` | `bufferConfig.preferredForwardBufferDurationMs` | iOS. Seconds in v6, milliseconds in v7. |
 | `source.startPosition` | `startPosition` | From the release after `7.0.0-beta.15`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From the release after `7.0.0-beta.15`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
-| `source.shouldCache` | `shouldCache` | From the release after `7.0.0-beta.15`. iOS and Android, up to 100 MB. Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
+| `source.shouldCache` | `shouldCache` | From the release after `7.0.0-beta.15`. iOS and Android, up to 100 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
 | `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From the release after `7.0.0-beta.15`. Android. |
 | `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From the release after `7.0.0-beta.15`. Android. |
 | `automaticallyWaitsToMinimizeStalling` | `bufferConfig.automaticallyWaitsToMinimizeStalling` | From the release after `7.0.0-beta.15`. iOS. |
 
 | v6 `bufferConfig` | v7 `bufferConfig` |
 | :--- | :--- |
-| `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names. Android. |
+| `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names, with smaller defaults (`maxBufferMs` is `10000`, not `50000`). A value you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. Up to `7.0.0-beta.15` such a config throws. Android. |
 | `live` | `livePlayback`, with the same five fields. |
 | `bufferingStrategy`, `maxHeapAllocationPercent`, `minBufferMemoryReservePercent` | Same names, from the release after `7.0.0-beta.15`. Android. |
-| `minBackBufferMemoryReservePercent`, `initialBitrate`, `cacheSizeMB` | Not available. |
+| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)` | From the release after `7.0.0-beta.15`. iOS and Android. A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts, before the first player. See [Caching](./player/use-video-player.md#managing-the-cache). |
+| `minBackBufferMemoryReservePercent`, `initialBitrate` | Not available. |
 
 #### View props are on `VideoView`
 
@@ -178,7 +179,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `resizeMode` | `resizeMode` | Same values: `'none'`, `'contain'`, `'cover'`, `'stretch'`. |
 | `enterPictureInPictureOnLeave` | `autoEnterPictureInPicture` | |
 | `preventsDisplaySleepDuringVideoPlayback` | `keepScreenAwake` | Still `true` by default. |
-| `viewType`, `useTextureView` | `surfaceType` | Android. `'surface'` (default) or `'texture'`. `ViewType.SURFACE_SECURE` and `useSecureView` are `'secureSurface'` from the release after `7.0.0-beta.15`. |
+| `viewType`, `useTextureView`, `useSecureView` | `surfaceType` | Android. `'surface'` (default) or `'texture'`. `ViewType.SURFACE_SECURE` and `useSecureView` are `'secureSurface'` from the release after `7.0.0-beta.15`. |
 | `fullscreen` | `enterFullscreen()` and `exitFullscreen()` on the view ref | See [Ref methods](#ref-methods). |
 | `fullscreenOrientation`, `fullscreenAutorotate` | Same names | From the release after `7.0.0-beta.15`, on iOS and Android. v6 had them on iOS only. |
 | `poster`, `posterResizeMode`, `renderLoader`, `shutterColor`, `hideShutterView` | Same names | From the release after `7.0.0-beta.15`, on all platforms. With one of them set when the view mounts, `style` goes to a wrapper view. See [Poster, loader and shutter](./video-view/props.md#poster-loader-and-shutter). |
@@ -216,6 +217,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onTimedMetadata` | `onTimedMetadata` | Unchanged. |
 | `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. |
 | `onAudioTracks` | `onAudioTrackChange` | `{ audioTracks }` is now `{ availableTracks, selectedTrackId }`. It also fires when the selected track changes. |
+| `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
 | `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Android only in v7. |
 | `onAudioFocusChanged` | `onAudioFocusChange` | `{ hasAudioFocus }` is now a `boolean`. Up to `7.0.0-beta.15` it never fires; from the release after it, on Android when the focus is lost and comes back, and also on iOS, for an audio session interruption. |

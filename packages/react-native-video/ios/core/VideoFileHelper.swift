@@ -11,11 +11,11 @@ import NitroModules
 enum VideoFileHelper {
   private static let fileManager = FileManager.default
   
-  static func getFileSize(for url: URL) async throws -> Int64 {
+  static func getFileSize(for url: URL, headers: [String: String]) async throws -> Int64 {
     if url.isFileURL {
       return try getLocalFileSize(for: url)
     }
-    return try await getRemoteFileSize(for: url)
+    return try await getRemoteFileSize(for: url, headers: headers)
   }
   
   static func validateReadPermission(for url: URL) throws {
@@ -32,8 +32,8 @@ enum VideoFileHelper {
     Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? -1)
   }
   
-  private static func getRemoteFileSize(for url: URL) async throws -> Int64 {
-    var request = URLRequest(url: url)
+  private static func getRemoteFileSize(for url: URL, headers: [String: String]) async throws -> Int64 {
+    var request = URLRequest(url: url, headers: headers)
     request.httpMethod = "HEAD"
     
     let (_, response) = try await URLSession.shared.data(for: request)

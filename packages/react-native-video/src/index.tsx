@@ -46,3 +46,9 @@ export type {
   VideoViewRef,
 } from './core/video-view/VideoViewProps';
 export { setAudioSessionManagementDisabled } from './core/utils/playerFactory';
+export {
+  clearVideoCacheAsync,
+  getVideoCacheSizeAsync,
+  removeFromVideoCacheAsync,
+  setVideoCacheSizeAsync,
+} from './core/utils/videoCache';

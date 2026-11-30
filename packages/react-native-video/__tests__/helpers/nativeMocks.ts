@@ -38,6 +38,16 @@ export type FakePlayer = {
   release: () => void;
 };
 
+// The VideoCacheManager hybrid object: records calls, answers from this state.
+export const videoCache = {
+  created: 0,
+  calls: [] as [string, ...unknown[]][],
+  size: 0,
+  removed: true,
+  // What every method throws before it makes its promise.
+  throws: null as unknown,
+};
+
 export const player = {
   playThrows: null as unknown,
   initializeRejects: null as unknown,
@@ -77,6 +87,10 @@ export function resetNativeMocks() {
   player.released = 0;
   player.created = [];
   viewManagers.created = [];
+  videoCache.calls = [];
+  videoCache.size = 0;
+  videoCache.removed = true;
+  videoCache.throws = null;
 }
 
 export type FakeEmitter = {
@@ -222,6 +236,31 @@ mock.module('react-native-nitro-modules', () => ({
             };
             player.created.push(fake);
             return fake;
+          },
+        };
+      }
+      if (name === 'VideoCacheManager') {
+        videoCache.created++;
+        const call = (...args: [string, ...unknown[]]) => {
+          if (videoCache.throws) throw videoCache.throws;
+          videoCache.calls.push(args);
+        };
+        return {
+          setMaxSize: (bytes: number) => {
+            call('setMaxSize', bytes);
+            return Promise.resolve();
+          },
+          getSize: () => {
+            call('getSize');
+            return Promise.resolve(videoCache.size);
+          },
+          clear: () => {
+            call('clear');
+            return Promise.resolve();
+          },
+          remove: (uri: string, headers?: Record<string, string>) => {
+            call('remove', uri, headers);
+            return Promise.resolve(videoCache.removed);
           },
         };
       }

@@ -15,6 +15,7 @@
 #include <fbjni/fbjni.h>
 #include <NitroModules/HybridObjectRegistry.hpp>
 
+#include "JHybridVideoCacheManagerSpec.hpp"
 #include "JHybridVideoPlayerSpec.hpp"
 #include "JFunc_void_VideoThumbnail_double.hpp"
 #include "JHybridVideoPlayerFactorySpec.hpp"
@@ -74,12 +75,21 @@ struct JHybridVideoViewViewManagerFactorySpecImpl: public jni::JavaClass<JHybrid
     return javaPart->getJHybridVideoViewViewManagerFactorySpec();
   }
 };
+struct JHybridVideoCacheManagerSpecImpl: public jni::JavaClass<JHybridVideoCacheManagerSpecImpl, JHybridVideoCacheManagerSpec::JavaPart> {
+  static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/video/HybridVideoCacheManager;";
+  static std::shared_ptr<JHybridVideoCacheManagerSpec> create() {
+    static const auto constructorFn = javaClassStatic()->getConstructor<JHybridVideoCacheManagerSpecImpl::javaobject()>();
+    jni::local_ref<JHybridVideoCacheManagerSpec::JavaPart> javaPart = javaClassStatic()->newObject(constructorFn);
+    return javaPart->getJHybridVideoCacheManagerSpec();
+  }
+};
 
 void registerAllNatives() {
   using namespace margelo::nitro;
   using namespace margelo::nitro::video;
 
   // Register native JNI methods
+  margelo::nitro::video::JHybridVideoCacheManagerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JFunc_void_VideoThumbnail_double_cxx::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerFactorySpec::CxxPart::registerNatives();
@@ -123,6 +133,12 @@ void registerAllNatives() {
     "VideoViewViewManagerFactory",
     []() -> std::shared_ptr<HybridObject> {
       return JHybridVideoViewViewManagerFactorySpecImpl::create();
+    }
+  );
+  HybridObjectRegistry::registerHybridObjectConstructor(
+    "VideoCacheManager",
+    []() -> std::shared_ptr<HybridObject> {
+      return JHybridVideoCacheManagerSpecImpl::create();
     }
   );
 }

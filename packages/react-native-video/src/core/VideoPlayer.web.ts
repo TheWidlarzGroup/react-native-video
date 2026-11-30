@@ -24,6 +24,12 @@ import { VideoPlayerEvents } from './events/VideoPlayerEvents';
 import { MediaSessionHandler } from './web/MediaSession';
 import { WebEventEmitter } from './web/WebEventEmitter';
 import { WebMediaProxy } from './web/WebMediaProxy';
+import {
+  acceptFinite,
+  acceptSeekTime,
+  clampSeekTime,
+  clampVolume,
+} from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
 
 function setExternalSubtitles(
@@ -99,6 +105,8 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   private mediaSession: MediaSessionHandler | null = null;
   private _source: NativeVideoConfig | undefined;
   private _showNotificationControls = false;
+  // A released player stays silent: nothing loads, plays or takes the Media Session again.
+  private _released = false;
 
   /**
    * Creates a detached <video> element that works immediately.
@@ -127,6 +135,7 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
   /** @internal */
   __setStore(store: VideoStore | null) {
+    if (this._released) return;
     this._media.setStore(store);
     if (store) {
       this.mediaSession = new MediaSessionHandler(store);
@@ -144,10 +153,15 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
   /** @internal */
   __destroy() {
+    if (this._released) return;
+    this._released = true;
     this.mediaSession?.disable();
+    this.mediaSession = null;
+    // The listeners go first: the app hears nothing of the stop, as on iOS and Android.
     (this.eventEmitter as unknown as WebEventEmitter).destroy();
     this.clearAllEvents();
     this._media.setStore(null);
+    this._media.unload();
   }
 
   /** @internal */
@@ -222,11 +236,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   // --- Playback state (write through store or video element) ---
 
   set volume(v: number) {
-    this._media.setVolume(Math.max(0, Math.min(1, v)));
+    if (!acceptFinite('volume', v)) return;
+    this._media.setVolume(clampVolume(v));
   }
 
   set currentTime(v: number) {
-    this._media.seek(v);
+    this.seekTo(v);
   }
 
   // video.js store has toggleMuted() but no direct setter
@@ -238,6 +253,7 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
 
   set rate(v: number) {
+    if (!acceptFinite('rate', v)) return;
     this._media.setPlaybackRate(v);
   }
 
@@ -308,6 +324,7 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   async initialize(): Promise<void> {}
 
   async preload(): Promise<void> {
+    if (this._released) return;
     this._media.video.preload = 'auto';
     this._media.video.load();
   }
@@ -316,6 +333,7 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     this.__destroy();
   }
   play(): void {
+    if (this._released) return;
     this._media.play()?.catch(() => {});
   }
   pause(): void {
@@ -323,10 +341,13 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
 
   seekTo(time: number): void {
-    this._media.seek(time);
+    if (!acceptSeekTime('seekTo', time)) return;
+    const target = clampSeekTime(time, this._media.duration);
+    if (target !== null) this._media.seek(target);
   }
 
   seekBy(time: number): void {
+    if (!acceptSeekTime('seekBy', time)) return;
     this.seekTo(this._media.currentTime + time);
   }
 
@@ -339,6 +360,7 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
       | NoAutocomplete<VideoPlayerSourceBase>
       | null
   ): Promise<void> {
+    if (this._released) return;
     const video = this._media.video;
 
     if (!source) {

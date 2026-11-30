@@ -157,6 +157,15 @@ cat > media/hls-subtitles-forced/index.m3u8 <<'EOF'
 ../hls/index.m3u8
 EOF
 
+# The same HLS VOD behind a master playlist whose variant has no RESOLUTION, which is optional.
+mkdir -p media/hls-no-resolution
+cat > media/hls-no-resolution/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
+../hls/index.m3u8
+EOF
+
 # The same HLS VOD behind a uri without an extension (source `type`, #5275). The server sends
 # it as a playlist because of its first bytes, as a CDN would; the player cannot tell from
 # the uri.

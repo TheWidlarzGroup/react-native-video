@@ -47,6 +47,11 @@ sealed class PlayerError(code: String, message: String) : VideoError(code, messa
     "Invalid source passed to player"
   )
 
+  class InvalidBufferConfig(reason: String) : PlayerError(
+    "player/invalid-buffer-config",
+    "Invalid bufferConfig: $reason"
+  )
+
   object Cancelled : PlayerError(
     "player/cancelled",
     "Operation was cancelled"

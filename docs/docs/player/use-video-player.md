@@ -62,8 +62,8 @@ player.muted = true;
 |--------|-------------|
 | `play()` | Starts or resumes video playback. |
 | `pause()` | Pauses video playback. |
-| `seekBy(time: number)` | Seeks the video forward or backward by the specified number of seconds. |
-| `seekTo(time: number)` | Seeks the video to a specific time in seconds. |
+| `seekBy(time: number)` | Seeks the video forward or backward by the specified number of seconds. The result is clamped to the video; `NaN` is ignored. |
+| `seekTo(time: number)` | Seeks the video to a specific time in seconds. Times out of range, including `±Infinity`, are clamped to the start or the end; `NaN` is ignored. |
 | `replaceSourceAsync(source: VideoSource \| VideoConfig \| null)` | Replaces the current video source with a new one. Pass `null` to release the current source without replacing it. |
 | `initialize()` | Manually initialize the underlying native player item when `initializeOnCreation` was set to `false`. No-op if already initialized. |
 | `preload()` | Ensures the media source is set and prepared (buffering started) without starting playback. If not yet initialized it will initialize first. |
@@ -81,11 +81,11 @@ player.muted = true;
 | `source` | Read-only | `VideoPlayerSource` | Gets the current `VideoPlayerSource` object. |
 | `status` | Read-only | `VideoPlayerStatus` | Gets the current status: `idle` (no source loaded), `loading`, `readyToPlay` or `error`. It stays `readyToPlay` after the video has played to the end, and `error` until a source is loaded again. On web `onStatusChange` reports `idle` when the video ends. Whether the video is playing is in `isPlaying` and the `onPlaybackStateChange` event. |
 | `duration` | Read-only | `number` | Gets the total duration of the video in seconds. Returns `NaN` until metadata is loaded. |
-| `volume` | Read/Write | `number` | Gets or sets the player volume (0.0 to 1.0). |
-| `currentTime` | Read/Write | `number` | Gets or sets the current playback time in seconds. |
+| `volume` | Read/Write | `number` | Gets or sets the player volume (0.0 to 1.0). Values outside are clamped; `NaN` and `±Infinity` are ignored. |
+| `currentTime` | Read/Write | `number` | Gets or sets the current playback time in seconds. Setting it works like `seekTo()`. |
 | `muted` | Read/Write | `boolean` | Gets or sets whether the video is muted. |
 | `loop` | Read/Write | `boolean` | Gets or sets whether the video should loop. |
-| `rate` | Read/Write | `number` | Gets or sets the playback rate (e.g., 1.0 for normal speed, 0.5 for half speed, 2.0 for double speed). |
+| `rate` | Read/Write | `number` | Gets or sets the playback rate (e.g., 1.0 for normal speed, 0.5 for half speed, 2.0 for double speed). `NaN` and `±Infinity` are ignored. |
 | `mixAudioMode` | Read/Write | `MixAudioMode` | Controls how this player's audio mixes with other audio sources (see [MixAudioMode](../api-reference/type-aliases/MixAudioMode.md)). |
 | `ignoreSilentSwitchMode` | Read/Write | `IgnoreSilentSwitchMode` | iOS-only. Determines how audio should behave when the hardware mute (silent) switch is on. |
 | `playInBackground` | Read/Write | `boolean` | Whether playback should continue when the app goes to the background. |
@@ -106,7 +106,12 @@ Errors are delivered through the `onError` event: subscribe with `player.addEven
 
 ### Caching
 
-Set `shouldCache` on the `VideoConfig` to keep the downloaded file on disk and play it from there next time.
+There are two levels. Most apps need only the first one.
+
+- **Simple:** set `shouldCache` on a source. The file is kept on disk and played from there next time.
+- **Advanced:** manage the cache from anywhere in your app with four functions: change the size limit, read the size, clear the cache, or remove one source.
+
+#### Caching a source
 
 ```ts
 const player = useVideoPlayer({
@@ -115,13 +120,62 @@ const player = useVideoPlayer({
 });
 ```
 
-| Platform | Behaviour |
-|----------|-----------|
-| Android | Progressive files loaded over the network are cached in the app's cache directory (`RNVCache`). The cache is shared by all players and evicts the least recently used files above 100 MB. A file larger than 100 MB is never kept: it is downloaded again on every play. HLS and DASH streams, DRM content and sources with `externalSubtitles` are played without the cache. A partly downloaded file is checked against the server (`Last-Modified` or `ETag`, and the length) before it is finished, and downloaded anew when the file changed. |
-| iOS | The same rules and the same 100 MB limit, in `Library/Caches/RNVCache`. While a file is not complete, the player's requests go to the network and every byte that passes is kept, so a file is downloaded once. A file that was only partly played is finished the next time it plays. No extra pods or build flags. |
-| Web | Ignored, the browser's HTTP cache applies. |
+- **What is cached:** progressive files loaded over the network, for example `.mp4`. HLS and DASH streams, DRM content and sources with `externalSubtitles` play without the cache.
+- **Where:** one cache shared by all players, in the app's caches directory: `cacheDir/RNVCache` on Android, `Library/Caches/RNVCache` on iOS. The system may delete it when the device runs low on storage.
+- **Size:** the least recently used files are evicted above the limit, 100 MB unless you [set another one](#managing-the-cache). A file larger than the limit is never kept: it is downloaded again on every play.
+- **Which file:** a file is identified by the source `uri` together with its `headers`. Two sources with the same `uri` and different headers are two files, so a file downloaded with one `Authorization` header is never played for another one. A refreshed token therefore starts a new file; the old one is evicted later, or you remove it with `removeFromVideoCacheAsync`.
+- **Partly played files:** the bytes the player has loaded are kept, and the rest of the file is downloaded the next time it plays. Before that, the cached part is checked against the server (`Last-Modified` or `ETag`; on Android also the length), and the file is downloaded anew when it changed.
+- **Web:** `shouldCache` is ignored; the browser's HTTP cache applies.
 
-On Android and iOS a cached file is identified by the source `uri` together with its `headers`. Two sources with the same `uri` and different headers are cached as two files, so a file downloaded with one `Authorization` header is never played for another one. This also means that a refreshed token starts a new file; the old one is evicted when the cache is over its limit.
+No extra pods, Gradle settings or build flags are needed.
+
+#### Managing the cache
+
+```ts
+import {
+  clearVideoCacheAsync,
+  getVideoCacheSizeAsync,
+  removeFromVideoCacheAsync,
+  setVideoCacheSizeAsync,
+} from 'react-native-video';
+
+// In your entry file (index.js), before the first player: the limit is not stored.
+// No need to await it: the limit applies at the call, and it rejects only for a bad value.
+setVideoCacheSizeAsync(200 * 1024 * 1024).catch(console.warn); // 200 MB
+
+// Anywhere else, for example in an async function:
+const bytes = await getVideoCacheSizeAsync();
+
+// A "Clear cache" button in the settings.
+await clearVideoCacheAsync();
+
+// The user deleted this video, or its token expired.
+await removeFromVideoCacheAsync({
+  uri: 'https://example.com/video.mp4',
+  headers: { Authorization: `Bearer ${token}` },
+});
+```
+
+| Function | What it does |
+|----------|--------------|
+| `setVideoCacheSizeAsync(bytes)` | Sets the size limit in bytes and evicts the least recently used files above it right away. `0` keeps nothing. Rejects with a `RangeError` for a negative, `NaN` or infinite value, on every platform. |
+| `getVideoCacheSizeAsync()` | Resolves the bytes the cache takes on disk, including files that were only partly played. |
+| `clearVideoCacheAsync()` | Removes every file that is not in use. |
+| `removeFromVideoCacheAsync(source)` | Removes the file of one source. Pass the source as you gave it to the player; a string is a `uri` without headers. Resolves `true` when a file was removed, `false` when nothing was cached for the source or its file is in use. |
+
+**The limit is not stored.** Until you call `setVideoCacheSizeAsync` the limit is 100 MB, so call it at every app start, before the first player with `shouldCache` is created: the cache is trimmed to the limit of the moment it is first used, so a larger limit set later finds the older files already gone.
+
+**Players can exist.** None of the functions fails because players exist. `clearVideoCacheAsync` and `removeFromVideoCacheAsync` keep files in use, which are evicted later like any other file; what a lower limit does to them differs per platform (see the table below). To empty the cache completely, release the players first (unmount them, or call `replaceSourceAsync(null)`). The functions do their disk work off the JS thread.
+
+The platforms differ in what "in use" means and in how a download is counted:
+
+| | iOS | Android |
+|---|---|---|
+| A file is in use | For as long as a player holds the source (until it is released or its source is replaced), playing or not. | Only while the file is being read or downloaded. A paused player that has buffered the whole file is not reading it, so `clearVideoCacheAsync` removes its file; playback goes on from the buffer, and a seek outside the buffer downloads the file again. |
+| A lower limit and files in use | Files in use stay and are evicted once they are free. | Files in use are evicted too. Playback goes on and loads what it has not read yet from the network. |
+| A file that is downloading | Counts in the size as the bytes arrive. It is not evicted until it is free, so the cache can be over the limit while it downloads. | Is written in parts of up to 5 MiB, and a part counts in the size and against the limit only once it is written. During a download the size can read lower than what is on disk (a 6.7 MB file can read 0 for its first seconds), and the cache can be over the limit by up to 5 MiB per download. |
+
+On web there is no cache to manage: `getVideoCacheSizeAsync` resolves `0`, `removeFromVideoCacheAsync` resolves `false`, and `clearVideoCacheAsync` and a valid `setVideoCacheSizeAsync` do nothing.
 
 ### Buffer Config
 
@@ -145,7 +199,7 @@ const player = useVideoPlayer({
 ```
 
 #### Android
-Properties below are Android‑only
+Properties below are Android‑only. A duration you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. `NaN` and negative durations count as left out. Set durations that contradict each other throw [`player/invalid-buffer-config`](./errors.md).
 
 | Property | Type | Description |
 |----------|------|-------------|

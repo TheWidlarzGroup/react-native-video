@@ -1065,9 +1065,70 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
+  test('the asset information is marked only with a file size where it was read', () => {
+    const info = {
+      type: 'assetInformation',
+      width: 640,
+      height: 360,
+      duration: 8.01,
+      fileSize: BigInt(211765),
+    } as const;
+    feed({ ...info, duration: NaN }, { ...info, fileSize: BigInt(-1) });
+    expect(markers()).toEqual([]);
+    feed(info);
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+  });
+
+  test('a load that ends in the background is marked', () => {
+    feed({ type: 'loadInBackground' });
+    expect(markers()).toEqual(['evt-load-in-background']);
+  });
+
+  test('the buffer configs are marked only when none failed', () => {
+    feed({ type: 'bufferConfigs', failures: ['{} threw'] });
+    expect(markers()).toEqual([]);
+    feed({ type: 'bufferConfigs', failures: [] });
+    expect(markers()).toEqual(['evt-buffer-configs-ok']);
+  });
+
+  test('a position reported in the background is marked', () => {
+    feed({ type: 'progressInBackground', currentTime: 1.25 });
+    expect(markers()).toEqual(['evt-progress-in-background']);
+    expect(lines()[0]).toBe('position 1.3 in the background');
+  });
+
+  test("the asset information is marked only for the fixture clip's", () => {
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: NaN });
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: -1 });
+    feed({ type: 'assetInformation', width: 320, height: 180, duration: 8 });
+    expect(markers()).toEqual([]);
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: 8.01 });
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: 8 });
+    expect(markers()).toContain('evt-asset-information-no-size');
+  });
+
   test('a view mounted after the failure is marked', () => {
     feed({ type: 'lateViewMounted' });
     expect(markers()).toEqual(['evt-late-view-mounted']);
+  });
+});
+
+describe('players that change views', () => {
+  test('the move and the first frame of each player after it are marked apart', () => {
+    feed({ type: 'viewsMoved' });
+    expect(markers()).toEqual(['evt-views-moved']);
+    feed({ type: 'frameAfterMove', player: 'first' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-views-moved',
+    ]);
+    feed({ type: 'frameAfterMove', player: 'second' });
+    expect(markers()).toEqual([
+      'evt-frame-after-move-first',
+      'evt-frame-after-move-second',
+      'evt-views-moved',
+    ]);
   });
 });
 
@@ -1174,99 +1235,76 @@ describe('request count', () => {
   });
 });
 
-describe('thumbnails', () => {
-  const thumb = (requestedTime: number, actualTime = requestedTime) => ({
-    uri: `file:///cache/rnv-thumbnails/${requestedTime}.jpg`,
-    width: 160,
-    height: 90,
-    requestedTime,
-    actualTime,
-  });
-
-  test('one file per time within the size limit marks ok, the time past the end the last frame', () => {
-    feed({
-      type: 'thumbnails',
-      results: [thumb(1), thumb(4), thumb(20, 7.97)],
-    });
+describe('cache management (mp4-cache-manage)', () => {
+  test('each step marks only when the cache reported what the step promises', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 1000 },
+      { type: 'cache', step: 'removed', removed: true, size: 0 },
+      { type: 'cache', step: 'cleared', size: 0 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 2000,
+        bytes: 1500,
+        size: 1000,
+        olderLeft: false,
+      }
+    );
     expect(markers()).toEqual([
-      'evt-thumbnail-last-frame',
-      'evt-thumbnails-ok',
+      'evt-cache-cleared',
+      'evt-cache-filled',
+      'evt-cache-newest-kept',
+      'evt-cache-removed',
+      'evt-cache-within-limit',
     ]);
   });
 
-  test('a thumbnail over the limit, a missing one or a wrong aspect is not ok', () => {
-    feed({
-      type: 'thumbnails',
-      results: [
-        thumb(1),
-        { ...thumb(4), width: 320, height: 180 },
-        thumb(20, 7.9),
-      ],
-    });
-    expect(markers()).not.toContain('evt-thumbnails-ok');
-    eventLog.reset();
-    feed({ type: 'thumbnails', results: [thumb(1), thumb(4)] });
-    expect(markers()).not.toContain('evt-thumbnails-ok');
-    eventLog.reset();
-    feed({
-      type: 'thumbnails',
-      results: [thumb(1), { ...thumb(4), height: 160 }, thumb(20, 7.9)],
-    });
-    expect(markers()).not.toContain('evt-thumbnails-ok');
-  });
-
-  test('a past-end time answered with an early frame is not the last frame', () => {
-    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 0)] });
-    expect(markers()).not.toContain('evt-thumbnail-last-frame');
-  });
-
-  test('images loaded is marked once every returned image has loaded', () => {
-    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 7.9)] });
+  test('an empty cache, a failed remove, files left after clear or above the limit do not mark', () => {
     feed(
-      { type: 'thumbnailImageLoaded', index: 0 },
-      { type: 'thumbnailImageLoaded', index: 1 }
+      { type: 'cache', step: 'filled', size: 0 },
+      { type: 'cache', step: 'removed', removed: false, size: 0 },
+      { type: 'cache', step: 'removed', removed: true, size: 10 },
+      { type: 'cache', step: 'cleared', size: 10 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 1000,
+        bytes: 500,
+        size: 600,
+        olderLeft: false,
+      }
     );
-    expect(markers()).not.toContain('evt-thumbnail-images-loaded');
-    feed({ type: 'thumbnailImageLoaded', index: 2 });
-    expect(markers()).toContain('evt-thumbnail-images-loaded');
+    expect(markers()).toEqual([]);
   });
 
-  test('a rejection marks failed', () => {
+  test('a limit that was never below the size proves nothing', () => {
     feed({
-      type: 'thumbnailsFailed',
-      code: 'player/thumbnail-failed',
-      message: 'x',
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 0,
+      bytes: 0,
+      size: 0,
+      olderLeft: false,
     });
-    expect(markers()).toEqual(['evt-thumbnails-failed']);
-  });
-});
-
-describe('thumbnails on a cropped source', () => {
-  const t = (requestedTime: number, actualTime: number) => ({
-    uri: `file:///c/${requestedTime}.jpg`,
-    width: 160,
-    height: 90,
-    requestedTime,
-    actualTime,
+    expect(markers()).not.toContain('evt-cache-within-limit');
   });
 
-  test('times from cropStart and the last frame of the cropped part mark crop-ok', () => {
-    feed({
-      type: 'thumbnails',
-      cropped: true,
-      results: [t(0, 0), t(1, 1), t(10, 2.966)],
-    });
-    expect(markers()).toEqual(['evt-thumbnails-crop-ok']);
+  test('within the limit is not the newest kept when the older file is left or nothing is', () => {
+    const limited = {
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 2000,
+      bytes: 1500,
+    } as const;
+    feed({ ...limited, size: 1000, olderLeft: true });
+    feed({ ...limited, size: 0, olderLeft: false });
+    expect(markers()).toEqual(['evt-cache-within-limit']);
   });
 
-  test('times from the start of the file (the bug) do not', () => {
-    // Frames from 0, 1 and the end of the 8 s file, reported as file times.
-    feed({
-      type: 'thumbnails',
-      cropped: true,
-      results: [t(0, 0), t(1, 1), t(10, 7.966)],
-    });
-    expect(markers()).not.toContain('evt-thumbnails-crop-ok');
+  test('a failed call has its own marker and line', () => {
+    feed({ type: 'cacheFailed', message: 'TypeError: not a function' });
+    expect(markers()).toEqual(['evt-cache-call-failed']);
+    expect(lines()).toEqual(['cache call failed: TypeError: not a function']);
   });
 });
 
@@ -2354,6 +2392,128 @@ describe('properties set before initialize()', () => {
     expect(markers()).not.toContain('evt-restarted-after-end');
     feed(...wrap);
     expect(markers()).toContain('evt-restarted-after-end');
+  });
+});
+
+describe('non-finite writes', () => {
+  test('playing on at rate 1 and volume 1 is ignored', () => {
+    feed({
+      type: 'nonFiniteCheck',
+      before: 2.1,
+      after: 3.1,
+      rate: 1,
+      volume: 1,
+    });
+    expect(markers()).toEqual(['evt-non-finite-ignored']);
+  });
+
+  test('a jump back, a stop or a changed rate or volume is applied', () => {
+    for (const bad of [
+      { before: 2.1, after: 0.9, rate: 1, volume: 1 },
+      { before: 2.1, after: 2.1, rate: 1, volume: 1 },
+      { before: 2.1, after: 3.1, rate: NaN, volume: 1 },
+      { before: 2.1, after: 3.1, rate: 1, volume: 0 },
+    ]) {
+      eventLog.reset();
+      feed({ type: 'nonFiniteCheck', ...bad });
+      expect(markers()).toEqual(['evt-non-finite-applied']);
+    }
+  });
+});
+
+describe('thumbnails', () => {
+  const thumb = (requestedTime: number, actualTime = requestedTime) => ({
+    uri: `file:///cache/rnv-thumbnails/${requestedTime}.jpg`,
+    width: 160,
+    height: 90,
+    requestedTime,
+    actualTime,
+  });
+
+  test('one file per time within the size limit marks ok, the time past the end the last frame', () => {
+    feed({
+      type: 'thumbnails',
+      results: [thumb(1), thumb(4), thumb(20, 7.97)],
+    });
+    expect(markers()).toEqual([
+      'evt-thumbnail-last-frame',
+      'evt-thumbnails-ok',
+    ]);
+  });
+
+  test('a thumbnail over the limit, a missing one or a wrong aspect is not ok', () => {
+    feed({
+      type: 'thumbnails',
+      results: [
+        thumb(1),
+        { ...thumb(4), width: 320, height: 180 },
+        thumb(20, 7.9),
+      ],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+    eventLog.reset();
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4)] });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+    eventLog.reset();
+    feed({
+      type: 'thumbnails',
+      results: [thumb(1), { ...thumb(4), height: 160 }, thumb(20, 7.9)],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+  });
+
+  test('a past-end time answered with an early frame is not the last frame', () => {
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 0)] });
+    expect(markers()).not.toContain('evt-thumbnail-last-frame');
+  });
+
+  test('images loaded is marked once every returned image has loaded', () => {
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 7.9)] });
+    feed(
+      { type: 'thumbnailImageLoaded', index: 0 },
+      { type: 'thumbnailImageLoaded', index: 1 }
+    );
+    expect(markers()).not.toContain('evt-thumbnail-images-loaded');
+    feed({ type: 'thumbnailImageLoaded', index: 2 });
+    expect(markers()).toContain('evt-thumbnail-images-loaded');
+  });
+
+  test('a rejection marks failed', () => {
+    feed({
+      type: 'thumbnailsFailed',
+      code: 'player/thumbnail-failed',
+      message: 'x',
+    });
+    expect(markers()).toEqual(['evt-thumbnails-failed']);
+  });
+});
+
+describe('thumbnails on a cropped source', () => {
+  const t = (requestedTime: number, actualTime: number) => ({
+    uri: `file:///c/${requestedTime}.jpg`,
+    width: 160,
+    height: 90,
+    requestedTime,
+    actualTime,
+  });
+
+  test('times from cropStart and the last frame of the cropped part mark crop-ok', () => {
+    feed({
+      type: 'thumbnails',
+      cropped: true,
+      results: [t(0, 0), t(1, 1), t(10, 2.966)],
+    });
+    expect(markers()).toEqual(['evt-thumbnails-crop-ok']);
+  });
+
+  test('times from the start of the file (the bug) do not', () => {
+    // Frames from 0, 1 and the end of the 8 s file, reported as file times.
+    feed({
+      type: 'thumbnails',
+      cropped: true,
+      results: [t(0, 0), t(1, 1), t(10, 7.966)],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-crop-ok');
   });
 });
 
