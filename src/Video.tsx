@@ -1,6 +1,6 @@
 import React, {
   useState,
-  useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -449,29 +449,33 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
     // DRM of the source the player loads last: from the props, or from the
     // last setSource() call. onGetLicense calls its getLicense.
     const currentDrmRef = useRef<Drm | undefined>(selectedDrm);
-    // True after setSource() until the props source changes. Native compares
-    // sources by value, so a re-render with an equal source object (inline
-    // props) keeps the setSource() source playing, and its getLicense with it.
-    const drmFromSetSourceRef = useRef(false);
+    // Set by setSource() until the props source changes: the drm that call
+    // passed, or none to follow the drm prop. A re-render with an equal
+    // source object (inline props) does not load the source again, so the
+    // setSource() source keeps playing, and its getLicense with it.
+    const setSourceDrmRef = useRef<{drm?: Drm} | null>(null);
     // Functions are dropped, so a new getLicense closure alone is no change.
     const srcKey = useMemo(() => JSON.stringify(src ?? null), [src]);
     const lastSrcKeyRef = useRef(srcKey);
 
-    useEffect(() => {
+    // A layout effect, so it runs before a parent's layout effects: a
+    // setSource() called from one of them is not undone after it.
+    useLayoutEffect(() => {
       if (srcKey !== lastSrcKeyRef.current) {
         lastSrcKeyRef.current = srcKey;
-        drmFromSetSourceRef.current = false;
+        setSourceDrmRef.current = null;
       }
-      if (!drmFromSetSourceRef.current) {
-        currentDrmRef.current = selectedDrm;
-      }
-    }, [srcKey, selectedDrm]);
+      const fromSetSource = setSourceDrmRef.current;
+      currentDrmRef.current = fromSetSource
+        ? fromSetSource.drm || drm
+        : selectedDrm;
+    }, [srcKey, selectedDrm, drm]);
 
     const setSource = useCallback(
       (_source?: ReactVideoSource) => {
         const _sourceObject = typeof _source === 'object' ? _source : undefined;
+        setSourceDrmRef.current = {drm: _sourceObject?.drm};
         currentDrmRef.current = _sourceObject?.drm || drm;
-        drmFromSetSourceRef.current = true;
         return NativeVideoManager.setSourceCmd(
           getReactTag(nativeRef),
           sourceToUnternalSource(_source),
