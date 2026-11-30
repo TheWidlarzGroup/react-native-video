@@ -123,7 +123,7 @@ const player = useVideoPlayer({
 });
 ```
 
-`player.source.getAssetInformationAsync()` reads information about the video from the source without playing it: `width`, `height`, `duration` (seconds, `-1` if unknown), `bitrate` (kbps), `fileSize` (bytes, `-1` if unknown), `isHDR`, `isLive` and `orientation`.
+`player.source.getAssetInformationAsync()` reads information about the video from the source without playing it: `width`, `height`, `duration` (seconds, `-1` if unknown), `bitrate` (bits per second), `fileSize` (bytes, `-1` if unknown), `isHDR`, `isLive` and `orientation`. On iOS `bitrate` is that of the video track, or for HLS the `BANDWIDTH` of the first variant; on Android it is that of the whole file, and on web it is `NaN`.
 
 ### Audio
 
