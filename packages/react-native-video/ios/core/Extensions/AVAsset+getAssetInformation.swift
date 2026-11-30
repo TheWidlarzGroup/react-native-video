@@ -49,9 +49,10 @@ extension AVAsset {
       let manifestInfo = try HLSManifestParser.parseM3U8Manifest(manifestContent)
 
       if let videoStream = manifestInfo.streams.first {
-        width = Double(videoStream.width ?? Int(Double.nan))
-        height = Double(videoStream.height ?? Int(Double.nan))
-        bitrate = Double(videoStream.bandwidth ?? Int(Double.nan))
+        // A variant without RESOLUTION has no size (the attribute is optional)
+        width = videoStream.width.map { Double($0) } ?? .nan
+        height = videoStream.height.map { Double($0) } ?? .nan
+        bitrate = videoStream.bandwidth.map { Double($0) } ?? .nan
       }
 
       if width > 0 && height > 0 {
