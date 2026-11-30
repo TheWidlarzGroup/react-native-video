@@ -1065,7 +1065,7 @@ describe('loader', () => {
     expect(markers()).not.toContain('evt-loader-back-hidden');
   });
 
-  test("the asset information is marked only for the fixture clip's", () => {
+  test('the asset information is marked only with a file size where it was read', () => {
     const info = {
       type: 'assetInformation',
       width: 640,
@@ -1084,10 +1084,28 @@ describe('loader', () => {
     expect(markers()).toEqual(['evt-load-in-background']);
   });
 
+  test('the buffer configs are marked only when none failed', () => {
+    feed({ type: 'bufferConfigs', failures: ['{} threw'] });
+    expect(markers()).toEqual([]);
+    feed({ type: 'bufferConfigs', failures: [] });
+    expect(markers()).toEqual(['evt-buffer-configs-ok']);
+  });
+
   test('a position reported in the background is marked', () => {
     feed({ type: 'progressInBackground', currentTime: 1.25 });
     expect(markers()).toEqual(['evt-progress-in-background']);
     expect(lines()[0]).toBe('position 1.3 in the background');
+  });
+
+  test("the asset information is marked only for the fixture clip's", () => {
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: NaN });
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: -1 });
+    feed({ type: 'assetInformation', width: 320, height: 180, duration: 8 });
+    expect(markers()).toEqual([]);
+    feed({ type: 'assetInformation', width: 640, height: 360, duration: 8.01 });
+    expect(markers()).toEqual(['evt-asset-information-ok']);
+    feed({ type: 'assetInformation', width: NaN, height: NaN, duration: 8 });
+    expect(markers()).toContain('evt-asset-information-no-size');
   });
 
   test('a view mounted after the failure is marked', () => {
@@ -1214,6 +1232,79 @@ describe('request count', () => {
   test('the default retry count does not', () => {
     feed({ type: 'requestCount', count: 4 });
     expect(markers()).not.toContain('evt-retried-once');
+  });
+});
+
+describe('cache management (mp4-cache-manage)', () => {
+  test('each step marks only when the cache reported what the step promises', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 1000 },
+      { type: 'cache', step: 'removed', removed: true, size: 0 },
+      { type: 'cache', step: 'cleared', size: 0 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 2000,
+        bytes: 1500,
+        size: 1000,
+        olderLeft: false,
+      }
+    );
+    expect(markers()).toEqual([
+      'evt-cache-cleared',
+      'evt-cache-filled',
+      'evt-cache-newest-kept',
+      'evt-cache-removed',
+      'evt-cache-within-limit',
+    ]);
+  });
+
+  test('an empty cache, a failed remove, files left after clear or above the limit do not mark', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 0 },
+      { type: 'cache', step: 'removed', removed: false, size: 0 },
+      { type: 'cache', step: 'removed', removed: true, size: 10 },
+      { type: 'cache', step: 'cleared', size: 10 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 1000,
+        bytes: 500,
+        size: 600,
+        olderLeft: false,
+      }
+    );
+    expect(markers()).toEqual([]);
+  });
+
+  test('a limit that was never below the size proves nothing', () => {
+    feed({
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 0,
+      bytes: 0,
+      size: 0,
+      olderLeft: false,
+    });
+    expect(markers()).not.toContain('evt-cache-within-limit');
+  });
+
+  test('within the limit is not the newest kept when the older file is left or nothing is', () => {
+    const limited = {
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 2000,
+      bytes: 1500,
+    } as const;
+    feed({ ...limited, size: 1000, olderLeft: true });
+    feed({ ...limited, size: 0, olderLeft: false });
+    expect(markers()).toEqual(['evt-cache-within-limit']);
+  });
+
+  test('a failed call has its own marker and line', () => {
+    feed({ type: 'cacheFailed', message: 'TypeError: not a function' });
+    expect(markers()).toEqual(['evt-cache-call-failed']);
+    expect(lines()).toEqual(['cache call failed: TypeError: not a function']);
   });
 });
 
@@ -2301,5 +2392,31 @@ describe('properties set before initialize()', () => {
     expect(markers()).not.toContain('evt-restarted-after-end');
     feed(...wrap);
     expect(markers()).toContain('evt-restarted-after-end');
+  });
+});
+
+describe('non-finite writes', () => {
+  test('playing on at rate 1 and volume 1 is ignored', () => {
+    feed({
+      type: 'nonFiniteCheck',
+      before: 2.1,
+      after: 3.1,
+      rate: 1,
+      volume: 1,
+    });
+    expect(markers()).toEqual(['evt-non-finite-ignored']);
+  });
+
+  test('a jump back, a stop or a changed rate or volume is applied', () => {
+    for (const bad of [
+      { before: 2.1, after: 0.9, rate: 1, volume: 1 },
+      { before: 2.1, after: 2.1, rate: 1, volume: 1 },
+      { before: 2.1, after: 3.1, rate: NaN, volume: 1 },
+      { before: 2.1, after: 3.1, rate: 1, volume: 0 },
+    ]) {
+      eventLog.reset();
+      feed({ type: 'nonFiniteCheck', ...bad });
+      expect(markers()).toEqual(['evt-non-finite-applied']);
+    }
   });
 });

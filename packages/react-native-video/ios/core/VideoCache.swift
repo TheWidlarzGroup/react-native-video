@@ -14,13 +14,13 @@ import UniformTypeIdentifiers
 /// loader that answers the player's byte-range requests from the network, keeps every byte
 /// it passes on, and turns the result into a cached file once the whole file has arrived.
 /// The cache lives in the app's caches directory and evicts the least recently used files
-/// above `sizeLimit`.
+/// above `maxSize` (100 MB unless the app sets another limit with `setVideoCacheSizeAsync`).
 final class VideoCache {
   static let shared = VideoCache()
 
   // "rnv-cache-http" / "rnv-cache-https": the uri's own scheme stays readable.
   static let schemePrefix = "rnv-cache-"
-  static let sizeLimit: Int64 = 100 * 1024 * 1024
+  static let defaultMaxSize: Int64 = 100 * 1024 * 1024
 
   private let directory: URL
   private let lock = NSRecursiveLock()
@@ -29,6 +29,10 @@ final class VideoCache {
   private var loaders: [String: WeakLoader] = [:]
   // Files a loader is writing or reading right now; trimming leaves them alone.
   private var keysInUse: [String: Int] = [:]
+  // Not persisted: every launch starts with the default. Its own lock, held only for the read
+  // or the write: the limit is set on the JS thread, which must not wait for the disk.
+  private let maxSizeLock = NSLock()
+  private var storedMaxSize: Int64 = VideoCache.defaultMaxSize
   private let trimQueue = DispatchQueue(label: "com.twg.video.cache.trim", qos: .utility)
   private static var loaderKey: UInt8 = 0
   private static var useKey: UInt8 = 0
@@ -142,7 +146,7 @@ final class VideoCache {
 
   /// The headers are part of the key: a file fetched with one Authorization header must not
   /// be played for a source with another one. A refreshed token therefore starts a new file.
-  private static func key(for url: URL, headers: [String: String]) -> String {
+  static func key(for url: URL, headers: [String: String]) -> String {
     let headerLines = headers.map { "\($0.key.lowercased()):\($0.value)" }.sorted()
     let text = ([url.absoluteString] + headerLines).joined(separator: "\n")
     return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -164,41 +168,104 @@ final class VideoCache {
     lock.unlock()
   }
 
+  /// The size limit in bytes. A change takes effect with the next trim.
+  var maxSize: Int64 {
+    get {
+      maxSizeLock.lock()
+      defer { maxSizeLock.unlock() }
+      return storedMaxSize
+    }
+    set {
+      maxSizeLock.lock()
+      storedMaxSize = max(0, newValue)
+      maxSizeLock.unlock()
+    }
+  }
+
   fileprivate func trimSoon() {
     trimQueue.async { [weak self] in self?.trim() }
   }
 
-  /// Deletes the least recently used files until the cache fits in `sizeLimit`. Holds the lock,
-  /// so that no asset is created for a file while it is being deleted.
-  private func trim() {
+  /// Deletes the least recently used files until the cache fits in `maxSize`. Files in use are
+  /// trimmed once they are free.
+  func trim() {
     lock.lock()
     defer { lock.unlock() }
-    let inUse = Set(keysInUse.keys)
+    evict(above: maxSize)
+  }
 
-    let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+  /// Every cached file grouped by its key. A partial file, its index and the "last used" marker
+  /// belong to their file: they are counted and deleted as one.
+  private func entries() -> [String: (urls: [URL], size: Int64, date: Date)] {
+    // The space a file takes, not its length: the player reads the end of many MP4 files first,
+    // so a partial file of a few megabytes can be as long as the whole video.
+    let keys: [URLResourceKey] = [
+      .totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey,
+    ]
     guard
       let files = try? FileManager.default.contentsOfDirectory(
         at: directory, includingPropertiesForKeys: keys)
-    else { return }
+    else { return [:] }
 
-    // A partial file and its index belong together: they are counted and deleted as one.
     var entries: [String: (urls: [URL], size: Int64, date: Date)] = [:]
     for file in files {
       guard let values = try? file.resourceValues(forKeys: Set(keys)) else { continue }
       let key = file.deletingPathExtension().lastPathComponent
       var entry = entries[key] ?? ([], 0, .distantPast)
       entry.urls.append(file)
-      entry.size += Int64(values.fileSize ?? 0)
+      entry.size += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
       entry.date = max(entry.date, values.contentModificationDate ?? .distantPast)
       entries[key] = entry
     }
+    return entries
+  }
+
+  /// Deletes the least recently used files until the cache holds at most `limit` bytes. Files
+  /// that a player is reading or writing stay. The caller holds the lock, so that no asset is
+  /// created for a file while it is being deleted.
+  private func evict(above limit: Int64) {
+    let inUse = Set(keysInUse.keys)
+    let entries = entries()
     var total = entries.values.reduce(0) { $0 + $1.size }
 
     for (key, entry) in entries.sorted(by: { $0.value.date < $1.value.date })
-    where total > Self.sizeLimit && !inUse.contains(key) {
+    where total > limit && !inUse.contains(key) {
       entry.urls.forEach { try? FileManager.default.removeItem(at: $0) }
       total -= entry.size
     }
+  }
+
+  // MARK: - Managing the cache from JS (`setVideoCacheSizeAsync` and the others)
+  // All of them block on the lock and on the disk: call them off the main thread.
+
+  /// Bytes on disk: complete files, partial files and their indexes.
+  func size() -> Int64 {
+    lock.lock()
+    defer { lock.unlock() }
+    return entries().values.reduce(0) { $0 + $1.size }
+  }
+
+  /// Deletes every file that no player is reading or writing right now.
+  func clear() {
+    lock.lock()
+    defer { lock.unlock() }
+    evict(above: 0)
+  }
+
+  /// Deletes the file of one source. Returns false when nothing was cached for it, or when a
+  /// player is reading or writing it (the file then stays).
+  func remove(url: URL, headers: [String: String]?) -> Bool {
+    let key = Self.key(for: url, headers: headers ?? [:])
+    lock.lock()
+    defer { lock.unlock() }
+    guard keysInUse[key] == nil, let entry = entries()[key] else { return false }
+    // A source that failed to load leaves an empty partial file and its index: no video.
+    let hadVideo = entry.urls.contains {
+      !["index", "used"].contains($0.pathExtension)
+        && ((try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0
+    }
+    entry.urls.forEach { try? FileManager.default.removeItem(at: $0) }
+    return hadVideo
   }
 }
 
@@ -817,6 +884,8 @@ private final class KeyUse {
 
   deinit {
     cache.release(key: key)
+    // The limit may have been lowered while the file was in use.
+    cache.trimSoon()
   }
 }
 

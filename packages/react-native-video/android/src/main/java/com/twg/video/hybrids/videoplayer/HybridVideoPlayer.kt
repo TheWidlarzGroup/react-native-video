@@ -35,7 +35,11 @@ import com.twg.video.core.LibraryError
 import com.twg.video.core.PlayerError
 import com.twg.video.core.VideoManager
 import com.twg.video.core.extensions.updateService
+import com.twg.video.core.player.BufferDurations
 import com.twg.video.core.player.BufferingStrategyLoadControl
+import com.twg.video.core.player.DroppedPlayerCleaner
+import com.twg.video.core.player.WeakAnalyticsListener
+import com.twg.video.core.player.WeakPlayerListener
 import com.twg.video.core.recivers.AudioBecomingNoisyReceiver
 import com.twg.video.core.services.playback.VideoPlaybackService
 import com.twg.video.core.services.playback.VideoPlaybackServiceConnection
@@ -51,13 +55,45 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
-internal fun Player.setPlaybackRate(rate: Double) {
-  if (rate <= 0.0) {
+// Values from JS, checked before they reach ExoPlayer. JS already ignores NaN and ±Infinity;
+// these also guard callers that bypass it. Each setter checks first, before anything else.
+
+/**
+ * The speed for a rate, or null to ignore it. PlaybackParameters throws (on the main thread)
+ * for a speed that is not a finite float above 0, so the check is on the float: a double too
+ * large for a float is ignored, and 0, a negative rate or one too small for a float (1e-50
+ * becomes 0f) give 0f, which pauses, as rate 0 always did.
+ */
+internal fun playbackSpeedFor(rate: Double): Float? {
+  val speed = rate.toFloat()
+  if (!speed.isFinite()) return null
+  return if (speed <= 0f) 0f else speed
+}
+
+/** The volume for a value, or null to ignore it: clamped to 0-1, as documented. */
+internal fun volumeFor(value: Double): Double? =
+  if (value.isFinite()) value.coerceIn(0.0, 1.0) else null
+
+/**
+ * The position in ms for a seek time, or null to ignore it. NaN is no position. With a known
+ * duration the time is clamped to it, as on iOS (±Infinity included); with none, +Infinity
+ * is ignored and any other time is kept from 0.
+ */
+internal fun seekPositionMsFor(seconds: Double, durationSeconds: Double): Long? {
+  if (seconds.isNaN()) return null
+  val end = if (durationSeconds.isFinite() && durationSeconds > 0) durationSeconds else Double.POSITIVE_INFINITY
+  val target = seconds.coerceIn(0.0, end)
+  if (!target.isFinite()) return null
+  return (target * 1000).toLong()
+}
+
+internal fun Player.setPlaybackSpeed(speed: Float) {
+  if (speed <= 0f) {
     pause()
     return
   }
 
-  playbackParameters = playbackParameters.withSpeed(rate.toFloat())
+  playbackParameters = playbackParameters.withSpeed(speed)
 }
 
 @UnstableApi
@@ -82,6 +118,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // Build Temporary player that will be replaced when source is loaded
     return@runOnMainThreadSync ExoPlayer.Builder(context).build()
   }
+
+  // Releases the native player if this object is dropped without release().
+  private val trackedPlayer = DroppedPlayerCleaner.track(this, player)
 
   var loadedWithSource = false
   private val releaseStarted = AtomicBoolean(false)
@@ -221,11 +260,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     const val DEFAULT_PROGRESS_UPDATE_INTERVAL_MS = 250L
     const val AUDIO_SWITCH_ACK_TIMEOUT_MS = 300L
     private const val TAG = "HybridVideoPlayer"
-    private const val DEFAULT_MIN_BUFFER_DURATION_MS = 5000
-    private const val DEFAULT_MAX_BUFFER_DURATION_MS = 10000
-    private const val DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS = 1000
-    private const val DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS = 2000
-    private const val DEFAULT_BACK_BUFFER_DURATION_MS = 0
   }
 
   override var status: VideoPlayerStatus = VideoPlayerStatus.IDLE
@@ -248,7 +282,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Player Properties
   override var currentTime: Double by mainThreadProperty(
     get = { player.currentPosition.toDouble() / 1000.0 },
-    set = { value -> runOnMainThread { player.seekTo((value * 1000).toLong()) } }
+    set = { value ->
+      val positionMs = seekPositionMsFor(value, duration) ?: return@mainThreadProperty
+      runOnMainThread { player.seekTo(positionMs) }
+    }
   )
 
   // volume defined by user
@@ -280,8 +317,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var volume: Double by mainThreadProperty(
     get = { player.volume.toDouble() },
     set = { value ->
-      userVolume = value
-      player.volume = value.toFloat()
+      val volume = volumeFor(value) ?: return@mainThreadProperty
+      userVolume = volume
+      player.volume = volume.toFloat()
       emitVolumeChangeIfChanged()
     }
   )
@@ -323,7 +361,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override var rate: Double by mainThreadProperty(
     get = { player.playbackParameters.speed.toDouble() },
     set = { value ->
-      player.setPlaybackRate(value)
+      val speed = playbackSpeedFor(value) ?: return@mainThreadProperty
+      player.setPlaybackSpeed(speed)
     }
   )
 
@@ -407,14 +446,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
 
     // Create a LoadControl with the allocator
-    val minBufferMs = bufferConfig?.minBufferMs?.toInt() ?: DEFAULT_MIN_BUFFER_DURATION_MS
-    val maxBufferMs = bufferConfig?.maxBufferMs?.toInt() ?: DEFAULT_MAX_BUFFER_DURATION_MS
-    val bufferForPlaybackMs = bufferConfig?.bufferForPlaybackMs?.toInt()
-      ?: DEFAULT_BUFFER_FOR_PLAYBACK_DURATION_MS
-    val bufferForPlaybackAfterRebufferMs = bufferConfig?.bufferForPlaybackAfterRebufferMs?.toInt()
-      ?: DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_DURATION_MS
-    val backBufferDurationMs = bufferConfig?.backBufferDurationMs?.toInt()
-      ?: DEFAULT_BACK_BUFFER_DURATION_MS
+    val (
+      minBufferMs,
+      maxBufferMs,
+      bufferForPlaybackMs,
+      bufferForPlaybackAfterRebufferMs,
+      backBufferDurationMs
+    ) = BufferDurations.from(bufferConfig)
     val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
 
     val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {
@@ -464,6 +502,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     player.repeatMode = previousPlayer.repeatMode
     player.volume = previousPlayer.volume
     player.playbackParameters = previousPlayer.playbackParameters
+    trackedPlayer.exoPlayer = player
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
     // doesn't report an error on this player.
@@ -471,8 +510,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     currentPlayerView?.get()?.let { view ->
       if (view.player === previousPlayer) view.player = player
     }
-    previousPlayer.removeListener(playerListener)
-    previousPlayer.removeAnalyticsListener(analyticsListener)
+    previousPlayer.removeListener(weakPlayerListener)
+    previousPlayer.removeAnalyticsListener(weakAnalyticsListener)
     previousPlayer.release()
     // A media session created before initialize() still holds the previous player
     VideoPlaybackService.updateService(videoPlaybackServiceConnection)
@@ -482,8 +521,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     applyVideoQualityConstraints()
     applyAudioOutput()
 
-    player.addListener(playerListener)
-    player.addAnalyticsListener(analyticsListener)
+    player.addListener(weakPlayerListener)
+    player.addAnalyticsListener(weakAnalyticsListener)
     // The volume was copied above, before the listener was added: send it if it was not reported yet.
     emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
@@ -676,8 +715,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
       eventEmitter.clearAllListeners()
 
-      player.removeListener(playerListener)
-      player.removeAnalyticsListener(analyticsListener)
+      player.removeListener(weakPlayerListener)
+      player.removeAnalyticsListener(weakAnalyticsListener)
       // Unbind the view before releasing. The released player stays in memory until JS
       // collects this hybrid object, and its image renderer would keep the last PlayerView
       // and with it the whole VideoView alive (about 40 views per player). A released player
@@ -688,6 +727,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         if (view.player === player) view.player = null
       }
       currentPlayerView = null
+      DroppedPlayerCleaner.untrack(trackedPlayer)
       player.release() // Release player
 
       // Clean Listeners
@@ -726,25 +766,34 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   private fun startProgressUpdates() {
     stopProgressUpdates() // Ensure no multiple runnables
-    progressRunnable = object : Runnable {
-      override fun run() {
-        if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
-          val currentTimeSeconds = player.currentPosition / 1000.0
-          val bufferedDurationSeconds = player.bufferedPosition / 1000.0
-          // bufferDuration is the time from current time that is buffered.
-          val playableDurationFromNow = max(0.0, bufferedDurationSeconds - currentTimeSeconds)
-
-          eventEmitter.onProgress(
-            onProgressData(
-              currentTime = currentTimeSeconds,
-              bufferDuration = playableDurationFromNow
-            )
-          )
-          progressHandler.postDelayed(this, progressUpdateIntervalMs)
-        }
-      }
-    }
+    progressRunnable = ProgressRunnable(this)
     progressHandler.post(progressRunnable ?: return)
+  }
+
+  /** The main looper keeps a posted runnable alive, so it must not keep a dropped player alive too. */
+  private class ProgressRunnable(player: HybridVideoPlayer) : Runnable {
+    private val player = WeakReference(player)
+
+    override fun run() {
+      player.get()?.reportProgress(this)
+    }
+  }
+
+  private fun reportProgress(runnable: Runnable) {
+    if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
+      val currentTimeSeconds = player.currentPosition / 1000.0
+      val bufferedDurationSeconds = player.bufferedPosition / 1000.0
+      // bufferDuration is the time from current time that is buffered.
+      val playableDurationFromNow = max(0.0, bufferedDurationSeconds - currentTimeSeconds)
+
+      eventEmitter.onProgress(
+        onProgressData(
+          currentTime = currentTimeSeconds,
+          bufferDuration = playableDurationFromNow
+        )
+      )
+      progressHandler.postDelayed(runnable, progressUpdateIntervalMs)
+    }
   }
 
   private fun stopProgressUpdates() {
@@ -752,7 +801,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     progressRunnable = null
   }
 
-  private val analyticsListener = object: AnalyticsListener {
+  internal val analyticsListener: AnalyticsListener = object: AnalyticsListener {
     override fun onBandwidthEstimate(
       eventTime: AnalyticsListener.EventTime,
       totalLoadTimeMs: Int,
@@ -782,7 +831,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
   }
 
-  private val playerListener = object : Player.Listener {
+  internal val playerListener: Player.Listener = object : Player.Listener {
     override fun onRenderedFirstFrame() {
       // Called for the first frame after the source, the surface or the renderer changes, so
       // also after a seek or when the view moves to fullscreen; only the first one counts.
@@ -1008,6 +1057,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       reportAudioTracksChanged()
     }
   }
+
+  // What ExoPlayer holds in place of the two listeners above, see WeakPlayerListener.
+  private val weakPlayerListener = WeakPlayerListener(this)
+  private val weakAnalyticsListener = WeakAnalyticsListener(this)
 
   // MARK: - Text Track Management
 

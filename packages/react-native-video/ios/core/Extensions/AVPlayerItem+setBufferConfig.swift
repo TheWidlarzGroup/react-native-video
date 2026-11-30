@@ -10,7 +10,8 @@ import AVFoundation
 
 extension AVPlayerItem {
   func setBufferConfig(config: BufferConfig) {
-    if let forwardBufferDurationMs = config.preferredForwardBufferDurationMs {
+    // AVPlayerItem throws on a negative duration and on NaN
+    if let forwardBufferDurationMs = config.preferredForwardBufferDurationMs, forwardBufferDurationMs >= 0 {
       preferredForwardBufferDuration = TimeInterval(forwardBufferDurationMs / 1000.0)
     }
     
