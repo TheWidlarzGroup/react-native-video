@@ -1084,6 +1084,13 @@ describe('loader', () => {
     expect(markers()).toEqual(['evt-load-in-background']);
   });
 
+  test('the buffer configs are marked only when none failed', () => {
+    feed({ type: 'bufferConfigs', failures: ['{} threw'] });
+    expect(markers()).toEqual([]);
+    feed({ type: 'bufferConfigs', failures: [] });
+    expect(markers()).toEqual(['evt-buffer-configs-ok']);
+  });
+
   test('a position reported in the background is marked', () => {
     feed({ type: 'progressInBackground', currentTime: 1.25 });
     expect(markers()).toEqual(['evt-progress-in-background']);

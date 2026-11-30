@@ -8,6 +8,7 @@ export const SCENARIO_NAMES = [
   'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
   'mp4-required', // the same clip as a require()d asset in a VideoConfig, from the app itself
   'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app
+  'mp4-buffer-config', // same clip, bufferConfig with minBufferMs only; more partial configs on other players
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)

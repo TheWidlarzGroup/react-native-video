@@ -115,6 +115,10 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-background-loading': fixture(
     `short.mp4?hold=60000&holdId=${BACKGROUND_HOLD_ID}`
   ),
+  'mp4-buffer-config': {
+    ...fixture('short.mp4'),
+    bufferConfig: { minBufferMs: 15000 },
+  },
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
