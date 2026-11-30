@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Platform } from 'react-native';
 import { NitroModules } from 'react-native-nitro-modules';
 import type { ListenerSubscription } from '../../spec/nitro/VideoPlayerEventEmitter.nitro';
 import type {
@@ -16,6 +17,7 @@ import { NativeVideoView } from './NativeVideoView';
 import type { VideoViewProps, VideoViewRef } from './VideoViewProps';
 
 let nitroIdCounter = 1;
+const isAppleTV = Platform.OS === 'ios' && Platform.isTV;
 const VideoViewViewManagerFactory =
   NitroModules.createHybridObject<VideoViewViewManagerFactory>(
     'VideoViewViewManagerFactory'
@@ -78,6 +80,27 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
     const nitroId = React.useMemo(() => nitroIdCounter++, []);
     const nitroViewManager = React.useRef<VideoViewViewManager | null>(null);
     const [managerGeneration, setManagerGeneration] = React.useState(0);
+    const fullscreenChangeCallback = React.useRef(onFullscreenChange);
+    const tvFullscreen = React.useRef(false);
+    const tvFullscreenListeners = React.useRef(
+      new Set<VideoViewEvents['onFullscreenChange']>()
+    );
+
+    React.useLayoutEffect(() => {
+      fullscreenChangeCallback.current = onFullscreenChange;
+    }, [onFullscreenChange]);
+
+    const notifyTVFullscreenChange = React.useCallback(
+      (fullscreen: boolean) => {
+        if (tvFullscreen.current === fullscreen) return;
+
+        tvFullscreen.current = fullscreen;
+        const listeners = [...tvFullscreenListeners.current];
+        fullscreenChangeCallback.current?.(fullscreen);
+        listeners.forEach((listener) => listener(fullscreen));
+      },
+      []
+    );
 
     const setupViewManager = React.useCallback(
       (id: number) => {
@@ -175,10 +198,22 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
                   return manager.addOnPictureInPictureChangeListener(
                     callback as VideoViewEvents['onPictureInPictureChange']
                   );
-                case 'onFullscreenChange':
-                  return manager.addOnFullscreenChangeListener(
-                    callback as VideoViewEvents['onFullscreenChange']
-                  );
+                case 'onFullscreenChange': {
+                  const listener =
+                    callback as VideoViewEvents['onFullscreenChange'];
+                  if (!isAppleTV) {
+                    return manager.addOnFullscreenChangeListener(listener);
+                  }
+
+                  const subscription = (fullscreen: boolean) =>
+                    listener(fullscreen);
+                  tvFullscreenListeners.current.add(subscription);
+                  return {
+                    remove: () => {
+                      tvFullscreenListeners.current.delete(subscription);
+                    },
+                  };
+                }
                 case 'willEnterFullscreen':
                   return manager.addWillEnterFullscreenListener(
                     callback as VideoViewEvents['willEnterFullscreen']
@@ -207,15 +242,36 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       []
     );
 
-    // Cleanup all listeners on unmount
     React.useEffect(() => {
+      const manager = nitroViewManager.current;
+      if (!isAppleTV || !manager) return;
+
+      let subscribed = true;
+      const subscription = manager.addOnFullscreenChangeListener(
+        (fullscreen) => {
+          if (subscribed) notifyTVFullscreenChange(fullscreen);
+        }
+      );
       return () => {
-        if (nitroViewManager.current) {
-          nitroViewManager.current.clearAllListeners();
-          setManagerGeneration(0);
+        subscribed = false;
+        subscription.remove();
+      };
+    }, [managerGeneration, notifyTVFullscreenChange]);
+
+    React.useEffect(() => {
+      const listeners = tvFullscreenListeners.current;
+      return () => {
+        try {
+          if (isAppleTV) {
+            // Native dismissal can finish after React has removed the view listeners.
+            notifyTVFullscreenChange(false);
+          }
+        } finally {
+          listeners.clear();
+          nitroViewManager.current?.clearAllListeners();
         }
       };
-    }, []);
+    }, [notifyTVFullscreenChange]);
 
     // Register prop-based event callbacks as listeners
     React.useEffect(() => {
@@ -232,7 +288,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
           )
         );
       }
-      if (onFullscreenChange) {
+      if (onFullscreenChange && !isAppleTV) {
         subscriptions.push(
           nitroViewManager.current.addOnFullscreenChangeListener(
             onFullscreenChange

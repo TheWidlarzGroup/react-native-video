@@ -519,12 +519,25 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   func play() throws {
+    #if os(tvOS)
+    runOnMainThreadSync {
+      player.play()
+    }
+    #else
     player.play()
+    #endif
   }
 
   func pause() throws {
+    #if os(tvOS)
+    runOnMainThreadSync {
+      wasPlayingInBackground = false
+      player.pause()
+    }
+    #else
     wasPlayingInBackground = false
     player.pause()
+    #endif
   }
 
   func seekBy(time: Double) throws {
