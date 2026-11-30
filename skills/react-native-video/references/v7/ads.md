@@ -6,7 +6,7 @@ v7 plays pre-roll, mid-roll and post-roll ads (VAST/VMAP tags) with Google's IMA
 
 Ads are **opt-in and off by default**. Without the flag every ad API exists but silently does nothing (no error, no events). First thing to check when "ads never show".
 
-- **Android** — `android/gradle.properties`: `RNVideo_useExoplayerIma=true` (example app uses `useExoplayerIma=true`), plus core library desugaring in the app module (`coreLibraryDesugaringEnabled true` and `coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"`). Merges the `AD_ID` permission (Play Data Safety declaration).
+- **Android** — `android/gradle.properties`: `RNVideo_useExoplayerIma=true` (the example app: `-PRNVideo_useExoplayerIma=true`, off by default), plus core library desugaring in the app module (`coreLibraryDesugaringEnabled true` and `coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"`). Merges the `AD_ID` permission (Play Data Safety declaration).
 - **iOS** — `ios/Podfile`, before `use_native_modules!`: `$RNVideoUseGoogleIMA = true`, then `pod install`.
 - **Expo** — config plugin option `enableAds: true` sets both flags and the Android desugaring (then prebuild).
 
