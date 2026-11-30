@@ -132,6 +132,14 @@ export const MARKER_IDS = [
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
   'evt-fullscreen-turned-portrait', // ...and later portrait while still in fullscreen (lock lost)
   'evt-portrait-after-exit', // portrait again once fullscreen closed (the app's own setting back)
+  // mp4-cache-manage (smoke-cache-manage.yaml), the cache functions called from JS, each once
+  // no player holds the cached file any more:
+  'evt-cache-filled', // getVideoCacheSizeAsync() > 0 after the clip played with shouldCache
+  'evt-cache-removed', // removeFromVideoCacheAsync(source) resolved true and the size is 0
+  'evt-cache-cleared', // the size is 0 after clearVideoCacheAsync()
+  'evt-cache-within-limit', // the size is at most the limit after setVideoCacheSizeAsync(limit)
+  'evt-cache-newest-kept', // ...and the trim removed the older file and kept the newer one
+  'evt-cache-call-failed', // one of the cache functions threw or rejected
   // Seeks from JS (mp4-seek-events), each judged on its onSeek value and the position after it:
   'evt-seek-events-ok', // every step's onSeek reported the expected time
   'evt-seek-event-mismatch',
@@ -316,6 +324,20 @@ export type PlayerEvent =
       // 'cache': the mp4-cache source again, with the fixture server cut off.
       source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
     }
+  // mp4-cache-manage: what the cache functions reported. `size` is getVideoCacheSizeAsync()
+  // right after the step; `bytes` is the limit for 'limited'.
+  | { type: 'cache'; step: 'filled' | 'cleared'; size: number }
+  | { type: 'cache'; step: 'removed'; removed: boolean; size: number }
+  | {
+      type: 'cache';
+      step: 'limited';
+      sizeBefore: number;
+      bytes: number;
+      size: number;
+      // removeFromVideoCacheAsync(older file) after the trim: true if the trim left it.
+      olderLeft: boolean;
+    }
+  | { type: 'cacheFailed'; message: string }
   // An event of the second player the release scenario creates.
   | { type: 'secondPlayer'; event: 'onLoad' | 'onError' }
   | { type: 'secondPlayer'; event: 'onProgress'; currentTime: number }
@@ -946,6 +968,41 @@ function apply(event: PlayerEvent) {
       if (state.errorCount > 1) mark('evt-onError-repeated');
       state.errorCode = event.code;
       append(`onError code=${event.code}`);
+      return;
+
+    case 'cache':
+      switch (event.step) {
+        case 'filled':
+          if (event.size > 0) mark('evt-cache-filled');
+          append(`cache: size ${event.size} after play`);
+          return;
+        case 'removed':
+          if (event.removed && event.size === 0) mark('evt-cache-removed');
+          append(`cache: remove=${event.removed}, size ${event.size}`);
+          return;
+        case 'cleared':
+          if (event.size === 0) mark('evt-cache-cleared');
+          append(`cache: size ${event.size} after clear`);
+          return;
+        case 'limited':
+          // Only a limit below what was on disk proves the trim.
+          if (event.sizeBefore > event.bytes && event.size <= event.bytes) {
+            mark('evt-cache-within-limit');
+            // Only the newer file can be what is left.
+            if (event.size > 0 && !event.olderLeft) {
+              mark('evt-cache-newest-kept');
+            }
+          }
+          append(
+            `cache: limit ${event.bytes}, size ${event.sizeBefore} -> ${event.size}, older left=${event.olderLeft}`
+          );
+          return;
+      }
+      return;
+
+    case 'cacheFailed':
+      mark('evt-cache-call-failed');
+      append(`cache call failed: ${event.message}`);
       return;
 
     case 'requestCount':

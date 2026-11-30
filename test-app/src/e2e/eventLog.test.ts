@@ -1203,6 +1203,79 @@ describe('request count', () => {
   });
 });
 
+describe('cache management (mp4-cache-manage)', () => {
+  test('each step marks only when the cache reported what the step promises', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 1000 },
+      { type: 'cache', step: 'removed', removed: true, size: 0 },
+      { type: 'cache', step: 'cleared', size: 0 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 2000,
+        bytes: 1500,
+        size: 1000,
+        olderLeft: false,
+      }
+    );
+    expect(markers()).toEqual([
+      'evt-cache-cleared',
+      'evt-cache-filled',
+      'evt-cache-newest-kept',
+      'evt-cache-removed',
+      'evt-cache-within-limit',
+    ]);
+  });
+
+  test('an empty cache, a failed remove, files left after clear or above the limit do not mark', () => {
+    feed(
+      { type: 'cache', step: 'filled', size: 0 },
+      { type: 'cache', step: 'removed', removed: false, size: 0 },
+      { type: 'cache', step: 'removed', removed: true, size: 10 },
+      { type: 'cache', step: 'cleared', size: 10 },
+      {
+        type: 'cache',
+        step: 'limited',
+        sizeBefore: 1000,
+        bytes: 500,
+        size: 600,
+        olderLeft: false,
+      }
+    );
+    expect(markers()).toEqual([]);
+  });
+
+  test('a limit that was never below the size proves nothing', () => {
+    feed({
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 0,
+      bytes: 0,
+      size: 0,
+      olderLeft: false,
+    });
+    expect(markers()).not.toContain('evt-cache-within-limit');
+  });
+
+  test('within the limit is not the newest kept when the older file is left or nothing is', () => {
+    const limited = {
+      type: 'cache',
+      step: 'limited',
+      sizeBefore: 2000,
+      bytes: 1500,
+    } as const;
+    feed({ ...limited, size: 1000, olderLeft: true });
+    feed({ ...limited, size: 0, olderLeft: false });
+    expect(markers()).toEqual(['evt-cache-within-limit']);
+  });
+
+  test('a failed call has its own marker and line', () => {
+    feed({ type: 'cacheFailed', message: 'TypeError: not a function' });
+    expect(markers()).toEqual(['evt-cache-call-failed']);
+    expect(lines()).toEqual(['cache call failed: TypeError: not a function']);
+  });
+});
+
 describe('seek checks', () => {
   test('steps whose event and position are near the expected time pass both markers', () => {
     feed(
