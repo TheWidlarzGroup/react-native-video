@@ -2,7 +2,7 @@
 // would fetch a package from the network before every CI job, which is a flake source
 // unrelated to the library under test.
 import { createServer } from 'node:http';
-import { closeSync, createReadStream, openSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, createReadStream, openSync, readSync, statSync } from 'node:fs';
 import { join, normalize, extname, resolve } from 'node:path';
 import { openLink, scenarioLink, simulatorDevice } from './open-link.mjs';
 import { gsm, gsmAction, emulatorSerial } from './gsm.mjs';
@@ -165,7 +165,36 @@ function holdMs(url, now = Date.now()) {
   return Math.max(0, holdDeadlines.get(id) - now);
 }
 
+// E2E_FIXTURE_LOG=<file>: one line per request, for the failed flows' part of a CI job's log
+// (scripts/e2e/failed-flow-log.mjs). Local time, like the app's event log and Maestro's
+// report. The query is left out: it carries tokens.
+const requestLog = process.env.E2E_FIXTURE_LOG;
+const pad = (n, width = 2) => String(n).padStart(width, '0');
+function localTime(d) {
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
+  );
+}
+
+function logRequest(req, res) {
+  const started = new Date();
+  const path = req.url.split('?', 1)[0];
+  const range = req.headers.range ? ` ${req.headers.range}` : '';
+  res.on('close', () => {
+    // A client that went away, or a source taken offline: what the server never finished.
+    const status = res.writableFinished ? res.statusCode : res.headersSent ? `${res.statusCode} aborted` : 'no answer';
+    const line = `${localTime(started)} ${req.method} ${path}${range} ${status} ${Date.now() - started}ms\n`;
+    try {
+      appendFileSync(requestLog, line);
+    } catch {
+      // The log is an aid; a full disk must not take the fixtures down.
+    }
+  });
+}
+
 const server = createServer((req, res) => {
+  if (requestLog) logRequest(req, res);
   let delay = 0;
   try {
     delay = responseDelay(req.url);
