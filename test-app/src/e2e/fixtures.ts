@@ -160,6 +160,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-seek-by': fixture('short.mp4'),
   'mp4-resize-modes': fixture('short.mp4'),
   'mp4-loop-toggle': fixture('short.mp4'),
+  'mp4-audio-focus': fixture('short.mp4'),
   'mp4-release-reuse': fixture('short.mp4'),
   'mp4-swap-players': fixture('short.mp4'),
   'mp4-view-reattach': fixture('short.mp4'),
