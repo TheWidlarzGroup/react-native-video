@@ -164,7 +164,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 
 | v6 `bufferConfig` | v7 `bufferConfig` |
 | :--- | :--- |
-| `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names. Android. |
+| `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names, with smaller defaults (`maxBufferMs` is `10000`, not `50000`). A value you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. Up to `7.0.0-beta.15` such a config throws. Android. |
 | `live` | `livePlayback`, with the same five fields. |
 | `bufferingStrategy`, `maxHeapAllocationPercent`, `minBufferMemoryReservePercent` | Same names, from the release after `7.0.0-beta.15`. Android. |
 | `minBackBufferMemoryReservePercent`, `initialBitrate`, `cacheSizeMB` | Not available. |
