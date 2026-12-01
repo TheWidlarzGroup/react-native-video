@@ -83,6 +83,26 @@ import UIKit
     }
   }
 
+  // AVKit treats a view that fills the screen as fullscreen and starts PiP when the app is left,
+  // even with canStartPictureInPictureAutomaticallyFromInline false; it has no player meanwhile.
+  private var playerDetachedWhileInactive: AVPlayer?
+
+  func suspendPictureInPictureWhileInactive() {
+    guard allowsPictureInPicturePlayback, !autoEnterPictureInPicture, !isPictureInPictureActive,
+      let playerViewController, let player = playerViewController.player
+    else { return }
+    playerDetachedWhileInactive = player
+    playerViewController.player = nil
+  }
+
+  func restorePictureInPictureWhenActive() {
+    guard let player = playerDetachedWhileInactive else { return }
+    playerDetachedWhileInactive = nil
+    if playerViewController?.player == nil {
+      playerViewController?.player = player
+    }
+  }
+
   public var resizeMode: VideoResizeMode = .none {
     didSet {
       DispatchQueue.main.async { [weak self] in
