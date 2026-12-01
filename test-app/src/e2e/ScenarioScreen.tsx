@@ -109,6 +109,7 @@ const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
     hideDuration: true,
   },
   'mp4-controls-no-play-pause': { hidePlayPause: true },
+  'mp4-controls-visible': {},
 };
 
 const STATUS_AFTER_RELEASE_TIMEOUT_MS = 2000;
@@ -1344,6 +1345,49 @@ function useReleaseAndReuse(enabled: boolean, first: VideoPlayer): VideoPlayer {
 }
 
 const REMOUNT_AFTER_MS = 1500;
+const CONTROLS_STEP_MS = 1000;
+
+/**
+ * mp4-controls-visible (Android): Media3 shows its controls while the player is paused and
+ * hides them some seconds after it plays. Paused, played until they are gone, paused again,
+ * and then the view goes away with the controls shown. All from JS: a tap would race the
+ * timeout. The clip loops, so its end never shows the controls.
+ */
+function stepControls(player: VideoPlayer, unmountView: () => void) {
+  let step: 'start' | 'paused' | 'playing' | 'paused-again' | 'done' = 'start';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  player.loop = true;
+  const progress = player.addEventListener('onProgress', ({ currentTime }) => {
+    if (step !== 'start' || currentTime <= PROGRESS_MARKER_SECONDS) return;
+    step = 'paused';
+    player.pause();
+    timer = setTimeout(() => {
+      step = 'playing';
+      player.play();
+    }, CONTROLS_STEP_MS);
+  });
+  const controls = player.addEventListener(
+    'onControlsVisibleChange',
+    (visible) => {
+      if (step === 'playing' && !visible) {
+        step = 'paused-again';
+        player.pause();
+      } else if (step === 'paused-again' && visible) {
+        step = 'done';
+        timer = setTimeout(() => {
+          const { currentTime } = player;
+          eventLog.handle({ type: 'view', phase: 'unmounted', currentTime });
+          unmountView();
+        }, CONTROLS_STEP_MS);
+      }
+    }
+  );
+  return () => {
+    progress.remove();
+    controls.remove();
+    if (timer) clearTimeout(timer);
+  };
+}
 
 /**
  * mp4-two-views and mp4-view-remount: a VideoView taken off the screen while its player
@@ -1358,6 +1402,9 @@ function useViewSteps(scenario: ScenarioName, player: VideoPlayer) {
     scenario === 'mp4-two-views'
   );
   useEffect(() => {
+    if (scenario === 'mp4-controls-visible') {
+      return stepControls(player, () => setMainMounted(false));
+    }
     if (scenario !== 'mp4-two-views' && scenario !== 'mp4-view-remount') return;
     let done = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1698,6 +1745,9 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   );
   player.addEventListener('onPlaybackRateChange', (rate) =>
     handle({ type: 'onPlaybackRateChange', rate })
+  );
+  player.addEventListener('onControlsVisibleChange', (visible) =>
+    handle({ type: 'onControlsVisibleChange', visible })
   );
   player.addEventListener(
     'onVideoTrackChange',
