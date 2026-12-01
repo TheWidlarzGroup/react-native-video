@@ -59,6 +59,13 @@ export const MARKER_IDS = [
   'evt-loader-back-hidden',
   // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
   'evt-late-view-mounted',
+  // VideoView's poster (mp4-poster). The load is held until the picture is drawn, so a poster
+  // that never shows stops the scenario there.
+  'evt-poster-drawn', // the image was loaded while nothing had been shown yet
+  'evt-poster-hidden', // it went away after onReadyToDisplay
+  'evt-poster-dropped-early', // it went away before onReadyToDisplay
+  'evt-poster-back', // the same for the source set with replaceSourceAsync()
+  'evt-poster-back-hidden',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -305,6 +312,8 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  // The poster image: drawn (its onLoad), or unmounted.
+  | { type: 'poster'; step: 'drawn' | 'gone' }
   | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
@@ -396,7 +405,14 @@ export type PlayerEvent =
       type: 'replaceSource';
       phase: 'requested' | 'resolved' | 'rejected';
       // 'cache': the mp4-cache source again, with the fixture server cut off.
-      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
+      source:
+        | 'hls'
+        | 'mp4'
+        | 'null'
+        | 'audio-tracks'
+        | 'cache'
+        | 'held'
+        | 'poster';
     }
   // mp4-cache-manage: what the cache functions reported. `size` is getVideoCacheSizeAsync()
   // right after the step; `bytes` is the limit for 'limited'.
@@ -1112,6 +1128,24 @@ function apply(event: PlayerEvent) {
       );
       append(`first frame after the move: ${event.player} player`);
       return;
+
+    case 'poster': {
+      const ready = state.readyToDisplayOfSource > 0;
+      if (event.step === 'drawn') {
+        if (!ready)
+          mark(state.replaceRequested ? 'evt-poster-back' : 'evt-poster-drawn');
+      } else if (!ready) {
+        mark('evt-poster-dropped-early');
+      } else {
+        mark(
+          state.replaceRequested
+            ? 'evt-poster-back-hidden'
+            : 'evt-poster-hidden'
+        );
+      }
+      append(`poster ${event.step}`);
+      return;
+    }
 
     case 'lateViewMounted':
       mark('evt-late-view-mounted');

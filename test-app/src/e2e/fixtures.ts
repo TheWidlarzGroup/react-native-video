@@ -53,6 +53,11 @@ export type CmcdPhase = keyof typeof CMCD_TOKENS;
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
+// mp4-poster: the server holds each of its two sources until the app has drawn the poster.
+export const POSTER_HOLD_IDS = [0, 1].map(
+  (n) => `poster-${n}-${Math.random().toString(36).slice(2)}`
+);
+
 // Every scenario starts its own load after attaching listeners (see ScenarioScreen).
 const fixture = (path: string): VideoConfig => {
   const source: VideoConfig = {
@@ -143,6 +148,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     bufferConfig: { minBufferMs: 15000 },
   },
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
+  'mp4-poster': fixture(`short.mp4?hold=60000&holdId=${POSTER_HOLD_IDS[0]}`),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
   'mp4-cache': {
@@ -307,6 +313,11 @@ export const CMCD_NONE_SOURCE = cmcdSource('none');
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
+
+// mp4-poster switches to this source with replaceSourceAsync().
+export const POSTER_NEXT_SOURCE: VideoConfig = fixture(
+  `short.mp4?hold=60000&holdId=${POSTER_HOLD_IDS[1]}`
+);
 
 // mp4-media-session: held back far longer than the flow waits for the stop to end the load.
 export const HELD_REPLACEMENT_SOURCE: VideoConfig = heldFixture(

@@ -979,6 +979,36 @@ describe('progress interval', () => {
   });
 });
 
+describe('poster', () => {
+  test('drawn, hidden after the first frame, and the same for the next source', () => {
+    feed({ type: 'poster', step: 'drawn' });
+    expect(markers()).toContain('evt-poster-drawn');
+    feed({ type: 'onReadyToDisplay' }, { type: 'poster', step: 'gone' });
+    expect(markers()).toContain('evt-poster-hidden');
+    expect(markers()).not.toContain('evt-poster-back');
+    feed(
+      { type: 'replaceSource', phase: 'requested', source: 'poster' },
+      { type: 'poster', step: 'drawn' }
+    );
+    expect(markers()).toContain('evt-poster-back');
+    expect(markers()).not.toContain('evt-poster-back-hidden');
+    feed({ type: 'onReadyToDisplay' }, { type: 'poster', step: 'gone' });
+    expect(markers()).toContain('evt-poster-back-hidden');
+    expect(markers()).not.toContain('evt-poster-dropped-early');
+  });
+
+  test('gone before the first frame is dropped early, not hidden', () => {
+    feed({ type: 'poster', step: 'drawn' }, { type: 'poster', step: 'gone' });
+    expect(markers()).toContain('evt-poster-dropped-early');
+    expect(markers()).not.toContain('evt-poster-hidden');
+  });
+
+  test('a poster drawn over the first frame does not count', () => {
+    feed({ type: 'onReadyToDisplay' }, { type: 'poster', step: 'drawn' });
+    expect(markers()).not.toContain('evt-poster-drawn');
+  });
+});
+
 describe('loader', () => {
   test('a loader that covers the held load marks shown, before-load, hidden and held', () => {
     feed({ type: 'loader', shown: true, at: 1000 });

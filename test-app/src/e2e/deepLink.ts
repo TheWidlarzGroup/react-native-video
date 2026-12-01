@@ -10,6 +10,7 @@ export const SCENARIO_NAMES = [
   'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app
   'mp4-buffer-config', // same clip, bufferConfig with minBufferMs only; more partial configs on other players
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
+  'mp4-poster', // same clip, held until the poster of VideoView is drawn; then the same for another source
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off

@@ -21,6 +21,7 @@ import {
   type ResizeMode,
   type VideoConfig,
   type VideoPlayer,
+  type VideoPoster,
   type VideoTrack,
   type VideoViewRef,
 } from 'react-native-video';
@@ -52,6 +53,8 @@ import {
   FIXTURE_BASE,
   HEADER_TOKEN,
   HELD_REPLACEMENT_SOURCE,
+  POSTER_HOLD_IDS,
+  POSTER_NEXT_SOURCE,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
@@ -68,7 +71,7 @@ import {
  */
 function replaceSource(
   player: VideoPlayer,
-  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held'
+  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held' | 'poster'
 ) {
   const report = (phase: 'requested' | 'resolved' | 'rejected') =>
     eventLog.handle({ type: 'replaceSource', phase, source: target });
@@ -83,7 +86,9 @@ function replaceSource(
             ? SCENARIO_SOURCES['mp4-cache']
             : target === 'held'
               ? HELD_REPLACEMENT_SOURCE
-              : scenarioSource(target)
+              : target === 'poster'
+                ? POSTER_NEXT_SOURCE
+                : scenarioSource(target)
     )
     .then(
       () => {
@@ -268,6 +273,17 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
           (error) => eventLog.log(`retry rejected: ${String(error)}`)
         );
       }, 1000);
+    });
+  }
+
+  // The poster went away for the first source: load the second one.
+  if (scenario === 'mp4-poster') {
+    let replaced = false;
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (!replaced && currentTime > PROGRESS_MARKER_SECONDS) {
+        replaced = true;
+        replaceSource(player, 'poster');
+      }
     });
   }
 
@@ -1664,6 +1680,37 @@ function LoaderProbe() {
   );
 }
 
+// A 2x2 picture, so the poster needs no file and no network.
+const POSTER_URI =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQaDgARAwQCgAkDgWBfAdHdAAAAABJRU5ErkJggg==';
+
+/**
+ * The poster of mp4-poster. Drawing it lets the held load go on; its ref tells when VideoView
+ * takes it off. Made once per screen: a new ref on every render would look like a new image.
+ */
+function makePoster(): VideoPoster {
+  const handle = eventLog.forSession();
+  let shows = 0;
+  const poster = {
+    source: { uri: POSTER_URI },
+    testID: 'video-poster',
+    onLoad: () => {
+      handle({ type: 'poster', step: 'drawn' });
+      const id = POSTER_HOLD_IDS[shows];
+      if (id === undefined) return;
+      fetch(`${FIXTURE_BASE}/__release?holdId=${id}`).catch(() =>
+        eventLog.log('release failed')
+      );
+    },
+    ref: (image: unknown) => {
+      if (image !== null) return;
+      shows += 1;
+      handle({ type: 'poster', step: 'gone' });
+    },
+  };
+  return poster;
+}
+
 // Marker derivation lives in eventLog.handle(); this only maps payloads.
 function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   // Bound to this scenario: events of a player whose screen is gone are dropped.
@@ -1820,6 +1867,8 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
   }, [lateView, viewMounted]);
 
+  const [poster] = useState(scenario === 'mp4-poster' ? makePoster : undefined);
+
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
@@ -1885,6 +1934,8 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
               <LoaderProbe />
             ) : undefined
           }
+          poster={poster}
+          shutterColor={poster ? '#202020' : undefined}
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
           pictureInPicture={scenario === 'hls-subtitles-example'}
