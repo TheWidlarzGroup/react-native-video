@@ -1,0 +1,33 @@
+# Fullscreen belongs to the VideoView: when the view gets another player in fullscreen (the next
+# video of a list), fullscreen stays, plays the new player, and ends with exitFullscreen().
+# - evt-fullscreen-swapped: the view was in fullscreen when it got the second player;
+# - evt-fullscreen-exit-after-swap: exitFullscreen() was reported. A view whose fullscreen was
+#   gone has nothing to leave and reports nothing;
+# - evt-fullscreen-lost-on-swap: fullscreen ended by itself.
+#
+# The scenario screen is covered while fullscreen is shown, so the flow waits for the last
+# marker. Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-fullscreen-swap
+- extendedWaitUntil:
+    visible:
+      id: "evt-fullscreen-exit-after-swap"
+    timeout: 50000            # two cold decoders, 3 s in fullscreen, 4 s with the second player
+- assertVisible:
+    id: "evt-fullscreen-swapped"
+- assertVisible:
+    id: "evt-fullscreen-swap-playing"
+- assertVisible:
+    id: "scenario-mp4-fullscreen-swap"
+- assertNotVisible:
+    id: "evt-fullscreen-lost-on-swap"
+- assertNotVisible:
+    id: "evt-fullscreen-call-failed"
+- assertNotVisible:
+    id: "evt-onError"
