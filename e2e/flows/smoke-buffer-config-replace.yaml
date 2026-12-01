@@ -1,0 +1,35 @@
+# bufferConfig belongs to the source (scenario hls-buffer-replace, Android only): the default
+# loads all four segments while paused, a source set with replaceSourceAsync() with 2 s one or
+# two, and one without again all four.
+# - evt-buffer-default, evt-buffer-small-after-replace, evt-buffer-default-after-replace;
+#   evt-buffer-wrong must not appear.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: hls-buffer-replace
+      - extendedWaitUntil:
+          visible:
+            id: "evt-buffer-default"
+          timeout: 40000
+      - extendedWaitUntil:
+          visible:
+            id: "evt-buffer-small-after-replace"
+          timeout: 50000
+      - extendedWaitUntil:
+          visible:
+            id: "evt-buffer-default-after-replace"
+          timeout: 60000
+      - assertNotVisible:
+          id: "evt-buffer-wrong"
+      - assertNotVisible:
+          id: "evt-onError"

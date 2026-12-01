@@ -1,0 +1,25 @@
+# bufferConfig of 2 s while paused (scenario hls-buffer-small): the fixture server is asked for
+# one or two of the four segments of 2 s. Android only, as the durations are.
+# - evt-buffer-small; evt-buffer-wrong must not appear.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: hls-buffer-small
+      - extendedWaitUntil:
+          visible:
+            id: "evt-buffer-small"
+          timeout: 40000
+      - assertNotVisible:
+          id: "evt-buffer-wrong"
+      - assertNotVisible:
+          id: "evt-onError"

@@ -51,6 +51,15 @@ export const LIMIT_TOKENS = {
 };
 export type LimitPhase = keyof typeof LIMIT_TOKENS;
 
+// hls-buffer-*: a header value per app launch and load, counted as above.
+export const BUFFER_TOKENS = {
+  small: Math.random().toString(36).slice(2),
+  default: Math.random().toString(36).slice(2),
+  smallAfter: Math.random().toString(36).slice(2),
+  defaultAfter: Math.random().toString(36).slice(2),
+};
+export type BufferPhase = keyof typeof BUFFER_TOKENS;
+
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
@@ -75,6 +84,19 @@ const limitSource = (
 const LIMIT_RESOLUTION = {
   preferredMaximumResolution: { width: 320, height: 180 },
 };
+
+const bufferSource = (phase: BufferPhase, small: boolean): VideoConfig =>
+  Object.assign(fixture('hls/index.m3u8'), {
+    headers: { [HEADER_NAME]: BUFFER_TOKENS[phase] },
+    bufferConfig: small
+      ? {
+          minBufferMs: 2000,
+          maxBufferMs: 2000,
+          bufferForPlaybackMs: 500,
+          bufferForPlaybackAfterRebufferMs: 500,
+        }
+      : undefined,
+  });
 
 // A fixture whose requests the server keeps waiting until `holdMs` after the first one
 // (e2e/fixtures/serve.mjs, `?hold=&holdId=`). The id is new on every app launch: the
@@ -198,6 +220,9 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     preferredPeakBitRate: 0,
     preferredMaximumResolution: { width: 0, height: 0 },
   }),
+  'hls-pin-replace': fixture('hls-quality/index.m3u8'),
+  'hls-buffer-small': bufferSource('small', true),
+  'hls-buffer-replace': bufferSource('default', false),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
@@ -312,6 +337,12 @@ export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
 // hls-limit-replace: the same stream with a limit, then without one again.
 export const LIMITED_SOURCE = limitSource('limited', LIMIT_RESOLUTION);
 export const LIFTED_SOURCE = limitSource('lifted');
+
+// hls-pin-replace: the renditions of hls-quality without the best one.
+export const LOW_QUALITY_SOURCE = fixture('hls-quality/low.m3u8');
+// hls-buffer-replace: the same stream with a buffer of 2 s, then with the default again.
+export const SMALL_BUFFER_SOURCE = bufferSource('smallAfter', true);
+export const DEFAULT_BUFFER_SOURCE = bufferSource('defaultAfter', false);
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');

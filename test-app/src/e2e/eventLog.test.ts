@@ -3039,3 +3039,36 @@ describe('bufferConfig limits', () => {
     expect(markers()).toContain('evt-limit-active-over');
   });
 });
+
+describe('what a replaced source keeps', () => {
+  test('the picked rendition is the same one, not the same place in the list', () => {
+    feed({ type: 'pin', phase: 'set', height: 180 });
+    feed({ type: 'pin', phase: 'replaced', height: 180 });
+    expect(markers()).toEqual(['evt-pin-kept', 'evt-pin-set']);
+    for (const height of [90, null]) {
+      eventLog.reset();
+      feed({ type: 'pin', phase: 'replaced', height });
+      expect(markers()).toEqual(['evt-pin-moved']);
+    }
+  });
+
+  test('a small buffer is one or two segments, the default all four', () => {
+    const buffer = (
+      phase: 'small' | 'default' | 'smallAfter' | 'defaultAfter',
+      segments: number
+    ) => {
+      eventLog.reset();
+      feed({ type: 'bufferSegments', phase, segments });
+      return markers()[0];
+    };
+    expect(buffer('small', 1)).toBe('evt-buffer-small');
+    expect(buffer('small', 2)).toBe('evt-buffer-small');
+    expect(buffer('smallAfter', 2)).toBe('evt-buffer-small-after-replace');
+    expect(buffer('default', 4)).toBe('evt-buffer-default');
+    expect(buffer('defaultAfter', 4)).toBe('evt-buffer-default-after-replace');
+    for (const wrong of [0, 3, 4]) {
+      expect(buffer('smallAfter', wrong)).toBe('evt-buffer-wrong');
+    }
+    expect(buffer('defaultAfter', 2)).toBe('evt-buffer-wrong');
+  });
+});

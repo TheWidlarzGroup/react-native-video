@@ -36,6 +36,7 @@ import {
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
+  PIN_HEIGHT,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -47,6 +48,11 @@ import {
   CACHE_TOKEN,
   FIXTURE_BASE,
   HEADER_TOKEN,
+  BUFFER_TOKENS,
+  type BufferPhase,
+  DEFAULT_BUFFER_SOURCE,
+  LOW_QUALITY_SOURCE,
+  SMALL_BUFFER_SOURCE,
   LIFTED_SOURCE,
   LIMITED_SOURCE,
   LIMIT_TOKENS,
@@ -652,6 +658,12 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
 
+  if (scenario === 'hls-pin-replace') runPinReplace(player);
+  if (scenario === 'hls-buffer-small' || scenario === 'hls-buffer-replace') {
+    runBuffer(scenario, player);
+    return;
+  }
+
   const limitHeight = LIMIT_HEIGHTS[scenario];
   if (limitHeight !== undefined) runQualityLimit(scenario, limitHeight, player);
 
@@ -682,6 +694,71 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   start().catch(() => {
     // Surfaced by the onError listener.
   });
+}
+
+/** hls-pin-replace: 180p is picked from the list, the source replaced, and the pick read again. */
+function runPinReplace(player: VideoPlayer) {
+  let stage: 'list' | 'picked' | 'replaced' = 'list';
+  const pickedHeight = () =>
+    player
+      .getAvailableVideoTracks()
+      .find((track) => track.id === player.selectedVideoTrackId)?.height ??
+    null;
+  player.addEventListener('onVideoTrackChange', ({ availableTracks }) => {
+    if (stage !== 'list') return;
+    const track = availableTracks.find(({ height }) => height === PIN_HEIGHT);
+    if (track === undefined) return;
+    stage = 'picked';
+    player.selectVideoTrack(track.id);
+  });
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (stage !== 'picked' || currentTime < 1.5) return;
+    stage = 'replaced';
+    eventLog.handle({ type: 'pin', phase: 'set', height: pickedHeight() });
+    player
+      .replaceSourceAsync(LOW_QUALITY_SOURCE)
+      .then(() => {
+        player.play();
+        // Long enough for the list of the new source, which iOS fetches on its own.
+        setTimeout(() => {
+          eventLog.handle({
+            type: 'pin',
+            phase: 'replaced',
+            height: pickedHeight(),
+          });
+        }, 3000);
+      })
+      .catch((error) => eventLog.log(`replace failed: ${String(error)}`));
+  });
+}
+
+/** hls-buffer-*: each load stays paused; 3 s later, what the fixture server was asked for. */
+function runBuffer(scenario: ScenarioName, player: VideoPlayer) {
+  const report = (phase: BufferPhase) =>
+    new Promise<void>((resolve) => setTimeout(() => resolve(), 3000))
+      .then(() =>
+        fetch(`${FIXTURE_BASE}/__paths?token=${BUFFER_TOKENS[phase]}`)
+      )
+      .then((res) => res.json())
+      .then((paths: Record<string, number>) =>
+        eventLog.handle({
+          type: 'bufferSegments',
+          phase,
+          segments: Object.keys(paths).filter((path) => path.endsWith('.ts'))
+            .length,
+        })
+      );
+  const steps =
+    scenario === 'hls-buffer-small'
+      ? player.initialize().then(() => report('small'))
+      : player
+          .initialize()
+          .then(() => report('default'))
+          .then(() => player.replaceSourceAsync(SMALL_BUFFER_SOURCE))
+          .then(() => report('smallAfter'))
+          .then(() => player.replaceSourceAsync(DEFAULT_BUFFER_SOURCE))
+          .then(() => report('defaultAfter'));
+  steps.catch((error) => eventLog.log(`buffer failed: ${String(error)}`));
 }
 
 // The highest rendition of hls-quality within the scenario's limit.

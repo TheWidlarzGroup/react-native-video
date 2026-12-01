@@ -225,6 +225,9 @@ ffmpeg -y \
   -hls_segment_filename "media/hls-quality/v%v_%03d.ts" \
   "media/hls-quality/v%v.m3u8"
 
+# The same renditions without the best one (the first variant and its line).
+{ head -n 2 media/hls-quality/index.m3u8; sed '1,/^v0\.m3u8$/d' media/hls-quality/index.m3u8 | sed '1{/^$/d;}'; } > media/hls-quality/low.m3u8
+
 echo "Fixtures written to $(pwd)/media"
 ls -laR media
 
