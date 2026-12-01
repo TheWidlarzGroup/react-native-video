@@ -1667,14 +1667,18 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   const expectedLanguages = SCENARIO_TEXT_LANGUAGES[scenario];
   let textTracksReported = false;
   player.addEventListener('onLoadStart', () => handle({ type: 'onLoadStart' }));
-  player.addEventListener('onLoad', ({ duration }) => {
-    handle({ type: 'onLoad', duration });
-    // Once per scenario: Android repeats onLoad after a re-buffer or a replay.
-    if (expectedLanguages !== undefined && !textTracksReported) {
-      textTracksReported = true;
-      reportTextTracks(player, expectedLanguages);
+  player.addEventListener(
+    'onLoad',
+    ({ duration, width, height, orientation }) => {
+      handle({ type: 'onLoad', duration });
+      handle({ type: 'loadedShape', width, height, orientation });
+      // Once per scenario: Android repeats onLoad after a re-buffer or a replay.
+      if (expectedLanguages !== undefined && !textTracksReported) {
+        textTracksReported = true;
+        reportTextTracks(player, expectedLanguages);
+      }
     }
-  });
+  );
   player.addEventListener('onTrackChange', (track) => {
     // Read inside the listener: by now the selection the event reports is applied, so the
     // getter has to agree with it (an immediate read after selectTextTrack() need not).

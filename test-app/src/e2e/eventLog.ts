@@ -59,6 +59,10 @@ export const MARKER_IDS = [
   'evt-loader-back-hidden',
   // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
   'evt-late-view-mounted',
+  // What onLoad says of the shape of the video: every fixture but the rotated ones is wider than
+  // tall and not turned.
+  'evt-orientation-landscape',
+  'evt-orientation-unknown', // ...with a size that is known
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -316,6 +320,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'loadedShape'; width: number; height: number; orientation: string }
   | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
@@ -1125,6 +1130,18 @@ function apply(event: PlayerEvent) {
           : 'evt-frame-after-move-second'
       );
       append(`first frame after the move: ${event.player} player`);
+      return;
+
+    case 'loadedShape':
+      if (event.width > event.height && event.orientation === 'landscape-right')
+        mark('evt-orientation-landscape');
+      if (
+        event.width > 0 &&
+        event.height > 0 &&
+        event.orientation === 'unknown'
+      )
+        mark('evt-orientation-unknown');
+      append(`shape ${event.width}x${event.height} ${event.orientation}`);
       return;
 
     case 'lateViewMounted':

@@ -979,6 +979,26 @@ describe('progress interval', () => {
   });
 });
 
+describe('the shape in onLoad', () => {
+  test('a wide video is landscape-right', () => {
+    feed({
+      type: 'loadedShape',
+      width: 640,
+      height: 360,
+      orientation: 'landscape-right',
+    });
+    expect(markers()).toEqual(['evt-orientation-landscape']);
+  });
+
+  test('unknown counts only for a size that is known', () => {
+    const unknown = { type: 'loadedShape', orientation: 'unknown' } as const;
+    feed({ ...unknown, width: 0, height: 0 });
+    expect(markers()).toEqual([]);
+    feed({ ...unknown, width: 640, height: 360 });
+    expect(markers()).toEqual(['evt-orientation-unknown']);
+  });
+});
+
 describe('loader', () => {
   test('a loader that covers the held load marks shown, before-load, hidden and held', () => {
     feed({ type: 'loader', shown: true, at: 1000 });
