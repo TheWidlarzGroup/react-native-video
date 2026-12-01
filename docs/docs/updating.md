@@ -158,7 +158,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `source.startPosition` | `startPosition` | From `7.0.0-rc.0`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From `7.0.0-rc.0`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
 | `source.shouldCache` | `shouldCache` | From `7.0.0-rc.0`. iOS and Android, up to 500 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
-| `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From `7.0.0-rc.0`. Android. On iOS `type` is used for `shouldCache`, and after `7.0.0-rc.0` for `externalSubtitles`. |
+| `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From `7.0.0-rc.0`. Android. |
 | `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From `7.0.0-rc.0`. Android. On iOS `type` is used for `shouldCache`, and after `7.0.0-rc.0` for `externalSubtitles`. |
 | `automaticallyWaitsToMinimizeStalling` | `bufferConfig.automaticallyWaitsToMinimizeStalling` | From `7.0.0-rc.0`. iOS. |
 
