@@ -227,6 +227,12 @@ export const MARKER_IDS = [
   'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
   'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
   // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
+  // hls-same-language: every track has the NAME of its rendition as label (and, on iOS, in its id),
+  // no two tracks share an id, and the second subtitle is the one shown after it was selected.
+  'evt-track-labels-named',
+  'evt-track-ids-named',
+  'evt-track-ids-distinct',
+  'evt-second-subtitle-shown',
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
   'evt-default-text-track-dropped', // ...or no longer the default's language then
@@ -466,6 +472,14 @@ export type PlayerEvent =
       currentTime: number;
     }
   | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
+  // hls-same-language: the tracks listed once there are two of each kind.
+  | {
+      type: 'trackNames';
+      audio: readonly { id: string; label: string }[];
+      text: readonly { id: string; label: string }[];
+    }
+  // hls-same-language: a subtitle came after the second one was selected.
+  | { type: 'secondSubtitle'; texts: readonly string[] }
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
@@ -479,6 +493,10 @@ export type PlayerEvent =
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
 export const FIRST_CUE_TEXT = 'Subtitle cue one';
+// The renditions of hls-same-language, and the text of the cues of the second subtitle.
+export const SAME_LANGUAGE_AUDIO = ['Original', 'Director Commentary'];
+export const SAME_LANGUAGE_TEXT = ['Plain', 'With Sounds'];
+export const SECOND_SUBTITLE_CUE = '[music] cue';
 // How long after play() hls-subtitles reads selectedTrack: AVFoundation dropped the
 // default within about 0.5 s of playback starting (W121).
 export const TEXT_TRACK_CHECK_MS = 3000;
@@ -1793,6 +1811,36 @@ function apply(event: PlayerEvent) {
       append(`onTextTrackDataChanged ${JSON.stringify(event.texts)}`);
       return;
     }
+
+    case 'trackNames': {
+      const tracks = [...event.audio, ...event.text];
+      const labels = (list: readonly { label: string }[]) =>
+        list
+          .map((track) => track.label)
+          .sort()
+          .join('|');
+      if (
+        labels(event.audio) === [...SAME_LANGUAGE_AUDIO].sort().join('|') &&
+        labels(event.text) === [...SAME_LANGUAGE_TEXT].sort().join('|')
+      ) {
+        mark('evt-track-labels-named');
+      }
+      if (tracks.every((track) => track.id.includes(track.label))) {
+        mark('evt-track-ids-named');
+      }
+      if (new Set(tracks.map((track) => track.id)).size === tracks.length) {
+        mark('evt-track-ids-distinct');
+      }
+      for (const track of tracks) append(`track ${track.id} = ${track.label}`);
+      return;
+    }
+
+    case 'secondSubtitle':
+      if (event.texts.some((text) => text.includes(SECOND_SUBTITLE_CUE))) {
+        mark('evt-second-subtitle-shown');
+      }
+      append(`second subtitle ${JSON.stringify(event.texts)}`);
+      return;
 
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');

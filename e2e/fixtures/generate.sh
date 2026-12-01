@@ -138,6 +138,22 @@ Subtitle cue three
 Subtitle cue four
 EOF
 
+# Two audio and two subtitle renditions in the same language, told apart only by NAME
+# (smoke-same-language-tracks.yaml). The segments are the ones of hls-audio and hls-subtitles.
+mkdir -p media/hls-same-language
+cat > media/hls-same-language/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Original",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="2",URI="../hls-audio/English.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Director Commentary",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,CHANNELS="2",URI="../hls-audio/Spanish.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Plain",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="With Sounds",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,URI="sub_sounds.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=145888,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="aud",SUBTITLES="subs"
+../hls-audio/0.m3u8
+EOF
+sed 's/sub_en/sub_sounds/' media/hls-subtitles/sub_en.m3u8 > media/hls-same-language/sub_sounds.m3u8
+sed 's/Subtitle cue/[music] cue/' media/hls-subtitles/sub_en.vtt > media/hls-same-language/sub_sounds.vtt
+
 # #5302 review: the same subtitle as a German rendition (not the device language), and an
 # English DEFAULT=YES rendition next to an English FORCED=YES one. Both reuse the files above.
 mkdir -p media/hls-subtitles-de media/hls-subtitles-forced

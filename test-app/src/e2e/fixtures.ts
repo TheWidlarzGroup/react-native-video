@@ -254,6 +254,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
       },
     ],
   },
+  'hls-same-language': fixture('hls-same-language/index.m3u8'),
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
   'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
   'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),

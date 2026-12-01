@@ -1083,6 +1083,34 @@ describe('loader', () => {
     expect(markers()).toEqual(['evt-asset-information-ok']);
   });
 
+  test('tracks in the same language are told apart by their names', () => {
+    const audio = [
+      { id: 'a-0-Original', label: 'Original' },
+      { id: 'a-1-Director Commentary', label: 'Director Commentary' },
+    ];
+    const text = [
+      { id: 't-0-Plain', label: 'Plain' },
+      { id: 't-1-With Sounds', label: 'With Sounds' },
+    ];
+    const english = { id: 'builtin-English-en', label: 'English' };
+    feed({ type: 'trackNames', audio, text: [english, english] });
+    expect(markers()).toEqual(['evt-track-ids-named']);
+    eventLog.reset();
+    feed({ type: 'trackNames', audio, text: [...text].reverse() });
+    expect(markers().sort()).toEqual([
+      'evt-track-ids-distinct',
+      'evt-track-ids-named',
+      'evt-track-labels-named',
+    ]);
+  });
+
+  test('the second subtitle is told by its text', () => {
+    feed({ type: 'secondSubtitle', texts: ['Subtitle cue two'] });
+    expect(markers()).toEqual([]);
+    feed({ type: 'secondSubtitle', texts: ['[music] cue two'] });
+    expect(markers()).toEqual(['evt-second-subtitle-shown']);
+  });
+
   test('a load that ends in the background is marked', () => {
     feed({ type: 'loadInBackground' });
     expect(markers()).toEqual(['evt-load-in-background']);
