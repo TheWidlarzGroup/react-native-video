@@ -193,7 +193,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-peak-bitrate': limitSource('limited', {
     preferredPeakBitRate: LIMIT_BITRATE,
   }),
-  'hls-limit-replace': limitSource('open'),
+  // 0 is no limit, as in v6 and for AVPlayer.
+  'hls-limit-replace': limitSource('open', {
+    preferredPeakBitRate: 0,
+    preferredMaximumResolution: { width: 0, height: 0 },
+  }),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
