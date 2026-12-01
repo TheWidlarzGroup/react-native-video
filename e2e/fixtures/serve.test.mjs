@@ -126,6 +126,15 @@ test('redirects with /__redirect, from localhost to another host name', async ()
   }
 });
 
+test("refuses the hls-query master's own query on any other file", async () => {
+  const status = async (path) => (await fetch(BASE + path)).status;
+  expect(await status('/hls-query/index.m3u8?master=1')).toBe(200);
+  expect(await status('/hls/index.m3u8?variant=1')).toBe(200);
+  expect(await status('/hls/index.m3u8?master=1')).toBe(403);
+  expect(await status('/hls/index.m3u8?variant=1&master=1')).toBe(403);
+  expect(await status('/hls/seg_000.ts?master=1')).toBe(403);
+});
+
 test('answers 503 under /__unavailable/', async () => {
   expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
 });

@@ -301,6 +301,13 @@ function respond(req, res) {
       });
       return;
     }
+    // `?master=` is in the address of the hls-query master playlist alone. Any other file asked
+    // for with it was given a query that its playlist does not have, which no player does.
+    if (url.searchParams.has('master') && path !== '/hls-query/index.m3u8') {
+      console.error(`[fixtures] the master's query on another file: ${req.url}`);
+      res.writeHead(403).end();
+      return;
+    }
     // Files under /__protected/ need a request header, as on a protected CDN.
     const isProtected = path.startsWith('/__protected/');
     if (isProtected && req.headers['x-e2e-key'] !== 'fixture') {

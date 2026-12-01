@@ -1,8 +1,8 @@
 # External subtitles on an HLS stream behind a master playlist whose variant is an absolute path
 # with a query (hls-query): iOS rewrites the playlist to add the track, and used to spoil such an
-# address. A media playlist with no master (#5243) is in smoke-hls-subs.yaml. The external track
-# (es) is listed and can be
-# selected and cleared, each with one onTrackChange. Same markers as
+# address. The fixture server refuses the variant (403) when it comes with the query of the master.
+# A media playlist with no master (#5243) is in smoke-hls-subs.yaml. The external track (es) is
+# listed and can be selected and cleared, each with one onTrackChange. Same markers as
 # smoke-external-subtitles.yaml, derived in eventLog.ts, with one difference: the list is
 # checked with evt-text-track-languages-present (the expected language is there), not with
 # an exact count, because a player may list tracks of its own for an HLS stream (ExoPlayer
