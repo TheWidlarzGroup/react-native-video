@@ -237,6 +237,15 @@ import UIKit
         }
       }
 
+      // Fullscreen is run by the controller on screen: replacing it would close fullscreen without
+      // telling JS. It belongs to the view, so it stays and shows the new player, as on Android.
+      if let controller = self.playerViewController, let observer = self.observer,
+        observer.isFullscreen || observer.isFullscreenBusy
+      {
+        controller.player = player
+        return
+      }
+
       // Remove previous controller if any
       if self.playerViewController != nil {
         // What was tracked described the old controller (#4774).
