@@ -1,0 +1,25 @@
+# selectTextTrack(null) before initialize() counts (scenario hls-text-off-before-init): the
+# subtitle that the manifest marks DEFAULT stays off. Android only: iOS needs an item for it.
+# - evt-text-off-kept; evt-text-off-lost must not appear.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: hls-text-off-before-init
+      - extendedWaitUntil:
+          visible:
+            id: "evt-text-off-kept"
+          timeout: 45000
+      - assertNotVisible:
+          id: "evt-text-off-lost"
+      - assertNotVisible:
+          id: "evt-onError"

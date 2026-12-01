@@ -99,6 +99,12 @@ export const MARKER_IDS = [
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
   'evt-loop-verified',
+  // Calls made before initialize():
+  'evt-played-before-init', // play() before it, and nothing after it: the clip plays
+  'evt-reinit-paused', // Android: initialize() again while it plays: from the start, paused
+  'evt-reinit-playing', // ...it plays
+  'evt-text-off-kept', // selectTextTrack(null) before it: no subtitle while the clip plays
+  'evt-text-off-lost', // ...there is one
   // Player properties set before initialize() (mp4-props-before-init):
   'evt-props-kept-after-init',
   'evt-props-lost-after-init',
@@ -359,6 +365,9 @@ export type PlayerEvent =
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
+  | { type: 'playedBeforeInit'; currentTime: number }
+  | { type: 'reinit'; isPlaying: boolean; currentTime: number }
+  | { type: 'textBeforeInit'; trackId: string | null }
   // Player properties read by mp4-props-before-init after initialize().
   | {
       type: 'propsRead';
@@ -505,6 +514,8 @@ export const LOOP_VERIFIED_END_COUNT = 3;
 // lands below LOOP_WRAP_TO_SECONDS, so it cannot be mistaken for a wrap.
 export const LOOP_WRAP_FROM_SECONDS = 6;
 export const LOOP_WRAP_TO_SECONDS = 0.75;
+// mp4-play-before-init: the position of a clip that was loaded again and stayed paused.
+export const REINIT_SECONDS = 0.5;
 // mp4-props-before-init: set before initialize(), expected after it. Values that a 32-bit
 // float holds exactly, so they can be compared as they are.
 export const PROPS_BEFORE_INIT = { volume: 0.5, rate: 1.5 } as const;
@@ -1203,6 +1214,25 @@ function apply(event: PlayerEvent) {
         if (state.loadingSeen) mark('evt-ready-after-loading');
       }
       append(`status:${event.status}`);
+      return;
+
+    case 'playedBeforeInit':
+      mark('evt-played-before-init');
+      append(`played before init: t=${event.currentTime.toFixed(2)}`);
+      return;
+
+    case 'reinit': {
+      const paused = !event.isPlaying && event.currentTime < REINIT_SECONDS;
+      mark(paused ? 'evt-reinit-paused' : 'evt-reinit-playing');
+      append(
+        `initialize() again: playing=${event.isPlaying} t=${event.currentTime.toFixed(2)}`
+      );
+      return;
+    }
+
+    case 'textBeforeInit':
+      mark(event.trackId === null ? 'evt-text-off-kept' : 'evt-text-off-lost');
+      append(`text off before init: ${event.trackId ?? 'none'}`);
       return;
 
     case 'onPlaybackStateChange':
