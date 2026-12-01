@@ -1,0 +1,149 @@
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/AudioTrackUtils.kt b/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/AudioTrackUtils.kt
+index 5806bf253..64d29d20b 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/AudioTrackUtils.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/AudioTrackUtils.kt
+@@ -71,28 +71,18 @@ object AudioTrackUtils {
+   /**
+    * Finds [desired] again inside [available] after the track set changed.
+    *
+-   * An id does not name a language: it is the manifest's name of the rendition (`audio_1` can be
+-   * another language in the next source) or a position. So the language and the label come first,
+-   * and the id decides between tracks they do not tell apart, or where nothing else is known of
+-   * the pick (made before the tracks were).
++   * Ids prefer `Format.id`, which for audio is a manifest-declared rendition identity and so
++   * usually survives a re-prepare of the same content - but it is optional, and the positional
++   * fallback is not stable at all. Matching on the track's actual characteristics is what lets a
++   * user's pick survive a source replacement or the player re-preparing its content.
+    */
+-  fun findEquivalent(available: Array<AudioTrack>, desired: AudioTrack): AudioTrack? {
+-    val sameId = available.firstOrNull { it.id == desired.id }
+-    val onlyIdKnown = desired.language == null && desired.channels == null && desired.label == desired.id
+-    if (onlyIdKnown) return sameId
+-
+-    fun sameName(track: AudioTrack) = track.language == desired.language && track.label == desired.label
+-    sameId?.takeIf { sameName(it) }?.let { return it }
+-
+-    val named = available.filter(::sameName)
+-    (named.firstOrNull { it.channels == desired.channels } ?: named.firstOrNull())?.let { return it }
+-
+-    if (desired.language == null) return null
+-    val sameLanguage = available.filter { it.language == desired.language }
+-    return sameLanguage.firstOrNull { it.id == desired.id }
+-      ?: sameLanguage.firstOrNull { it.channels == desired.channels }
+-      ?: sameLanguage.firstOrNull()
+-  }
++  fun findEquivalent(available: Array<AudioTrack>, desired: AudioTrack): AudioTrack? =
++    available.firstOrNull { it.id == desired.id }
++      ?: available.firstOrNull {
++        it.language == desired.language && it.label == desired.label &&
++          it.channels == desired.channels
++      }
++      ?: available.firstOrNull { desired.language != null && it.language == desired.language }
+ 
+   private class Entry(val group: Tracks.Group, val trackIndex: Int, val track: AudioTrack)
+ 
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/VideoTrackUtils.kt b/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/VideoTrackUtils.kt
+index 73e101777..5fda6ef3c 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/VideoTrackUtils.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/core/utils/VideoTrackUtils.kt
+@@ -90,28 +90,18 @@ object VideoTrackUtils {
+   /**
+    * Finds [desired] again inside [available] after the track set changed.
+    *
+-   * Track ids encode positions inside one `currentTracks` snapshot: after the source is replaced
+-   * the same id can name another resolution. So the id counts only where the track behind it is
+-   * the same one, or where nothing else is known of the pick (made before the tracks were).
+-   * Null when there is no such rendition.
++   * Track ids encode positions inside one `currentTracks` snapshot, so they can shift when the
++   * source is replaced or content re-attaches after an ad break. Falling back to the rendition's
++   * actual characteristics is what lets a user's pick survive those transitions.
+    */
+-  fun findEquivalent(available: Array<VideoTrack>, desired: VideoTrack): VideoTrack? {
+-    val sameId = available.firstOrNull { it.id == desired.id }
+-    val width = desired.width
+-    val height = desired.height
+-    if (width == null && height == null && desired.bitrate == null) return sameId
+-
+-    fun sameSize(track: VideoTrack) = track.width == width && track.height == height
+-    sameId?.takeIf { sameSize(it) && it.bitrate == desired.bitrate }?.let { return it }
+-
+-    val candidates = available.filter(::sameSize)
+-    candidates.firstOrNull { it.bitrate == desired.bitrate }?.let { return it }
+-    // Without a size only the bitrate tells renditions apart.
+-    if (width == null || height == null) return null
+-    // The closest bitrate; the first one when it is not known.
+-    val bitrate = desired.bitrate ?: return candidates.firstOrNull()
+-    return candidates.minByOrNull { kotlin.math.abs((it.bitrate ?: Double.MAX_VALUE) - bitrate) }
+-  }
++  fun findEquivalent(available: Array<VideoTrack>, desired: VideoTrack): VideoTrack? =
++    available.firstOrNull { it.id == desired.id }
++      ?: available.firstOrNull {
++        it.width == desired.width && it.height == desired.height && it.bitrate == desired.bitrate
++      }
++      ?: available.firstOrNull {
++        desired.width != null && it.width == desired.width && it.height == desired.height
++      }
+ 
+   private class Resolved(val group: Tracks.Group, val trackIndex: Int)
+ 
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt b/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+index ecb190209..3bad9a063 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+@@ -234,10 +234,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+   // Video track (quality) selection state. The whole VideoTrack is kept, not just its id, so the
+   // pick can be resolved again by resolution/bitrate after the track set changes and ids shift.
+   private var requestedVideoTrack: VideoTrack? = null
+-  // The current source has no such rendition: its id would name another one, so it is not reported.
+-  // The pick is kept for a later source that has it.
+-  @Volatile
+-  private var requestedVideoTrackMissing = false
+   private var lastVideoTrackChangeSignature: String? = null
+ 
+   // Audio track selection state. The whole AudioTrack is kept, not just its id, so the pick can be
+@@ -1090,7 +1086,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+     VideoTrackUtils.getAvailableVideoTracks(player)
+ 
+   override fun selectVideoTrack(trackId: String?) {
+-    requestedVideoTrackMissing = false
+     requestedVideoTrack = if (trackId == null) {
+       VideoTrackUtils.selectVideoTrack(player, null)
+       null
+@@ -1113,7 +1108,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+   }
+ 
+   override val selectedVideoTrackId: String?
+-    get() = requestedVideoTrack?.id?.takeUnless { requestedVideoTrackMissing }
++    get() = requestedVideoTrack?.id
+ 
+   /**
+    * Re-asserts the user's quality pick against the current track set.
+@@ -1125,11 +1120,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+   private fun reapplyRequestedVideoTrack() {
+     val desired = requestedVideoTrack ?: return
+     val available = VideoTrackUtils.getAvailableVideoTracks(player)
+-    // No tracks yet (mid source transition, or a pick made before load): keep the pick for later.
+-    if (available.isEmpty()) return
+-    val match = VideoTrackUtils.findEquivalent(available, desired)
+-    requestedVideoTrackMissing = match == null
+-    if (match == null) return
++    val match = VideoTrackUtils.findEquivalent(available, desired) ?: return
+     requestedVideoTrack = match
+     // Cheap when it's already in force: ExoPlayer no-ops on unchanged track selection parameters.
+     VideoTrackUtils.selectVideoTrack(player, match.id)
+@@ -1143,13 +1134,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+   private fun emitVideoTrackChange(force: Boolean = false) {
+     val available = VideoTrackUtils.getAvailableVideoTracks(player)
+     val activeId = available.firstOrNull { it.selected }?.id
+-    val signature = "${available.joinToString("|") { it.id }}#$activeId#$selectedVideoTrackId"
++    val signature = "${available.joinToString("|") { it.id }}#$activeId#${requestedVideoTrack?.id}"
+     if (!force && signature == lastVideoTrackChangeSignature) return
+     lastVideoTrackChangeSignature = signature
+     eventEmitter.onVideoTrackChange(
+       VideoTrackChangeData(
+         availableTracks = available,
+-        selectedTrackId = selectedVideoTrackId,
++        selectedTrackId = requestedVideoTrack?.id,
+         activeTrackId = activeId,
+       )
+     )
