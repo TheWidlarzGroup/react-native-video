@@ -59,6 +59,11 @@ export const MARKER_IDS = [
   'evt-loader-back-hidden',
   // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
   'evt-late-view-mounted',
+  // mp4-keep-awake (iOS): what the player does with the screen, while two views show it and after
+  // one of them went away.
+  'evt-awake-two-views',
+  'evt-awake-one-view',
+  'evt-awake-lost',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -300,6 +305,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'keepAwake'; views: 1 | 2; awake: boolean | null }
   | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
@@ -1095,6 +1101,16 @@ function apply(event: PlayerEvent) {
           : 'evt-frame-after-move-second'
       );
       append(`first frame after the move: ${event.player} player`);
+      return;
+
+    case 'keepAwake':
+      // null: no view was found to ask, which says nothing.
+      if (event.awake === true) {
+        mark(event.views === 2 ? 'evt-awake-two-views' : 'evt-awake-one-view');
+      } else if (event.awake === false) {
+        mark('evt-awake-lost');
+      }
+      append(`keep awake with ${event.views} view(s): ${event.awake}`);
       return;
 
     case 'lateViewMounted':

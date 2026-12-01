@@ -979,6 +979,22 @@ describe('progress interval', () => {
   });
 });
 
+describe('keep awake', () => {
+  test('is told per number of views', () => {
+    feed({ type: 'keepAwake', views: 2, awake: true });
+    expect(markers()).toEqual(['evt-awake-two-views']);
+    feed({ type: 'keepAwake', views: 1, awake: true });
+    expect(markers()).toEqual(['evt-awake-one-view', 'evt-awake-two-views']);
+  });
+
+  test('false is lost, and no view to ask is nothing', () => {
+    feed({ type: 'keepAwake', views: 1, awake: null });
+    expect(markers()).toEqual([]);
+    feed({ type: 'keepAwake', views: 1, awake: false });
+    expect(markers()).toEqual(['evt-awake-lost']);
+  });
+});
+
 describe('loader', () => {
   test('a loader that covers the held load marks shown, before-load, hidden and held', () => {
     feed({ type: 'loader', shown: true, at: 1000 });
