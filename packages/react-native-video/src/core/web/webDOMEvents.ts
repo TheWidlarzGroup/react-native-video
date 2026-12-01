@@ -1,5 +1,6 @@
 import type { TextTrack } from '../types/TextTrack';
 import { type WebError, VideoError } from '../types/VideoError';
+import { videoInformation } from './videoInformation';
 import type { WebMediaProxy } from './WebMediaProxy';
 
 type Emit = (event: string, ...args: any[]) => void;
@@ -123,16 +124,7 @@ export function attachMediaInfoListeners(
             uri: video.currentSrc || video.src,
             externalSubtitles: [],
           },
-          getAssetInformationAsync: async () => ({
-            duration: media.duration || NaN,
-            width: video.videoWidth,
-            height: video.videoHeight,
-            orientation: 'unknown',
-            bitrate: NaN,
-            fileSize: -1n,
-            isHDR: false,
-            isLive: false,
-          }),
+          getAssetInformationAsync: async () => videoInformation(media.video),
         },
       });
     }),

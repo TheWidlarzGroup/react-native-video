@@ -97,3 +97,28 @@ test('web: the end of the video is not a status change', () => {
   }
   expect(events).toEqual(['end', 'end']);
 });
+
+test('web: getAssetInformationAsync tells the orientation and a live stream', async () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const { video } = player._media;
+  let fromLoadStart: any;
+  player.__getEmitter().addListener('onLoadStart', (e: any) => {
+    fromLoadStart = e.source;
+  });
+  video.dispatchEvent(new Event('loadstart'));
+  for (const [videoWidth, videoHeight, orientation] of [
+    [0, 0, 'unknown'],
+    [640, 360, 'landscape-right'],
+    [360, 640, 'portrait'],
+    [360, 360, 'square'],
+  ] as const) {
+    Object.assign(video, { videoWidth, videoHeight });
+    for (const source of [player.source, fromLoadStart]) {
+      const info = await source.getAssetInformationAsync();
+      expect(info.orientation).toBe(orientation);
+      expect(info.isLive).toBe(false);
+    }
+  }
+  video.duration = Infinity;
+  expect((await player.source.getAssetInformationAsync()).isLive).toBe(true);
+});
