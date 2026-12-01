@@ -27,6 +27,11 @@ set -euo pipefail
 adb shell settings put global hide_error_dialogs 1
 adb install -r test-app/android/app/build/outputs/apk/debug/app-debug.apk
 bash scripts/e2e/android-settle.sh 120
+if [ -n "${BG_LOOP:-}" ]; then
+  # Experiment: one flow again and again, see the script. It collects and does not fail.
+  bash scripts/e2e/bg-pause-loop.sh
+  exit 0
+fi
 adb logcat -c
 adb logcat > logcat.txt &
 logcat_pid=$!

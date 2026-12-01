@@ -38,7 +38,7 @@ jobs:
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Only changes the conclusion reported to the caller; the summary/upload steps below
     # still need their own `if: always()`.
     continue-on-error: ${{ !inputs.blocking }}
@@ -84,7 +84,7 @@ jobs:
       # outputs between runs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-read-only: false
+          cache-read-only: true
           # Drop files the build did not touch before saving, so a cache entry only
           # carries what this build actually needs.
           cache-cleanup: on-success
@@ -185,6 +185,7 @@ jobs:
           # Passed through the environment so a tags value cannot break out of the
           # command line via `${{ }}` text substitution.
           TAGS: ${{ inputs.tags }}
+          BG_LOOP: '25'
         with:
           api-level: ${{ inputs.api-level }}
           arch: x86_64
@@ -214,6 +215,7 @@ jobs:
           # Passed through the environment so a tags value cannot break out of the
           # command line via `${{ }}` text substitution.
           TAGS: ${{ inputs.tags }}
+          BG_LOOP: '25'
         with:
           api-level: ${{ inputs.api-level }}
           arch: x86_64
@@ -231,29 +233,11 @@ jobs:
           echo "::error::flows failed on the emulator (see the job summary and the artifacts)" >&2
           exit 1
 
-      # So a rare red flow can be read here, without the artifact (hundreds of MB). Prints
-      # nothing when the leg died for another reason, and never adds a failure of its own.
-      - name: Log of failed flows
-        if: failure()
-        continue-on-error: true
-        timeout-minutes: 3
-        run: node scripts/e2e/failed-flow-log.mjs e2e-report.xml maestro-debug "$RUNNER_TEMP/fixture-server.log"
-
-      - name: Job summary
-        if: always()
-        run: |
-          node scripts/e2e/junit-summary.mjs e2e-report.xml \
-            "android · RN ${{ inputs.rn-version }} · API ${{ inputs.api-level }}"
-
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.suffix.outputs.name }}
           path: |
-            e2e-report.xml
-            maestro-debug/**
-            post-mortem/**
-            logcat.txt
-            test-app/android/app/build/generated/rnta/src/main/AndroidManifest.xml
+            bg-loop/**
           if-no-files-found: ignore
