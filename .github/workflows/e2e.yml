@@ -1,102 +1,36 @@
-# PR gate. Android is cheap and unlimited on ubuntu runners; macOS is capped at 5
-# concurrent jobs per account, so the gate spends exactly one macOS job per PR and five
-# simultaneous PRs still fit. Rationale and the full matrix: e2e/CI_MATRIX_DESIGN.md.
+# Experiment, never to be merged: three flows against the fix, against the library
+# without it, and against a naive one (scripts/e2e/exp-*.patch). Started by hand on this branch only.
 name: e2e
 
-# No path filter on pull_request: a workflow skipped by a path filter leaves its
-# required checks Pending forever, only a job skipped by `if:` reports Success. The filter
-# is the `changes` job, and it gates the callee's `maestro` job, not the caller below: a
-# skipped caller would report as "ios", and the required "ios / maestro" would stay Pending.
 on:
-  pull_request:
-    # The default three, plus the moment a draft becomes ready: the iOS leg starts then.
-    types: [opened, synchronize, reopened, ready_for_review]
-  # Also on the default branch: a cache entry is only restorable by other branches
-  # when it was written on the default branch, so this is what keeps every new pull
-  # request warm (and doubles as a post-merge check).
-  push:
-    branches: [master]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
   workflow_dispatch:
 
-# A new push to a pull request cancels the whole gate at once and frees the macOS slot
-# immediately. Runs on master queue instead: each one writes the caches pull requests
-# restore and checks a merge.
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: exp-before-init
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-# These are the EXACT status-context strings branch protection will require once the
-# suite has a green streak (e2e/CONTEXT.md, "Practical rules"); nothing is required yet:
-#   android (0.84) / maestro
-#   android (0.87) / maestro
-#   ios / maestro
-# GitHub composes them as "<caller job name here> / <callee job name>", where the
-# callee job is `maestro` in _e2e-android.yml / _e2e-ios.yml. Renaming either side
-# silently detaches a required check. Update branch protection with any rename.
-#
-# The single iOS job runs the newest RN version (D13); the floor's iOS build is covered
-# by nightly.
 jobs:
   android:
-    # Explicit name so the check renders as "android (0.84)" rather than listing every
-    # matrix key.
-    name: android (${{ matrix.rn }})
+    name: before-init (0.87, ${{ matrix.leg }})
     strategy:
       fail-fast: false
       matrix:
-        rn: ['0.84', '0.87']
+        include:
+          - leg: as-is
+            patch: ''
+          # Without the fix: both flows should be red.
+          - leg: before
+            patch: exp-before
+          # playWhenReady carried over every time: the play flow should be red at evt-reinit-paused.
+          - leg: naive
+            patch: exp-naive
     uses: ./.github/workflows/_e2e-android.yml
     with:
-      rn-version: ${{ matrix.rn }}
-      api-level: '36'
-
-  # Android runs on every pull request (ubuntu runners are not the bottleneck).
-  changes:
-    name: changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      ios: ${{ steps.diff.outputs.ios }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Does this change reach the iOS test app?
-        id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          # Pushes to master (they write the caches) and manual runs always run the leg.
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # --no-renames: a file moved out of ios/ has to show under its old path as well.
-          git diff --name-only --no-renames "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA" > changed.txt
-          node scripts/e2e/needs-ios.mjs < changed.txt
-
-  ios:
-    needs: changes
-    # Not skipped when `changes` fails: no answer means the leg runs.
-    #
-    # A draft takes no Mac (dispatch the workflow on its branch to run the leg early). Here
-    # the caller is what is skipped, so "ios / maestro" is not reported at all: skipped under
-    # its own name it would be a Success on the draft's last commit, and once it is required,
-    # a merge right after "Ready for review" would get through on it before the new run has
-    # its job. A draft cannot be merged, so a check that is missing holds nothing up.
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
-    uses: ./.github/workflows/_e2e-ios.yml
-    with:
-      enabled: ${{ needs.changes.outputs.ios != 'false' }}
       rn-version: '0.87'
-      runner: 'macos-26'
-      ios-runtime: '26'
+      api-level: '36'
+      exp-flows: smoke-play-before-init smoke-text-off-before-init smoke-props-before-init
+      exp-patch: ${{ matrix.patch }}
+      artifact-name: before-init-${{ matrix.leg }}

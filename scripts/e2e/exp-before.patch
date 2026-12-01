@@ -1,0 +1,25 @@
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt b/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+index 7595e49d8..44fe2cb68 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+@@ -502,11 +502,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+     player.repeatMode = previousPlayer.repeatMode
+     player.volume = previousPlayer.volume
+     player.playbackParameters = previousPlayer.playbackParameters
+-    // As does selectTextTrack(null). An override of a track that is gone has no effect.
+-    player.trackSelectionParameters = previousPlayer.trackSelectionParameters
+-    // play() before the first initialize() counts, as on iOS. A player that is built again is
+-    // documented to stay paused.
+-    val playRequested = !loadedWithSource && previousPlayer.playWhenReady
+     trackedPlayer.exoPlayer = player
+     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
+     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
+@@ -528,8 +523,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+ 
+     player.addListener(weakPlayerListener)
+     player.addAnalyticsListener(weakAnalyticsListener)
+-    // With the listeners, which take the audio focus for it.
+-    if (playRequested) player.playWhenReady = true
+     // The volume was copied above, before the listener was added: send it if it was not reported yet.
+     emitVolumeChangeIfChanged()
+     setMediaSource(hybridSource)
