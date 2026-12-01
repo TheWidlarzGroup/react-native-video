@@ -25,6 +25,14 @@ on:
         description: 'Artifact name to upload under. The nightly orchestrator passes the name it expects to download; when empty, one is derived from rn-version/api-level/tags.'
         type: string
         default: ''
+      bg-runs:
+        description: 'Experiment: runs of smoke-background-pause'
+        type: string
+        default: '25'
+      bg-no-pause:
+        description: 'Experiment: build the library without its pause in the background (the control)'
+        type: boolean
+        default: false
 
 env:
   APP_ID: com.rnvtest.host
@@ -38,12 +46,23 @@ jobs:
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Only changes the conclusion reported to the caller; the summary/upload steps below
     # still need their own `if: always()`.
     continue-on-error: ${{ !inputs.blocking }}
     steps:
       - uses: actions/checkout@v7
+
+      # Experiment only: the control leg. Fails the leg when the patch does not apply, so it never
+      # runs the real library by accident.
+      - name: Take the background pause out of the library (control)
+        if: inputs.bg-no-pause
+        run: |
+          set -euo pipefail
+          git apply --check scripts/e2e/bg-no-pause.patch
+          git apply scripts/e2e/bg-no-pause.patch
+          git diff --stat
+          grep -q 'BG_NO_PAUSE: not pausing' packages/react-native-video/android/src/main/java/com/twg/video/core/VideoManager.kt
 
       # upload-artifact hard-errors on a duplicate name within a run, so the name has
       # to differ per (rn-version, api-level, tag selection).
@@ -84,7 +103,7 @@ jobs:
       # outputs between runs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-read-only: false
+          cache-read-only: true
           # Drop files the build did not touch before saving, so a cache entry only
           # carries what this build actually needs.
           cache-cleanup: on-success
@@ -185,6 +204,8 @@ jobs:
           # Passed through the environment so a tags value cannot break out of the
           # command line via `${{ }}` text substitution.
           TAGS: ${{ inputs.tags }}
+          BG_LOOP: ${{ inputs.bg-runs }}
+          BG_NO_PAUSE: ${{ inputs.bg-no-pause }}
         with:
           api-level: ${{ inputs.api-level }}
           arch: x86_64
@@ -214,6 +235,8 @@ jobs:
           # Passed through the environment so a tags value cannot break out of the
           # command line via `${{ }}` text substitution.
           TAGS: ${{ inputs.tags }}
+          BG_LOOP: ${{ inputs.bg-runs }}
+          BG_NO_PAUSE: ${{ inputs.bg-no-pause }}
         with:
           api-level: ${{ inputs.api-level }}
           arch: x86_64
@@ -231,29 +254,11 @@ jobs:
           echo "::error::flows failed on the emulator (see the job summary and the artifacts)" >&2
           exit 1
 
-      # So a rare red flow can be read here, without the artifact (hundreds of MB). Prints
-      # nothing when the leg died for another reason, and never adds a failure of its own.
-      - name: Log of failed flows
-        if: failure()
-        continue-on-error: true
-        timeout-minutes: 3
-        run: node scripts/e2e/failed-flow-log.mjs e2e-report.xml maestro-debug "$RUNNER_TEMP/fixture-server.log"
-
-      - name: Job summary
-        if: always()
-        run: |
-          node scripts/e2e/junit-summary.mjs e2e-report.xml \
-            "android · RN ${{ inputs.rn-version }} · API ${{ inputs.api-level }}"
-
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.suffix.outputs.name }}
           path: |
-            e2e-report.xml
-            maestro-debug/**
-            post-mortem/**
-            logcat.txt
-            test-app/android/app/build/generated/rnta/src/main/AndroidManifest.xml
+            bg-loop/**
           if-no-files-found: ignore

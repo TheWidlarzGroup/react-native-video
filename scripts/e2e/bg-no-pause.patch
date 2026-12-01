@@ -1,0 +1,14 @@
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/core/VideoManager.kt b/packages/react-native-video/android/src/main/java/com/twg/video/core/VideoManager.kt
+index 5149d8baa..3912bd27e 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/core/VideoManager.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/core/VideoManager.kt
+@@ -296,7 +296,8 @@ object VideoManager : LifecycleEventListener {
+   }
+ 
+   override fun onHostPause() {
+-    onAppEnterBackground()
++    // Experiment only, the control leg: never pause in the background.
++    Log.w(TAG, "BG_NO_PAUSE: not pausing")
+   }
+ 
+   override fun onHostDestroy() {
