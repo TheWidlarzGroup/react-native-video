@@ -72,6 +72,10 @@ ffmpeg -y \
   -hls_segment_filename "media/hls-audio/%v_%03d.ts" \
   "media/hls-audio/%v.m3u8"
 
+# The same stream with its two languages the other way round under the same names.
+sed -e '/NAME="audio_1"/{h;d;}' -e '/NAME="audio_2"/{s/audio_2/audio_1/;G;s/\n\(.*\)audio_1/\n\1audio_2/;}' \
+  media/hls-audio/index.m3u8 > media/hls-audio/reversed.m3u8
+
 # Intentionally broken manifest (parse error path)
 cat > media/broken/index.m3u8 <<'EOF'
 #EXTM3U
@@ -224,6 +228,9 @@ ffmpeg -y \
   -master_pl_name index.m3u8 \
   -hls_segment_filename "media/hls-quality/v%v_%03d.ts" \
   "media/hls-quality/v%v.m3u8"
+
+# The same renditions without the best one (the first variant and its line).
+{ head -n 2 media/hls-quality/index.m3u8; sed '1,/^v0\.m3u8$/d' media/hls-quality/index.m3u8 | sed '1{/^$/d;}'; } > media/hls-quality/low.m3u8
 
 echo "Fixtures written to $(pwd)/media"
 ls -laR media

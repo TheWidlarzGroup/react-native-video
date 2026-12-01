@@ -37,6 +37,8 @@ export const SCENARIO_NAMES = [
   'hls-max-resolution', // preferredMaximumResolution 320x180
   'hls-peak-bitrate', // preferredPeakBitRate between the two lowest renditions
   'hls-limit-replace', // limits of 0 (none), then replaceSourceAsync() with one, then without it again
+  'hls-pin-replace', // 180p picked, then replaceSourceAsync() with the same without its 360p
+  'audio-pin-replace', // Spanish picked, then replaceSourceAsync() with the languages the other way round
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)

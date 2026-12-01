@@ -90,18 +90,28 @@ object VideoTrackUtils {
   /**
    * Finds [desired] again inside [available] after the track set changed.
    *
-   * Track ids encode positions inside one `currentTracks` snapshot, so they can shift when the
-   * source is replaced or content re-attaches after an ad break. Falling back to the rendition's
-   * actual characteristics is what lets a user's pick survive those transitions.
+   * Track ids encode positions inside one `currentTracks` snapshot: after the source is replaced
+   * the same id can name another resolution. So the id counts only where the track behind it is
+   * the same one, or where nothing else is known of the pick (made before the tracks were).
+   * Null when there is no such rendition.
    */
-  fun findEquivalent(available: Array<VideoTrack>, desired: VideoTrack): VideoTrack? =
-    available.firstOrNull { it.id == desired.id }
-      ?: available.firstOrNull {
-        it.width == desired.width && it.height == desired.height && it.bitrate == desired.bitrate
-      }
-      ?: available.firstOrNull {
-        desired.width != null && it.width == desired.width && it.height == desired.height
-      }
+  fun findEquivalent(available: Array<VideoTrack>, desired: VideoTrack): VideoTrack? {
+    val sameId = available.firstOrNull { it.id == desired.id }
+    val width = desired.width
+    val height = desired.height
+    if (width == null && height == null && desired.bitrate == null) return sameId
+
+    fun sameSize(track: VideoTrack) = track.width == width && track.height == height
+    sameId?.takeIf { sameSize(it) && it.bitrate == desired.bitrate }?.let { return it }
+
+    val candidates = available.filter(::sameSize)
+    candidates.firstOrNull { it.bitrate == desired.bitrate }?.let { return it }
+    // Without a size only the bitrate tells renditions apart.
+    if (width == null || height == null) return null
+    // The closest bitrate; the first one when it is not known.
+    val bitrate = desired.bitrate ?: return candidates.firstOrNull()
+    return candidates.minByOrNull { kotlin.math.abs((it.bitrate ?: Double.MAX_VALUE) - bitrate) }
+  }
 
   private class Resolved(val group: Tracks.Group, val trackIndex: Int)
 

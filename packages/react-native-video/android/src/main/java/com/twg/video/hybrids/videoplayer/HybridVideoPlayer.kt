@@ -234,6 +234,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Video track (quality) selection state. The whole VideoTrack is kept, not just its id, so the
   // pick can be resolved again by resolution/bitrate after the track set changes and ids shift.
   private var requestedVideoTrack: VideoTrack? = null
+  // The current source has no such rendition: its id would name another one, so it is not reported.
+  // The pick is kept for a later source that has it.
+  @Volatile
+  private var requestedVideoTrackMissing = false
   private var lastVideoTrackChangeSignature: String? = null
 
   // Audio track selection state. The whole AudioTrack is kept, not just its id, so the pick can be
@@ -1086,6 +1090,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     VideoTrackUtils.getAvailableVideoTracks(player)
 
   override fun selectVideoTrack(trackId: String?) {
+    requestedVideoTrackMissing = false
     requestedVideoTrack = if (trackId == null) {
       VideoTrackUtils.selectVideoTrack(player, null)
       null
@@ -1108,7 +1113,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   override val selectedVideoTrackId: String?
-    get() = requestedVideoTrack?.id
+    get() = requestedVideoTrack?.id?.takeUnless { requestedVideoTrackMissing }
 
   /**
    * Re-asserts the user's quality pick against the current track set.
@@ -1120,7 +1125,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private fun reapplyRequestedVideoTrack() {
     val desired = requestedVideoTrack ?: return
     val available = VideoTrackUtils.getAvailableVideoTracks(player)
-    val match = VideoTrackUtils.findEquivalent(available, desired) ?: return
+    // No tracks yet (mid source transition, or a pick made before load): keep the pick for later.
+    if (available.isEmpty()) return
+    val match = VideoTrackUtils.findEquivalent(available, desired)
+    requestedVideoTrackMissing = match == null
+    if (match == null) return
     requestedVideoTrack = match
     // Cheap when it's already in force: ExoPlayer no-ops on unchanged track selection parameters.
     VideoTrackUtils.selectVideoTrack(player, match.id)
@@ -1134,13 +1143,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private fun emitVideoTrackChange(force: Boolean = false) {
     val available = VideoTrackUtils.getAvailableVideoTracks(player)
     val activeId = available.firstOrNull { it.selected }?.id
-    val signature = "${available.joinToString("|") { it.id }}#$activeId#${requestedVideoTrack?.id}"
+    val signature = "${available.joinToString("|") { it.id }}#$activeId#$selectedVideoTrackId"
     if (!force && signature == lastVideoTrackChangeSignature) return
     lastVideoTrackChangeSignature = signature
     eventEmitter.onVideoTrackChange(
       VideoTrackChangeData(
         availableTracks = available,
-        selectedTrackId = requestedVideoTrack?.id,
+        selectedTrackId = selectedVideoTrackId,
         activeTrackId = activeId,
       )
     )

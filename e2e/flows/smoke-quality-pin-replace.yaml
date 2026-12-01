@@ -1,0 +1,26 @@
+# A picked rendition stays the same one when replaceSourceAsync() brings a source that lists
+# others (scenario hls-pin-replace): 180p is picked of 360p, 180p and 90p, and the next source
+# has 180p and 90p.
+# - evt-pin-set, evt-pin-kept; evt-pin-moved must not appear.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-pin-replace
+- extendedWaitUntil:
+    visible:
+      id: "evt-pin-set"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: "evt-pin-kept"
+    timeout: 60000
+- assertNotVisible:
+    id: "evt-pin-moved"
+- assertNotVisible:
+    id: "evt-onError"

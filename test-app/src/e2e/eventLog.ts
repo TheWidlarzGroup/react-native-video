@@ -90,6 +90,14 @@ export const MARKER_IDS = [
   'evt-limit-open-top', // the load before it, without a limit, asked for the best rendition
   'evt-limit-lifted', // the load after it, without a limit, did
   'evt-limit-not-lifted', // ...it did not
+  // hls-pin-replace: the rendition picked before replaceSourceAsync(), read after it:
+  'evt-pin-set', // 180p was picked
+  'evt-pin-kept', // it is still 180p
+  'evt-pin-moved', // it is another one, or none
+  // audio-pin-replace: the language picked before replaceSourceAsync(), read after it:
+  'evt-audio-pin-set', // Spanish was picked
+  'evt-audio-pin-kept', // it is still Spanish
+  'evt-audio-pin-moved', // it is another one
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
@@ -431,6 +439,8 @@ export type PlayerEvent =
     }
   // A load with a limit (null: without one): the highest rendition it may play.
   | { type: 'limitPhase'; maxHeight: number | null }
+  | { type: 'audioPin'; phase: 'set' | 'replaced'; language: string | null }
+  | { type: 'pin'; phase: 'set' | 'replaced'; height: number | null }
   // Segments of v0, v1 and v2 the fixture server was asked for by one of the loads.
   | {
       type: 'limitRequests';
@@ -502,6 +512,7 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+export const PIN_HEIGHT = 180;
 export const VIDEO_TRACK_HEIGHTS = [360, 180, 90] as const; // v0, v1, v2
 // Between the two lowest renditions (432399 and 218080 bits per second).
 export const LIMIT_BITRATE = 300_000;
@@ -1523,6 +1534,26 @@ function apply(event: PlayerEvent) {
       append(
         `onVideoTrackChange selected=${event.selectedTrackId ?? 'auto'} active=${active?.height ?? '?'}`
       );
+      return;
+    }
+
+    case 'pin':
+      if (event.phase === 'set') {
+        if (event.height === PIN_HEIGHT) mark('evt-pin-set');
+      } else {
+        mark(event.height === PIN_HEIGHT ? 'evt-pin-kept' : 'evt-pin-moved');
+      }
+      append(`pin ${event.phase}: ${event.height ?? 'none'}`);
+      return;
+
+    case 'audioPin': {
+      const spanish = baseLanguage(event.language ?? undefined) === 'es';
+      if (event.phase === 'set') {
+        if (spanish) mark('evt-audio-pin-set');
+      } else {
+        mark(spanish ? 'evt-audio-pin-kept' : 'evt-audio-pin-moved');
+      }
+      append(`audio pin ${event.phase}: ${event.language ?? 'none'}`);
       return;
     }
 

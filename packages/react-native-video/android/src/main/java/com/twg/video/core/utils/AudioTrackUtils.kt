@@ -71,18 +71,28 @@ object AudioTrackUtils {
   /**
    * Finds [desired] again inside [available] after the track set changed.
    *
-   * Ids prefer `Format.id`, which for audio is a manifest-declared rendition identity and so
-   * usually survives a re-prepare of the same content - but it is optional, and the positional
-   * fallback is not stable at all. Matching on the track's actual characteristics is what lets a
-   * user's pick survive a source replacement or the player re-preparing its content.
+   * An id does not name a language: it is the manifest's name of the rendition (`audio_1` can be
+   * another language in the next source) or a position. So the language and the label come first,
+   * and the id decides between tracks they do not tell apart, or where nothing else is known of
+   * the pick (made before the tracks were).
    */
-  fun findEquivalent(available: Array<AudioTrack>, desired: AudioTrack): AudioTrack? =
-    available.firstOrNull { it.id == desired.id }
-      ?: available.firstOrNull {
-        it.language == desired.language && it.label == desired.label &&
-          it.channels == desired.channels
-      }
-      ?: available.firstOrNull { desired.language != null && it.language == desired.language }
+  fun findEquivalent(available: Array<AudioTrack>, desired: AudioTrack): AudioTrack? {
+    val sameId = available.firstOrNull { it.id == desired.id }
+    val onlyIdKnown = desired.language == null && desired.channels == null && desired.label == desired.id
+    if (onlyIdKnown) return sameId
+
+    fun sameName(track: AudioTrack) = track.language == desired.language && track.label == desired.label
+    sameId?.takeIf { sameName(it) }?.let { return it }
+
+    val named = available.filter(::sameName)
+    (named.firstOrNull { it.channels == desired.channels } ?: named.firstOrNull())?.let { return it }
+
+    if (desired.language == null) return null
+    val sameLanguage = available.filter { it.language == desired.language }
+    return sameLanguage.firstOrNull { it.id == desired.id }
+      ?: sameLanguage.firstOrNull { it.channels == desired.channels }
+      ?: sameLanguage.firstOrNull()
+  }
 
   private class Entry(val group: Tracks.Group, val trackIndex: Int, val track: AudioTrack)
 
