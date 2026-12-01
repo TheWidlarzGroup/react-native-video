@@ -979,6 +979,27 @@ describe('progress interval', () => {
   });
 });
 
+describe('a render in fullscreen', () => {
+  test('counts only between entering and leaving', () => {
+    feed({ type: 'fullscreenRendered' });
+    expect(markers()).not.toContain('evt-fullscreen-rendered');
+    feed(
+      { type: 'onFullscreenChange', fullscreen: true },
+      { type: 'fullscreenRendered' }
+    );
+    expect(markers()).toContain('evt-fullscreen-rendered');
+  });
+
+  test('a render after leaving does not count', () => {
+    feed(
+      { type: 'onFullscreenChange', fullscreen: true },
+      { type: 'onFullscreenChange', fullscreen: false },
+      { type: 'fullscreenRendered' }
+    );
+    expect(markers()).not.toContain('evt-fullscreen-rendered');
+  });
+});
+
 describe('loader', () => {
   test('a loader that covers the held load marks shown, before-load, hidden and held', () => {
     feed({ type: 'loader', shown: true, at: 1000 });

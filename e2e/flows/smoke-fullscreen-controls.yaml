@@ -1,0 +1,31 @@
+# Native fullscreen always has controls on Android, also with controls={false}: without them
+# there is no exit button. A render of the VideoView while it is in fullscreen (here 1 s after
+# entering) must not take them away. smoke-fullscreen-controls-rotate.yaml is the check without
+# a render. Once the clip has ended, Media3 shows its controller by itself.
+#
+# Timeouts: nothing is pressed before the first wait, so it is the time since the scenario
+# opened; the second one counts from the press.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-fullscreen-controls-render
+- extendedWaitUntil:
+    visible:
+      id: ".*exo_fullscreen"
+    timeout: 45000            # the decoder's cold start and the 8 s clip
+- tapOn:
+    id: ".*exo_fullscreen"
+- extendedWaitUntil:
+    visible:
+      id: "evt-fullscreen-exited"
+    timeout: 10000
+- assertVisible:
+    id: "evt-fullscreen-rendered"
+- assertNotVisible:
+    id: "evt-fullscreen-call-failed"
+- assertNotVisible:
+    id: "evt-onError"

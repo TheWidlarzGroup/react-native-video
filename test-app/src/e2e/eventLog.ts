@@ -129,6 +129,7 @@ export const MARKER_IDS = [
   'evt-fullscreen-exited',
   'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
   'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
+  'evt-fullscreen-rendered', // the VideoView rendered again while it was in fullscreen
   'evt-fullscreen-call-failed', // enterFullscreen()/exitFullscreen() threw (#5152)
   // fullscreenOrientation="landscape" with fullscreenAutorotate={false} (#5286), from the
   // window size while fullscreen is shown and after it closed:
@@ -300,6 +301,8 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  // mp4-fullscreen-controls-render: the VideoView rendered again.
+  | { type: 'fullscreenRendered' }
   | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
@@ -1095,6 +1098,16 @@ function apply(event: PlayerEvent) {
           : 'evt-frame-after-move-second'
       );
       append(`first frame after the move: ${event.player} player`);
+      return;
+
+    case 'fullscreenRendered':
+      if (
+        state.markers.has('evt-fullscreen-entered') &&
+        !state.markers.has('evt-fullscreen-exited')
+      ) {
+        mark('evt-fullscreen-rendered');
+      }
+      append('view rendered again');
       return;
 
     case 'lateViewMounted':

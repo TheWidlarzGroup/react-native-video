@@ -1,0 +1,41 @@
+# Native fullscreen always has controls on Android, also with controls={false}: without them
+# there is no exit button. Turning the device while in fullscreen must not take them away.
+# Nothing renders the VideoView here, so the first wait is also the check that fullscreen with
+# controls={false} has an exit button at all. Once the clip has ended, Media3 shows its
+# controller by itself and keeps it.
+#
+# Timeouts: the first wait is the time since the scenario opened, the last one counts from the
+# press.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+onFlowComplete:
+  - runFlow: ../shared/portrait.yaml
+---
+- runFlow: ../shared/portrait.yaml
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-fullscreen-controls
+- extendedWaitUntil:
+    visible:
+      id: ".*exo_fullscreen"
+    timeout: 45000            # the decoder's cold start and the 8 s clip
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: ".*exo_fullscreen"
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: ".*exo_fullscreen"
+- extendedWaitUntil:
+    visible:
+      id: "evt-fullscreen-exited"
+    timeout: 10000
+- assertNotVisible:
+    id: "evt-fullscreen-call-failed"
+- assertNotVisible:
+    id: "evt-onError"

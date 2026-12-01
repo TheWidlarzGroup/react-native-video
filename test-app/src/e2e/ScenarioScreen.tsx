@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
@@ -1226,6 +1226,60 @@ function useFullscreenCycle(
   }, [enabled, player, view]);
 }
 
+/**
+ * mp4-fullscreen-controls(-render): the VideoView without native controls, in fullscreen until
+ * the flow presses the native exit button. It is memoized with its own state, so nothing
+ * renders it (a rotation, the screen's own fullscreen state) but the timer of the second
+ * scenario.
+ */
+const FULLSCREEN_CONTROLS_STEP_MS = 1000;
+const FullscreenControlsView = memo(function FullscreenControlsView({
+  player,
+  rendersAgain,
+}: {
+  player: VideoPlayer;
+  rendersAgain: boolean;
+}) {
+  const view = useRef<VideoViewRef>(null);
+  const [renders, setRenders] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onLoad', () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        try {
+          view.current?.enterFullscreen();
+        } catch (e) {
+          eventLog.handle({
+            type: 'fullscreenCallFailed',
+            call: 'enterFullscreen',
+            message: e instanceof Error ? e.message : String(e),
+          });
+        }
+        if (!rendersAgain) return;
+        timer = setTimeout(() => setRenders(1), FULLSCREEN_CONTROLS_STEP_MS);
+      }, FULLSCREEN_CONTROLS_STEP_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [player, rendersAgain]);
+  useEffect(() => {
+    if (renders > 0) eventLog.handle({ type: 'fullscreenRendered' });
+  }, [renders]);
+  return (
+    <VideoView
+      ref={view}
+      player={player}
+      style={styles.video}
+      onFullscreenChange={(fullscreen) =>
+        eventLog.handle({ type: 'onFullscreenChange', fullscreen })
+      }
+    />
+  );
+});
+
 // mp4-resize-modes: every other mode, then back to the one the screen starts with, one
 // per second of playback.
 const RESIZE_STEPS: readonly { mode: ResizeMode; after: number }[] = [
@@ -1821,6 +1875,22 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         ) : (
           <View style={styles.video} />
         )}
+        <EventLogPanel />
+      </View>
+    );
+  }
+
+  if (
+    scenario === 'mp4-fullscreen-controls' ||
+    scenario === 'mp4-fullscreen-controls-render'
+  ) {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        <FullscreenControlsView
+          player={player}
+          rendersAgain={scenario === 'mp4-fullscreen-controls-render'}
+        />
         <EventLogPanel />
       </View>
     );
