@@ -1,0 +1,14 @@
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt b/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt
+index ced6d6a63..e9826582d 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt
+@@ -83,7 +83,8 @@ fun buildMediaSource(context: Context, source: HybridVideoPlayerSource, mediaIte
+   }
+ 
+   buildLoadErrorHandlingPolicy(source)?.let { mediaSourceFactory.setLoadErrorHandlingPolicy(it) }
+-  buildCmcdConfigurationFactory(source)?.let { mediaSourceFactory.setCmcdConfigurationFactory(it) }
++  // Experiment only: no CMCD.
++  buildCmcdConfigurationFactory(source)
+ 
+   return PluginsRegistry.shared.overrideMediaSourceFactory(
+     source,
