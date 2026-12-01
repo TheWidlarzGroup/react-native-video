@@ -154,9 +154,9 @@ class VideoView @JvmOverloads constructor(
       }
     }
 
-  var keepScreenAwake: Boolean
-    get() = playerView.keepScreenOn
+  var keepScreenAwake: Boolean = false
     set(value) {
+      field = value
       runOnMainThread {
         playerView.keepScreenOn = value
       }
@@ -226,7 +226,9 @@ class VideoView @JvmOverloads constructor(
       layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
       setShutterBackgroundColor(Color.TRANSPARENT)
       setShowSubtitleButton(true)
-      useController = false
+      // A view made for another surface type keeps what the one before it was told.
+      useController = this@VideoView.useController && !isInPictureInPicture
+      keepScreenOn = this@VideoView.keepScreenAwake
 
       resizeMode = this@VideoView.resizeMode.toAspectRatioFrameLayout()
       subtitleView?.let { SubtitleStyleUtils.apply(it, subtitleStyle) }
