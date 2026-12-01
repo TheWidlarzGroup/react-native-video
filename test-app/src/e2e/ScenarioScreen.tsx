@@ -37,6 +37,8 @@ import {
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
+  METADATA_SEEK_TO_SECONDS,
+  type MetadataPart,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -668,6 +670,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
   if (scenario === 'hls-cmcd') runCmcd(player);
+  if (scenario === 'timed-metadata') runTimedMetadata(player);
 
   const start = () =>
     scenario === 'mp4-preload'
@@ -724,6 +727,49 @@ function runCmcd(player: VideoPlayer) {
         player.play();
       })
       .catch((error) => eventLog.log(`cmcd failed: ${String(error)}`));
+  });
+}
+
+/**
+ * timed-metadata: the clip plays twice (loop), is sought over the first two tags, and is then
+ * replaced by a clip without metadata, which plays past the times of all tags. Each part ends
+ * with a check of the onTimedMetadata events it had.
+ */
+const METADATA_CHECK_SECONDS = 6.5;
+function runTimedMetadata(player: VideoPlayer) {
+  const handle = eventLog.forSession();
+  let part: MetadataPart | null = 'first-pass';
+  let last = 0;
+  const next = (to: MetadataPart | null) => {
+    part = to;
+    handle({ type: 'timedMetadataPart', part: to });
+  };
+  next(part);
+  player.loop = true;
+  player.addEventListener('onTimedMetadata', ({ metadata }) =>
+    handle({ type: 'timedMetadata', position: player.currentTime, metadata })
+  );
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    const wrapped = currentTime < last - METADATA_SEEK_TO_SECONDS;
+    last = currentTime;
+    if (part === 'first-pass' && wrapped) next('loop');
+    else if (part === 'loop' && wrapped) {
+      next('seek');
+      player.seekTo(METADATA_SEEK_TO_SECONDS);
+    } else if (currentTime > METADATA_CHECK_SECONDS && part === 'seek') {
+      next(null);
+      const sub = player.addEventListener('onLoad', () => {
+        sub.remove();
+        next('none-after-replace');
+      });
+      last = 0;
+      replaceSource(player, 'mp4');
+    } else if (
+      currentTime > METADATA_CHECK_SECONDS &&
+      part === 'none-after-replace'
+    ) {
+      next(null);
+    }
   });
 }
 

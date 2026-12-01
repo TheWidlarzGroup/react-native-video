@@ -34,6 +34,7 @@ export const SCENARIO_NAMES = [
   'broken-manifest',
   'error-mid-playback',
   'video-tracks',
+  'timed-metadata', // the hls clip with a timed ID3 track: tags at 1, 3 and 5 s (onTimedMetadata)
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)

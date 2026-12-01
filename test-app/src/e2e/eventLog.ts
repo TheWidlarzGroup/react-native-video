@@ -102,6 +102,13 @@ export const MARKER_IDS = [
   'evt-text-cleared', // [] after it, when the cue ended
   'evt-text-cleared-after-off', // [] after the scenario turned the text track off during a cue
   'evt-text-cleared-unpaired', // a [] that did not follow text (the first event, or a second [])
+  // onTimedMetadata (timed-metadata): the ID3 tags of the stream, each once, in order, with its
+  // text and near its time...
+  'evt-metadata-first-pass', // ...while the clip plays the first time
+  'evt-metadata-loop', // ...and when it loops
+  'evt-metadata-seek', // after a seek to 4 s only the tag at 5 s
+  'evt-metadata-none-after-replace', // none from a source without metadata that replaced it
+  'evt-metadata-wrong', // ...or anything else, in the log
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -444,6 +451,13 @@ export type PlayerEvent =
       at: number;
     }
   // The scenario is about to call seekBy(by); `from` is the position it last saw.
+  | {
+      type: 'timedMetadata';
+      position: number;
+      metadata: readonly { identifier: string; value: string }[];
+    }
+  // The scenario begins the next part; the events of the part before it are checked.
+  | { type: 'timedMetadataPart'; part: MetadataPart | null }
   | { type: 'seekByRequest'; from: number; by: number }
   // How the promise of a load settled after a newer load replaced it.
   | { type: 'supersededLoad'; outcome: 'rejected' | 'resolved' }
@@ -516,6 +530,27 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+// The tags of the hls-id3 fixture (e2e/fixtures/id3.mjs). iOS prefixes the frame with "id3/".
+export const METADATA_TAGS: readonly { at: number; frames: string }[] = [
+  { at: 1, frames: 'TXXX=tag-1' },
+  { at: 3, frames: 'TIT2=title-3 TXXX=tag-3' },
+  { at: 5, frames: 'TXXX=tag-5' },
+];
+export type MetadataPart =
+  | 'first-pass'
+  | 'loop'
+  | 'seek'
+  | 'none-after-replace';
+export const METADATA_SEEK_TO_SECONDS = 4;
+const METADATA_PART_TAGS: Record<MetadataPart, typeof METADATA_TAGS> = {
+  'first-pass': METADATA_TAGS,
+  'loop': METADATA_TAGS,
+  'seek': METADATA_TAGS.filter(({ at }) => at > METADATA_SEEK_TO_SECONDS),
+  'none-after-replace': [],
+};
+// How far the position read in the listener may be from the tag's time. Tags are 2 s apart.
+export const METADATA_EARLY_SECONDS = 0.5;
+export const METADATA_LATE_SECONDS = 1.4;
 export const PROGRESS_MARKER_SECONDS = 2;
 export const PROGRESS_SPARSE_MIN_GAP_SECONDS = 0.8;
 export const PROGRESS_SPARSE_MAX_GAP_SECONDS = 2;
@@ -669,6 +704,9 @@ type State = {
   lastBuffering: boolean | null;
   // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
   lastPlaybackState: string | null;
+  // timed-metadata: the part that runs and its onTimedMetadata events.
+  metadataPart: MetadataPart | null;
+  metadataEvents: { position: number; frames: string }[];
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
@@ -754,6 +792,8 @@ const initialState = (): State => ({
   reloadPending: false,
   lastBuffering: null,
   lastPlaybackState: null,
+  metadataPart: null,
+  metadataEvents: [],
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
   restartWatch: false,
@@ -1468,6 +1508,46 @@ function apply(event: PlayerEvent) {
       }
       append(`resizeMode=${event.mode} at ${event.at}`);
       return;
+
+    case 'timedMetadata': {
+      const frames = event.metadata
+        .map(
+          ({ identifier, value }) =>
+            `${identifier.replace(/^id3\//, '')}=${value}`
+        )
+        .join(' ');
+      if (state.metadataPart !== null) {
+        state.metadataEvents.push({ position: event.position, frames });
+      }
+      append(
+        `onTimedMetadata ${event.position.toFixed(2)} ${event.metadata
+          .map(({ identifier, value }) => `${identifier}=${value}`)
+          .join(' ')}`
+      );
+      return;
+    }
+
+    case 'timedMetadataPart': {
+      if (state.metadataPart !== null) {
+        const part = state.metadataPart;
+        const expected = METADATA_PART_TAGS[part];
+        const right =
+          state.metadataEvents.length === expected.length &&
+          state.metadataEvents.every(({ position, frames }, index) => {
+            const tag = expected[index]!;
+            return (
+              frames === tag.frames &&
+              position >= tag.at - METADATA_EARLY_SECONDS &&
+              position <= tag.at + METADATA_LATE_SECONDS
+            );
+          });
+        mark(right ? `evt-metadata-${part}` : 'evt-metadata-wrong');
+        append(`metadata ${part}: ${right ? 'as expected' : 'WRONG'}`);
+      }
+      state.metadataPart = event.part;
+      state.metadataEvents = [];
+      return;
+    }
 
     case 'seekByRequest': {
       const target = event.from + event.by;

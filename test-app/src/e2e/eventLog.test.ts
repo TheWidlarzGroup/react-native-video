@@ -37,7 +37,10 @@ import {
   SUBTITLE_TOLERANCE_SECONDS,
   cueInterval,
   SUBTITLE_PROBE_SECONDS,
+  METADATA_EARLY_SECONDS,
+  METADATA_LATE_SECONDS,
   type MarkerId,
+  type MetadataPart,
   type PlayerEvent,
 } from './eventLog';
 
@@ -3055,5 +3058,70 @@ describe('CMCD', () => {
     expect(cmcd('header', [4, 0, 4], { session, request: 'bl=100' })).toEqual([
       'evt-cmcd-wrong',
     ]);
+  });
+});
+
+describe('timed metadata', () => {
+  const txxx = (value: string) => ({ identifier: 'TXXX', value });
+  const tag = (position: number, ...metadata: ReturnType<typeof txxx>[]) => ({
+    type: 'timedMetadata' as const,
+    position,
+    metadata,
+  });
+  const part = (name: MetadataPart | null) => ({
+    type: 'timedMetadataPart' as const,
+    part: name,
+  });
+  const all = [
+    tag(1.1, txxx('tag-1')),
+    tag(3.05, { identifier: 'TIT2', value: 'title-3' }, txxx('tag-3')),
+    tag(5.2, txxx('tag-5')),
+  ];
+
+  test('every tag once, in order and near its time, in each part', () => {
+    feed(part('first-pass'), ...all, part('loop'), ...all, part('seek'));
+    expect(markers()).toEqual(['evt-metadata-first-pass', 'evt-metadata-loop']);
+    feed(tag(5.1, txxx('tag-5')), part(null), ...all);
+    feed(part('none-after-replace'), part(null));
+    expect(markers()).not.toContain('evt-metadata-wrong');
+    expect(markers()).toContain('evt-metadata-seek');
+    expect(markers()).toContain('evt-metadata-none-after-replace');
+  });
+
+  test('iOS puts id3/ before the frame', () => {
+    feed(
+      part('seek'),
+      tag(5, { identifier: 'id3/TXXX', value: 'tag-5' }),
+      part(null)
+    );
+    expect(markers()).toEqual(['evt-metadata-seek']);
+  });
+
+  test('a missing, repeated, late, early, empty or different tag is wrong', () => {
+    const [first, second, third] = all as [
+      (typeof all)[0],
+      (typeof all)[0],
+      (typeof all)[0],
+    ];
+    for (const events of [
+      [],
+      [first, third],
+      [first, first, second, third],
+      [second, first, third],
+      [tag(1 + METADATA_LATE_SECONDS + 0.1, txxx('tag-1')), second, third],
+      [tag(1 - METADATA_EARLY_SECONDS - 0.1, txxx('tag-1')), second, third],
+      [first, tag(1.2), second, third],
+      [first, tag(3, txxx('tag-3')), second, third],
+      [tag(1, txxx('')), second, third],
+    ]) {
+      eventLog.reset();
+      feed(part('first-pass'), ...events, part(null));
+      expect(markers()).toEqual(['evt-metadata-wrong']);
+    }
+  });
+
+  test('a tag of the replaced source is wrong', () => {
+    feed(part('none-after-replace'), all[0]!, part(null));
+    expect(markers()).toEqual(['evt-metadata-wrong']);
   });
 });
