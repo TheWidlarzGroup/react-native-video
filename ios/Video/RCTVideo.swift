@@ -1780,7 +1780,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     func handleVolumeChange(player: AVPlayer, change: NSKeyValueObservedChange<Float>) {
         guard let _player, onVolumeChange != nil else { return }
 
-        if player.rate == change.oldValue && change.oldValue != nil {
+        if player.volume == change.oldValue && change.oldValue != nil {
             return
         }
 
