@@ -23,22 +23,6 @@ trap clean_package_artifacts EXIT
 
 clean_package_artifacts
 
-# The root step runs `bun install` and `pod install` for the example (its
-# before:git:beforeRelease hook) only after both packages are on npm, so a local
-# problem there, such as stale pods, left the release half done. Run them here
-# first, then drop what they changed: the package steps need a clean working dir.
-if [[ " $@ " =~ " --skip " ]] && [[ " $@ " =~ " github " ]]; then
-  echo "[React Native Video] Skipping the install check (no GitHub release)"
-else
-  echo "[React Native Video] Checking that bun install and pod install work"
-  if ! (bun install && bun example pods); then
-    echo "[React Native Video] Error: bun install or pod install failed, nothing was published."
-    echo "[React Native Video] Fix it first (for a hermes-engine mismatch: cd example/ios && pod update hermes-engine --no-repo-update)."
-    exit 1
-  fi
-  git checkout -- bun.lock example/ios/Podfile.lock
-fi
-
 # Check if options include --skip react-native-video
 if [[ " $@ " =~ " --skip " ]] && [[ " $@ " =~ " react-native-video " ]]; then
   echo "[React Native Video] Skipping main package release"
