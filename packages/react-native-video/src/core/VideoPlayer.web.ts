@@ -22,6 +22,7 @@ import {
   acceptSeekTime,
   clampSeekTime,
   clampVolume,
+  progressIntervalFor,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
 
@@ -272,10 +273,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return this._media.progressUpdateInterval;
   }
   set progressUpdateInterval(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      return;
-    }
-    this._media.progressUpdateInterval = value;
+    const interval = progressIntervalFor(value);
+    if (interval === null) return;
+    this._media.progressUpdateInterval = interval;
   }
   get disableAudioSessionManagement(): boolean {
     return false;

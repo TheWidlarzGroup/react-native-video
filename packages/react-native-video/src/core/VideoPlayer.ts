@@ -23,6 +23,7 @@ import {
   acceptFinite,
   acceptSeekTime,
   clampVolume,
+  progressIntervalFor,
 } from './utils/numericInput';
 
 const isCancellation = (error: unknown) =>
@@ -275,10 +276,9 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   set progressUpdateInterval(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      return;
-    }
-    this.player.progressUpdateInterval = value;
+    const interval = progressIntervalFor(value);
+    if (interval === null) return;
+    this.player.progressUpdateInterval = interval;
   }
 
   // Disable Audio Session Management
