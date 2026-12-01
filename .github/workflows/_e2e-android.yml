@@ -236,6 +236,7 @@ jobs:
       - name: Log of failed flows
         if: failure()
         continue-on-error: true
+        timeout-minutes: 3
         run: node scripts/e2e/failed-flow-log.mjs e2e-report.xml maestro-debug "$RUNNER_TEMP/fixture-server.log"
 
       - name: Job summary

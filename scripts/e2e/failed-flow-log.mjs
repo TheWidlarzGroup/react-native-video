@@ -10,7 +10,7 @@
 // directories are replaced, and every list has a limit.
 //
 // Usage: failed-flow-log.mjs <report.xml> <maestro-debug-dir> [<fixture-server.log>]
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runIfMain } from './is-main.mjs';
 import { flowTimes, parseJUnit } from './junit-summary.mjs';
@@ -22,6 +22,10 @@ export const MAX_REQUESTS = 30;
 export const MAX_DEVICE_LINES = 30;
 export const MAX_MARKER_LINES = 12;
 export const MAX_LINE = 240;
+// Read of one line before it is redacted: the patterns below cost up to its square.
+export const MAX_RAW_LINE = 4000;
+// Read of one file, from its end: a device log has no limit of its own.
+const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|10\.0\.2\.2)$/;
 
@@ -33,34 +37,70 @@ function redactUrl(url) {
   return '<url>';
 }
 
+// Names whose value is a secret: the long ones also inside a longer name (`tokenValue`), the
+// short ones as a word of it (`ckc` is in `playbackCallback` too).
+const SECRET_NAME =
+  '[\\w-]{0,40}?(?:token|secret|passw(?:or)?d|api[_-]?key|(?:access|private)[_-]?key|credential|signature|session[_-]?id|key-pair-id)[\\w-]{0,20}' +
+  '|(?:[\\w-]{0,40}[_-])?(?:sig|hmac|jwt|spc|ckc|pssh|pwd)(?:base64)?|x-[\\w-]{1,40}';
+const SECRET_RE = new RegExp(
+  `(?<![\\w-])("?(?:${SECRET_NAME})(?:["']|%22)?\\s*(?:[=:]|%3D|%3A)\\s*(?:%22)?)(?!<redacted>)(?:"[^"]*"?|'[^']*'?|[^\\s"',;&)}\\]]+)`,
+  'gi'
+);
+
+// Quantifiers are bounded: a line may be 4000 characters of anything (cleanLine).
 export function redact(line) {
   return (
     line
-      .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]},]+/gi, redactUrl)
-      .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '<email>')
-      .replace(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/gi, '$1 <redacted>')
+      // To the next space or quote: addresses have commas and brackets too. `:\/\/` as in JSON.
+      .replace(/\b[a-z][a-z0-9+.-]{0,30}:(?:\\?\/){2}[^\s"'<>]+/gi, redactUrl)
+      .replace(/\b[a-z][a-z0-9+.-]{0,30}%3A%2F%2F[^\s"'<>]+/gi, '<url>')
+      .replace(/(?<![\w:/])\/\/[\w-]{1,63}(?:\.[\w-]{1,63})+[^\s"'<>]*/g, '<url>')
+      .replace(/\bdata:[\w.+-]{0,40}(?:\/[\w.+-]{0,40})?[;,][^\s"'<>]*/gi, '<url>')
+      .replace(/\b[\w.+-]{1,64}(?:@|%40)[\w-]{1,63}(?:\.[\w-]{1,63})+/g, '<email>')
+      // A header's value has spaces and more than one secret: the rest of the line.
       .replace(
-        /\b([\w-]*(?:token|secret|password|passwd|api[_-]?key|authorization|cookie|signature))(["']?\s*[=:]\s*["']?)(?!<redacted>|(?:bearer|basic)\s)[^\s"',;&)}\]]+/gi,
-        '$1$2<redacted>'
+        /(authorization["']?\s*[=:]\s*["']?(?:bearer|basic|digest|token)\b|authorization["']?\s*[=:]|\bcookie["']?\s*[=:]|-----BEGIN [A-Z ]{0,30}KEY-----).*$/i,
+        '$1 <redacted>'
       )
-      .replace(/\b(?:gh[pousr]_\w{20,}|eyJ[\w-]+\.[\w-]+\.[\w-]*)/g, '<redacted>')
-      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>')
+      .replace(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/gi, '$1 <redacted>')
+      .replace(SECRET_RE, (all, name) => `${name}${/["']$/.test(all) ? `${all.at(-1)}<redacted>${all.at(-1)}` : '<redacted>'}`)
+      .replace(/\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|npm_\w{20,}|xox[a-z]-[\w-]{10,}|A(?:KIA|SIA|PKA)\w{10,}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*){0,2})/g, '<redacted>')
+      .replace(/\bip(?:-\d{1,3}){4}\b|\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>')
       .replace(/(?<![\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?![\w:])/gi, '<ip>')
-      .replace(/(?<![\w:])[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?:%\w+)?(?![\w:])/gi, '<ip>')
+      .replace(/(?<![\w:])[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?:%\w{1,15})?(?![\w:])/gi, '<ip>')
+      .replace(/(?<![\w-])[\w-]{1,63}(?:\.[\w-]{1,63}){0,5}\.(?:local|internal|corp|lan)(?![\w.(])/gi, '<host>')
       .replace(/\/(?:Users|home)\/[^/\s"']+/g, '~')
+      // What no rule above knows: long base64 (without its `/`, or a path would be one) and hex.
+      .replace(/(?<![\w+])(?=[A-Za-z+]*\d)(?=[\d+a-z]*[A-Z])(?=[\d+A-Z]*[a-z])[A-Za-z\d+]{32,}={0,2}|\b[0-9a-f]{32,}\b/g, '<redacted>')
   );
 }
 
-// A line of the app must not be read as a workflow command (`::error::`, `##[error]`); the
-// prefix takes care of the first, which counts only at the start of a line.
-function safe(line) {
-  const text = redact(line)
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replaceAll('##[', '##_[')
-    .trim();
-  return `| ${text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text}`;
+/* eslint-disable no-control-regex */
+// Escape sequences (with the 8-bit forms), then what cannot be seen: control characters, the
+// line separators of Unicode, zero-width and direction marks. Any of them splits a secret.
+const ESCAPE_RE = /\u001b\][^\u0007\u001b]*\u0007?|(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]/g;
+const INVISIBLE_RE = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+/* eslint-enable no-control-regex */
+
+// One line of text, readable and without what must not be public.
+export function cleanLine(line) {
+  let text = line;
+  if (text.length > MAX_RAW_LINE) {
+    // Not in the middle of a word: half a secret is recognised by nothing.
+    text = text.slice(0, MAX_RAW_LINE);
+    text = `${text.slice(0, Math.max(text.lastIndexOf(' '), 0))}…`;
+  }
+  return redact(text.replace(ESCAPE_RE, '').replace(INVISIBLE_RE, '').replace(/[\t-\r]+/g, ' '));
 }
+
+// A line of the app must not be read as a workflow command (`::error::`, `##[error]`): the
+// first counts only at the start of a line, which the caller's prefix takes, the second anywhere.
+function inline(line) {
+  const text = cleanLine(line).replaceAll('##[', '##_[').trim();
+  return text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text;
+}
+
+const safe = (line) => `| ${inline(line)}`;
 
 function section(title, lines, max, keep = 'last') {
   if (lines.length === 0) return [`${title}: none`];
@@ -122,7 +162,8 @@ const ANDROID_DROP_RE =
   /^\s*at |packager|Packager|Deep imports from|SafeAreaView has been|Nitro Modules core runtime|keep callback message|Media Quality Service|async mode|query component interface/;
 
 export function appLines(deviceLog) {
-  const lines = deviceLog.split(/\r?\n/);
+  // One character over the limit tells cleanLine that the line was cut.
+  const lines = deviceLog.split(/\r?\n/).map((line) => (line.length > MAX_RAW_LINE ? line.slice(0, MAX_RAW_LINE + 1) : line));
   if (lines.some((line) => IOS_APP_RE.test(line))) {
     return lines.filter((line) => IOS_APP_RE.test(line) && IOS_KEEP_RE.test(line) && !IOS_DROP_RE.test(line));
   }
@@ -149,7 +190,21 @@ export function requestsDuring(fixtureLog, { timestamp, seconds }) {
   });
 }
 
-const readIfExists = (path) => (path && existsSync(path) ? readFileSync(path, 'utf8') : '');
+// The end of a file; its first line, cut in two, is left out.
+export function readTail(path, max = MAX_FILE_BYTES) {
+  const fd = openSync(path, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    const buffer = Buffer.alloc(Math.min(size, max));
+    const read = readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+    const text = buffer.toString('utf8', 0, read);
+    return size > max ? text.slice(text.indexOf('\n') + 1) : text;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const readIfExists = (path) => (path && existsSync(path) ? readTail(path) : '');
 const listIfExists = (path) => (existsSync(path) ? readdirSync(path) : []);
 
 function flowLines(flow, time, debugDir, fixtureLog) {
@@ -164,14 +219,14 @@ function flowLines(flow, time, debugDir, fixtureLog) {
     const step = failedStepFile(listIfExists(hierarchyDir));
     let screen;
     try {
-      screen = step && readScreen(JSON.parse(readFileSync(join(hierarchyDir, step), 'utf8')));
+      screen = step && readScreen(JSON.parse(readTail(join(hierarchyDir, step))));
     } catch {
-      // A file cut off mid-write; the rest is still worth printing.
+      // A file cut off mid-write, or larger than one read; the rest is still worth printing.
     }
     if (!screen) {
       out.push('Screen at the failed step: not recorded.');
     } else {
-      out.push(`Screen at the failed step (${step.replace(/\.json$/, '')})`);
+      out.push(`Screen at the failed step (${inline(step.replace(/\.json$/, ''))})`);
       out.push(...section('Markers', wrap(screen.markers), MAX_MARKER_LINES));
       out.push(...section('Event log of the app', screen.events, MAX_EVENTS));
       // No panel: say what covered it (a system dialog, the redbox, the home screen).
@@ -181,8 +236,8 @@ function flowLines(flow, time, debugDir, fixtureLog) {
   if (fixtureLog !== null) out.push(...section('Fixture server during the flow', requestsDuring(fixtureLog, time), MAX_REQUESTS));
   if (known) {
     const logs = join(dir, 'logs');
-    const deviceLog = listIfExists(logs).find((name) => /^device-(simulator|logcat)\b/.test(name));
-    if (deviceLog) out.push(...section(`App in ${deviceLog}`, appLines(readFileSync(join(logs, deviceLog), 'utf8')), MAX_DEVICE_LINES));
+    const deviceLog = listIfExists(logs).find((name) => /^device-(simulator|logcat)[\w.-]*$/.test(name));
+    if (deviceLog) out.push(...section(`App in ${deviceLog}`, appLines(readTail(join(logs, deviceLog))), MAX_DEVICE_LINES));
   }
   return out;
 }
@@ -192,7 +247,8 @@ export function renderFailedFlowLog({ report, debugDir, fixtureLog }) {
   const times = flowTimes(report);
   const out = [];
   for (const flow of failed.slice(0, MAX_FLOWS)) {
-    out.push(`::group::${safe(`${flow.name}: ${flow.message || 'failed'}`).slice(2)}`);
+    // The runner decodes %0A in a command's text.
+    out.push(`::group::${inline(`${flow.name}: ${flow.message || 'failed'}`).replaceAll('%', '%25')}`);
     try {
       out.push(...flowLines(flow, times.get(flow.name), debugDir, fixtureLog));
     } catch (err) {

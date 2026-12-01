@@ -3,13 +3,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   appLines,
+  cleanLine,
   failedStepFile,
   main,
   MAX_DEVICE_LINES,
   MAX_EVENTS,
   MAX_FLOWS,
   MAX_LINE,
+  MAX_RAW_LINE,
   readScreen,
+  readTail,
   redact,
   renderFailedFlowLog,
   requestsDuring,
@@ -97,13 +100,59 @@ describe('redact', () => {
     expect(redact(line)).toBe(expected);
   });
 
+  // What the first version let through.
+  test.each([
+    ['github_pat_11ABCDEFG0aBcDeFgHiJkL_mNoPqRsTuVwXyZ', '<redacted>'],
+    ['cut JWT eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', 'cut JWT <redacted>'],
+    ['Credential=AKIAIOSFODNN7EXAMPLE/20261201/eu', 'Credential=<redacted>'],
+    ['Authorization: AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE, Signature=1', 'Authorization: <redacted>'],
+    ['Authorization: Digest username="jane", response="66"', 'Authorization: Digest <redacted>'],
+    ['Cookie: sid=aaa111; session=bbb222', 'Cookie: <redacted>'],
+    ['{"password":"correct horse battery","n":1}', '{"password":"<redacted>","n":1}'],
+    ['{ "X-Session" = "dead"; }', '{ "X-Session" = "<redacted>"; }'],
+    ['tokenValue: abc pwd=hunter2 sig=0a1b', 'tokenValue: <redacted> pwd=<redacted> sig=<redacted>'],
+    ['spcBase64: AAAAAQAAAAC3m9kq8Zk3Xv0s1ZbQwP2hTn5c', 'spcBase64: <redacted>'],
+    ['blob AAAAAQAAAAC3m9kq8Zk3Xv0s1ZbQwP2hTn5cY7uL', 'blob <redacted>'],
+    ['open https://cdn.example.com/a,b(1)/secretpath?x=1 failed', 'open <url> failed'],
+    ['{"uri":"https:\\/\\/cdn.example.com\\/a"}', '{"uri":"<url>"}'],
+    ['next=https%3A%2F%2Fcdn.example.com%2Fa', 'next=<url>'],
+    ['open //cdn.example.com/a', 'open <url>'],
+    ['data:text/vtt;base64,V0VCVlRUCg==', '<url>'],
+    ['q=token%3Dabc u=jane.doe%40example.com', 'q=token%3D<redacted> u=<email>'],
+    ['Janes-MacBook-Pro.local ip-10-1-2-3.ec2.internal', '<host> <ip>.<host>'],
+    ['-----BEGIN PRIVATE KEY----- MIIEvQIBADAN', '-----BEGIN PRIVATE KEY----- <redacted>'],
+  ])('%s', (line, expected) => {
+    expect(redact(line)).toBe(expected);
+  });
+
   test.each([
     '23:45:10.724 onLoad duration=8 (#1)',
     '11-28 21:31:20.137 I/ExoPlayerImpl( 5558): Init e2cacac [AndroidXMedia3/1.4.1]',
     '[0x10df59080:0x10df61080:0x116e35630] RP/RZ.0',
     'FATAL in androidx::media3::Foo',
+    'bossScheduleAdvanceForOverlappedPlaybackCallbackForTime: <0x10df41080|I/VKV.01> called',
+    'avplayer_fpNotificationCallback_block_invoke_10: P/DT no token from boss',
+    'com.facebook.react.internal.featureflags //hls/index.m3u8',
   ])('leaves %s alone', (line) => {
     expect(redact(line)).toBe(line);
+  });
+});
+
+describe('cleanLine', () => {
+  test('a secret split by what cannot be seen is still one', () => {
+    expect(cleanLine('Bearer\u001b[0m abcdefgh12345')).toBe('Bearer <redacted>');
+    expect(cleanLine('to\u0000ken=abc jane\u200b@example.com')).toBe('token=<redacted> <email>');
+    expect(cleanLine('a\u009b31mb\u2028c\u202ed\te')).toBe('abcd e');
+  });
+
+  test('a long line is cut at a word before the patterns see it', () => {
+    expect(cleanLine(`${'x'.repeat(MAX_RAW_LINE - 5)} jane.doe@example.com`)).toBe(`${'x'.repeat(MAX_RAW_LINE - 5)}…`);
+    expect(cleanLine('a'.repeat(MAX_RAW_LINE + 1))).toBe('…');
+    // Each took seconds at 50 000 characters, and the time grew with the square.
+    const started = performance.now();
+    for (const part of ['a.', 'a-', '1.', 'a:', 'a@a.', 'http://', '/Users/', 'x-a=']) cleanLine(part.repeat(500_000));
+    appLines(`11-28 21:31:18.225 I/${' '.repeat(500_000)}x`);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
 
@@ -209,6 +258,23 @@ describe('renderFailedFlowLog', () => {
     expect(out).not.toContain('##[');
     expect(out.split('\n').filter((line) => line.startsWith('::'))).toHaveLength(2);
     expect(out).not.toContain('\u001b');
+  });
+
+  test('nor is the name of a file, a flow or a failure', () => {
+    const dir = debugDir({ logName: 'device-logcat\n::error::log' });
+    writeFileSync(join(dir, 'smoke-info-while-loading', 'screen-hierarchy', 'step-099-##[error]x\u001b[31m jane@example.com.json'), '{}');
+    const out = render({ dir, report: report(testcase('smoke-info-while-loading', 'a%0A::error::b')) });
+    expect(out).toContain('Screen at the failed step (step-099-##_[error]x <email>)');
+    expect(out).toContain('::group::smoke-info-while-loading: a%250A::error::b\n');
+    expect(out).not.toContain('##[');
+    expect(out.split('\n').filter((line) => line.startsWith('::'))).toHaveLength(2);
+  });
+
+  test('reads the end of a file that has no limit of its own', () => {
+    const path = join(tmpDir(), 'big.log');
+    writeFileSync(path, `${'first line\n'.repeat(10)}last line\n`);
+    expect(readTail(path, 25)).toBe('first line\nlast line\n');
+    expect(readTail(path)).toStartWith('first line\nfirst line\n');
   });
 
   test('survives missing and broken files', () => {
