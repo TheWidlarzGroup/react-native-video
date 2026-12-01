@@ -775,6 +775,17 @@ describe('video track markers', () => {
     ]);
   });
 
+  test('a bandwidth update counts only with the size of a rendition', () => {
+    feed(
+      { type: 'bandwidth', bitrate: 570768 },
+      { type: 'bandwidth', bitrate: 570768, width: 0, height: 0 },
+      { type: 'bandwidth', bitrate: 570768, width: 640, height: 180 }
+    );
+    expect(markers()).toEqual([]);
+    feed({ type: 'bandwidth', bitrate: 432399, width: 320, height: 180 });
+    expect(markers()).toEqual(['evt-bandwidth-size']);
+  });
+
   test('pinning a rendition other than the lowest does not count as pinned', () => {
     feed({ type: 'onVideoTrackChange', tracks, selectedTrackId: 'mid' });
     expect(markers()).toEqual(['evt-video-tracks-listed']);

@@ -23,7 +23,7 @@ protocol VideoPlayerObserverDelegate: AnyObject {
   func onTimeControlStatusChanged(status: AVPlayer.TimeControlStatus)
   func onPlayerStatusChanged(status: AVPlayer.Status)
   func onPlayerItemStatusChanged(status: AVPlayerItem.Status)
-  func onBandwidthUpdate(bitrate: Double)
+  func onBandwidthUpdate(bitrate: Double, playerItem: AVPlayerItem)
   func onProgressUpdate(currentTime: Double, bufferDuration: Double)
 }
 
@@ -42,7 +42,7 @@ extension VideoPlayerObserverDelegate {
   func onTimeControlStatusChanged(status: AVPlayer.TimeControlStatus) {}
   func onPlayerStatusChanged(status: AVPlayer.Status) {}
   func onPlayerItemStatusChanged(status: AVPlayerItem.Status) {}
-  func onBandwidthUpdate(bitrate: Double) {}
+  func onBandwidthUpdate(bitrate: Double, playerItem: AVPlayerItem) {}
   func onProgressUpdate(currentTime: Double, bufferDuration: Double) {}
 }
 
@@ -322,7 +322,10 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     guard let accessLog = playerItem.accessLog() else { return }
     guard let lastEvent = accessLog.events.last else { return }
     
-    delegate?.onBandwidthUpdate(bitrate: lastEvent.indicatedBitrate)
+    delegate?.onBandwidthUpdate(
+      bitrate: lastEvent.indicatedBitrate,
+      playerItem: playerItem
+    )
   }
   
   // MARK: - Buffer State Management

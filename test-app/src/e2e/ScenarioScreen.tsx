@@ -1699,6 +1699,11 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener('onPlaybackRateChange', (rate) =>
     handle({ type: 'onPlaybackRateChange', rate })
   );
+  if (scenario === 'video-tracks') {
+    player.addEventListener('onBandwidthUpdate', (data) =>
+      handle({ type: 'bandwidth', ...data })
+    );
+  }
   player.addEventListener(
     'onVideoTrackChange',
     ({ availableTracks, selectedTrackId }) =>

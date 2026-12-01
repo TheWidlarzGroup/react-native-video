@@ -1519,6 +1519,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
   }
 
+  /// The size reported with `onBandwidthUpdate`. Any thread: the event does not wait for the
+  /// main thread.
+  func videoSize(indicatedBitrate: Double, playerItem: AVPlayerItem) -> CGSize? {
+    VideoTrackUtils.videoSize(
+      indicatedBitrate: indicatedBitrate,
+      renditions: withPublishedTracks { $0.videoRenditions },
+      presentationSize: playerItem.presentationSize
+    )
+  }
+
   /// Parallel hop off the access log that already feeds `onBandwidthUpdate`.
   /// Only emits when the mapped rendition actually changes - the access log
   /// fires often, and re-emitting an unchanged ladder on every entry would be

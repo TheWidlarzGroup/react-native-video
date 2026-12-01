@@ -300,9 +300,14 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     _eventEmitter?.onTimedMetadata(.init(metadata: metadata))
   }
 
-  func onBandwidthUpdate(bitrate: Double) {
+  func onBandwidthUpdate(bitrate: Double, playerItem: AVPlayerItem) {
+    let size = videoSize(indicatedBitrate: bitrate, playerItem: playerItem)
     _eventEmitter?.onBandwidthUpdate(
-      .init(bitrate: bitrate, width: nil, height: nil)
+      .init(
+        bitrate: bitrate,
+        width: size.map { Double($0.width) },
+        height: size.map { Double($0.height) }
+      )
     )
 
     // Same access-log entry, second consumer: on iOS a quality selection is a

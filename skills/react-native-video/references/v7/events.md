@@ -32,7 +32,7 @@ const sub = player.addEventListener('onEnd', () => {});
 | `onTrackChange` | `TextTrack \| null` | Selected text track changed. |
 | `onAudioTrackChange` | `{ availableTracks, selectedTrackId? }` | The audio tracks became known, or the selection changed. |
 | `onVideoTrackChange` | `{ availableTracks, selectedTrackId?, activeTrackId? }` | The renditions became known, or the selected or the playing one changed. |
-| `onBandwidthUpdate` | `{ bitrate, width?, height? }` | Android: estimated bandwidth, with the size of the video. iOS: declared bitrate of the rendition. |
+| `onBandwidthUpdate` | `{ bitrate, width?, height? }` | Android: estimated bandwidth. iOS: declared bitrate of the rendition. `width` and `height` of the video: Android, and iOS after `7.0.0-rc.0`. |
 | `onControlsVisibleChange` | `visible: boolean` | In the types, but not emitted yet. |
 | `onAudioBecomingNoisy` | — | In the types (Android), but not emitted yet. |
 | `onAudioFocusChange` | `hasAudioFocus: boolean` | Android, iOS. Not with `mixAudioMode: 'mixWithOthers'` on Android. |
