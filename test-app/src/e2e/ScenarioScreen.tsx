@@ -197,6 +197,15 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-play-before-init') {
+    runPlayBeforeInit(player);
+    return;
+  }
+  if (scenario === 'hls-text-off-before-init') {
+    runTextOffBeforeInit(player);
+    return;
+  }
+
   // Set before initialize(), as an app does in the useVideoPlayer setup callback.
   if (scenario === 'mp4-props-before-init') {
     player.loop = true;
@@ -760,6 +769,58 @@ function runQualityLimit(
       reportLimitRequests(phase, maxHeight);
     }
   });
+}
+
+/**
+ * mp4-play-before-init: play() and then initialize(), with no play() after it. On Android, where
+ * initialize() builds the player again, it is called once more while the clip plays.
+ */
+function runPlayBeforeInit(player: VideoPlayer) {
+  let reported = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (reported || currentTime < PROGRESS_MARKER_SECONDS) return;
+    reported = true;
+    eventLog.handle({ type: 'playedBeforeInit', currentTime });
+    if (Platform.OS !== 'android') return;
+    player
+      .initialize()
+      .then(() => {
+        setTimeout(
+          () =>
+            eventLog.handle({
+              type: 'reinit',
+              isPlaying: player.isPlaying,
+              currentTime: player.currentTime,
+            }),
+          1500
+        );
+      })
+      .catch((error) => eventLog.log(`initialize failed: ${String(error)}`));
+  });
+  player.play();
+  player.initialize().catch(() => {
+    // Surfaced by the onError listener.
+  });
+}
+
+/** hls-text-off-before-init: the manifest's default subtitle, turned off before initialize(). */
+function runTextOffBeforeInit(player: VideoPlayer) {
+  let reported = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (reported || currentTime < PROGRESS_MARKER_SECONDS) return;
+    reported = true;
+    eventLog.handle({
+      type: 'textBeforeInit',
+      trackId: player.selectedTrack?.id ?? null,
+    });
+  });
+  player.selectTextTrack(null);
+  player
+    .initialize()
+    .then(() => player.play())
+    .catch(() => {
+      // Surfaced by the onError listener.
+    });
 }
 
 function reportHeaderStats(expectSegments: boolean) {
