@@ -1,0 +1,32 @@
+# Native controls with surfaceType 'texture' from the start (Android only): a surface type other
+# than the default makes the view build a new PlayerView, after `controls` was set. Once the clip
+# has ended, Media3 must show the same controller as in smoke-controls-default, which checks the
+# ids. The first frame is checked before, so a view without its player does not look like one
+# without controls.
+#
+# Timeouts: nothing is pressed before wait-for-end.yaml, see there.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-controls-texture
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-onReadyToDisplay"
+    timeout: 25000
+- runFlow: ../shared/wait-for-end.yaml
+- extendedWaitUntil:
+    visible:
+      id: ".*exo_play_pause"
+    timeout: 55000
+- assertVisible:
+    id: ".*exo_position"
+- assertNotVisible:
+    id: "evt-onError"

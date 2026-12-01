@@ -139,6 +139,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-fullscreen-rotate': fixture('short.mp4'),
   'mp4-media-session': fixture('short.mp4'),
   'mp4-controls': fixture('short.mp4'),
+  'mp4-controls-texture': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
   'mp4-controls-no-play-pause': fixture('short.mp4'),
   'mp4-fullscreen-controls': fixture('short.mp4'),

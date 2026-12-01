@@ -103,6 +103,7 @@ function replaceSource(
 // there, so a hidden one in the other flows means hidden, not a wrong id.
 const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
   'mp4-controls': {},
+  'mp4-controls-texture': {},
   'mp4-controls-styles': {
     hideSeekBar: true,
     hidePosition: true,
@@ -1914,6 +1915,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           }
           // Android only (#5272): the smoke-controls-* flows check the native controls.
           controlsStyles={CONTROLS_STYLES[scenario]}
+          surfaceType={
+            scenario === 'mp4-controls-texture' ? 'texture' : undefined
+          }
           onFullscreenChange={onFullscreenChange}
           renderLoader={
             scenario === 'mp4-loader' ||
