@@ -87,7 +87,9 @@ internal fun seekPositionMsFor(seconds: Double, durationSeconds: Double): Long? 
   return (target * 1000).toLong()
 }
 
-internal fun Player.setPlaybackSpeed(speed: Float) {
+// Not setPlaybackSpeed: Player has a member with that name, and a member wins over an extension.
+// That one passes 0 on to PlaybackParameters, which throws for it.
+internal fun Player.applyPlaybackSpeed(speed: Float) {
   if (speed <= 0f) {
     pause()
     return
@@ -362,7 +364,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     get = { player.playbackParameters.speed.toDouble() },
     set = { value ->
       val speed = playbackSpeedFor(value) ?: return@mainThreadProperty
-      player.setPlaybackSpeed(speed)
+      player.applyPlaybackSpeed(speed)
     }
   )
 
