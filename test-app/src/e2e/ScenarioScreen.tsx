@@ -36,6 +36,7 @@ import {
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
+  PIN_HEIGHT,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -47,6 +48,8 @@ import {
   CACHE_TOKEN,
   FIXTURE_BASE,
   HEADER_TOKEN,
+  LOW_QUALITY_SOURCE,
+  REVERSED_AUDIO_SOURCE,
   LIFTED_SOURCE,
   LIMITED_SOURCE,
   LIMIT_TOKENS,
@@ -652,6 +655,8 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
 
+  if (scenario === 'hls-pin-replace') runPinReplace(player);
+  if (scenario === 'audio-pin-replace') runAudioPinReplace(player);
   const limitHeight = LIMIT_HEIGHTS[scenario];
   if (limitHeight !== undefined) runQualityLimit(scenario, limitHeight, player);
 
@@ -681,6 +686,80 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   start().catch(() => {
     // Surfaced by the onError listener.
+  });
+}
+
+/** hls-pin-replace: 180p is picked from the list, the source replaced, and the pick read again. */
+function runPinReplace(player: VideoPlayer) {
+  let stage: 'list' | 'picked' | 'replaced' = 'list';
+  const pickedHeight = () =>
+    player
+      .getAvailableVideoTracks()
+      .find((track) => track.id === player.selectedVideoTrackId)?.height ??
+    null;
+  player.addEventListener('onVideoTrackChange', ({ availableTracks }) => {
+    if (stage !== 'list') return;
+    const track = availableTracks.find(({ height }) => height === PIN_HEIGHT);
+    if (track === undefined) return;
+    stage = 'picked';
+    player.selectVideoTrack(track.id);
+  });
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (stage !== 'picked' || currentTime < 1.5) return;
+    stage = 'replaced';
+    eventLog.handle({ type: 'pin', phase: 'set', height: pickedHeight() });
+    player
+      .replaceSourceAsync(LOW_QUALITY_SOURCE)
+      .then(() => {
+        player.play();
+        // Long enough for the list of the new source, which iOS fetches on its own.
+        setTimeout(() => {
+          eventLog.handle({
+            type: 'pin',
+            phase: 'replaced',
+            height: pickedHeight(),
+          });
+        }, 3000);
+      })
+      .catch((error) => eventLog.log(`replace failed: ${String(error)}`));
+  });
+}
+
+/** audio-pin-replace: the same for the Spanish audio. */
+function runAudioPinReplace(player: VideoPlayer) {
+  let stage: 'list' | 'picked' | 'replaced' = 'list';
+  const pickedLanguage = () =>
+    player
+      .getAvailableAudioTracks()
+      .find((track) => track.id === player.selectedAudioTrackId)?.language ??
+    null;
+  player.addEventListener('onAudioTrackChange', ({ availableTracks }) => {
+    if (stage !== 'list') return;
+    const track = availableTracks.find(({ language }) =>
+      language?.toLowerCase().startsWith('es')
+    );
+    if (track === undefined) return;
+    stage = 'picked';
+    player.selectAudioTrack(track.id);
+  });
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (stage !== 'picked' || currentTime < 1.5) return;
+    stage = 'replaced';
+    const language = pickedLanguage();
+    eventLog.handle({ type: 'audioPin', phase: 'set', language });
+    player
+      .replaceSourceAsync(REVERSED_AUDIO_SOURCE)
+      .then(() => {
+        player.play();
+        setTimeout(() => {
+          eventLog.handle({
+            type: 'audioPin',
+            phase: 'replaced',
+            language: pickedLanguage(),
+          });
+        }, 3000);
+      })
+      .catch((error) => eventLog.log(`replace failed: ${String(error)}`));
   });
 }
 

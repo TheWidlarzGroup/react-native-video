@@ -1,0 +1,26 @@
+# A picked audio language stays when replaceSourceAsync() brings the same languages in another
+# order under the same names (scenario audio-pin-replace): Spanish is picked, and the next source
+# lists Spanish first, with English as its default.
+# - evt-audio-pin-set, evt-audio-pin-kept; evt-audio-pin-moved must not appear.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: audio-pin-replace
+- extendedWaitUntil:
+    visible:
+      id: "evt-audio-pin-set"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: "evt-audio-pin-kept"
+    timeout: 60000
+- assertNotVisible:
+    id: "evt-audio-pin-moved"
+- assertNotVisible:
+    id: "evt-onError"

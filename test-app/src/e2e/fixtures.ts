@@ -198,6 +198,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     preferredPeakBitRate: 0,
     preferredMaximumResolution: { width: 0, height: 0 },
   }),
+  'hls-pin-replace': fixture('hls-quality/index.m3u8'),
+  'audio-pin-replace': fixture('hls-audio/index.m3u8'),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
@@ -312,6 +314,11 @@ export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
 // hls-limit-replace: the same stream with a limit, then without one again.
 export const LIMITED_SOURCE = limitSource('limited', LIMIT_RESOLUTION);
 export const LIFTED_SOURCE = limitSource('lifted');
+
+// hls-pin-replace: the renditions of hls-quality without the best one.
+export const LOW_QUALITY_SOURCE = fixture('hls-quality/low.m3u8');
+// audio-pin-replace: the same stream with English and Spanish the other way round.
+export const REVERSED_AUDIO_SOURCE = fixture('hls-audio/reversed.m3u8');
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');

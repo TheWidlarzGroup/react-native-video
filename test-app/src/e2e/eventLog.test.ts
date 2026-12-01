@@ -3039,3 +3039,28 @@ describe('bufferConfig limits', () => {
     expect(markers()).toContain('evt-limit-active-over');
   });
 });
+
+describe('what a replaced source keeps', () => {
+  test('the picked rendition is the same one, not the same place in the list', () => {
+    feed({ type: 'pin', phase: 'set', height: 180 });
+    feed({ type: 'pin', phase: 'replaced', height: 180 });
+    expect(markers()).toEqual(['evt-pin-kept', 'evt-pin-set']);
+    for (const height of [90, null]) {
+      eventLog.reset();
+      feed({ type: 'pin', phase: 'replaced', height });
+      expect(markers()).toEqual(['evt-pin-moved']);
+    }
+  });
+
+  test('the picked audio is the same language', () => {
+    feed({ type: 'audioPin', phase: 'set', language: 'es' });
+    feed({ type: 'audioPin', phase: 'replaced', language: 'es-ES' });
+    expect(markers()).toEqual(['evt-audio-pin-kept', 'evt-audio-pin-set']);
+    for (const language of ['en', null]) {
+      eventLog.reset();
+      feed({ type: 'audioPin', phase: 'set', language });
+      feed({ type: 'audioPin', phase: 'replaced', language });
+      expect(markers()).toEqual(['evt-audio-pin-moved']);
+    }
+  });
+});
