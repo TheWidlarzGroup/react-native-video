@@ -41,6 +41,15 @@ export const RETRY_TOKEN = Math.random().toString(36).slice(2);
 export const HEADER_NAME = 'X-RNV-Test';
 export const HEADER_TOKEN = Math.random().toString(36).slice(2);
 
+// hls-cmcd: a header value per app launch and source, so the fixture server tells what each
+// source said (`/__cmcd`).
+export const CMCD_TOKENS = {
+  query: Math.random().toString(36).slice(2),
+  header: Math.random().toString(36).slice(2),
+  none: Math.random().toString(36).slice(2),
+};
+export type CmcdPhase = keyof typeof CMCD_TOKENS;
+
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
@@ -53,6 +62,15 @@ const fixture = (path: string): VideoConfig => {
   fixtureSources.push(source);
   return source;
 };
+
+const cmcdSource = (
+  phase: CmcdPhase,
+  cmcd?: VideoConfig['cmcd']
+): VideoConfig =>
+  Object.assign(fixture('hls/index.m3u8'), {
+    headers: { [HEADER_NAME]: CMCD_TOKENS[phase] },
+    cmcd,
+  });
 
 // A fixture whose requests the server keeps waiting until `holdMs` after the first one
 // (e2e/fixtures/serve.mjs, `?hold=&holdId=`). The id is new on every app launch: the
@@ -182,6 +200,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('hls/index.m3u8'),
     headers: { [HEADER_NAME]: HEADER_TOKEN },
   },
+  'hls-cmcd': cmcdSource('query', true),
   'mp4-bg-play': fixture('short.mp4'),
   'mp4-bg-pause': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
@@ -277,6 +296,14 @@ export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
   fixture(`short.mp4?token=cache-manage-newer-${CACHE_TOKEN}`),
   { shouldCache: true }
 );
+
+// hls-cmcd: the same stream in header mode with custom keys, then without CMCD.
+export const CMCD_HEADER_SOURCE = cmcdSource('header', {
+  mode: 'header',
+  session: { 'com.example-tenant': 'acme', 'com.example-tier': 2 },
+  request: { 'com.example-note': 'say "hi"' },
+});
+export const CMCD_NONE_SOURCE = cmcdSource('none');
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
