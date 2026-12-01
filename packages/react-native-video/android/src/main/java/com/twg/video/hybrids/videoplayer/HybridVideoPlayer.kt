@@ -553,23 +553,22 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
    * `TrackSelectionParameters`, which this file's sibling `TextTrackUtils`
    * already uses for text-track selection.
    *
-   * Called from `initializePlayer`, which every caller runs inside
-   * `runOnMainThreadSync` — `trackSelectionParameters` must be set on the
-   * player's application thread.
+   * The limits belong to the source: without one, what the source before it set is cleared.
+   *
+   * Called from `initializePlayer` and `replaceSourceAsync`, which run on the main thread:
+   * `trackSelectionParameters` must be set on the player's application thread.
    */
   private fun applyVideoQualityConstraints() {
-    val config = bufferConfig ?: return
-    val maxResolution = config.preferredMaximumResolution
-    val maxBitRate = config.preferredPeakBitRate
-
-    if (maxResolution == null && maxBitRate == null) return
+    val maxResolution = bufferConfig?.preferredMaximumResolution
+    val maxBitRate = bufferConfig?.preferredPeakBitRate
 
     player.trackSelectionParameters = player.trackSelectionParameters
       .buildUpon()
-      .apply {
-        maxResolution?.let { setMaxVideoSize(it.width.toInt(), it.height.toInt()) }
-        maxBitRate?.let { setMaxVideoBitrate(it.toInt()) }
-      }
+      .setMaxVideoSize(
+        maxResolution?.width?.toInt() ?: Int.MAX_VALUE,
+        maxResolution?.height?.toInt() ?: Int.MAX_VALUE
+      )
+      .setMaxVideoBitrate(maxBitRate?.toInt() ?: Int.MAX_VALUE)
       .build()
   }
 
@@ -660,6 +659,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       audioSwitchPending = false
       audioSwitchFromId = null
       progressHandler.removeCallbacks(audioSwitchAckRunnable)
+      applyVideoQualityConstraints()
       setMediaSource(hybridSource)
       ensureNotReleased()
 
