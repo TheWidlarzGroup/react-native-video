@@ -3039,3 +3039,49 @@ describe('bufferConfig limits', () => {
     expect(markers()).toContain('evt-limit-active-over');
   });
 });
+
+describe('CMCD', () => {
+  const cmcd = (
+    phase: 'query' | 'header' | 'none',
+    counts: [segments: number, query: number, header: number],
+    said: Record<string, string> = {}
+  ) => {
+    eventLog.reset();
+    const [segments, query, header] = counts;
+    feed({ type: 'cmcd', phase, segments, query, header, said });
+    return markers();
+  };
+  const inQuery = { query: 'bl=100,cid="x",sid="y"' };
+  const inHeaders = {
+    session: 'cid="x",com.example-tenant="acme",com.example-tier=2,sid="y"',
+    request: 'bl=100,com.example-note="say \\"hi\\""',
+  };
+
+  test('is right where the source asked for it', () => {
+    expect(cmcd('query', [4, 4, 0], inQuery)).toEqual(['evt-cmcd-query']);
+    expect(cmcd('header', [4, 0, 4], inHeaders)).toEqual(['evt-cmcd-header']);
+    expect(cmcd('none', [4, 0, 0])).toEqual(['evt-cmcd-none']);
+  });
+
+  test('is wrong when a segment lacks it, has it elsewhere, or there is none', () => {
+    const wrong = ['evt-cmcd-wrong'];
+    expect(cmcd('query', [4, 0, 0])).toEqual(wrong);
+    expect(cmcd('query', [4, 3, 0], inQuery)).toEqual(wrong);
+    expect(cmcd('query', [4, 4, 1], inQuery)).toEqual(wrong);
+    expect(cmcd('query', [0, 0, 0])).toEqual(wrong);
+    expect(cmcd('query', [4, 4, 0], { query: 'bl=100' })).toEqual(wrong);
+    expect(cmcd('header', [4, 4, 0], inQuery)).toEqual(wrong);
+    expect(cmcd('none', [4, 1, 0], inQuery)).toEqual(wrong);
+    expect(cmcd('none', [0, 0, 0])).toEqual(wrong);
+  });
+
+  test('needs the custom keys', () => {
+    const { session, request } = inHeaders;
+    expect(
+      cmcd('header', [4, 0, 4], { session: 'cid="x",sid="y"', request })
+    ).toEqual(['evt-cmcd-wrong']);
+    expect(cmcd('header', [4, 0, 4], { session, request: 'bl=100' })).toEqual([
+      'evt-cmcd-wrong',
+    ]);
+  });
+});

@@ -65,6 +65,7 @@ export const SCENARIO_NAMES = [
   'mp4-settings-replace', // same clip; rate, muted, volume, loop set, then replaceSourceAsync(hls)
   'mp4-headers', // same clip with a request header; the fixture server counts who sent it
   'hls-headers', // the HLS VOD with the same header, for the playlist and every segment
+  'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:

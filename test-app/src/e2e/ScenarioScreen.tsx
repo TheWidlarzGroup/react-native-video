@@ -40,6 +40,10 @@ import {
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
 import {
+  CMCD_HEADER_SOURCE,
+  CMCD_NONE_SOURCE,
+  CMCD_TOKENS,
+  type CmcdPhase,
   AUDIO_REPLACEMENT_SOURCE,
   BACKGROUND_HOLD_ID,
   CACHE_FREE_SOURCE,
@@ -651,6 +655,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
+  if (scenario === 'hls-cmcd') runCmcd(player);
 
   const limitHeight = LIMIT_HEIGHTS[scenario];
   if (limitHeight !== undefined) runQualityLimit(scenario, limitHeight, player);
@@ -759,6 +764,35 @@ function runQualityLimit(
     } else if (phase !== 'open') {
       reportLimitRequests(phase, maxHeight);
     }
+  });
+}
+
+/** hls-cmcd: 1.5 s into each source, what the fixture server saw of it, then the next one. */
+function runCmcd(player: VideoPlayer) {
+  let phase: CmcdPhase | 'done' = 'query';
+  let busy = false;
+  const next = {
+    query: { phase: 'header', source: CMCD_HEADER_SOURCE },
+    header: { phase: 'none', source: CMCD_NONE_SOURCE },
+    none: null,
+  } as const;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (busy || phase === 'done' || currentTime < 1.5) return;
+    busy = true;
+    const current = phase;
+    const step = next[current];
+    fetch(`${FIXTURE_BASE}/__cmcd?token=${CMCD_TOKENS[current]}`)
+      .then((res) => res.json())
+      .then((seen) => {
+        eventLog.handle({ type: 'cmcd', phase: current, ...seen });
+        phase = step?.phase ?? 'done';
+        return step ? player.replaceSourceAsync(step.source) : undefined;
+      })
+      .then(() => {
+        busy = false;
+        player.play();
+      })
+      .catch((error) => eventLog.log(`cmcd failed: ${String(error)}`));
   });
 }
 

@@ -228,6 +228,11 @@ export const MARKER_IDS = [
   // Player settings read after replaceSourceAsync() (mp4-settings-replace):
   'evt-settings-kept-after-replace',
   'evt-settings-lost-after-replace',
+  // CMCD of the segments the fixture server was asked for (hls-cmcd):
+  'evt-cmcd-query', // cmcd: true: every segment had it in the query, with session and content id
+  'evt-cmcd-header', // mode 'header': every segment had it in headers, with the custom keys
+  'evt-cmcd-none', // without cmcd: no segment had it
+  'evt-cmcd-wrong', // a source for which it is not so
   // Request headers seen by the fixture server for the scenario's source (mp4/hls-headers):
   'evt-headers-sent', // every watched request carried the header (and, for HLS, segments were watched)
   'evt-headers-missing',
@@ -336,6 +341,17 @@ export type PlayerEvent =
       segments: number;
       segmentsWithHeader: number;
       expectSegments: boolean;
+    }
+  // What the fixture server saw of a source's CMCD (`/__cmcd`).
+  | {
+      type: 'cmcd';
+      phase: 'query' | 'header' | 'none';
+      segments: number;
+      query: number;
+      header: number;
+      said: Partial<
+        Record<'query' | 'object' | 'request' | 'session' | 'status', string>
+      >;
     }
   // AppState left active (inactive or background) or came back to active; `at` is a
   // millisecond clock reading.
@@ -1683,6 +1699,37 @@ function apply(event: PlayerEvent) {
       );
       append(
         `settings after replace: rate=${event.rate} muted=${event.muted} volume=${event.volume} loop=${event.loop}`
+      );
+      return;
+    }
+
+    case 'cmcd': {
+      const { segments, query, header, said } = event;
+      const has = (text: string | undefined, ...parts: string[]) =>
+        text !== undefined && parts.every((part) => text.includes(part));
+      const right =
+        segments > 0 &&
+        {
+          query:
+            query === segments &&
+            header === 0 &&
+            has(said.query, 'sid="', 'cid="'),
+          header:
+            header === segments &&
+            query === 0 &&
+            has(
+              said.session,
+              'sid="',
+              'cid="',
+              'com.example-tenant="acme"',
+              'com.example-tier=2'
+            ) &&
+            has(said.request, 'com.example-note="say \\"hi\\""'),
+          none: query === 0 && header === 0,
+        }[event.phase];
+      mark(right ? `evt-cmcd-${event.phase}` : 'evt-cmcd-wrong');
+      append(
+        `cmcd ${event.phase}: ${query} in the query and ${header} in headers of ${segments} segments ${JSON.stringify(said)}`
       );
       return;
     }
