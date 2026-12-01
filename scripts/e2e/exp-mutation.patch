@@ -1,0 +1,29 @@
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt b/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt
+index ced6d6a63..e9826582d 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/core/player/MediaSourceUtils.kt
+@@ -83,7 +83,8 @@ fun buildMediaSource(context: Context, source: HybridVideoPlayerSource, mediaIte
+   }
+ 
+   buildLoadErrorHandlingPolicy(source)?.let { mediaSourceFactory.setLoadErrorHandlingPolicy(it) }
+-  buildCmcdConfigurationFactory(source)?.let { mediaSourceFactory.setCmcdConfigurationFactory(it) }
++  // Experiment only: no CMCD.
++  buildCmcdConfigurationFactory(source)
+ 
+   return PluginsRegistry.shared.overrideMediaSourceFactory(
+     source,
+diff --git a/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt b/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+index 3bad9a063..6c4a3da9e 100644
+--- a/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
++++ b/packages/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+@@ -560,8 +560,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
+    */
+   private fun applyVideoQualityConstraints() {
+     // 0 is no limit, as for AVPlayer. NaN and negative values count as left out.
+-    val maxResolution = bufferConfig?.preferredMaximumResolution?.takeIf { it.width > 0 && it.height > 0 }
+-    val maxBitRate = bufferConfig?.preferredPeakBitRate?.takeIf { it > 0 }
++    val maxResolution = bufferConfig?.preferredMaximumResolution
++    val maxBitRate = bufferConfig?.preferredPeakBitRate
+ 
+     player.trackSelectionParameters = player.trackSelectionParameters
+       .buildUpon()
