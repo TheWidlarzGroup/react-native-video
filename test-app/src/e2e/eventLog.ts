@@ -91,14 +91,15 @@ export const MARKER_IDS = [
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
   // generateThumbnails (mp4-thumbnails): THUMBNAIL_TIMES at THUMBNAIL_MAX_WIDTH.
-  'evt-thumbnails-ok', // one file:// JPEG per time, in order, within the size limit, 16:9
+  'evt-thumbnails-ok', // one in-memory JPEG per time, in order, within the size limit, 16:9
   'evt-thumbnail-last-frame', // the time past the end gave a frame near the end
   'evt-thumbnails-failed', // the promise rejected
   // mp4-thumbnails-many: MANY_THUMBNAIL_COUNT times with exact: false and onThumbnailReady.
   'evt-thumbnails-callbacks-ok', // one onThumbnailReady per time, each index once, matching the result
   'evt-thumbnails-inexact-ok', // every keyframe thumbnail came back, within the size limit
-  // mp4-thumbnail-cover: generateThumbnail() resolved one file:// thumbnail of the first frame
-  // at the video's own size (no limits given).
+  'evt-thumbnails-dispose-ok', // after dispose() every thumbnail refused to hand out its bytes
+  // mp4-thumbnail-cover: generateThumbnail() resolved one JPEG thumbnail of the first frame at
+  // the video's own size (no limits given), saved with saveToTemporaryFileAsync() to a path.
   'evt-thumbnail-cover-ok',
   // mp4-thumbnails-long-audio / -late-video: times 0 and 20 s both gave a frame (the first and
   // the last of the video) instead of rejecting the call.
@@ -106,7 +107,7 @@ export const MARKER_IDS = [
   // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
   // cropped part) gives a frame from its end.
   'evt-thumbnails-crop-ok',
-  'evt-thumbnail-images-loaded', // every returned uri loaded in an <Image>
+  'evt-thumbnail-images-loaded', // every thumbnail (its data: URI, the cover's file) loaded in an <Image>
   // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
   'evt-text-shown', // a subtitle with text
   'evt-text-cleared', // [] after it, when the cue ended
@@ -315,8 +316,9 @@ export type PlayerEvent =
       type: 'thumbnails';
       // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES on the cropped source.
       cropped?: boolean;
+      // jpeg: getFileData() starts with the JPEG marker (FF D8).
       results: readonly {
-        uri: string;
+        jpeg: boolean;
         width: number;
         height: number;
         requestedTime: number;
@@ -337,16 +339,24 @@ export type PlayerEvent =
   | {
       type: 'thumbnailCover';
       isArray: boolean;
-      uri: string;
+      jpeg: boolean;
+      // What saveToTemporaryFileAsync() resolved: a filesystem path.
+      path: string;
       width: number;
       height: number;
       requestedTime: number;
     }
-  // mp4-thumbnails-many: the resolved array and the (index, requestedTime) of each callback.
+  // mp4-thumbnails-many: the resolved array and the (index, requestedTime) of each callback;
+  // disposed: getFileData() threw on every thumbnail after dispose().
   | {
       type: 'thumbnailsMany';
-      results: readonly { uri: string; width: number; requestedTime: number }[];
+      results: readonly {
+        jpeg: boolean;
+        width: number;
+        requestedTime: number;
+      }[];
       callbacks: readonly { index: number; requestedTime: number }[];
+      disposed: boolean;
     }
   // An <Image> showing a returned thumbnail fired onLoad.
   | { type: 'thumbnailImageLoaded'; index: number }
@@ -1392,7 +1402,7 @@ function apply(event: PlayerEvent) {
         results.length === THUMBNAIL_TIMES.length &&
         results.every(
           (t, i) =>
-            t.uri.startsWith('file://') &&
+            t.jpeg &&
             t.requestedTime === THUMBNAIL_TIMES[i] &&
             t.width > 0 &&
             t.width <= THUMBNAIL_MAX_WIDTH &&
@@ -1435,13 +1445,13 @@ function apply(event: PlayerEvent) {
       if (
         results.length === MANY_THUMBNAIL_COUNT &&
         results.every(
-          (t) =>
-            t.uri.startsWith('file://') &&
-            t.width > 0 &&
-            t.width <= MANY_THUMBNAIL_MAX_WIDTH
+          (t) => t.jpeg && t.width > 0 && t.width <= MANY_THUMBNAIL_MAX_WIDTH
         )
       ) {
         mark('evt-thumbnails-inexact-ok');
+      }
+      if (results.length === MANY_THUMBNAIL_COUNT && event.disposed) {
+        mark('evt-thumbnails-dispose-ok');
       }
       append(
         `thumbnails many: ${results.length} results, ${callbacks.length} callbacks, first index ${callbacks[0]?.index ?? 'none'}`
@@ -1470,7 +1480,9 @@ function apply(event: PlayerEvent) {
     case 'thumbnailCover':
       if (
         !event.isArray &&
-        event.uri.startsWith('file://') &&
+        event.jpeg &&
+        event.path.startsWith('/') &&
+        event.path.endsWith('.jpg') &&
         event.requestedTime === 0 &&
         event.width === COVER_WIDTH &&
         event.height === COVER_HEIGHT

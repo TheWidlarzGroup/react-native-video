@@ -2984,14 +2984,14 @@ describe('non-finite writes', () => {
 
 describe('thumbnails', () => {
   const thumb = (requestedTime: number, actualTime = requestedTime) => ({
-    uri: `file:///cache/rnv-thumbnails/${requestedTime}.jpg`,
+    jpeg: true,
     width: 160,
     height: 90,
     requestedTime,
     actualTime,
   });
 
-  test('one file per time within the size limit marks ok, the time past the end the last frame', () => {
+  test('one JPEG per time within the size limit marks ok, the time past the end the last frame', () => {
     feed({
       type: 'thumbnails',
       results: [thumb(1), thumb(4), thumb(20, 7.97)],
@@ -3051,7 +3051,7 @@ describe('thumbnails', () => {
 
 describe('thumbnails on a cropped source', () => {
   const t = (requestedTime: number, actualTime: number) => ({
-    uri: `file:///c/${requestedTime}.jpg`,
+    jpeg: true,
     width: 160,
     height: 90,
     requestedTime,
@@ -3080,21 +3080,37 @@ describe('thumbnails on a cropped source', () => {
 
 describe('many thumbnails with onThumbnailReady', () => {
   const result = (i: number) => ({
-    uri: `file:///c/${i}.jpg`,
+    jpeg: true,
     width: 80,
     requestedTime: i * 0.38,
   });
   const all = Array.from({ length: 20 }, (_, i) => result(i));
 
-  test('one callback per time, each index once, marks callbacks-ok and inexact-ok', () => {
+  test('one callback per time, each index once, marks callbacks-ok, inexact-ok and dispose-ok', () => {
     const callbacks = all
       .map((t, index) => ({ index, requestedTime: t.requestedTime }))
       .reverse();
-    feed({ type: 'thumbnailsMany', results: all, callbacks });
+    feed({ type: 'thumbnailsMany', results: all, callbacks, disposed: true });
     expect(markers()).toEqual([
       'evt-thumbnails-callbacks-ok',
+      'evt-thumbnails-dispose-ok',
       'evt-thumbnails-inexact-ok',
     ]);
+  });
+
+  test('bytes that are not a JPEG, or bytes still there after dispose(), are not ok', () => {
+    const callbacks = all.map((t, index) => ({
+      index,
+      requestedTime: t.requestedTime,
+    }));
+    feed({
+      type: 'thumbnailsMany',
+      results: all.map((t, i) => (i === 5 ? { ...t, jpeg: false } : t)),
+      callbacks,
+      disposed: false,
+    });
+    expect(markers()).not.toContain('evt-thumbnails-inexact-ok');
+    expect(markers()).not.toContain('evt-thumbnails-dispose-ok');
   });
 
   test('a missing or repeated callback is not ok', () => {
@@ -3102,7 +3118,7 @@ describe('many thumbnails with onThumbnailReady', () => {
       index: index === 3 ? 2 : index,
       requestedTime: t.requestedTime,
     }));
-    feed({ type: 'thumbnailsMany', results: all, callbacks });
+    feed({ type: 'thumbnailsMany', results: all, callbacks, disposed: true });
     expect(markers()).not.toContain('evt-thumbnails-callbacks-ok');
   });
 });
@@ -3111,7 +3127,8 @@ describe('cover thumbnail', () => {
   const cover = {
     type: 'thumbnailCover' as const,
     isArray: false,
-    uri: 'file:///c/0.jpg',
+    jpeg: true,
+    path: '/data/cache/rnv-thumbnail-0.jpg',
     width: 640,
     height: 360,
     requestedTime: 0,
@@ -3126,6 +3143,9 @@ describe('cover thumbnail', () => {
     feed({ ...cover, isArray: true });
     feed({ ...cover, requestedTime: 1 });
     feed({ ...cover, width: 160, height: 90 });
+    feed({ ...cover, jpeg: false });
+    // saveToTemporaryFileAsync() resolves a filesystem path, not a file:// URL.
+    feed({ ...cover, path: 'file:///data/cache/rnv-thumbnail-0.jpg' });
     expect(markers()).not.toContain('evt-thumbnail-cover-ok');
   });
 });

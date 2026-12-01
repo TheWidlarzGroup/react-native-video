@@ -1,7 +1,7 @@
 # player.generateThumbnails() on the mp4 fixture once the player is ready: times 1 s, 4 s
 # and 20 s (past the end of the 8 s clip) at maxWidth 160. Markers derived in eventLog.ts:
-# one file:// JPEG per time, in order, no wider than 160 px and 16:9; the past-end time
-# answered with a frame from the end; and every file loaded in an <Image>.
+# one in-memory JPEG per time, in order, no wider than 160 px and 16:9; the past-end time
+# answered with a frame from the end; and every toDataUri() loaded in an <Image>.
 appId: ${APP_ID}
 tags: [smoke]
 ---

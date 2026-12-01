@@ -1,7 +1,8 @@
 # Many thumbnails for a seek-bar preview: 20 times over the mp4 fixture with exact: false
 # (nearest keyframe) and onThumbnailReady. Markers derived in eventLog.ts: one onThumbnailReady call
 # per time, each index once and matching the resolved array (evt-thumbnails-callbacks-ok),
-# and every keyframe thumbnail back within the 80 px limit (evt-thumbnails-inexact-ok).
+# every keyframe thumbnail back as a JPEG within the 80 px limit (evt-thumbnails-inexact-ok),
+# and after dispose() no thumbnail hands out its bytes any more (evt-thumbnails-dispose-ok).
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -20,6 +21,8 @@ tags: [smoke]
     timeout: 40000
 - assertVisible:
     id: "evt-thumbnails-inexact-ok"
+- assertVisible:
+    id: "evt-thumbnails-dispose-ok"
 - assertNotVisible:
     id: "evt-thumbnails-failed"
 - assertNotVisible:
