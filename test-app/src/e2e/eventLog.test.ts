@@ -3039,3 +3039,26 @@ describe('bufferConfig limits', () => {
     expect(markers()).toContain('evt-limit-active-over');
   });
 });
+
+describe('calls before initialize()', () => {
+  test('a second initialize() has to leave the clip at its start, paused', () => {
+    feed({ type: 'reinit', isPlaying: false, currentTime: 0 });
+    expect(markers()).toEqual(['evt-reinit-paused']);
+    for (const [isPlaying, currentTime] of [
+      [true, 0.2],
+      [false, 2],
+    ] as const) {
+      eventLog.reset();
+      feed({ type: 'reinit', isPlaying, currentTime });
+      expect(markers()).toEqual(['evt-reinit-playing']);
+    }
+  });
+
+  test('subtitles turned off are none', () => {
+    feed({ type: 'textBeforeInit', trackId: null });
+    expect(markers()).toEqual(['evt-text-off-kept']);
+    eventLog.reset();
+    feed({ type: 'textBeforeInit', trackId: 'text-0' });
+    expect(markers()).toEqual(['evt-text-off-lost']);
+  });
+});

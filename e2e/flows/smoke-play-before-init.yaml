@@ -1,0 +1,34 @@
+# play() before initialize() counts (scenario mp4-play-before-init): the clip plays once it has
+# loaded. On Android initialize() builds the player again; called while the clip plays, it loads
+# the clip from the start and leaves it paused, as documented.
+# - evt-played-before-init; on Android evt-reinit-paused.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-play-before-init
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-played-before-init"
+    timeout: 45000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "evt-reinit-paused"
+          timeout: 55000
+      - assertNotVisible:
+          id: "evt-reinit-playing"
+- assertNotVisible:
+    id: "evt-onError"

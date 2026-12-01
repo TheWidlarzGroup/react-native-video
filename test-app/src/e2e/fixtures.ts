@@ -136,6 +136,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     bufferConfig: { preferredForwardBufferDurationMs: -1 },
   },
   'mp4-external-screen': fixture('short.mp4'),
+  'mp4-play-before-init': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
   'mp4-required': fixture('short.mp4'), // replaced in ScenarioScreen: unit tests load this file
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
@@ -268,6 +269,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-swap-players': fixture('short.mp4'),
   'mp4-view-reattach': fixture('short.mp4'),
   'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
+  'hls-text-off-before-init': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-late-view': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-bg': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-controls': fixture('hls-subtitles/index.m3u8'),
