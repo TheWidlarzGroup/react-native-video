@@ -20,6 +20,7 @@ import {
   STATUS_ERROR_CODE,
   BUFFER_AHEAD_TOLERANCE_SECONDS,
   VOLUME_LOW_THRESHOLD,
+  END_POSITION_TOLERANCE_SECONDS,
   FIXTURE_DURATION_SECONDS,
   FIXTURE_DURATION_TOLERANCE_SECONDS,
   RELEASED_PLAYER_ERROR_CODE,
@@ -2979,5 +2980,22 @@ describe('non-finite writes', () => {
       feed({ type: 'nonFiniteCheck', ...bad });
       expect(markers()).toEqual(['evt-non-finite-applied']);
     }
+  });
+});
+
+describe('end position', () => {
+  test('an end near the end of the clip counts, one at the last cue does not', () => {
+    feed({ type: 'onProgress', currentTime: 2.9 }, { type: 'onEnd' });
+    expect(markers()).toContain('evt-onEnded');
+    expect(markers()).not.toContain('evt-ended-at-clip-end');
+    feed(
+      {
+        type: 'onProgress',
+        currentTime:
+          FIXTURE_DURATION_SECONDS - END_POSITION_TOLERANCE_SECONDS + 0.1,
+      },
+      { type: 'onEnd' }
+    );
+    expect(markers()).toContain('evt-ended-at-clip-end');
   });
 });

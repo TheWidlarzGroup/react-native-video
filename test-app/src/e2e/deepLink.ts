@@ -44,6 +44,7 @@ export const SCENARIO_NAMES = [
   'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
   'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
+  'hls-dot-name', // the hls clip behind a playlist named ".m3u8", with a subtitle file that ends at 3 s (#5432)
   'hls-external-subs', // the hls clip (a media playlist, no master) with one external track (es)
   'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
   'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)

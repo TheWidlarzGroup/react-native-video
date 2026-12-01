@@ -25,6 +25,7 @@ export const MARKER_IDS = [
   // defaults (250 ms on Android, 500 ms on iOS) never do.
   'evt-progress-sparse',
   'evt-onEnded',
+  'evt-ended-at-clip-end', // ...and the last position before it was near FIXTURE_DURATION_SECONDS (#5432)
   'evt-onReadyToDisplay',
   'evt-onReadyToDisplay-repeated', // a second onReadyToDisplay for the same source (#5282)
   'evt-onError', // onError itself, never the error status
@@ -484,6 +485,8 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+// onProgress comes about every 250 ms, so the last one is a little before the end.
+export const END_POSITION_TOLERANCE_SECONDS = 1;
 export const PROGRESS_MARKER_SECONDS = 2;
 export const PROGRESS_SPARSE_MIN_GAP_SECONDS = 0.8;
 export const PROGRESS_SPARSE_MAX_GAP_SECONDS = 2;
@@ -1024,6 +1027,13 @@ function apply(event: PlayerEvent) {
 
     case 'onEnd':
       mark('evt-onEnded');
+      if (
+        state.lastProgress !== null &&
+        state.lastProgress >
+          FIXTURE_DURATION_SECONDS - END_POSITION_TOLERANCE_SECONDS
+      ) {
+        mark('evt-ended-at-clip-end');
+      }
       state.endCount += 1;
       // A marker is a one-shot boolean, so proving `loop` restarted playback needs a
       // real counter: smoke-loop.yaml taps play once to get from end #1 to end #2, then
