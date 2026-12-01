@@ -212,9 +212,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
       let height = playerItem.presentationSize.height
       let width = playerItem.presentationSize.width
+      // An HLS asset lists no tracks, so the size it is shown in tells.
       let orientation: VideoOrientation =
         playerItem.asset.tracks.first(where: { $0.mediaType == .video })?
-        .orientation ?? .unknown
+        .orientation ?? VideoOrientation(size: playerItem.presentationSize)
 
       _eventEmitter?.onLoad(
         .init(currentTime, duration, height, width, orientation)

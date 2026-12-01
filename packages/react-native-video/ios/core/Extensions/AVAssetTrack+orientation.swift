@@ -47,3 +47,16 @@ extension AVAssetTrack {
     }
   }
 }
+
+extension VideoOrientation {
+  /// The orientation of a video of this size that is not turned.
+  init(size: CGSize) {
+    if size.width <= 0 || size.height <= 0 {
+      self = .unknown
+    } else if size.width == size.height {
+      self = .square
+    } else {
+      self = size.width > size.height ? .landscapeRight : .portrait
+    }
+  }
+}
