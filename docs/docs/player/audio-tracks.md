@@ -51,6 +51,8 @@ export function Player() {
 - **`selectAudioTrack(trackId?: string): void`** — select a track by id, or call with no argument (`undefined`) to go back to the default track. Safe to call before the source has loaded; the selection is latched and applied once tracks are known.
 - **`selectedAudioTrackId: string | undefined`** (read-only) — the id of the currently selected track. When no track was picked, or after `selectAudioTrack()` with no argument, this is the id of the track the player chose by default, so a track menu can always mark the active entry. It is `undefined` only while no audio track is known yet (before the source has loaded).
 
+A pick stays when the source is replaced: after `7.0.0-rc.0` the new source plays the track with the same language and label, or the same language. Without one the pick is dropped. Up to `7.0.0-rc.0` the id is compared first, which can be another language when the tracks come in another order.
+
 ```ts
 interface AudioTrack {
   id: string;

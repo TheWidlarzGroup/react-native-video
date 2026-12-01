@@ -121,6 +121,22 @@ enum VideoTrackUtils {
     }
   }
 
+  /// Finds a picked rendition again in the ladder of another source. An id is a position in one
+  /// ladder, so it counts only where the rendition behind it is the same one. Nil when there is
+  /// no rendition of that size.
+  static func equivalent(
+    of picked: VideoRendition,
+    in renditions: [VideoRendition]
+  ) -> VideoRendition? {
+    let sameSize = renditions.filter { $0.width == picked.width && $0.height == picked.height }
+    let sameBitrate = sameSize.filter { $0.bitrate == picked.bitrate }
+    return sameBitrate.first { $0.id == picked.id }
+      ?? sameBitrate.first
+      ?? sameSize.min {
+        ($0.bitrate - picked.bitrate).magnitude < ($1.bitrate - picked.bitrate).magnitude
+      }
+  }
+
   /// The rendition whose bitrate is closest to `bitrate`, used to map the
   /// player's access-log `indicatedBitrate` back onto a track id.
   static func nearestRendition(

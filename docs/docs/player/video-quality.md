@@ -52,6 +52,8 @@ export function Player() {
 - **`selectVideoTrack(trackId?: string): void`** — pin playback to a specific rendition, or call with no argument (`undefined`) for automatic (adaptive) selection. Safe to call before the source has loaded; the selection is latched and applied once renditions are known.
 - **`selectedVideoTrackId: string | undefined`** (read-only) — the id passed to the last `selectVideoTrack` call, or `undefined` when automatic selection is active. This is the *request*, not necessarily what's rendering — see `activeTrackId` below.
 
+A pick stays when the source is replaced. It means the rendition, not its id: after `7.0.0-rc.0` the new source plays the rendition of the same size (the closest bitrate of that size), and its id is reported. When the new source has no rendition of that size, playback is automatic and `selectedVideoTrackId` is `undefined`; the pick applies again to a later source that has one. Up to `7.0.0-rc.0` the id itself is kept, which can be another rendition.
+
 ```ts
 interface VideoTrack {
   id: string;

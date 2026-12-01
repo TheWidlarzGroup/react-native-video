@@ -592,6 +592,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     didSet { publishVideoTracks() }
   }
 
+  /// The rendition behind `requestedVideoTrackId`, to find it again in the ladder of the next
+  /// source. Kept while a source has no such rendition. Nil when the pick was made before the
+  /// ladder was known, and for automatic.
+  private var requestedVideoRendition: VideoRendition?
+
   /// The current source's rendition ladder, best first. Empty for non-HLS
   /// sources, and until the master playlist has been fetched.
   private var cachedVideoRenditions: [VideoRendition] = [] {
@@ -629,6 +634,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// asset's media selection groups exist (nothing to select in yet), in which
   /// case it is replayed from the `.readyToPlay` hook.
   private var requestedAudioTrackId: String?
+
+  /// The option behind `requestedAudioTrackId`, to find it again in the next source, where it may
+  /// have another place. Nil for automatic and until it has been applied once.
+  private var requestedAudioOption: AudioOptionIdentity?
 
   /// Dedupe key for `onAudioTrackChange`. The emission points below fire more
   /// often than the track set actually changes.
@@ -780,9 +789,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     cachedVideoRenditionsHeaders = [:]
     activeVideoTrackId = nil
     requestedVideoTrackId = nil
+    requestedVideoRendition = nil
     hasPinnedVideoQuality = false
 
     requestedAudioTrackId = nil
+    requestedAudioOption = nil
     lastEmittedAudioTrackSignature = nil
     publishAudioTracks([], selectedTrackId: nil)
 
@@ -1334,6 +1345,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       guard let self else { return }
       self.withPublishedTracks { $0.pendingVideoSelections -= 1 }
       self.requestedVideoTrackId = trackId
+      self.requestedVideoRendition = self.cachedVideoRenditions.first { $0.id == trackId }
       // Applied right now if the item is already ready; otherwise the
       // `.readyToPlay` hook in HybridVideoPlayer+Events.swift picks it up, since
       // AVFoundation ignores these properties before then.
@@ -1397,10 +1409,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         // A pin names a rung of a specific ladder. If the new source has no such
         // rung, fall back to automatic rather than keep reporting a selection
         // that cannot be honoured.
-        if let requested = self.requestedVideoTrackId,
-          !renditions.contains(where: { $0.id == requested })
-        {
-          self.requestedVideoTrackId = nil
+        // Its place in the ladder may differ, so it is looked up by what it is.
+        if let picked = self.requestedVideoRendition {
+          let match = VideoTrackUtils.equivalent(of: picked, in: renditions)
+          self.requestedVideoTrackId = match?.id
+          if let match { self.requestedVideoRendition = match }
+        } else if let requested = self.requestedVideoTrackId {
+          self.requestedVideoRendition = renditions.first { $0.id == requested }
+          if self.requestedVideoRendition == nil {
+            self.requestedVideoTrackId = nil
+          }
         }
         self.applyVideoQualityCaps()
         self.emitVideoTrackChange()
@@ -1590,6 +1608,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       guard let self else { return }
       self.withPublishedTracks { $0.pendingAudioSelections -= 1 }
       self.requestedAudioTrackId = trackId
+      self.requestedAudioOption = nil
       // Takes effect immediately when the asset's media selection groups are
       // already loaded, which is the normal case; otherwise it is replayed by
       // `applyAudioTrackSelectionIfReady()` from the `.readyToPlay` hook in
@@ -1612,6 +1631,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
     else { return nil }
     return (item, group)
+  }
+
+  private func audioOptionIdentity(of option: AVMediaSelectionOption) -> AudioOptionIdentity {
+    AudioOptionIdentity(
+      language: option.extendedLanguageTag ?? option.locale?.identifier,
+      name: option.displayName
+    )
   }
 
   /// Positional, like the video-track ids and for the same reason: nothing on
@@ -1703,13 +1729,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return true
     }
 
-    for (index, option) in group.options.enumerated()
-    where audioTrackId(for: option, at: index) == requestedAudioTrackId {
-      item.select(option, in: group)
-      return true
+    let identities = group.options.map { audioOptionIdentity(of: $0) }
+    let sameId = group.options.indices.first {
+      audioTrackId(for: group.options[$0], at: $0) == requestedAudioTrackId
     }
+    let index =
+      sameId
+      ?? requestedAudioOption.flatMap { AudioTrackUtils.equivalentIndex(of: $0, in: identities) }
+    guard let index else { return false }
 
-    return false
+    self.requestedAudioTrackId = audioTrackId(for: group.options[index], at: index)
+    requestedAudioOption = identities[index]
+    item.select(group.options[index], in: group)
+    return true
   }
 
   /// Hook for the `.readyToPlay` transition: media selection groups do not
@@ -1723,6 +1755,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         // of a different source. Drop it rather than keep reporting a selection
         // that cannot be honoured.
         requestedAudioTrackId = nil
+        requestedAudioOption = nil
         applyAudioTrackSelection()
       }
       emitAudioTrackChange()
