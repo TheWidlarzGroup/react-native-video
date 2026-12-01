@@ -1018,6 +1018,15 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
     override fun onMetadata(metadata: Metadata) {
+      // Experiment only.
+      Log.i(
+        "RNVMETA",
+        "RNVMETA native pos=${player.currentPosition} at=${metadata.presentationTimeUs} n=${metadata.length()} " +
+          (0 until metadata.length()).joinToString(" ") { i ->
+            val entry = metadata.get(i)
+            "${entry.javaClass.simpleName}:" + if (entry is TextInformationFrame) "${entry.id}=${entry.values.joinToString(",")}" else ""
+          }
+      )
       val timedMetadataObjects = mutableListOf<TimedMetadataObject>()
       for (i in 0 until metadata.length()) {
         val entry = metadata.get(i)
@@ -1045,6 +1054,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // A selection applied here, made in the native controls or reset by a new source: reported
     // once applied.
     override fun onTracksChanged(tracks: Tracks) {
+      // Experiment only.
+      Log.i(
+        "RNVMETA",
+        "RNVMETA native tracks " + tracks.groups.joinToString(" ") { "type${it.type}:${it.getTrackFormat(0).sampleMimeType}:sel=${it.isSelected}" }
+      )
       super.onTracksChanged(tracks)
       val track = TextTrackUtils.getSelectedTrack(player, source)
       if (track?.id != emittedTextTrackId) {

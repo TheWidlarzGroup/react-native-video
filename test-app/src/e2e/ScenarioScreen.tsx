@@ -742,15 +742,29 @@ function runTimedMetadata(player: VideoPlayer) {
   let last = 0;
   const next = (to: MetadataPart | null) => {
     part = to;
+    console.log(`RNVMETA js part ${to}`);
     handle({ type: 'timedMetadataPart', part: to });
   };
   next(part);
   player.loop = true;
-  player.addEventListener('onTimedMetadata', ({ metadata }) =>
-    handle({ type: 'timedMetadata', position: player.currentTime, metadata })
+  player.addEventListener('onTimedMetadata', ({ metadata }) => {
+    const position = player.currentTime;
+    console.log(
+      `RNVMETA js event pos=${position.toFixed(2)} n=${metadata.length} ${metadata.map(({ identifier, value }) => `${identifier}=${value}`).join(' ')}`
+    );
+    handle({ type: 'timedMetadata', position, metadata });
+  });
+  player.addEventListener('onLoad', ({ duration }) =>
+    console.log(`RNVMETA js onLoad ${duration}`)
   );
+  player.addEventListener('onEnd', () => console.log('RNVMETA js onEnd'));
   player.addEventListener('onProgress', ({ currentTime }) => {
     const wrapped = currentTime < last - METADATA_SEEK_TO_SECONDS;
+    if (wrapped || Math.floor(currentTime) !== Math.floor(last)) {
+      console.log(
+        `RNVMETA js progress ${currentTime.toFixed(2)} last=${last.toFixed(2)} wrapped=${wrapped} part=${part}`
+      );
+    }
     last = currentTime;
     if (part === 'first-pass' && wrapped) next('loop');
     else if (part === 'loop' && wrapped) {
