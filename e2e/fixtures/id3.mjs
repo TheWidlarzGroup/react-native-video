@@ -101,29 +101,38 @@ function tagPacket(tag, pts, counter) {
   return packet;
 }
 
+// The presentation time of the PES packet that starts in this transport packet, if one does.
+function ptsOf(packet) {
+  if ((packet[1] & 0x40) === 0) return null;
+  const pes = 4 + (packet[3] & 0x20 ? 1 + packet[4] : 0);
+  if (packet.readUIntBE(pes, 3) !== 1 || (packet[pes + 7] & 0x80) === 0) return null;
+  const b = packet.subarray(pes + 9, pes + 14);
+  return ((b[0] >> 1) & 0x07) * 2 ** 30 + (b[1] << 22) + ((b[2] >> 1) << 15) + (b[3] << 7) + (b[4] >> 1);
+}
+
 // `tags` are those of this segment; `counter` is how many the segments before it had.
+// A tag goes where its time is in the stream, never before the first audio or video: Media3 takes
+// the first timestamp of a segment for the segment's start.
 export function addId3(segment, tags, counter) {
   const packets = [];
+  const waiting = tags.map(({ at, frames }, index) => {
+    const pts = FIRST_PTS + at * CLOCK;
+    return { pts, packet: tagPacket(id3Tag(frames), pts, counter + index) };
+  });
   let pmtPid;
-  let added = false;
   for (let at = 0; at < segment.length; at += PACKET) {
     const packet = segment.subarray(at, at + PACKET);
     if (pidOf(packet) === 0) {
       const section = 5 + packet[4];
       pmtPid = ((packet[section + 10] & 0x1f) << 8) | packet[section + 11];
     }
-    if (pidOf(packet) !== pmtPid) {
-      packets.push(packet);
-      continue;
+    const pts = ptsOf(packet);
+    while (pts !== null && waiting.length > 0 && pts > waiting[0].pts) {
+      packets.push(waiting.shift().packet);
     }
-    packets.push(withId3Stream(packet));
-    if (added) continue;
-    added = true;
-    tags.forEach(({ at: seconds, frames }, index) =>
-      packets.push(tagPacket(id3Tag(frames), FIRST_PTS + seconds * CLOCK, counter + index))
-    );
+    packets.push(pidOf(packet) === pmtPid ? withId3Stream(packet) : packet);
   }
-  if (!added) throw new Error('no PMT in the segment');
+  if (waiting.length > 0) throw new Error('a tag is not inside its segment');
   return Buffer.concat(packets);
 }
 

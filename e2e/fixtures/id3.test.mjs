@@ -33,6 +33,27 @@ describe('id3', () => {
     expect(other(result).equals(other(source))).toBe(true);
   });
 
+  test('a tag comes at its time, after the first audio or video of the segment', () => {
+    for (const [name, content] of id3Files(media)) {
+      if (!name.endsWith('.ts')) continue;
+      let before = 0;
+      let tags = 0;
+      for (let at = 0; at < content.length; at += 188) {
+        const pid = ((content[at + 1] & 0x1f) << 8) | content[at + 2];
+        if (pid === 0x102) {
+          tags += 1;
+          expect(before).toBeGreaterThan(10);
+        } else if (content[at + 1] & 0x40 && [0x100, 0x101].includes(pid)) before += 1;
+      }
+      expect(tags).toBe(name === 'seg_003.ts' ? 0 : 1);
+    }
+  });
+
+  test('a tag outside its segment is refused', () => {
+    const source = readFileSync(join(media, 'hls/seg_000.ts'));
+    expect(() => addId3(source, [{ at: 7, frames: [['TXXX', 'a']] }], 0)).toThrow('inside');
+  });
+
   test('a tag that needs a second packet is refused', () => {
     const source = readFileSync(join(media, 'hls/seg_000.ts'));
     expect(() => addId3(source, [{ at: 1, frames: [['TXXX', 'a'.repeat(200)]] }], 0)).toThrow('fit');
