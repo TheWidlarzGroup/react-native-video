@@ -23,6 +23,7 @@ type Entry<T, D> = {
  *
  * @param config.factory - The factory function that creates the instance.
  * @param config.cleanup - The cleanup function that destroys the instance.
+ * @param config.onCommit - Called when the instance is on screen, after the old one is released.
  * @param config.dependenciesEqualFn - The function that compares the dependencies.
  *
  * @param dependencies - The dependencies array.
@@ -32,15 +33,18 @@ export const useManagedInstance = <T, D extends DependencyList[number]>(
   config: {
     factory: () => T;
     cleanup: (object: T) => void;
+    onCommit?: (object: T) => void;
     dependenciesEqualFn?: (a: D, b?: D) => boolean;
   },
   dependencies: D[]
 ): T => {
-  const { factory, cleanup, dependenciesEqualFn } = config;
+  const { factory, cleanup, onCommit, dependenciesEqualFn } = config;
 
   // The instance on screen, and the one a render made that has not been committed (yet).
   // A render can be thrown away or wait (a transition, Suspense) while the screen still shows
-  // the previous one, so a render only creates. Releasing waits for the commit.
+  // the previous one, so a render only creates. Releasing waits for the commit. A pending one
+  // is used again by the next render for its dependencies, and is released when a render for
+  // other dependencies takes its place or is committed, or on unmount.
   const committed = useRef<Entry<T, D> | null>(null);
   const pending = useRef<Entry<T, D> | null>(null);
   const isFastRefresh = useRef(false);
@@ -86,25 +90,17 @@ export const useManagedInstance = <T, D extends DependencyList[number]>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...dependencies, generation]);
 
-  // A render of the instance on screen: the uncommitted one was given up, or its render starts
-  // over and makes a new one. Here and not in an effect, because going back to the committed
-  // dependencies renders without a commit.
-  if (pending.current !== entry) {
-    release(pending.current);
-    pending.current = null;
-  }
-
   useLayoutEffect(() => {
-    if (entry.released) {
-      // Released by an unmount that was undone (Strict Mode, a hidden Activity)
-      setGeneration((value) => value + 1);
-      return;
-    }
+    // Strict Mode runs the effects again before the render with the new instance
+    if (entry.released) return;
 
     const previous = committed.current;
     committed.current = entry;
     if (pending.current === entry) pending.current = null;
-    if (previous !== entry) release(previous);
+    if (previous !== entry) {
+      release(previous);
+      onCommit?.(entry.object);
+    }
 
     // only a new instance has something to commit; Strict Mode runs this again on its own
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,6 +113,9 @@ export const useManagedInstance = <T, D extends DependencyList[number]>(
       release(pending.current);
       committed.current = null;
       pending.current = null;
+      // Unmounted for good, this does nothing. Strict Mode and a hidden Activity stay mounted:
+      // they render with a new instance before effects run again.
+      setGeneration((value) => value + 1);
     };
 
     // factory and cleanup are stable, so we don't need to re-evaluate

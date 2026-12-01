@@ -1,10 +1,12 @@
 import { test, expect, beforeEach } from 'bun:test';
 import React, {
+  Activity,
   StrictMode,
   Suspense,
   startTransition,
   use,
   useEffect,
+  useLayoutEffect,
   useState,
 } from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
@@ -205,12 +207,16 @@ test('a transition that waits keeps the instance on screen until it commits', as
   expect(alive()).toEqual([]);
 });
 
-test('a transition that is given up releases its instance, not the one on screen', async () => {
+test('a transition that is given up leaves its instance until the next change or unmount', async () => {
   const h = mountWaiting();
   await h.transition('b');
   await h.transition('a');
   expect(h.shown()).toBe(1);
-  expect(alive()).toEqual([1]);
+  // React does not say that a render was given up; the waiting one may still come back.
+  expect(alive()).toEqual([1, 2]);
+  await h.transition('c');
+  await h.ready('c');
+  expect(alive()).toEqual([3]);
   h.unmount();
   expect(alive()).toEqual([]);
 });
@@ -227,16 +233,15 @@ test('a transition replaced by another one releases the first instance', async (
   expect(alive()).toEqual([]);
 });
 
-test('an update while a transition waits does not release the instance on screen', async () => {
+test('updates while a transition waits use the waiting instance again', async () => {
   const h = mountWaiting();
   await h.transition('b');
-  await h.tick();
+  for (let i = 0; i < 10; i++) await h.tick();
   expect(h.shown()).toBe(1);
-  expect(alive()).toContain(1);
-  expect(alive()).toHaveLength(2);
+  expect(alive()).toEqual([1, 2]);
   await h.ready('b');
-  expect(alive()).toEqual([h.shown()]);
-  expect(h.shown()).not.toBe(1);
+  expect(h.shown()).toBe(2);
+  expect(log).toEqual(['create 1', 'create 2', 'cleanup 1']);
   h.unmount();
   expect(alive()).toEqual([]);
 });
@@ -260,3 +265,77 @@ for (const change of [false, true]) {
     expect(alive()).toEqual([]);
   });
 }
+
+for (const strict of [false, true]) {
+  test(`a hidden Activity that is shown again has a live instance${strict ? ' (Strict Mode)' : ''}`, async () => {
+    let setMode!: (mode: 'visible' | 'hidden') => void;
+    let releasedSeen = 0;
+    let shown = 0;
+    function Child({ id }: { id: number }) {
+      const check = () => {
+        if (!alive().includes(id)) releasedSeen += 1;
+        shown = id;
+      };
+      useLayoutEffect(check);
+      useEffect(check);
+      return null;
+    }
+    function Screen() {
+      const object = useManagedInstance<Obj, unknown>(
+        {
+          factory: () => {
+            const o = { id: ++nextId };
+            log.push(`create ${o.id}`);
+            return o;
+          },
+          cleanup: (o) => log.push(`cleanup ${o.id}`),
+        },
+        ['a']
+      );
+      return React.createElement(Child, { id: object.id });
+    }
+    function App() {
+      const [mode, set] = useState<'visible' | 'hidden'>('visible');
+      setMode = set;
+      const children = React.createElement(Screen);
+      return React.createElement(Activity, { mode, children });
+    }
+    const app = React.createElement(App);
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        strict ? React.createElement(StrictMode, null, app) : app
+      );
+    });
+    await act(async () => setMode('hidden'));
+    await act(async () => setMode('visible'));
+    // Strict Mode runs the effects of what appears twice, the first time around a cleanup.
+    if (!strict) expect(releasedSeen).toBe(0);
+    expect(alive()).toEqual([shown]);
+    await act(async () => renderer.unmount());
+    expect(alive()).toEqual([]);
+  });
+}
+
+test('onCommit runs once per instance, after the old one is released', async () => {
+  const committed: string[] = [];
+  let set!: (dep: string) => void;
+  function Screen() {
+    const [dep, setDep] = useState('a');
+    set = setDep;
+    useManagedInstance<Obj, unknown>(
+      {
+        factory: () => ({ id: ++nextId }),
+        cleanup: (o) => committed.push(`cleanup ${o.id}`),
+        onCommit: (o) => committed.push(`commit ${o.id}`),
+      },
+      [dep]
+    );
+    return null;
+  }
+  await act(async () => {
+    TestRenderer.create(React.createElement(Screen));
+  });
+  await act(async () => set('b'));
+  expect(committed).toEqual(['commit 1', 'cleanup 1', 'commit 2']);
+});

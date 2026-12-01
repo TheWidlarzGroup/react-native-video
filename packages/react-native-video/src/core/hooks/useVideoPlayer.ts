@@ -34,6 +34,9 @@ export const useVideoPlayer = (
     {
       factory: () => {
         const player = new VideoPlayer(source);
+        // The setup function usually calls play(), and the player before this one may be on
+        // screen and playing until React commits this one.
+        player.__holdPlay();
 
         if (setup === undefined) {
           return player;
@@ -62,6 +65,9 @@ export const useVideoPlayer = (
       },
       cleanup: (player) => {
         player.__destroy();
+      },
+      onCommit: (player) => {
+        player.__resumeHeldPlay();
       },
       dependenciesEqualFn: sourceEqual,
     },

@@ -35,7 +35,7 @@ All fields of the configuration object (`headers`, `metadata`, `externalSubtitle
 The `useVideoPlayer` hook provides several advantages over creating a `VideoPlayer` instance directly:
 
 - **Automatic lifecycle management**: The player is automatically released when the component unmounts
-- **Source changes**: When `source` changes, the hook creates a new player and releases the old one when React commits that render. While a transition (`startTransition`) waits, both exist: the old one stays on screen and the new one already loads.
+- **Source changes**: When `source` changes, the hook creates a new player and releases the old one when React commits that render. While a transition (`startTransition`) waits, both exist: the old one stays on screen, and the new one already loads but does not play before it is on screen, also when the setup function calls `play()`.
 - **React-friendly**: Works seamlessly with React's component lifecycle
 
 :::info

@@ -38,6 +38,8 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   // released by replaceSourceAsync(null)) is reported like any other error.
   private _loadGeneration = 0;
   private _releaseTimeout: ReturnType<typeof setTimeout> | undefined;
+  // Set by __holdPlay(): play() waits, and `wanted` is whether it was called.
+  private _heldPlay: { wanted: boolean } | undefined;
 
   protected get player(): VideoPlayerImpl {
     if (this._player === undefined) {
@@ -371,7 +373,26 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
     this.__destroy();
   }
 
+  /**
+   * Makes play() wait for __resumeHeldPlay().
+   * @internal
+   */
+  __holdPlay() {
+    this._heldPlay = { wanted: false };
+  }
+
+  /** @internal */
+  __resumeHeldPlay() {
+    const wanted = this._heldPlay?.wanted;
+    this._heldPlay = undefined;
+    if (wanted) this.play();
+  }
+
   play(): void {
+    if (this._heldPlay) {
+      this._heldPlay.wanted = true;
+      return;
+    }
     try {
       this.player.play();
     } catch (error) {
@@ -380,6 +401,7 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   pause(): void {
+    if (this._heldPlay) this._heldPlay.wanted = false;
     try {
       this.player.pause();
     } catch (error) {
