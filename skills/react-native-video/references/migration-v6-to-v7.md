@@ -38,8 +38,8 @@ Migrate the whole app at once: v6 and v7 can't be installed side by side.
 ### 3. Install v7 and check what it has
 
 ```bash
-npm install react-native-video@beta react-native-nitro-modules
-npm install @react-native-video/drm@beta    # only if the app uses DRM
+npm install react-native-video@next react-native-nitro-modules
+npm install @react-native-video/drm@next    # only if the app uses DRM
 ```
 
 Names marked **†** are not in `7.0.0-beta.15`; they come with the release after it. The installed types decide: `grep -rn "progressUpdateInterval" node_modules/react-native-video/lib/typescript`. If a name is not there, treat it as "no v7 equivalent" and put it in the report. Never invent a name, and never silence an error with `any`, a cast or `@ts-ignore`.
