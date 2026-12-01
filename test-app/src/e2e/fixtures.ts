@@ -104,6 +104,9 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   'hls-external-subs': ['es'],
 };
 
+// mp4-rotated: the replacement.
+export const ROTATED_180_SOURCE = fixture('rotated-180.mp4');
+
 export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4': fixture('short.mp4'), // 8 s, testsrc + sine audio
   'mp4-preload': fixture('short.mp4'),
@@ -115,6 +118,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
+  'mp4-rotated': fixture('rotated-90.mp4'),
   'mp4-required': fixture('short.mp4'), // replaced in ScenarioScreen: unit tests load this file
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
   'mp4-background-loading': fixture(

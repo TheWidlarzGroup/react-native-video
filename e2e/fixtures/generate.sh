@@ -14,6 +14,9 @@ ffmpeg -y \
   -c:a aac -b:a 96k -shortest \
   media/short.mp4
 
+# The same clip with a display matrix that turns it by 90 and by 180 degrees (rotated-*.mp4)
+node rotate.mjs
+
 # HLS VOD from the same clip, 2 s segments
 ffmpeg -y -i media/short.mp4 \
   -c copy -start_number 0 \

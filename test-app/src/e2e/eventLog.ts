@@ -110,6 +110,12 @@ export const MARKER_IDS = [
   // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
   'evt-asset-information-no-size', // ...or its duration and no size (hls-no-resolution)
+  // mp4-rotated: onLoad and getAssetInformationAsync() gave the size and the orientation of a clip
+  // that is shown turned.
+  'evt-rotated-90-load',
+  'evt-rotated-90-info',
+  'evt-rotated-180-load',
+  'evt-rotated-180-info',
   'evt-duration-fixture', // onLoad duration within FIXTURE_DURATION_SECONDS +- tolerance
   'evt-replace-resolved', // replaceSourceAsync() resolved
   'evt-replace-rejected', // replaceSourceAsync() rejected
@@ -276,6 +282,16 @@ export type PlayerEvent =
       duration: number;
       // mp4-required only: an HLS source has no file size.
       fileSize?: number | bigint;
+    }
+  // unturned: the platform gives the size before the turn (Android).
+  | {
+      type: 'rotatedSize';
+      rotation: 90 | 180;
+      from: 'load' | 'info';
+      width: number;
+      height: number;
+      orientation: string;
+      unturned: boolean;
     }
   // bufferDuration is optional so tests of the other markers need not pass it.
   | { type: 'onProgress'; currentTime: number; bufferDuration?: number }
@@ -876,6 +892,20 @@ function apply(event: PlayerEvent) {
         `info ${event.width}x${event.height} ${event.duration} s ${event.fileSize ?? '?'} B`
       );
       return;
+
+    case 'rotatedSize': {
+      const { rotation, from, width, height, orientation } = event;
+      const turned = rotation === 90 && !event.unturned;
+      if (
+        width === (turned ? 360 : 640) &&
+        height === (turned ? 640 : 360) &&
+        orientation === (rotation === 90 ? 'portrait' : 'landscape-left')
+      ) {
+        mark(`evt-rotated-${rotation}-${from}`);
+      }
+      append(`rotated ${rotation} ${from}: ${width}x${height} ${orientation}`);
+      return;
+    }
 
     case 'onProgress': {
       mark('evt-onProgress');

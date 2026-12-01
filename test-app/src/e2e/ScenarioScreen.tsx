@@ -51,6 +51,7 @@ import {
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
+  ROTATED_180_SOURCE,
   scenarioSource,
 } from './fixtures';
 
@@ -539,6 +540,35 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         recovering = true;
         replaceSource(player, 'mp4');
       }
+    });
+  }
+
+  if (scenario === 'mp4-rotated') {
+    let rotation: 90 | 180 = 90;
+    const report = (
+      from: 'load' | 'info',
+      size: { width: number; height: number; orientation: string }
+    ) =>
+      eventLog.handle({
+        type: 'rotatedSize',
+        rotation,
+        from,
+        width: size.width,
+        height: size.height,
+        orientation: size.orientation,
+        unturned: Platform.OS === 'android',
+      });
+    player.addEventListener('onLoad', (data) => {
+      report('load', data);
+      player.source
+        .getAssetInformationAsync()
+        .then((info) => {
+          report('info', info);
+          if (rotation === 180) return;
+          rotation = 180;
+          return player.replaceSourceAsync(ROTATED_180_SOURCE);
+        })
+        .catch((error) => eventLog.log(`rotated failed: ${String(error)}`));
     });
   }
 
