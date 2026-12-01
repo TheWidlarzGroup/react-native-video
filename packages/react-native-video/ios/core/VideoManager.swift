@@ -153,6 +153,13 @@ class VideoManager {
     }
   }
   
+  /// Whether a view other than `view` that is in the hierarchy shows `player`. Main thread only.
+  func isShown(_ player: HybridVideoPlayer, outside view: VideoComponentView) -> Bool {
+    videoView.allObjects.contains { other in
+      other !== view && other.superview != nil && (other.player as AnyObject?) === player
+    }
+  }
+
   func requestAudioSessionUpdate() {
     runOnMainThread { [weak self] in
       self?.updateAudioSessionConfiguration()

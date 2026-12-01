@@ -28,6 +28,7 @@ import UIKit
     }
   }
 
+  // What the view was told. The value itself is on the AVPlayer, which other views may show too.
   private var _keepScreenAwake: Bool = false
   var keepScreenAwake: Bool {
     get {
@@ -306,9 +307,11 @@ import UIKit
       exitFullscreenBeforeUnmount()
       #endif
 
-      // We want to disable this when view is about to unmount
-      if keepScreenAwake {
-        keepScreenAwake = false
+      // We want to disable this when view is about to unmount, unless another view shows the player
+      if _keepScreenAwake, let player = player as? HybridVideoPlayer,
+        !VideoManager.shared.isShown(player, outside: self)
+      {
+        player.player.preventsDisplaySleepDuringVideoPlayback = false
       }
     } else {
       PluginsRegistry.shared.notifyVideoViewCreated(view: self)
