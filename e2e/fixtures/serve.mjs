@@ -66,6 +66,20 @@ function countHeaders(req, path) {
   }
 }
 
+// Media requests per path of a source, told apart by the request header it carries on every one
+// of them: `GET /__paths?token=<t>` answers `{ "/hls-quality/v0_000.ts": 1, ... }` for
+// `X-RNV-Test: <t>`. A query would not do: HLS segments are relative to the playlist and lose
+// it (smoke-quality-*.yaml).
+const pathCounts = new Map();
+
+function countPath(req, path) {
+  const token = req.headers[HEADER_NAME];
+  if (!token) return;
+  const counts = pathCounts.get(token) ?? new Map();
+  counts.set(path, (counts.get(path) ?? 0) + 1);
+  pathCounts.set(token, counts);
+}
+
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // `?delay=<ms>` holds a response back, so a flow can act while a source is still loading
@@ -251,7 +265,14 @@ function respond(req, res) {
         );
       return;
     }
+    if (path === '/__paths') {
+      res
+        .writeHead(token ? 200 : 400, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(token ? Object.fromEntries(pathCounts.get(token) ?? []) : { error: 'expected ?token=<t>' }));
+      return;
+    }
     countHeaders(req, path);
+    countPath(req, path);
 
     if (path === '/__requests') {
       res

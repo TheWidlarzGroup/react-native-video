@@ -2981,3 +2981,61 @@ describe('non-finite writes', () => {
     }
   });
 });
+
+describe('bufferConfig limits', () => {
+  const requests = (
+    phase: 'open' | 'limited' | 'lifted',
+    segments: [number, number, number],
+    maxHeight = 180
+  ) => feed({ type: 'limitRequests', phase, maxHeight, segments });
+
+  test('a load within its limit held it', () => {
+    requests('limited', [0, 4, 0]);
+    expect(markers()).toEqual(['evt-limit-held']);
+    eventLog.reset();
+    requests('limited', [0, 0, 4], 90);
+    expect(markers()).toEqual(['evt-limit-held']);
+  });
+
+  test('one segment above the limit exceeds it', () => {
+    requests('limited', [1, 3, 0]);
+    expect(markers()).toEqual(['evt-limit-exceeded']);
+    eventLog.reset();
+    requests('limited', [0, 1, 3], 90);
+    expect(markers()).toEqual(['evt-limit-exceeded']);
+  });
+
+  test('a load that asked for nothing proves nothing', () => {
+    requests('limited', [0, 0, 0]);
+    requests('open', [0, 4, 0]);
+    expect(markers()).toEqual([]);
+  });
+
+  test('a load without a limit has to reach the best rendition', () => {
+    requests('open', [2, 0, 0]);
+    requests('lifted', [4, 0, 0]);
+    expect(markers()).toEqual(['evt-limit-lifted', 'evt-limit-open-top']);
+    eventLog.reset();
+    requests('lifted', [0, 4, 0]);
+    expect(markers()).toEqual(['evt-limit-not-lifted']);
+  });
+
+  test('the active track counts only while there is a limit', () => {
+    const tracks = [
+      { id: 'hi', height: 360 },
+      { id: 'mid', height: 180 },
+    ];
+    const active = (activeTrackId?: string) =>
+      feed({ type: 'onVideoTrackChange', tracks, activeTrackId });
+    active('hi');
+    feed({ type: 'limitPhase', maxHeight: 180 });
+    active('mid');
+    active(undefined);
+    feed({ type: 'limitPhase', maxHeight: null });
+    active('hi');
+    expect(markers()).not.toContain('evt-limit-active-over');
+    feed({ type: 'limitPhase', maxHeight: 180 });
+    active('hi');
+    expect(markers()).toContain('evt-limit-active-over');
+  });
+});

@@ -1,0 +1,33 @@
+# The limit in bufferConfig belongs to the source: replaceSourceAsync() with a source that has
+# preferredMaximumResolution applies it, and one without it plays the best rendition again
+# (scenario hls-limit-replace). The fixture server tells which renditions each load asked for.
+# - evt-limit-open-top: the first load, without a limit, asked for 360p, so the limit means
+#   something; evt-limit-held, evt-limit-lifted: the second load and the third.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-limit-replace
+- extendedWaitUntil:
+    visible:
+      id: "evt-limit-open-top"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "evt-limit-held"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "evt-limit-lifted"
+    timeout: 80000
+- assertNotVisible:
+    id: "evt-limit-exceeded"
+- assertNotVisible:
+    id: "evt-limit-active-over"
+- assertNotVisible:
+    id: "evt-onError"
