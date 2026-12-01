@@ -61,7 +61,7 @@ enum VideoTrackUtils {
   static func loadRenditions(from url: URL, headers: [String: String] = [:]) async throws
     -> [VideoRendition]
   {
-    guard url.pathExtension == "m3u8" else { return [] }
+    guard HLSManifestParser.isPlaylist(url) else { return [] }
 
     let manifest = try await HLSManifestParser.downloadManifest(from: url, headers: headers)
     let info = try HLSManifestParser.parseM3U8Manifest(manifest, baseURL: url)

@@ -24,9 +24,7 @@ extension AVPlayerItem {
       return AVPlayerItem(asset: asset)
     }
 
-    if let urlAsset = asset as? AVURLAsset,
-      urlAsset.url.pathExtension.lowercased() == "m3u8"
-    {
+    if let urlAsset = asset as? AVURLAsset, HLSManifestParser.isPlaylist(urlAsset.url) {
       return try await ExternalSubtitlesUtils.modifyStreamManifestWithExternalSubtitles(
         for: urlAsset, config: config)
     }

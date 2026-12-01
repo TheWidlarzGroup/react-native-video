@@ -4,6 +4,20 @@ import NitroModules
 
 class HLSManifestParser {
 
+  /// The extension of the file at `url`, in lower case. Unlike `pathExtension` also of a name that
+  /// is nothing but an extension: a packager can serve `video.ism/.m3u8` (#5432).
+  static func fileExtension(of url: URL) -> String {
+    let name = url.lastPathComponent
+    if name.hasPrefix("."), !name.dropFirst().contains(".") {
+      return name.dropFirst().lowercased()
+    }
+    return url.pathExtension.lowercased()
+  }
+
+  static func isPlaylist(_ url: URL) -> Bool {
+    return fileExtension(of: url) == "m3u8"
+  }
+
   /// Downloads manifest content from the given URL
   static func downloadManifest(from url: URL, headers: [String: String] = [:]) async throws
     -> String

@@ -54,6 +54,11 @@ class HLSSubtitleInjector: NSObject {
       resolvingAgainstBaseURL: false
     )!
     components.scheme = Self.customScheme
+    // AVFoundation plays a playlist from the resource loader only under a playlist's name. The
+    // name is free to change: every address in the modified playlist is absolute.
+    if originalURL.pathExtension.lowercased() != "m3u8" {
+      components.percentEncodedPath += "/index.m3u8"
+    }
     return components.url!
   }
 
