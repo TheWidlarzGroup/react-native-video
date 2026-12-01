@@ -559,8 +559,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
    * `trackSelectionParameters` must be set on the player's application thread.
    */
   private fun applyVideoQualityConstraints() {
-    val maxResolution = bufferConfig?.preferredMaximumResolution
-    val maxBitRate = bufferConfig?.preferredPeakBitRate
+    // 0 is no limit, as for AVPlayer. NaN and negative values count as left out.
+    val maxResolution = bufferConfig?.preferredMaximumResolution?.takeIf { it.width > 0 && it.height > 0 }
+    val maxBitRate = bufferConfig?.preferredPeakBitRate?.takeIf { it > 0 }
 
     player.trackSelectionParameters = player.trackSelectionParameters
       .buildUpon()

@@ -223,8 +223,8 @@ Properties below are iOS-only
 | Property | Type | Description |
 |----------|------|-------------|
 | `preferredForwardBufferDurationMs` | `number` | Preferred duration the player attempts to retain ahead of the playhead (ms). |
-| `preferredPeakBitRate` | `number` | Desired limit of network bandwidth for loading the current item (bits per second). |
-| `preferredMaximumResolution` | `{ width: number; height: number }` | Preferred maximum video resolution. Android: applied as `maxVideoSize`. |
+| `preferredPeakBitRate` | `number` | Desired limit of network bandwidth for loading the current item (bits per second), on Android as well. `0` is no limit. |
+| `preferredMaximumResolution` | `{ width: number; height: number }` | Preferred maximum video resolution. Android: applied as `maxVideoSize`. A width and height of `0` is no limit. |
 | `preferredPeakBitRateForExpensiveNetworks` | `number` | Bandwidth limit for expensive networks (e.g., cellular), in bits per second. |
 | `preferredMaximumResolutionForExpensiveNetworks` | `{ width: number; height: number }` | Preferred maximum resolution on expensive networks. |
 | `automaticallyWaitsToMinimizeStalling` | `boolean` | Whether the player may delay playback to avoid stalling. With `false`, playback starts as soon as `play()` is called and may stall while the buffer fills. iOS only. Default: `true`. |

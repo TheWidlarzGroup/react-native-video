@@ -160,7 +160,7 @@ Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `se
 | `drm` | config | `drm` | Plugin `@react-native-video/drm`. See drm. |
 | `bufferConfig` | config | `bufferConfig` | Moved, new defaults. See bufferConfig. |
 | `bufferingStrategy` | bufferConfig | `bufferingStrategy` | † Android. `'Default'` → `'default'`, `'DisableBuffering'` → `'disableBuffering'`, `'DependingOnMemory'` → `'dependingOnMemory'`. |
-| `maxBitRate` | bufferConfig | `preferredPeakBitRate` | Bits per second. |
+| `maxBitRate` | bufferConfig | `preferredPeakBitRate` | Bits per second. `0` is no limit, but on Android up to `7.0.0-rc.0` it limits to the lowest rendition: leave it out. |
 | `preferredForwardBufferDuration` | bufferConfig | `preferredForwardBufferDurationMs` | iOS. **Seconds → milliseconds.** |
 | `automaticallyWaitsToMinimizeStalling` | bufferConfig | `automaticallyWaitsToMinimizeStalling` | † iOS. |
 | `minLoadRetryCount` | config | `minLoadRetryCount` | † Android. |
