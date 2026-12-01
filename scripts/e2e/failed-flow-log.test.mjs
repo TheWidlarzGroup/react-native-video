@@ -4,11 +4,14 @@ import { join } from 'node:path';
 import {
   appLines,
   cleanLine,
+  crashLines,
   failedStepFile,
   main,
   MAX_DEVICE_LINES,
+  MAX_CRASH_HEADER,
   MAX_EVENTS,
   MAX_FLOWS,
+  MAX_FRAMES,
   MAX_LINE,
   MAX_RAW_LINE,
   readScreen,
@@ -196,6 +199,100 @@ describe('appLines', () => {
   });
 });
 
+// The shape that debuggerd writes (tombstone_proto_to_text.cpp in AOSP), with made up values.
+const debug = (pid, ...messages) => messages.map((message) => `12-01 10:00:01.100 F/DEBUG   (${String(pid).padStart(5)}): ${message}`);
+const FATAL_LINE =
+  '12-01 10:00:00.900 F/libc    ( 4321): Fatal signal 11 (SIGSEGV), code 2 (SEGV_ACCERR), fault addr 0x7e5c00000008 in tid 4350 (mqt_v_js), pid 4321 (om.rnvtest.host)';
+const block = ({ process = 'com.rnvtest.host', frames = [] } = {}) => [
+  '*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***',
+  "Build fingerprint: 'maker/jane_phone/emu64xa:16/BP22.250325.006/13344233:userdebug/dev-keys'",
+  "Revision: '0'",
+  "ABI: 'x86_64'",
+  'Timestamp: 2026-12-01 10:00:00.950000000+0000',
+  'Process uptime: 2s',
+  `Cmdline: ${process}`,
+  `pid: 4321, tid: 4350, name: mqt_v_js  >>> ${process} <<<`,
+  'uid: 10150',
+  'signal 11 (SIGSEGV), code 2 (SEGV_ACCERR), fault addr 0x00007e5c00000008',
+  "Abort message: 'open https://cdn.example.com/a?token=abc from 10.1.2.3'",
+  '    rax 0000000000000000  rbx 00007e5c00000000  rcx 0000000000000001  rdx 0000000000000002',
+  `${frames.length} total frames`,
+  'backtrace:',
+  ...frames,
+];
+const FRAMES = [
+  '      #00 pc 00000000000a2b3c  /data/app/~~aB3dEfGhIjKlMnOpQrStUv==/com.rnvtest.host-xYz==/lib/x86_64/libhermesvm.so (facebook::hermes::run(int, bool)+42) (BuildId: 0123456789abcdef0123456789abcdef01234567)',
+  '      #01 pc 00000000000012f0  /data/app/~~aB3d==/com.rnvtest.host-xYz==/base.apk!libNitroModules.so (offset 0x4000) (margelo::nitro::call+16)',
+  '      #02 pc 0000000000070000  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+64)',
+  '      #03 pc 0000000000000100  <anonymous:7e5c11111000>',
+];
+const CRASH_LOG = [
+  ANDROID_LOG,
+  '12-01 10:00:00.500 I/ReactNativeJS( 4321): Running "RNVideoE2E"',
+  FATAL_LINE,
+  '12-01 10:00:01.000 I/crash_dump64( 4400): obtaining output fd from tombstoned, type: kDebuggerdTombstoneProto',
+  ...debug(4400, ...block({ frames: FRAMES }), '', 'memory near rax:', '    0000000000000000 1111111111111111 2222222222222222'),
+].join('\n');
+
+describe('crashLines', () => {
+  test('gives the header and the backtrace of a native crash', () => {
+    expect(crashLines(CRASH_LOG)).toEqual([
+      'Android 16',
+      "ABI: 'x86_64'",
+      'Process uptime: 2s',
+      'pid: 4321, tid: 4350, name: mqt_v_js  >>> com.rnvtest.host <<<',
+      'signal 11 (SIGSEGV), code 2 (SEGV_ACCERR), fault addr 0x00007e5c00000008',
+      "Abort message: 'open https://cdn.example.com/a?token=abc from 10.1.2.3'",
+      'backtrace:',
+      '#00 pc 00000000000a2b3c  libhermesvm.so (facebook::hermes::run(int, bool)+42)',
+      '#01 pc 00000000000012f0  base.apk!libNitroModules.so (offset 0x4000) (margelo::nitro::call+16)',
+      '#02 pc 0000000000070000  libc.so (__pthread_start(void*)+64)',
+      '#03 pc 0000000000000100  <anonymous:7e5c11111000>',
+    ]);
+  });
+
+  test('is the last crash of the app, not one of another process, also with mixed lines', () => {
+    const [mine, other] = [debug(4400, ...block({ frames: FRAMES })), debug(4500, ...block({ process: 'com.android.systemui', frames: FRAMES }))];
+    const mixed = mine.flatMap((line, i) => [line, other[i]]);
+    expect(crashLines([ANDROID_LOG, ...mixed].join('\n'))).toEqual(crashLines(CRASH_LOG));
+    expect(crashLines(other.join('\n'))).toEqual([]);
+    const second = debug(4600, ...block({ frames: FRAMES.slice(3) }));
+    expect(crashLines([CRASH_LOG, ...second].join('\n')).slice(-2)).toEqual(['backtrace:', FRAMES[3].trim()]);
+  });
+
+  test('limits the frames and the header', () => {
+    const frames = Array.from({ length: MAX_FRAMES + 40 }, (_, i) => `      #${String(i).padStart(2, '0')} pc 0000000000000100  /system/lib64/libart.so (f+${i})`);
+    const lines = crashLines(debug(4400, ...block({ frames })).join('\n'));
+    expect(lines.filter((line) => line.startsWith('#'))).toHaveLength(MAX_FRAMES);
+    expect(lines.at(-1)).toBe('and 40 more frames');
+    const causes = Array.from({ length: 50 }, () => 'Cause: null pointer dereference');
+    expect(crashLines(debug(4400, ...block().slice(0, 8), ...causes).join('\n'))).toHaveLength(MAX_CRASH_HEADER + 2);
+  });
+
+  test('says when crash_dump left nothing', () => {
+    expect(crashLines(FATAL_LINE)).toEqual([expect.stringContaining('Fatal signal 11 (SIGSEGV)'), 'no backtrace in the log']);
+    expect(crashLines(FATAL_LINE.replace('(om.rnvtest.host)', '(ndroid.systemui)'))).toEqual([]);
+    expect(crashLines(debug(4400, ...block().slice(0, -1)).join('\n')).at(-1)).toBe('no backtrace');
+  });
+
+  test('gives why the app went on iOS, and not when the test ended it', () => {
+    const exited = (status) =>
+      `2026-11-30 12:00:06.000000+0100  localhost SpringBoard[10]: (FrontBoard) [com.apple.FrontBoard:Process] [app<com.rnvtest.host>:73511] Process exited: <RBSProcessExitContext| specific, status:<RBSProcessExitStatus| ${status}>>.`;
+    const reason = "2026-11-30 12:00:05.000000+0100  localhost ReactTestApp[73511]: (CoreFoundation) *** Terminating app due to uncaught exception 'NSRangeException', reason: 'x'";
+    const ended = ['domain:runningboard(15) code:0', 'domain:frontboard(10) code:force-quit(0xfbfbfbfb)', 'domain:signal(2) code:SIGKILL(9)'].map(exited).join('\n');
+    const crashed = exited('domain:signal(2) code:SIGSEGV(11)');
+    expect(crashLines([IOS_LOG, ended].join('\n'))).toEqual([]);
+    expect(crashLines([IOS_LOG, reason, crashed].join('\n'))).toEqual([reason, crashed]);
+    expect(crashLines([IOS_LOG, crashed.replace('com.rnvtest.host', 'com.apple.Maps')].join('\n'))).toEqual([]);
+  });
+
+  test('has nothing to add to a log without a crash', () => {
+    expect(crashLines(ANDROID_LOG)).toEqual([]);
+    expect(crashLines(IOS_LOG)).toEqual([]);
+    expect(crashLines('')).toEqual([]);
+  });
+});
+
 test('requestsDuring keeps the requests of the flow', () => {
   const flow = { timestamp: '2026-11-30T11:59:30', seconds: 35.2 };
   expect(requestsDuring(REQUESTS, flow)).toEqual(REQUESTS.split('\n').slice(1, 3));
@@ -251,6 +348,14 @@ describe('renderFailedFlowLog', () => {
     expect(long).toContain(`Event log of the app (last ${MAX_EVENTS} of 200):`);
     expect(long).toContain(`App in device-simulator.log (last ${MAX_DEVICE_LINES} of 200):`);
     expect(Math.max(...long.split('\n').map((line) => line.length))).toBe(MAX_LINE + 2);
+  });
+
+  test('adds the native crash, redacted', () => {
+    const out = render({ log: CRASH_LOG, logName: 'device-logcat.txt' });
+    expect(out).toContain('Crash of the app in device-logcat.txt:\n| Android 16\n');
+    expect(out).toContain("| Abort message: 'open <url> from <ip>'\n| backtrace:\n| #00 pc 00000000000a2b3c  libhermesvm.so (facebook::hermes::run(int, bool)+42)\n");
+    for (const hidden of ['jane', '/data/app', 'BuildId', 'rax', 'cdn.example.com']) expect(out).not.toContain(hidden);
+    expect(render({ log: ANDROID_LOG, logName: 'device-logcat.txt' })).not.toContain('Crash of the app');
   });
 
   test('a logged line is never a workflow command', () => {

@@ -20,6 +20,8 @@ export const MAX_EVENTS = 50;
 export const MAX_SCREEN_TEXTS = 15;
 export const MAX_REQUESTS = 30;
 export const MAX_DEVICE_LINES = 30;
+export const MAX_FRAMES = 25;
+export const MAX_CRASH_HEADER = 8;
 export const MAX_MARKER_LINES = 12;
 export const MAX_LINE = 240;
 // Read of one line before it is redacted: the patterns below cost up to its square.
@@ -161,13 +163,18 @@ const ANDROID_DROP_TAG_RE = /soloader|PictureInPictureUtils|HybridObject|CCodec|
 const ANDROID_DROP_RE =
   /^\s*at |packager|Packager|Deep imports from|SafeAreaView has been|Nitro Modules core runtime|keep callback message|Media Quality Service|async mode|query component interface/;
 
+// One character over the limit tells cleanLine that the line was cut.
+const splitLog = (deviceLog) =>
+  deviceLog.split(/\r?\n/).map((line) => (line.length > MAX_RAW_LINE ? line.slice(0, MAX_RAW_LINE + 1) : line));
+
+const parseLogcat = (lines) => lines.map((line) => ({ line, match: ANDROID_RE.exec(line) })).filter(({ match }) => match);
+
 export function appLines(deviceLog) {
-  // One character over the limit tells cleanLine that the line was cut.
-  const lines = deviceLog.split(/\r?\n/).map((line) => (line.length > MAX_RAW_LINE ? line.slice(0, MAX_RAW_LINE + 1) : line));
+  const lines = splitLog(deviceLog);
   if (lines.some((line) => IOS_APP_RE.test(line))) {
     return lines.filter((line) => IOS_APP_RE.test(line) && IOS_KEEP_RE.test(line) && !IOS_DROP_RE.test(line));
   }
-  const parsed = lines.map((line) => ({ line, match: ANDROID_RE.exec(line) })).filter(({ match }) => match);
+  const parsed = parseLogcat(lines);
   const pids = new Set(parsed.filter(({ match }) => match[2] === 'ReactNativeJS').map(({ match }) => match[3]));
   return parsed
     .filter(({ match: [, level, tag, pid, message] }) => {
@@ -176,6 +183,67 @@ export function appLines(deviceLog) {
       return ANDROID_KEEP_RE.test(tag) || 'EF'.includes(level);
     })
     .map(({ line }) => line);
+}
+
+// A native crash: on Android the block that crash_dump writes as `F/DEBUG`, under its own pid,
+// after the `Fatal signal` line of the app; registers and memory stay out of it. Maestro's
+// log has it, as `logcat -d` reads the crash buffer too.
+const APP_ID_RE = /com\.rnvtest\.host/;
+// The kernel keeps the last 15 characters of a process's name.
+const FATAL_SIGNAL_RE = /^Fatal signal \d+ .* \(om\.rnvtest\.host\)$/;
+const CRASH_HEADER_RE = /^(?:ABI: |Process uptime: |pid: |signal \d+ |Cause: |Abort message: )/;
+const FRAME_RE = /^\s*#\d+ pc /;
+
+// The address of the code, the file without its directories, and the symbol.
+function shortFrame(frame) {
+  return frame.trim().replace(/ \(BuildId: [^)]*\)/, '').replace(/( pc \w+\s+)(\S*\/)/, '$1');
+}
+
+function crashBlock(lines) {
+  const at = lines.findIndex((line) => line.startsWith('backtrace:'));
+  const head = at < 0 ? lines : lines.slice(0, at);
+  const after = at < 0 ? [] : lines.slice(at + 1);
+  const end = after.findIndex((line) => line.trim() !== '' && !/^\s*NOTE: /.test(line) && !FRAME_RE.test(line));
+  const frames = (end < 0 ? after : after.slice(0, end)).filter((line) => FRAME_RE.test(line));
+  const rest = frames.length - MAX_FRAMES;
+  // The rest of the fingerprint names the device.
+  const version = head.map((line) => /^Build fingerprint: '[^:']*:([\w.]+)\//.exec(line)?.[1]).find(Boolean);
+  return [
+    ...(version ? [`Android ${version}`] : []),
+    ...head.filter((line) => CRASH_HEADER_RE.test(line)).slice(0, MAX_CRASH_HEADER),
+    ...(frames.length > 0 ? ['backtrace:', ...frames.slice(0, MAX_FRAMES).map(shortFrame)] : ['no backtrace']),
+    ...(rest > 0 ? [`and ${rest} more frames`] : []),
+  ];
+}
+
+function androidCrash(parsed) {
+  const blocks = [];
+  const open = new Map();
+  for (const { match: [, level, tag, pid, message] } of parsed) {
+    if (tag !== 'DEBUG' || level !== 'F') continue;
+    if (message.startsWith('*** ***') || !open.has(pid)) {
+      open.set(pid, []);
+      blocks.push(open.get(pid));
+    }
+    open.get(pid).push(message);
+  }
+  const ours = blocks.filter((lines) => lines.some((line) => /^pid: .*>>> /.test(line) && APP_ID_RE.test(line.split('>>> ')[1])));
+  if (ours.length > 0) return crashBlock(ours.at(-1));
+  const fatal = parsed.find(({ match: [, , tag, , message] }) => tag === 'libc' && FATAL_SIGNAL_RE.test(message));
+  return fatal ? [fatal.match[4], 'no backtrace in the log'] : [];
+}
+
+// iOS writes the backtrace to a crash report of the host, not to this log: only why the app
+// went. Maestro's own stops are `runningboard(15)`, `frontboard(10) force-quit` or SIGKILL.
+const IOS_EXIT_RE = /\[app<com\.rnvtest\.host\b[^\]]*\] Process exited: .*domain:signal\(\d+\) code:SIG(?!KILL|TERM)/;
+const IOS_REASON_RE = /\*\*\* Terminating app due to uncaught exception|libc\+\+abi: terminating|\bFatal error: /;
+
+export function crashLines(deviceLog) {
+  const lines = splitLog(deviceLog);
+  if (lines.some((line) => IOS_APP_RE.test(line))) {
+    return lines.filter((line) => IOS_EXIT_RE.test(line) || (IOS_APP_RE.test(line) && IOS_REASON_RE.test(line)));
+  }
+  return androidCrash(parseLogcat(lines));
 }
 
 // Both the report and the fixture server's log carry local time without a zone, so they
@@ -237,7 +305,12 @@ function flowLines(flow, time, debugDir, fixtureLog) {
   if (known) {
     const logs = join(dir, 'logs');
     const deviceLog = listIfExists(logs).find((name) => /^device-(simulator|logcat)[\w.-]*$/.test(name));
-    if (deviceLog) out.push(...section(`App in ${deviceLog}`, appLines(readTail(join(logs, deviceLog))), MAX_DEVICE_LINES));
+    if (deviceLog) {
+      const text = readTail(join(logs, deviceLog));
+      out.push(...section(`App in ${deviceLog}`, appLines(text), MAX_DEVICE_LINES));
+      const crash = crashLines(text);
+      if (crash.length > 0) out.push(...section(`Crash of the app in ${deviceLog}`, crash, MAX_FRAMES + MAX_CRASH_HEADER + 3, 'first'));
+    }
   }
   return out;
 }
