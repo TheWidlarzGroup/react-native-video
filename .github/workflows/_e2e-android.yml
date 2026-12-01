@@ -25,6 +25,14 @@ on:
         description: 'Artifact name to upload under. The nightly orchestrator passes the name it expects to download; when empty, one is derived from rn-version/api-level/tags.'
         type: string
         default: ''
+      exp-flows:
+        description: 'Experiment: the flows to run'
+        type: string
+        default: ''
+      exp-mutation:
+        description: 'Experiment: apply scripts/e2e/exp-mutation.patch to the library'
+        type: boolean
+        default: false
 
 env:
   APP_ID: com.rnvtest.host
@@ -44,6 +52,16 @@ jobs:
     continue-on-error: ${{ !inputs.blocking }}
     steps:
       - uses: actions/checkout@v7
+
+      # Experiment only. Fails the leg when the patch does not apply, so it never runs the real
+      # library by accident.
+      - name: Mutate the library
+        if: inputs.exp-mutation
+        run: |
+          set -euo pipefail
+          git apply --check scripts/e2e/exp-mutation.patch
+          git apply scripts/e2e/exp-mutation.patch
+          git diff --stat
 
       # upload-artifact hard-errors on a duplicate name within a run, so the name has
       # to differ per (rn-version, api-level, tag selection).
@@ -84,7 +102,7 @@ jobs:
       # outputs between runs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-read-only: false
+          cache-read-only: true
           # Drop files the build did not touch before saving, so a cache entry only
           # carries what this build actually needs.
           cache-cleanup: on-success
@@ -185,6 +203,7 @@ jobs:
           # Passed through the environment so a tags value cannot break out of the
           # command line via `${{ }}` text substitution.
           TAGS: ${{ inputs.tags }}
+          EXP_FLOWS: ${{ inputs.exp-flows }}
         with:
           api-level: ${{ inputs.api-level }}
           arch: x86_64
@@ -214,6 +233,7 @@ jobs:
           # Passed through the environment so a tags value cannot break out of the
           # command line via `${{ }}` text substitution.
           TAGS: ${{ inputs.tags }}
+          EXP_FLOWS: ${{ inputs.exp-flows }}
         with:
           api-level: ${{ inputs.api-level }}
           arch: x86_64
@@ -231,21 +251,11 @@ jobs:
           echo "::error::flows failed on the emulator (see the job summary and the artifacts)" >&2
           exit 1
 
-      - name: Job summary
-        if: always()
-        run: |
-          node scripts/e2e/junit-summary.mjs e2e-report.xml \
-            "android · RN ${{ inputs.rn-version }} · API ${{ inputs.api-level }}"
-
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.suffix.outputs.name }}
           path: |
-            e2e-report.xml
-            maestro-debug/**
-            post-mortem/**
-            logcat.txt
-            test-app/android/app/build/generated/rnta/src/main/AndroidManifest.xml
+            exp-flows/**
           if-no-files-found: ignore
