@@ -502,6 +502,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     player.repeatMode = previousPlayer.repeatMode
     player.volume = previousPlayer.volume
     player.playbackParameters = previousPlayer.playbackParameters
+    // As does selectTextTrack(null). An override of a track that is gone has no effect.
+    player.trackSelectionParameters = previousPlayer.trackSelectionParameters
+    // play() before the first initialize() counts, as on iOS. A player that is built again is
+    // documented to stay paused.
+    val playRequested = !loadedWithSource && previousPlayer.playWhenReady
     trackedPlayer.exoPlayer = player
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout
@@ -523,6 +528,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     player.addListener(weakPlayerListener)
     player.addAnalyticsListener(weakAnalyticsListener)
+    // With the listeners, which take the audio focus for it.
+    if (playRequested) player.playWhenReady = true
     // The volume was copied above, before the listener was added: send it if it was not reported yet.
     emitVolumeChangeIfChanged()
     setMediaSource(hybridSource)
