@@ -1231,9 +1231,11 @@ function useFullscreenCycle(
  * mp4-fullscreen-controls(-render): the VideoView without native controls, in fullscreen until
  * the flow presses the native exit button. It is memoized with its own state, so nothing
  * renders it (a rotation, the screen's own fullscreen state) but the timer of the second
- * scenario.
+ * scenario. The clip loops until fullscreen opens, so the flow has time to see the screen
+ * before it is covered, and then plays to its end in fullscreen.
  */
-const FULLSCREEN_CONTROLS_STEP_MS = 1000;
+const FULLSCREEN_CONTROLS_ENTER_MS = 10_000;
+const FULLSCREEN_CONTROLS_RENDER_MS = 1000;
 const FullscreenControlsView = memo(function FullscreenControlsView({
   player,
   rendersAgain,
@@ -1247,7 +1249,9 @@ const FullscreenControlsView = memo(function FullscreenControlsView({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const sub = player.addEventListener('onLoad', () => {
       if (timer) return;
+      player.loop = true;
       timer = setTimeout(() => {
+        player.loop = false;
         try {
           view.current?.enterFullscreen();
         } catch (e) {
@@ -1258,8 +1262,8 @@ const FullscreenControlsView = memo(function FullscreenControlsView({
           });
         }
         if (!rendersAgain) return;
-        timer = setTimeout(() => setRenders(1), FULLSCREEN_CONTROLS_STEP_MS);
-      }, FULLSCREEN_CONTROLS_STEP_MS);
+        timer = setTimeout(() => setRenders(1), FULLSCREEN_CONTROLS_RENDER_MS);
+      }, FULLSCREEN_CONTROLS_ENTER_MS);
     });
     return () => {
       sub.remove();

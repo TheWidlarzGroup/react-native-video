@@ -20,7 +20,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible:
       id: ".*exo_fullscreen"
-    timeout: 45000            # the decoder's cold start and the 8 s clip
+    timeout: 60000            # cold start, 10 s until fullscreen, then the rest of the clip
 - setOrientation: LANDSCAPE_LEFT
 - waitForAnimationToEnd:
     timeout: 5000
