@@ -103,7 +103,8 @@ class VideoView @JvmOverloads constructor(
     set(value) {
       field = value
       runOnMainThread {
-        playerView.useController = value
+        // Fullscreen always has controls: without them there is no exit button.
+        playerView.useController = (value || isInFullscreen) && !isInPictureInPicture
       }
     }
 

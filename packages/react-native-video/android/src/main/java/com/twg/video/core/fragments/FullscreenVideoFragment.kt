@@ -98,7 +98,8 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
       videoView.playerView.useController = false
       videoView.playerView.controllerAutoShow = false
     } else {
-      videoView.playerView.useController = videoView.useController
+      // The view may have left fullscreen already
+      videoView.playerView.useController = videoView.useController || videoView.isInFullscreen
       videoView.playerView.controllerAutoShow = true
     }
   }
@@ -112,7 +113,8 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
       videoView.playerView.useController = false
       videoView.playerView.controllerAutoShow = false
     } else {
-      videoView.playerView.useController = videoView.useController
+      // The view may have left fullscreen already
+      videoView.playerView.useController = videoView.useController || videoView.isInFullscreen
       videoView.playerView.controllerAutoShow = true
     }
   }
