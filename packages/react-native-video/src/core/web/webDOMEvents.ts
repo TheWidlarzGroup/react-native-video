@@ -62,9 +62,10 @@ export function attachPlaybackListeners(
         bufferDuration: media.bufferAhead,
       });
     }),
+    // No status change at the end: the source is still loaded and `player.status` stays
+    // `readyToPlay`.
     on(video, 'ended', () => {
       emit('onEnd');
-      emit('onStatusChange', 'idle');
     }),
     // Read directly from video element — store may not have synced yet
     // when the DOM event fires, causing a stale (previous) value.

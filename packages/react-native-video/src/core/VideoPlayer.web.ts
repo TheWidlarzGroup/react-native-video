@@ -197,7 +197,8 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   get status(): VideoPlayerStatus {
     const video = this._media.video;
     if (this._media.error) return 'error';
-    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+    // At the end there is no future data, so a browser may report less.
+    if (video.ended || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
       return 'readyToPlay';
     if (video.readyState > HTMLMediaElement.HAVE_NOTHING) return 'loading';
     if (video.src) return 'loading';
