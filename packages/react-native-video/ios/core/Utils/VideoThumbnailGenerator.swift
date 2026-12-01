@@ -7,36 +7,40 @@ import AVFoundation
 import Foundation
 import UIKit
 
-/// Takes frames from an asset with `AVAssetImageGenerator` and saves them as JPEG files.
+/// Takes frames from an asset with `AVAssetImageGenerator` and encodes them as JPEG in memory.
 ///
 /// All times go to the generator in one request, so it decodes them in one pass instead of
-/// seeking from scratch for each; JPEG encoding and writing run in parallel (bounded) while
-/// it decodes the next frames.
+/// seeking from scratch for each; JPEG encoding runs in parallel (bounded) while it decodes
+/// the next frames.
 enum VideoThumbnailGenerator {
   private static let jpegQuality: CGFloat = 0.8
-  /// JPEG encodes and file writes running at once.
-  private static let maxConcurrentWrites = 4
+  /// JPEG encodes running at once.
+  private static let maxConcurrentEncodes = 4
 
-  typealias OnThumbnail = (VideoThumbnail, Int) -> Void
+  typealias OnThumbnail = (HybridVideoThumbnail, Int) -> Void
 
-  /// The folder that holds one player's thumbnails, in the app's caches directory.
-  static func directory(forPlayer id: String) -> URL {
-    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("rnv-thumbnails", isDirectory: true)
-      .appendingPathComponent(id, isDirectory: true)
-  }
+  /// How the times are reported on the thumbnails: on a cropped source the app's own times
+  /// (from `cropStart`) instead of the times in the file.
+  private struct Reporting {
+    let requestedTimes: [Double]?
+    let timeOffset: Double
 
-  static func removeDirectory(forPlayer id: String) {
-    try? FileManager.default.removeItem(at: directory(forPlayer: id))
+    func requestedTime(_ index: Int, fileTime: Double) -> Double {
+      guard let requestedTimes, index < requestedTimes.count else { return fileTime }
+      return requestedTimes[index]
+    }
+
+    func actualTime(_ fileTime: Double) -> Double {
+      max(0, fileTime - timeOffset)
+    }
   }
 
   static func generate(
     asset: AVAsset,
     times: [Double],
     options: NativeThumbnailOptions?,
-    into directory: URL,
     onThumbnailReady: OnThumbnail?
-  ) async throws -> [VideoThumbnail] {
+  ) async throws -> [HybridVideoThumbnail] {
     if let invalid = times.first(where: { !$0.isFinite || $0 < 0 }) {
       throw PlayerError.thumbnailFailed(reason: "Invalid time \(invalid)").error()
     }
@@ -75,28 +79,29 @@ enum VideoThumbnailGenerator {
       return cmTime
     }
 
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let reporting = Reporting(
+      requestedTimes: options?.requestedTimes, timeOffset: options?.timeOffset ?? 0)
 
     if #available(iOS 16, tvOS 16, *) {
       return try await generateBatch(
-        generator: generator, times: times, requested: requested, into: directory,
+        generator: generator, times: times, requested: requested, reporting: reporting,
         onThumbnailReady: onThumbnailReady)
     }
     return try generateOneByOne(
-      generator: generator, times: times, requested: requested, into: directory,
+      generator: generator, times: times, requested: requested, reporting: reporting,
       onThumbnailReady: onThumbnailReady)
   }
 
   /// One `images(for:)` request for all times (duplicates decoded once); each frame is
-  /// encoded and written on a bounded task group, and reported as soon as it is saved.
+  /// encoded on a bounded task group, and reported as soon as it is encoded.
   @available(iOS 16, tvOS 16, *)
   private static func generateBatch(
     generator: AVAssetImageGenerator,
     times: [Double],
     requested: [CMTime],
-    into directory: URL,
+    reporting: Reporting,
     onThumbnailReady: OnThumbnail?
-  ) async throws -> [VideoThumbnail] {
+  ) async throws -> [HybridVideoThumbnail] {
     var indicesByTime: [CMTime: [Int]] = [:]
     var unique: [CMTime] = []
     for (index, time) in requested.enumerated() {
@@ -104,8 +109,8 @@ enum VideoThumbnailGenerator {
       indicesByTime[time, default: []].append(index)
     }
 
-    var results = [VideoThumbnail?](repeating: nil, count: times.count)
-    try await withThrowingTaskGroup(of: [(Int, VideoThumbnail)].self) { group in
+    var results = [HybridVideoThumbnail?](repeating: nil, count: times.count)
+    try await withThrowingTaskGroup(of: [(Int, HybridVideoThumbnail)].self) { group in
       var running = 0
       for await result in generator.images(for: unique) {
         let image: CGImage
@@ -117,17 +122,17 @@ enum VideoThumbnailGenerator {
           throw thumbnailError(error)
         }
         let indices = indicesByTime[result.requestedTime] ?? []
-        if running >= maxConcurrentWrites, let done = try await group.next() {
+        if running >= maxConcurrentEncodes, let done = try await group.next() {
           running -= 1
           for (index, thumbnail) in done { results[index] = thumbnail }
         }
         running += 1
         group.addTask {
           let data = try jpegData(image)
-          return try indices.map { index in
-            let thumbnail = try write(
-              data, image: image, requestedTime: times[index], actualTime: actual,
-              into: directory)
+          return indices.map { index in
+            let thumbnail = makeThumbnail(
+              data, image: image, index: index, fileTime: times[index], actualTime: actual,
+              reporting: reporting)
             onThumbnailReady?(thumbnail, index)
             return (index, thumbnail)
           }
@@ -150,10 +155,10 @@ enum VideoThumbnailGenerator {
     generator: AVAssetImageGenerator,
     times: [Double],
     requested: [CMTime],
-    into directory: URL,
+    reporting: Reporting,
     onThumbnailReady: OnThumbnail?
-  ) throws -> [VideoThumbnail] {
-    var thumbnails: [VideoThumbnail] = []
+  ) throws -> [HybridVideoThumbnail] {
+    var thumbnails: [HybridVideoThumbnail] = []
     thumbnails.reserveCapacity(times.count)
     for (index, time) in times.enumerated() {
       var actual = CMTime.invalid
@@ -163,9 +168,9 @@ enum VideoThumbnailGenerator {
       } catch {
         throw thumbnailError(error)
       }
-      let thumbnail = try write(
-        try jpegData(image), image: image, requestedTime: time, actualTime: actual,
-        into: directory)
+      let thumbnail = makeThumbnail(
+        try jpegData(image), image: image, index: index, fileTime: time, actualTime: actual,
+        reporting: reporting)
       onThumbnailReady?(thumbnail, index)
       thumbnails.append(thumbnail)
     }
@@ -179,25 +184,20 @@ enum VideoThumbnailGenerator {
     return data
   }
 
-  private static func write(
+  private static func makeThumbnail(
     _ data: Data,
     image: CGImage,
-    requestedTime: Double,
+    index: Int,
+    fileTime: Double,
     actualTime: CMTime,
-    into directory: URL
-  ) throws -> VideoThumbnail {
-    let url = directory.appendingPathComponent("\(UUID().uuidString).jpg")
-    do {
-      try data.write(to: url, options: .atomic)
-    } catch {
-      throw PlayerError.thumbnailFailed(reason: error.localizedDescription).error()
-    }
-    return VideoThumbnail(
-      uri: url.absoluteString,
+    reporting: Reporting
+  ) -> HybridVideoThumbnail {
+    return HybridVideoThumbnail(
+      jpeg: data,
       width: Double(image.width),
       height: Double(image.height),
-      requestedTime: requestedTime,
-      actualTime: actualTime.isNumeric ? actualTime.seconds : requestedTime
+      requestedTime: reporting.requestedTime(index, fileTime: fileTime),
+      actualTime: reporting.actualTime(actualTime.isNumeric ? actualTime.seconds : fileTime)
     )
   }
 

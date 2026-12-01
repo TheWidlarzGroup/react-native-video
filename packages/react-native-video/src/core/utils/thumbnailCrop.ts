@@ -1,4 +1,4 @@
-import type { VideoThumbnail } from '../types/VideoThumbnail';
+import type { NativeThumbnailOptions } from '../types/VideoThumbnail';
 
 /**
  * The cropped part of a source in seconds, read the way the native players read `cropStart`
@@ -47,15 +47,23 @@ export function toSourceTime(time: number, crop: ThumbnailCrop): number {
   );
 }
 
-/** A thumbnail with times in the file back to times from `cropStart`. */
-export function fromSourceThumbnail(
-  thumbnail: VideoThumbnail,
-  requestedTime: number,
-  crop: ThumbnailCrop
-): VideoThumbnail {
+/**
+ * The times to ask the native player for, and what it needs to report them back from
+ * `cropStart` (`requestedTime` as asked, `actualTime` minus `cropStart`). Without a crop the
+ * times go as they are, with no extra options.
+ */
+export function toNativeThumbnailTimes(
+  times: number[],
+  cropStart?: number,
+  cropEnd?: number
+): {
+  times: number[];
+  options: Pick<NativeThumbnailOptions, 'requestedTimes' | 'timeOffset'>;
+} {
+  const crop = toThumbnailCrop(cropStart, cropEnd);
+  if (crop.start === 0 && crop.end === undefined) return { times, options: {} };
   return {
-    ...thumbnail,
-    requestedTime,
-    actualTime: Math.max(0, thumbnail.actualTime - crop.start),
+    times: times.map((time) => toSourceTime(time, crop)),
+    options: { requestedTimes: times, timeOffset: crop.start },
   };
 }

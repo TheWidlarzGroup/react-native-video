@@ -694,14 +694,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ensureNotReleased()
   }
 
-  // Names this player's thumbnail folder; the folder is removed on release.
-  private val thumbnailsId = java.util.UUID.randomUUID().toString()
-
+  // The thumbnails hold their JPEG in memory and do not depend on the player: they stay
+  // usable after release().
   override fun generateThumbnails(
     times: DoubleArray,
     options: NativeThumbnailOptions?,
-    onThumbnailReady: ((thumbnail: VideoThumbnail, index: Double) -> Unit)?
-  ): Promise<Array<VideoThumbnail>> {
+    onThumbnailReady: ((thumbnail: HybridVideoThumbnailSpec, index: Double) -> Unit)?
+  ): Promise<Array<HybridVideoThumbnailSpec>> {
     return Promise.async {
       ensureNotReleased()
       val appContext = context ?: throw LibraryError.ApplicationContextNotFound
@@ -713,11 +712,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           hybridSource.config.headers,
           times,
           options,
-          VideoThumbnailGenerator.directory(appContext, thumbnailsId),
           onThumbnailReady?.let { callback ->
-            { thumbnail: VideoThumbnail, index: Int -> callback(thumbnail, index.toDouble()) }
+            { thumbnail: HybridVideoThumbnail, index: Int -> callback(thumbnail, index.toDouble()) }
           }
-        )
+        ).map { it as HybridVideoThumbnailSpec }.toTypedArray()
       } catch (e: Exception) {
         // Retriever and IO exceptions get the same code; our own errors are not Exceptions.
         throw PlayerError.ThumbnailFailed(e.message ?: e.javaClass.simpleName)
@@ -729,7 +727,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     if (!releaseStarted.compareAndSet(false, true)) {
       return
     }
-    context?.let { VideoThumbnailGenerator.removeDirectory(it, thumbnailsId) }
 
     // Defer teardown until the current main-thread callback chain has finished.
     progressHandler.post { completeRelease() }

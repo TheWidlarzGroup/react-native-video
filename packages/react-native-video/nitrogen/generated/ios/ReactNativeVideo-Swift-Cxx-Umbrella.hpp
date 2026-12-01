@@ -38,6 +38,8 @@ namespace margelo::nitro::video { class HybridVideoPlayerSourceFactorySpec; }
 namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
 // Forward declaration of `HybridVideoPlayerSpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoPlayerSpec; }
+// Forward declaration of `HybridVideoThumbnailSpec` to properly resolve imports.
+namespace margelo::nitro::video { class HybridVideoThumbnailSpec; }
 // Forward declaration of `HybridVideoViewViewManagerFactorySpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoViewViewManagerFactorySpec; }
 // Forward declaration of `HybridVideoViewViewManagerSpec` to properly resolve imports.
@@ -92,8 +94,6 @@ namespace margelo::nitro::video { enum class VideoOrientation; }
 namespace margelo::nitro::video { enum class VideoPlayerStatus; }
 // Forward declaration of `VideoResizeMode` to properly resolve imports.
 namespace margelo::nitro::video { enum class VideoResizeMode; }
-// Forward declaration of `VideoThumbnail` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoThumbnail; }
 // Forward declaration of `VideoTrackChangeData` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoTrackChangeData; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
@@ -125,6 +125,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "HybridVideoPlayerSourceFactorySpec.hpp"
 #include "HybridVideoPlayerSourceSpec.hpp"
 #include "HybridVideoPlayerSpec.hpp"
+#include "HybridVideoThumbnailSpec.hpp"
 #include "HybridVideoViewViewManagerFactorySpec.hpp"
 #include "HybridVideoViewViewManagerSpec.hpp"
 #include "IgnoreSilentSwitchMode.hpp"
@@ -152,7 +153,6 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "VideoOrientation.hpp"
 #include "VideoPlayerStatus.hpp"
 #include "VideoResizeMode.hpp"
-#include "VideoThumbnail.hpp"
 #include "VideoTrack.hpp"
 #include "VideoTrackChangeData.hpp"
 #include "onLoadData.hpp"
@@ -160,6 +160,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "onPlaybackStateChangeData.hpp"
 #include "onProgressData.hpp"
 #include "onVolumeChangeData.hpp"
+#include <NitroModules/ArrayBuffer.hpp>
 #include <NitroModules/Null.hpp>
 #include <NitroModules/Promise.hpp>
 #include <NitroModules/Result.hpp>
@@ -194,6 +195,8 @@ namespace ReactNativeVideo { class HybridVideoPlayerSourceFactorySpec_cxx; }
 namespace ReactNativeVideo { class HybridVideoPlayerSourceSpec_cxx; }
 // Forward declaration of `HybridVideoPlayerSpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoPlayerSpec_cxx; }
+// Forward declaration of `HybridVideoThumbnailSpec_cxx` to properly resolve imports.
+namespace ReactNativeVideo { class HybridVideoThumbnailSpec_cxx; }
 // Forward declaration of `HybridVideoViewViewManagerFactorySpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoViewViewManagerFactorySpec_cxx; }
 // Forward declaration of `HybridVideoViewViewManagerSpec_cxx` to properly resolve imports.

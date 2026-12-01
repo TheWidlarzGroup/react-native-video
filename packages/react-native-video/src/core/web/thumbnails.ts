@@ -12,6 +12,108 @@ const fail = (reason: string) =>
     `Could not generate a thumbnail: ${reason}`
   );
 
+const DISPOSED_MESSAGE =
+  'This VideoThumbnail was disposed; its image is no longer available.';
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  // In chunks: String.fromCharCode takes its arguments on the stack.
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+/**
+ * The web's {@link VideoThumbnail}: the JPEG bytes in memory, the same shape as the native
+ * HybridObject. Files cannot be written from a browser, so the save methods reject.
+ */
+export class WebVideoThumbnail implements VideoThumbnail {
+  readonly name = 'VideoThumbnail';
+  private bytes: ArrayBuffer | undefined;
+
+  constructor(
+    bytes: ArrayBuffer,
+    readonly width: number,
+    readonly height: number,
+    readonly requestedTime: number,
+    readonly actualTime: number
+  ) {
+    this.bytes = bytes;
+  }
+
+  private data(): ArrayBuffer {
+    if (!this.bytes) throw new Error(DISPOSED_MESSAGE);
+    return this.bytes;
+  }
+
+  getFileData(): ArrayBuffer {
+    return this.data().slice(0);
+  }
+
+  getFileDataAsync(): Promise<ArrayBuffer> {
+    try {
+      return Promise.resolve(this.getFileData());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  saveToFileAsync(_path: string): Promise<void> {
+    return Promise.reject(
+      new Error('VideoThumbnail.saveToFileAsync is not supported on web')
+    );
+  }
+
+  saveToTemporaryFileAsync(): Promise<string> {
+    return Promise.reject(
+      new Error(
+        'VideoThumbnail.saveToTemporaryFileAsync is not supported on web'
+      )
+    );
+  }
+
+  toDataUri(): string {
+    return `data:image/jpeg;base64,${toBase64(new Uint8Array(this.data()))}`;
+  }
+
+  dispose(): void {
+    this.bytes = undefined;
+  }
+
+  equals(other: unknown): boolean {
+    return other === this;
+  }
+
+  toString(): string {
+    return '[VideoThumbnail]';
+  }
+}
+
+function toJpeg(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    try {
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(fail('Could not encode the frame as JPEG'));
+            return;
+          }
+          blob
+            .arrayBuffer()
+            .then(resolve, (error) => reject(fail(String(error))));
+        },
+        'image/jpeg',
+        JPEG_QUALITY
+      );
+    } catch (error) {
+      // A source from another origin without CORS headers taints the canvas.
+      reject(fail(String(error)));
+    }
+  });
+}
+
 function waitFor(video: HTMLVideoElement, event: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const done = () => {
@@ -31,7 +133,7 @@ function waitFor(video: HTMLVideoElement, event: string): Promise<void> {
 
 /**
  * Takes frames with a separate, hidden `<video>` element and a canvas, so the visible
- * player is not seeked. The source must be playable by the browser itself and, from
+ * player is not seeked, and keeps each one as JPEG bytes in memory. The source must be playable by the browser itself and, from
  * another origin, served with CORS headers; request headers are not sent.
  */
 export async function generateWebThumbnails(
@@ -80,20 +182,13 @@ export async function generateWebThumbnails(
       video.currentTime = target;
       await seeked;
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      let dataUri: string;
-      try {
-        dataUri = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-      } catch (error) {
-        // A source from another origin without CORS headers taints the canvas.
-        throw fail(String(error));
-      }
-      const thumbnail = {
-        uri: dataUri,
-        width: canvas.width,
-        height: canvas.height,
-        requestedTime: time,
-        actualTime: video.currentTime,
-      };
+      const thumbnail = new WebVideoThumbnail(
+        await toJpeg(canvas),
+        canvas.width,
+        canvas.height,
+        time,
+        video.currentTime
+      );
       thumbnails.push(thumbnail);
       try {
         onThumbnailReady?.(thumbnail, thumbnails.length - 1);

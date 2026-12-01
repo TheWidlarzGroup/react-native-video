@@ -441,9 +441,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
 
   /**
-   * Takes frames with a hidden `<video>` and a canvas and returns them as `data:` URIs.
-   * The source must play in the browser and, from another origin, be served with CORS
-   * headers.
+   * Takes frames with a hidden `<video>` and a canvas and keeps them as JPEG bytes in
+   * memory. The source must play in the browser and, from another origin, be served with
+   * CORS headers. Saving to a file is not supported on the web.
    */
   generateThumbnails(options: ThumbnailsOptions): Promise<VideoThumbnail[]> {
     const { times, onThumbnailReady, ...nativeOptions } = options;

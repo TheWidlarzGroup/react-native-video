@@ -7,11 +7,10 @@ import android.os.Build
 import android.webkit.URLUtil
 import androidx.core.net.toUri
 import com.margelo.nitro.video.NativeThumbnailOptions
-import com.margelo.nitro.video.VideoThumbnail
 import com.twg.video.core.PlayerError
+import com.margelo.nitro.video.HybridVideoThumbnail
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.max
@@ -20,7 +19,8 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
- * Takes frames from a video file with [MediaMetadataRetriever] and saves them as JPEG files.
+ * Takes frames from a video file with [MediaMetadataRetriever] and encodes them as JPEG in
+ * memory.
  * The retriever reads progressive files (MP4, WebM, ...) only: HLS, DASH and DRM-protected
  * sources fail with `player/thumbnail-failed`.
  */
@@ -30,23 +30,14 @@ object VideoThumbnailGenerator {
   private const val MAX_WORKERS = 3
   private const val MIN_FRAMES_PER_WORKER = 4
 
-  /** The folder that holds one player's thumbnails, in the app's cache directory. */
-  fun directory(context: Context, playerId: String): File =
-    File(File(context.cacheDir, "rnv-thumbnails"), playerId)
-
-  fun removeDirectory(context: Context, playerId: String) {
-    directory(context, playerId).deleteRecursively()
-  }
-
   fun generate(
     context: Context,
     uri: String,
     headers: Map<String, String>?,
     times: DoubleArray,
     options: NativeThumbnailOptions?,
-    directory: File,
-    onThumbnailReady: ((VideoThumbnail, Int) -> Unit)? = null
-  ): Array<VideoThumbnail> {
+    onThumbnailReady: ((HybridVideoThumbnail, Int) -> Unit)? = null
+  ): Array<HybridVideoThumbnail> {
     times.firstOrNull { !it.isFinite() || it < 0 }?.let {
       throw PlayerError.ThumbnailFailed("Invalid time $it")
     }
@@ -73,11 +64,11 @@ object VideoThumbnailGenerator {
         .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
         ?.toLongOrNull()
       val frameUs = frameDurationUs(first, durationMs)
-      directory.mkdirs()
+      val reporting = Reporting(options?.requestedTimes, options?.timeOffset ?: 0.0, context.cacheDir)
 
       val order = times.indices.sortedBy { times[it] }
       val chunk = (order.size + workers - 1) / workers
-      val results = arrayOfNulls<VideoThumbnail>(times.size)
+      val results = arrayOfNulls<HybridVideoThumbnail>(times.size)
       val failure = AtomicReference<Throwable?>(null)
       val threads = (0 until workers).map { worker ->
         val indices = order.drop(worker * chunk).take(chunk)
@@ -87,7 +78,7 @@ object VideoThumbnailGenerator {
             if (failure.get() != null) return@thread
             try {
               val thumbnail = thumbnailAt(
-                retriever, times[index], durationMs, frameUs, option, maxWidth, maxHeight, directory
+                retriever, index, times[index], durationMs, frameUs, option, maxWidth, maxHeight, reporting
               )
               results[index] = thumbnail
               onThumbnailReady?.invoke(thumbnail, index)
@@ -151,16 +142,32 @@ object VideoThumbnailGenerator {
     }
   }
 
+  /**
+   * How the times are reported on the thumbnails: on a cropped source the app's own times
+   * (from `cropStart`) instead of the times in the file.
+   */
+  private class Reporting(
+    private val requestedTimes: DoubleArray?,
+    private val timeOffset: Double,
+    val temporaryDirectory: File
+  ) {
+    fun requestedTime(index: Int, fileTime: Double): Double =
+      requestedTimes?.getOrNull(index) ?: fileTime
+
+    fun actualTime(fileTime: Double): Double = max(0.0, fileTime - timeOffset)
+  }
+
   private fun thumbnailAt(
     retriever: MediaMetadataRetriever,
+    index: Int,
     time: Double,
     durationMs: Long?,
     frameUs: Long?,
     option: Int,
     maxWidth: Double?,
     maxHeight: Double?,
-    directory: File
-  ): VideoThumbnail {
+    reporting: Reporting
+  ): HybridVideoThumbnail {
     var timeUs = (time * 1_000_000).roundToLong()
     // Past the end there is no frame; take the last one, as iOS does.
     if (durationMs != null && durationMs > 0) {
@@ -169,23 +176,23 @@ object VideoThumbnailGenerator {
     val bitmap = frameAt(retriever, timeUs, option, maxWidth, maxHeight)
       ?: throw PlayerError.ThumbnailFailed("No frame at $time s")
     try {
-      val file = File(directory, "${UUID.randomUUID()}.jpg")
-      FileOutputStream(file).use { out ->
-        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
-          throw PlayerError.ThumbnailFailed("Could not encode the frame as JPEG")
-        }
+      val out = ByteArrayOutputStream()
+      if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+        throw PlayerError.ThumbnailFailed("Could not encode the frame as JPEG")
       }
-      return VideoThumbnail(
-        uri = file.toUri().toString(),
+      // With OPTION_CLOSEST_SYNC the retriever does not say which keyframe it decoded.
+      val actualTime = if (option == MediaMetadataRetriever.OPTION_CLOSEST) {
+        actualTimeSeconds(timeUs, frameUs)
+      } else {
+        timeUs / 1_000_000.0
+      }
+      return HybridVideoThumbnail(
+        jpeg = out.toByteArray(),
         width = bitmap.width.toDouble(),
         height = bitmap.height.toDouble(),
-        requestedTime = time,
-        // With OPTION_CLOSEST_SYNC the retriever does not say which keyframe it decoded.
-        actualTime = if (option == MediaMetadataRetriever.OPTION_CLOSEST) {
-          actualTimeSeconds(timeUs, frameUs)
-        } else {
-          timeUs / 1_000_000.0
-        }
+        requestedTime = reporting.requestedTime(index, time),
+        actualTime = reporting.actualTime(actualTime),
+        temporaryDirectory = reporting.temporaryDirectory
       )
     } finally {
       bitmap.recycle()

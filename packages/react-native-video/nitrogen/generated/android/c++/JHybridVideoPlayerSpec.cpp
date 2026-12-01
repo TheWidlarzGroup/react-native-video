@@ -21,8 +21,8 @@ namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 namespace margelo::nitro::video { enum class AudioOutput; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
-// Forward declaration of `VideoThumbnail` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoThumbnail; }
+// Forward declaration of `HybridVideoThumbnailSpec` to properly resolve imports.
+namespace margelo::nitro::video { class HybridVideoThumbnailSpec; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoTrack; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
@@ -51,8 +51,8 @@ namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 #include <NitroModules/JPromise.hpp>
 #include <NitroModules/JUnit.hpp>
 #include <vector>
-#include "VideoThumbnail.hpp"
-#include "JVideoThumbnail.hpp"
+#include "HybridVideoThumbnailSpec.hpp"
+#include "JHybridVideoThumbnailSpec.hpp"
 #include "VideoTrack.hpp"
 #include "JVideoTrack.hpp"
 #include "AudioTrack.hpp"
@@ -65,7 +65,7 @@ namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 #include "NativeThumbnailOptions.hpp"
 #include "JNativeThumbnailOptions.hpp"
 #include <functional>
-#include "JFunc_void_VideoThumbnail_double.hpp"
+#include "JFunc_void_std__shared_ptr_HybridVideoThumbnailSpec__double.hpp"
 #include <NitroModules/JNICallable.hpp>
 
 namespace margelo::nitro::video {
@@ -308,25 +308,25 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JVariant_NullType_TextTrack> /* textTrack */)>("selectTextTrack");
     method(_javaPart, textTrack.has_value() ? JVariant_NullType_TextTrack::fromCpp(textTrack.value()) : nullptr);
   }
-  std::shared_ptr<Promise<std::vector<VideoThumbnail>>> JHybridVideoPlayerSpec::generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const VideoThumbnail& /* thumbnail */, double /* index */)>>& onThumbnailReady) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayDouble> /* times */, jni::alias_ref<JNativeThumbnailOptions> /* options */, jni::alias_ref<JFunc_void_VideoThumbnail_double::javaobject> /* onThumbnailReady */)>("generateThumbnails_cxx");
+  std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>> JHybridVideoPlayerSpec::generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>& onThumbnailReady) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayDouble> /* times */, jni::alias_ref<JNativeThumbnailOptions> /* options */, jni::alias_ref<JFunc_void_std__shared_ptr_HybridVideoThumbnailSpec__double::javaobject> /* onThumbnailReady */)>("generateThumbnails_cxx");
     auto __result = method(_javaPart, [&]() {
       size_t __size = times.size();
       jni::local_ref<jni::JArrayDouble> __array = jni::JArrayDouble::newArray(__size);
       __array->setRegion(0, __size, times.data());
       return __array;
-    }(), options.has_value() ? JNativeThumbnailOptions::fromCpp(options.value()) : nullptr, onThumbnailReady.has_value() ? JFunc_void_VideoThumbnail_double_cxx::fromCpp(onThumbnailReady.value()) : nullptr);
+    }(), options.has_value() ? JNativeThumbnailOptions::fromCpp(options.value()) : nullptr, onThumbnailReady.has_value() ? JFunc_void_std__shared_ptr_HybridVideoThumbnailSpec__double_cxx::fromCpp(onThumbnailReady.value()) : nullptr);
     return [&]() {
-      auto __promise = Promise<std::vector<VideoThumbnail>>::create();
+      auto __promise = Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>::create();
       __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
-        auto __result = jni::static_ref_cast<jni::JArrayClass<JVideoThumbnail>>(__boxedResult);
+        auto __result = jni::static_ref_cast<jni::JArrayClass<JHybridVideoThumbnailSpec::JavaPart>>(__boxedResult);
         __promise->resolve([&](auto&& __input) {
           size_t __size = __input->size();
-          std::vector<VideoThumbnail> __vector;
+          std::vector<std::shared_ptr<HybridVideoThumbnailSpec>> __vector;
           __vector.reserve(__size);
           for (size_t __i = 0; __i < __size; __i++) {
             auto __element = __input->getElement(__i);
-            __vector.push_back(__element->toCpp());
+            __vector.push_back(__element->getJHybridVideoThumbnailSpec());
           }
           return __vector;
         }(__result));

@@ -216,12 +216,18 @@ mock.module('react-native-nitro-modules', () => ({
                 if (player.thumbnailsRejects) {
                   return Promise.reject(player.thumbnailsRejects);
                 }
+                // Like the native VideoThumbnail HybridObject: times reported back from
+                // cropStart when the wrapper passes requestedTimes and timeOffset.
+                const { requestedTimes, timeOffset = 0 } = (options ?? {}) as {
+                  requestedTimes?: number[];
+                  timeOffset?: number;
+                };
                 const thumbnails = times.map((time, i) => ({
-                  uri: `file:///cache/rnv-thumbnails/${i}.jpg`,
                   width: 160,
                   height: 90,
-                  requestedTime: time,
-                  actualTime: time,
+                  requestedTime: requestedTimes?.[i] ?? time,
+                  actualTime: Math.max(0, time - timeOffset),
+                  toDataUri: () => `data:image/jpeg;base64,${i}`,
                 }));
                 // Native reports in completion order: last first here, to prove `index` is used.
                 for (let i = thumbnails.length - 1; i >= 0; i--) {

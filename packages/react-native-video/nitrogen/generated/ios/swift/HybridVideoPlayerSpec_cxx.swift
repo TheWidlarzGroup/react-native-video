@@ -458,39 +458,45 @@ open class HybridVideoPlayerSpec_cxx {
   }
   
   @inline(__always)
-  public final func generateThumbnails(times: bridge.std__vector_double_, options: bridge.std__optional_NativeThumbnailOptions_, onThumbnailReady: bridge.std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______) -> bridge.Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____ {
+  public final func generateThumbnails(times: bridge.std__vector_double_, options: bridge.std__optional_NativeThumbnailOptions_, onThumbnailReady: bridge.std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______) -> bridge.Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____ {
     do {
-      let __result = try self.__implementation.generateThumbnails(times: times.map({ __item in __item }), options: options.value, onThumbnailReady: { () -> ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)? in
-        if bridge.has_value_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(onThumbnailReady) {
-          let __unwrapped = bridge.get_std__optional_std__function_void_const_VideoThumbnail_____thumbnail_____double____index______(onThumbnailReady)
-          return { () -> (VideoThumbnail, Double) -> Void in
-            let __wrappedFunction = bridge.wrap_Func_void_VideoThumbnail_double(__unwrapped)
-            return { (__thumbnail: VideoThumbnail, __index: Double) -> Void in
-              __wrappedFunction.call(__thumbnail, __index)
+      let __result = try self.__implementation.generateThumbnails(times: times.map({ __item in __item }), options: options.value, onThumbnailReady: { () -> ((_ thumbnail: (any HybridVideoThumbnailSpec), _ index: Double) -> Void)? in
+        if bridge.has_value_std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______(onThumbnailReady) {
+          let __unwrapped = bridge.get_std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______(onThumbnailReady)
+          return { () -> ((any HybridVideoThumbnailSpec), Double) -> Void in
+            let __wrappedFunction = bridge.wrap_Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double(__unwrapped)
+            return { (__thumbnail: (any HybridVideoThumbnailSpec), __index: Double) -> Void in
+              __wrappedFunction.call({ () -> bridge.std__shared_ptr_HybridVideoThumbnailSpec_ in
+                let __cxxWrapped = __thumbnail.getCxxWrapper()
+                return __cxxWrapped.getCxxPart()
+              }(), __index)
             }
           }()
         } else {
           return nil
         }
       }())
-      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__vector_VideoThumbnail___ in
-        let __promise = bridge.create_std__shared_ptr_Promise_std__vector_VideoThumbnail___()
-        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_std__vector_VideoThumbnail___(__promise)
+      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec____ in
+        let __promise = bridge.create_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec____()
+        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec____(__promise)
         __result
-          .then({ __result in __promiseHolder.resolve({ () -> bridge.std__vector_VideoThumbnail_ in
-              var __vector = bridge.create_std__vector_VideoThumbnail_(__result.count)
+          .then({ __result in __promiseHolder.resolve({ () -> bridge.std__vector_std__shared_ptr_HybridVideoThumbnailSpec__ in
+              var __vector = bridge.create_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__(__result.count)
               for __item in __result {
-                __vector.push_back(__item)
+                __vector.push_back({ () -> bridge.std__shared_ptr_HybridVideoThumbnailSpec_ in
+                  let __cxxWrapped = __item.getCxxWrapper()
+                  return __cxxWrapped.getCxxPart()
+                }())
               }
               return __vector
             }()) })
           .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
         return __promise
       }()
-      return bridge.create_Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____(__resultCpp)
+      return bridge.create_Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_std__shared_ptr_Promise_std__vector_VideoThumbnail____(__exceptionPtr)
+      return bridge.create_Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____(__exceptionPtr)
     }
   }
   

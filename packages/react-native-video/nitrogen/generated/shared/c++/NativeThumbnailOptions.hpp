@@ -31,6 +31,7 @@
 
 
 #include <optional>
+#include <vector>
 
 namespace margelo::nitro::video {
 
@@ -42,10 +43,12 @@ namespace margelo::nitro::video {
     std::optional<double> maxWidth     SWIFT_PRIVATE;
     std::optional<double> maxHeight     SWIFT_PRIVATE;
     std::optional<bool> exact     SWIFT_PRIVATE;
+    std::optional<std::vector<double>> requestedTimes     SWIFT_PRIVATE;
+    std::optional<double> timeOffset     SWIFT_PRIVATE;
 
   public:
     NativeThumbnailOptions() = default;
-    explicit NativeThumbnailOptions(std::optional<double> maxWidth, std::optional<double> maxHeight, std::optional<bool> exact): maxWidth(maxWidth), maxHeight(maxHeight), exact(exact) {}
+    explicit NativeThumbnailOptions(std::optional<double> maxWidth, std::optional<double> maxHeight, std::optional<bool> exact, std::optional<std::vector<double>> requestedTimes, std::optional<double> timeOffset): maxWidth(maxWidth), maxHeight(maxHeight), exact(exact), requestedTimes(requestedTimes), timeOffset(timeOffset) {}
 
   public:
     friend bool operator==(const NativeThumbnailOptions& lhs, const NativeThumbnailOptions& rhs) = default;
@@ -63,7 +66,9 @@ namespace margelo::nitro {
       return margelo::nitro::video::NativeThumbnailOptions(
         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxWidth"))),
         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxHeight"))),
-        JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "exact")))
+        JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "exact"))),
+        JSIConverter<std::optional<std::vector<double>>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "requestedTimes"))),
+        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "timeOffset")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::video::NativeThumbnailOptions& arg) {
@@ -71,6 +76,8 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "maxWidth"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.maxWidth));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "maxHeight"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.maxHeight));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "exact"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.exact));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "requestedTimes"), JSIConverter<std::optional<std::vector<double>>>::toJSI(runtime, arg.requestedTimes));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "timeOffset"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.timeOffset));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -84,6 +91,8 @@ namespace margelo::nitro {
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxWidth")))) return false;
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxHeight")))) return false;
       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "exact")))) return false;
+      if (!JSIConverter<std::optional<std::vector<double>>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "requestedTimes")))) return false;
+      if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "timeOffset")))) return false;
       return true;
     }
   };

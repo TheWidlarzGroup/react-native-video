@@ -18,7 +18,7 @@ public extension NativeThumbnailOptions {
   /**
    * Create a new instance of `NativeThumbnailOptions`.
    */
-  init(maxWidth: Double?, maxHeight: Double?, exact: Bool?) {
+  init(maxWidth: Double?, maxHeight: Double?, exact: Bool?, requestedTimes: [Double]?, timeOffset: Double?) {
     self.init({ () -> bridge.std__optional_double_ in
       if let __unwrappedValue = maxWidth {
         return bridge.create_std__optional_double_(__unwrappedValue)
@@ -34,6 +34,24 @@ public extension NativeThumbnailOptions {
     }(), { () -> bridge.std__optional_bool_ in
       if let __unwrappedValue = exact {
         return bridge.create_std__optional_bool_(__unwrappedValue)
+      } else {
+        return .init()
+      }
+    }(), { () -> bridge.std__optional_std__vector_double__ in
+      if let __unwrappedValue = requestedTimes {
+        return bridge.create_std__optional_std__vector_double__({ () -> bridge.std__vector_double_ in
+          var __vector = bridge.create_std__vector_double_(__unwrappedValue.count)
+          for __item in __unwrappedValue {
+            __vector.push_back(__item)
+          }
+          return __vector
+        }())
+      } else {
+        return .init()
+      }
+    }(), { () -> bridge.std__optional_double_ in
+      if let __unwrappedValue = timeOffset {
+        return bridge.create_std__optional_double_(__unwrappedValue)
       } else {
         return .init()
       }
@@ -69,6 +87,30 @@ public extension NativeThumbnailOptions {
     return { () -> Bool? in
       if bridge.has_value_std__optional_bool_(self.__exact) {
         let __unwrapped = bridge.get_std__optional_bool_(self.__exact)
+        return __unwrapped
+      } else {
+        return nil
+      }
+    }()
+  }
+  
+  @inline(__always)
+  var requestedTimes: [Double]? {
+    return { () -> [Double]? in
+      if bridge.has_value_std__optional_std__vector_double__(self.__requestedTimes) {
+        let __unwrapped = bridge.get_std__optional_std__vector_double__(self.__requestedTimes)
+        return __unwrapped.map({ __item in __item })
+      } else {
+        return nil
+      }
+    }()
+  }
+  
+  @inline(__always)
+  var timeOffset: Double? {
+    return { () -> Double? in
+      if bridge.has_value_std__optional_double_(self.__timeOffset) {
+        let __unwrapped = bridge.get_std__optional_double_(self.__timeOffset)
         return __unwrapped
       } else {
         return nil

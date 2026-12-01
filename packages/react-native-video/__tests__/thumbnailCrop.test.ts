@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
-  fromSourceThumbnail,
+  toNativeThumbnailTimes,
   toSourceTime,
   toThumbnailCrop,
 } from '../src/core/utils/thumbnailCrop';
@@ -32,26 +32,23 @@ test('times count from cropStart and stop just before cropEnd', () => {
   expect(toSourceTime(-1, crop)).toBe(-1);
 });
 
-test('results are reported from cropStart again, with the time that was asked for', () => {
-  const crop = toThumbnailCrop(5000, 15000);
-  const back = fromSourceThumbnail(
-    {
-      uri: 'file:///t.jpg',
-      width: 160,
-      height: 90,
-      requestedTime: 14.999,
-      actualTime: 14.966,
-    },
-    100,
-    crop
-  );
-  expect(back.requestedTime).toBe(100);
-  expect(+back.actualTime.toFixed(6)).toBe(9.966);
-  expect(
-    fromSourceThumbnail(
-      { uri: 'u', width: 1, height: 1, requestedTime: 5, actualTime: 4.98 },
-      0,
-      crop
-    ).actualTime
-  ).toBe(0);
+test('the native side gets file times, the asked times and the crop start to report them back', () => {
+  const native = toNativeThumbnailTimes([0, 4, 100], 5000, 15000);
+  expect(native.times.map((t) => +t.toFixed(6))).toEqual([5, 9, 14.999]);
+  expect(native.options).toEqual({
+    requestedTimes: [0, 4, 100],
+    timeOffset: 5,
+  });
+});
+
+test('without a crop the times go as they are, with no extra options', () => {
+  const times = [0, 4, 20];
+  expect(toNativeThumbnailTimes(times, undefined, undefined)).toEqual({
+    times,
+    options: {},
+  });
+  expect(toNativeThumbnailTimes(times, -100, NaN)).toEqual({
+    times,
+    options: {},
+  });
 });

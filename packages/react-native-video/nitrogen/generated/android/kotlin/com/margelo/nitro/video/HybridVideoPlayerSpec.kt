@@ -163,11 +163,11 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   @Keep
   abstract fun selectTextTrack(textTrack: Variant_NullType_TextTrack?): Unit
   
-  abstract fun generateThumbnails(times: DoubleArray, options: NativeThumbnailOptions?, onThumbnailReady: ((thumbnail: VideoThumbnail, index: Double) -> Unit)?): Promise<Array<VideoThumbnail>>
+  abstract fun generateThumbnails(times: DoubleArray, options: NativeThumbnailOptions?, onThumbnailReady: ((thumbnail: HybridVideoThumbnailSpec, index: Double) -> Unit)?): Promise<Array<HybridVideoThumbnailSpec>>
   
   @DoNotStrip
   @Keep
-  private fun generateThumbnails_cxx(times: DoubleArray, options: NativeThumbnailOptions?, onThumbnailReady: Func_void_VideoThumbnail_double?): Promise<Array<VideoThumbnail>> {
+  private fun generateThumbnails_cxx(times: DoubleArray, options: NativeThumbnailOptions?, onThumbnailReady: Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double?): Promise<Array<HybridVideoThumbnailSpec>> {
     val __result = generateThumbnails(times, options, onThumbnailReady?.let { it })
     return __result
   }

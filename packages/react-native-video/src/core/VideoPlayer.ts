@@ -10,11 +10,7 @@ import type {
   ThumbnailsOptions,
   VideoThumbnail,
 } from './types/VideoThumbnail';
-import {
-  fromSourceThumbnail,
-  toSourceTime,
-  toThumbnailCrop,
-} from './utils/thumbnailCrop';
+import { toNativeThumbnailTimes } from './utils/thumbnailCrop';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
 import type { VideoTrack } from './types/VideoTrack';
@@ -499,8 +495,8 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   /**
-   * One frame as a JPEG file. See {@link VideoPlayerBase.generateThumbnail}: the same path
-   * as {@link generateThumbnails} with one time.
+   * One frame as an in-memory JPEG. See {@link VideoPlayerBase.generateThumbnail}: the same
+   * path as {@link generateThumbnails} with one time.
    */
   async generateThumbnail(
     options: ThumbnailOptions = {}
@@ -520,30 +516,25 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   }
 
   /**
-   * Frames as JPEG files, one per time. See {@link VideoPlayerBase.generateThumbnails}. A
-   * failure rejects the promise and is not reported to `onError`: playback is not affected.
+   * Frames as in-memory JPEGs, one per time. See {@link VideoPlayerBase.generateThumbnails}.
+   * A failure rejects the promise and is not reported to `onError`: playback is not affected.
    */
   async generateThumbnails(
     options: ThumbnailsOptions
   ): Promise<VideoThumbnail[]> {
-    const { times, onThumbnailReady, ...nativeOptions } = options;
+    const { times, onThumbnailReady, ...sizeOptions } = options;
     const { cropStart, cropEnd } = this.player.source.config;
-    const crop = toThumbnailCrop(cropStart, cropEnd);
+    // On a cropped source the native side reads file times and reports them back from
+    // cropStart, with the times that were asked for.
+    const native = toNativeThumbnailTimes(times, cropStart, cropEnd);
     try {
-      const thumbnails = await this.player.generateThumbnails(
-        times.map((time) => toSourceTime(time, crop)),
-        nativeOptions,
+      return await this.player.generateThumbnails(
+        native.times,
+        { ...sizeOptions, ...native.options },
         onThumbnailReady
           ? (thumbnail, index) => {
               try {
-                onThumbnailReady(
-                  fromSourceThumbnail(
-                    thumbnail,
-                    times[index] ?? thumbnail.requestedTime,
-                    crop
-                  ),
-                  index
-                );
+                onThumbnailReady(thumbnail, index);
               } catch (error) {
                 // A throwing callback must not fail the native work or the promise.
                 console.error(
@@ -553,13 +544,6 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
               }
             }
           : undefined
-      );
-      return thumbnails.map((thumbnail, i) =>
-        fromSourceThumbnail(
-          thumbnail,
-          times[i] ?? thumbnail.requestedTime,
-          crop
-        )
       );
     } catch (error) {
       throw tryParseNativeVideoError(error);

@@ -17,7 +17,7 @@
 
 #include "JHybridVideoCacheManagerSpec.hpp"
 #include "JHybridVideoPlayerSpec.hpp"
-#include "JFunc_void_VideoThumbnail_double.hpp"
+#include "JFunc_void_std__shared_ptr_HybridVideoThumbnailSpec__double.hpp"
 #include "JHybridVideoPlayerFactorySpec.hpp"
 #include "JHybridVideoPlayerEventEmitterSpec.hpp"
 #include "JFunc_void.hpp"
@@ -39,6 +39,7 @@
 #include "JHybridVideoPlayerSourceSpec.hpp"
 #include "JFunc_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload.hpp"
 #include "JHybridVideoPlayerSourceFactorySpec.hpp"
+#include "JHybridVideoThumbnailSpec.hpp"
 #include "JHybridVideoViewViewManagerSpec.hpp"
 #include "JHybridVideoViewViewManagerFactorySpec.hpp"
 #include <NitroModules/DefaultConstructableObject.hpp>
@@ -91,7 +92,7 @@ void registerAllNatives() {
   // Register native JNI methods
   margelo::nitro::video::JHybridVideoCacheManagerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerSpec::CxxPart::registerNatives();
-  margelo::nitro::video::JFunc_void_VideoThumbnail_double_cxx::registerNatives();
+  margelo::nitro::video::JFunc_void_std__shared_ptr_HybridVideoThumbnailSpec__double_cxx::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerFactorySpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerEventEmitterSpec::CxxPart::registerNatives();
   margelo::nitro::video::JFunc_void_cxx::registerNatives();
@@ -113,6 +114,7 @@ void registerAllNatives() {
   margelo::nitro::video::JHybridVideoPlayerSourceSpec::CxxPart::registerNatives();
   margelo::nitro::video::JFunc_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload_cxx::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerSourceFactorySpec::CxxPart::registerNatives();
+  margelo::nitro::video::JHybridVideoThumbnailSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoViewViewManagerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoViewViewManagerFactorySpec::CxxPart::registerNatives();
 

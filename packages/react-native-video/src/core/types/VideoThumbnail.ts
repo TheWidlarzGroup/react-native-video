@@ -1,7 +1,11 @@
+import type { VideoThumbnail } from '../../spec/nitro/VideoThumbnail.nitro';
+
 /**
  * Size and precision, shared by {@link VideoPlayerBase.generateThumbnail} and
  * {@link VideoPlayerBase.generateThumbnails}. A thumbnail keeps the aspect ratio of the
- * video and is scaled down until it fits both limits; it is never scaled up.
+ * video and is scaled down until it fits both limits; it is never scaled up. Without limits
+ * a thumbnail has the video's full size: set `maxWidth` for seek-bar previews, which makes
+ * them faster and smaller in memory.
  */
 export interface ThumbnailSizeOptions {
   /** Largest width of a thumbnail, in pixels. */
@@ -35,7 +39,7 @@ export interface ThumbnailsOptions extends ThumbnailSizeOptions {
    */
   times: number[];
   /**
-   * Called with each thumbnail as soon as it is saved, so a seek bar can fill while the
+   * Called with each thumbnail as soon as it is ready, so a seek bar can fill while the
    * rest is still being made. Calls come in the order frames finish, which is not always
    * the order of `times`: `index` is the position in `times`. The promise still resolves
    * with the whole array.
@@ -52,27 +56,13 @@ export interface NativeThumbnailOptions {
   maxWidth?: number;
   maxHeight?: number;
   exact?: boolean;
+  /**
+   * On a cropped source: the times to report as `requestedTime`, one per time (the times
+   * the app asked for, before `cropStart` was added).
+   */
+  requestedTimes?: number[];
+  /** On a cropped source: seconds subtracted from `actualTime` (`cropStart`). */
+  timeOffset?: number;
 }
 
-/**
- * A frame of the video, saved as a JPEG file.
- */
-export interface VideoThumbnail {
-  /**
-   * `file://` URI of the JPEG (a `data:` URI on the web). Use it as an `Image` source.
-   * The file lives in the app's cache directory and is deleted when the player is
-   * released; copy it if you need it longer.
-   */
-  uri: string;
-  /** Width of the image, in pixels. */
-  width: number;
-  /** Height of the image, in pixels. */
-  height: number;
-  /** The time that was asked for, in seconds. */
-  requestedTime: number;
-  /**
-   * The time of the frame that was taken, in seconds. It can differ from `requestedTime`:
-   * the closest frame is used, and a time past the end gives the last frame.
-   */
-  actualTime: number;
-}
+export type { VideoThumbnail } from '../../spec/nitro/VideoThumbnail.nitro';

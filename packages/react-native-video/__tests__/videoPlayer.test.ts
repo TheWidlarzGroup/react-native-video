@@ -191,6 +191,11 @@ test('generateThumbnails on a cropped source asks for file times and reports tim
   expect(native.thumbnailCalls[0]?.times.map((t) => +t.toFixed(3))).toEqual([
     2, 3, 4.999,
   ]);
+  // The native thumbnails report the asked times and actualTime from cropStart.
+  expect(native.thumbnailCalls[0]?.options).toEqual({
+    requestedTimes: [0, 1, 10],
+    timeOffset: 2,
+  });
   expect(thumbnails.map((t) => t.requestedTime)).toEqual([0, 1, 10]);
   expect(thumbnails.map((t) => +t.actualTime.toFixed(3))).toEqual([
     0, 1, 2.999,
@@ -234,7 +239,15 @@ test('generateThumbnail({ time }) sends one time with the size options', async (
     exact: false,
   });
   expect(native.thumbnailCalls).toEqual([
-    { times: [5], options: { maxHeight: 90, exact: false } },
+    {
+      times: [5],
+      options: {
+        maxHeight: 90,
+        exact: false,
+        requestedTimes: [3],
+        timeOffset: 2,
+      },
+    },
   ]);
   expect([thumbnail.requestedTime, thumbnail.actualTime]).toEqual([3, 3]);
 });
@@ -247,10 +260,14 @@ test('generateThumbnails with one time still resolves an array', async () => {
 
 // Type checks (run by `tsc -p tsconfig.test.json`): the result follows the method.
 async function typeChecks(player: InstanceType<typeof VideoPlayer>) {
-  const one: { uri: string } = await player.generateThumbnail();
-  const many: { uri: string }[] = await player.generateThumbnails({
-    times: [1],
-  });
+  const one: { toDataUri(): string; dispose(): void } =
+    await player.generateThumbnail();
+  const many: { getFileDataAsync(): Promise<ArrayBuffer> }[] =
+    await player.generateThumbnails({
+      times: [1],
+    });
+  // @ts-expect-error a thumbnail has no uri: it is held in memory
+  const noUri: string = one.uri;
   // @ts-expect-error generateThumbnail resolves one thumbnail, not an array
   const notMany: unknown[] = await player.generateThumbnail({ time: 1 });
   // @ts-expect-error generateThumbnails needs times
@@ -259,7 +276,7 @@ async function typeChecks(player: InstanceType<typeof VideoPlayer>) {
   await player.generateThumbnails({ times: 1 });
   // @ts-expect-error onThumbnailReady belongs to generateThumbnails only
   await player.generateThumbnail({ onThumbnailReady: () => {} });
-  return [one, many, notMany];
+  return [one, many, notMany, noUri];
 }
 void typeChecks;
 
@@ -291,7 +308,11 @@ test('onThumbnailReady gets every thumbnail with its index in times, crop applie
     onThumbnailReady: (t, index) =>
       seen.push([index, t.requestedTime, +t.actualTime.toFixed(3)]),
   });
-  expect(native.thumbnailCalls[0]?.options).toEqual({ exact: false });
+  expect(native.thumbnailCalls[0]?.options).toEqual({
+    exact: false,
+    requestedTimes: [0, 1, 2],
+    timeOffset: 2,
+  });
   expect(seen.sort((a, b) => a[0] - b[0])).toEqual([
     [0, 0, 0],
     [1, 1, 1],

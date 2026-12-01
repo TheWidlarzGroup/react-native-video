@@ -11,6 +11,7 @@
 #include "NativeThumbnailOptions.hpp"
 
 #include <optional>
+#include <vector>
 
 namespace margelo::nitro::video {
 
@@ -37,10 +38,21 @@ namespace margelo::nitro::video {
       jni::local_ref<jni::JDouble> maxHeight = this->getFieldValue(fieldMaxHeight);
       static const auto fieldExact = clazz->getField<jni::JBoolean>("exact");
       jni::local_ref<jni::JBoolean> exact = this->getFieldValue(fieldExact);
+      static const auto fieldRequestedTimes = clazz->getField<jni::JArrayDouble>("requestedTimes");
+      jni::local_ref<jni::JArrayDouble> requestedTimes = this->getFieldValue(fieldRequestedTimes);
+      static const auto fieldTimeOffset = clazz->getField<jni::JDouble>("timeOffset");
+      jni::local_ref<jni::JDouble> timeOffset = this->getFieldValue(fieldTimeOffset);
       return NativeThumbnailOptions(
         maxWidth != nullptr ? std::make_optional(maxWidth->value()) : std::nullopt,
         maxHeight != nullptr ? std::make_optional(maxHeight->value()) : std::nullopt,
-        exact != nullptr ? std::make_optional(static_cast<bool>(exact->value())) : std::nullopt
+        exact != nullptr ? std::make_optional(static_cast<bool>(exact->value())) : std::nullopt,
+        requestedTimes != nullptr ? std::make_optional([&]() {
+          size_t __size = requestedTimes->size();
+          std::vector<double> __vector(__size);
+          requestedTimes->getRegion(0, __size, __vector.data());
+          return __vector;
+        }()) : std::nullopt,
+        timeOffset != nullptr ? std::make_optional(timeOffset->value()) : std::nullopt
       );
     }
 
@@ -50,14 +62,21 @@ namespace margelo::nitro::video {
      */
     [[maybe_unused]]
     static jni::local_ref<JNativeThumbnailOptions::javaobject> fromCpp(const NativeThumbnailOptions& value) {
-      using JSignature = JNativeThumbnailOptions(jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>);
+      using JSignature = JNativeThumbnailOptions(jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JArrayDouble>, jni::alias_ref<jni::JDouble>);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
         clazz,
         value.maxWidth.has_value() ? jni::JDouble::valueOf(value.maxWidth.value()) : nullptr,
         value.maxHeight.has_value() ? jni::JDouble::valueOf(value.maxHeight.value()) : nullptr,
-        value.exact.has_value() ? jni::JBoolean::valueOf(value.exact.value()) : nullptr
+        value.exact.has_value() ? jni::JBoolean::valueOf(value.exact.value()) : nullptr,
+        value.requestedTimes.has_value() ? [&]() {
+          size_t __size = value.requestedTimes.value().size();
+          jni::local_ref<jni::JArrayDouble> __array = jni::JArrayDouble::newArray(__size);
+          __array->setRegion(0, __size, value.requestedTimes.value().data());
+          return __array;
+        }() : nullptr,
+        value.timeOffset.has_value() ? jni::JDouble::valueOf(value.timeOffset.value()) : nullptr
       );
     }
   };

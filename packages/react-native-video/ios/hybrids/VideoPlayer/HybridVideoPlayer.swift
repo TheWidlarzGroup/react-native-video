@@ -142,7 +142,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   deinit {
     guard let releasedSource = close() else { return }
-    VideoThumbnailGenerator.removeDirectory(forPlayer: thumbnailsId)
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)
 
@@ -760,15 +759,12 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // MARK: - Thumbnails
 
-  /// Names this player's thumbnail folder; the folder is removed on release.
-  private let thumbnailsId = UUID().uuidString
-
   func generateThumbnails(
     times: [Double],
     options: NativeThumbnailOptions?,
-    onThumbnailReady: ((_ thumbnail: VideoThumbnail, _ index: Double) -> Void)?
-  ) throws -> NitroModules.Promise<[VideoThumbnail]> {
-    let promise = Promise<[VideoThumbnail]>()
+    onThumbnailReady: ((_ thumbnail: any HybridVideoThumbnailSpec, _ index: Double) -> Void)?
+  ) throws -> Promise<[any HybridVideoThumbnailSpec]> {
+    let promise = Promise<[any HybridVideoThumbnailSpec]>()
     guard !isReleased, let source = source as? NativeVideoPlayerSource else {
       promise.reject(withError: PlayerError.notInitialized.error())
       return promise
@@ -781,16 +777,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       )
       return promise
     }
-    let playerId = thumbnailsId
-    let directory = VideoThumbnailGenerator.directory(forPlayer: playerId)
 
-    Task.detached(priority: .utility) { [weak self] in
-      // release() removes the folder, but a call still running can create it again.
-      defer {
-        if self?.isReleased != false {
-          VideoThumbnailGenerator.removeDirectory(forPlayer: playerId)
-        }
-      }
+    // The thumbnails hold their JPEG in memory and do not depend on the player: they stay
+    // usable after release().
+    Task.detached(priority: .utility) {
       do {
         // Never getAsset(): it starts a load of its own and cancels the player's load in
         // flight. The loaded asset is read, or a separate one while there is none.
@@ -804,7 +794,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           asset: asset,
           times: times,
           options: options,
-          into: directory,
           onThumbnailReady: onThumbnailReady.map { callback in
             { thumbnail, index in callback(thumbnail, Double(index)) }
           }
@@ -827,7 +816,6 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   func release() {
     guard let releasedSource = close() else { return }
-    VideoThumbnailGenerator.removeDirectory(forPlayer: thumbnailsId)
 
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)
@@ -909,7 +897,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return LoadedPlayerItem(item: playerItem, context: context)
   }
 
-  func preload() throws -> NitroModules.Promise<Void> {
+  func preload() throws -> Promise<Void> {
     let promise = Promise<Void>()
 
     let context: LoadContext?

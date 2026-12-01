@@ -39,6 +39,7 @@ target_sources(
   ../nitrogen/generated/shared/c++/HybridVideoPlayerEventEmitterSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerSourceSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoPlayerSourceFactorySpec.cpp
+  ../nitrogen/generated/shared/c++/HybridVideoThumbnailSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoViewViewManagerSpec.cpp
   ../nitrogen/generated/shared/c++/HybridVideoViewViewManagerFactorySpec.cpp
   # Android-specific Nitrogen C++ sources
@@ -50,6 +51,7 @@ target_sources(
   ../nitrogen/generated/android/c++/JHybridVideoPlayerEventEmitterSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoPlayerSourceSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoPlayerSourceFactorySpec.cpp
+  ../nitrogen/generated/android/c++/JHybridVideoThumbnailSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoViewViewManagerSpec.cpp
   ../nitrogen/generated/android/c++/JHybridVideoViewViewManagerFactorySpec.cpp
 )
