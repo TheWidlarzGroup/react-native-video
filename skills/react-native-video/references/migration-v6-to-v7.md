@@ -38,11 +38,11 @@ Migrate the whole app at once: v6 and v7 can't be installed side by side.
 ### 3. Install v7 and check what it has
 
 ```bash
-npm install react-native-video@beta react-native-nitro-modules
-npm install @react-native-video/drm@beta    # only if the app uses DRM
+npm install react-native-video@next react-native-nitro-modules
+npm install @react-native-video/drm@next    # only if the app uses DRM
 ```
 
-Names marked **†** are not in `7.0.0-beta.15`; they come with the release after it. The installed types decide: `grep -rn "progressUpdateInterval" node_modules/react-native-video/lib/typescript`. If a name is not there, treat it as "no v7 equivalent" and put it in the report. Never invent a name, and never silence an error with `any`, a cast or `@ts-ignore`.
+Names marked **†** are not in `7.0.0-beta.15`; they come with `7.0.0-rc.0`. The installed types decide: `grep -rn "progressUpdateInterval" node_modules/react-native-video/lib/typescript`. If a name is not there, treat it as "no v7 equivalent" and put it in the report. Never invent a name, and never silence an error with `any`, a cast or `@ts-ignore`.
 
 ### 4. Rewrite file by file
 
@@ -131,7 +131,7 @@ Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `se
 
 ## How to read the tables
 
-**Where** says what the v7 name belongs to: `player` (set it in the setup callback or later), `config` (the object passed to `useVideoPlayer`), `view` (a prop of `VideoView`), `ref` (`VideoViewRef`), `player event` (`useEvent(player, …)`), `view event` (a prop of `VideoView`), `export` (an import), `plugin` (the Expo config plugin). `-` means there is no v7 equivalent: put it in the report. **†** means not in `7.0.0-beta.15`.
+**Where** says what the v7 name belongs to: `player` (set it in the setup callback or later), `config` (the object passed to `useVideoPlayer`), `view` (a prop of `VideoView`), `ref` (`VideoViewRef`), `player event` (`useEvent(player, …)`), `view event` (a prop of `VideoView`), `export` (an import), `plugin` (the Expo config plugin). `-` means there is no v7 equivalent: put it in the report. **†** means not in `7.0.0-beta.15` (added in `7.0.0-rc.0`).
 
 ## Props
 
@@ -243,7 +243,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `startPosition` | config | `startPosition` | † Milliseconds. |
 | `cropStart` | config | `cropStart` | † Milliseconds. iOS, Android. |
 | `cropEnd` | config | `cropEnd` | † Milliseconds. iOS, Android. |
-| `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 100 MB. v6: iOS only, so in v7 it also turns the cache on in Android. |
+| `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 500 MB by default. v6: iOS only, so in v7 it also turns the cache on in Android. |
 | `type` | config | `type` | † Android. A file extension such as `'m3u8'` or `'mpd'`. |
 | `minLoadRetryCount` | config | `minLoadRetryCount` | † Android. |
 | `textTracksAllowChunklessPreparation` | config | `textTracksAllowChunklessPreparation` | † Android. |
@@ -270,7 +270,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `live` | bufferConfig | `livePlayback` | The same fields, below. |
 | `minBackBufferMemoryReservePercent` | - | - | |
 | `initialBitrate` | - | - | |
-| `cacheSizeMB` | config | `shouldCache` | † On Android this option turned the v6 cache on: set `shouldCache: true`. The size is fixed (100 MB), and HLS is not cached any more. |
+| `cacheSizeMB` | export | `setVideoCacheSizeAsync(bytes)` | † A function exported by the package, not a config field: bytes, not stored, so call it at every start, before the first player; until then the default limit applies. On Android this option also turned the v6 cache on: set `shouldCache: true` on the source. HLS is not cached any more. |
 
 ### bufferConfig.live
 
@@ -330,10 +330,10 @@ The last column is the v6 payload → the v7 payload.
 | `onReadyForDisplay` | player event | `onReadyToDisplay` | No payload. |
 | `onProgress` | player event | `onProgress` | `{ currentTime, playableDuration, seekableDuration, currentPlaybackTime }` → `{ currentTime, bufferDuration }`. `seekableDuration` → `player.duration`. |
 | `onBuffer` | player event | `onBuffer` | `{ isBuffering }` → `boolean` |
-| `onPlaybackStateChanged` | player event | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` → `{ isPlaying, isBuffering }`. No `isSeeking`: set it when you call `seekTo()` and clear it in `onSeek`. |
+| `onPlaybackStateChanged` | player event | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` → `{ isPlaying, isBuffering }`. No `isSeeking`: set it when you call `seekTo()` and clear it in `onSeek`. From `7.0.0-rc.0` it fires only when a value changes. |
 | `onPlaybackRateChange` | player event | `onPlaybackRateChange` | `{ playbackRate }` → `number` |
 | `onVolumeChange` | player event | `onVolumeChange` | `{ volume }` → `{ volume, muted }` |
-| `onSeek` | player event | `onSeek` | `{ currentTime, seekTime }` → `number` (the new position) |
+| `onSeek` | player event | `onSeek` | `{ currentTime, seekTime }` → `number` (the new position). From `7.0.0-rc.0` on iOS when the seek is done; an interrupted seek sends none. |
 | `onEnd` | player event | `onEnd` | No payload. |
 | `onError` | player event | `onError` | `{ error: { errorString, errorCode, localizedDescription, … }, cause, target }` → an `Error` with `code` and `message`. |
 | `onIdle` | player event | `onStatusChange` | No payload → `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. |
@@ -344,7 +344,7 @@ The last column is the v6 payload → the v7 payload.
 | `onVideoTracks` | player event | `onVideoTrackChange` | `{ videoTracks }` → `{ availableTracks, selectedTrackId, activeTrackId }`. Track: `{ index, trackId, codecs, width, height, bitrate, selected }` → `{ id, label, width, height, bitrate, selected }`. Also on iOS in v7. |
 | `onTextTracks` | player | `getAvailableTextTracks()` | `{ textTracks }` → no event with the list: read it in `onLoad`. `onTrackChange` reports the selected track. |
 | `onAudioBecomingNoisy` | player event | `onAudioBecomingNoisy` | No payload. In the types, but not emitted yet: put it in the report. |
-| `onAudioFocusChanged` | player event | `onAudioFocusChange` | `{ hasAudioFocus }` → `boolean`. After `7.0.0-beta.15` also on iOS; in it the event never fires. |
+| `onAudioFocusChanged` | player event | `onAudioFocusChange` | `{ hasAudioFocus }` → `boolean`. From `7.0.0-rc.0` also on iOS; in `7.0.0-beta.15` it never fires there. |
 | `onExternalPlaybackChange` | player event | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` → `boolean`. iOS. |
 | `onFullscreenPlayerWillPresent` | view event | `willEnterFullscreen` | No payload. |
 | `onFullscreenPlayerDidPresent` | view event | `onFullscreenChange` | No payload → `true` |
@@ -362,12 +362,12 @@ The last column is the v6 payload → the v7 payload.
 
 | v6 | Where | v7 | Notes |
 |---|---|---|---|
-| `seek()` | player | `seekTo()` | Seconds. No `tolerance` argument. `seekBy()` is relative. |
+| `seek()` | player | `seekTo()` | Seconds. No `tolerance` argument. `seekBy()` is relative. Past the end it stops at the end (iOS: from `7.0.0-rc.0`). |
 | `pause()` | player | `pause()` | |
 | `resume()` | player | `play()` | |
 | `setVolume()` | player | `volume` | Assign it. |
 | `getCurrentPosition()` | player | `currentTime` | A property, not a promise. |
-| `setSource()` | player | `replaceSourceAsync()` | A promise. Call `play()` after it if the new source should start. |
+| `setSource()` | player | `replaceSourceAsync()` | A promise. Call `play()` after it if the new source should start. It resolves when the item is set up (iOS) or the source has loaded (Android, from `7.0.0-rc.0`), and a newer load rejects it with `player/cancelled` (on iOS also `source/cancelled`); so do `initialize()` and `preload()`. |
 | `presentFullscreenPlayer()` | ref | `enterFullscreen()` | |
 | `dismissFullscreenPlayer()` | ref | `exitFullscreen()` | |
 | `setFullScreen()` | ref | `enterFullscreen()` `exitFullscreen()` | |
@@ -452,7 +452,7 @@ Options of the Expo config plugin:
 | `enableAndroidPictureInPicture` | plugin | `enableAndroidPictureInPicture` | |
 | `enableBackgroundAudio` | plugin | `enableBackgroundAudio` | |
 | `androidExtensions` | plugin | `androidExtensions` | Only `useExoplayerDash` and `useExoplayerHls`. |
-| `reactNativeTestApp` | plugin | `reactNativeTestApp` | |
+| `reactNativeTestApp` | plugin | `reactNativeTestApp` | Accepted, has no effect. Leave it out. |
 | `enableADSExtension` | - | - | Ads, not in v7 yet. |
 | `enableCacheExtension` | - | - | Not needed for `shouldCache` †. |
 

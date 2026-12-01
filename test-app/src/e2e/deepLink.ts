@@ -67,6 +67,13 @@ export const SCENARIO_NAMES = [
   'mp4-loop-toggle', // short.mp4; loop set to true during the first pass and to false after the wrap
   'mp4-audio-focus', // short.mp4 that repeats, so it still plays when the emulator's phone rings
   'mp4-release-reuse', // short.mp4; release() mid-playback, then a new VideoPlayer on the same view
+  'mp4-two-views', // same clip in two VideoViews sharing one player; the second unmounts at 2 s
+  'mp4-view-remount', // same clip; its only VideoView unmounts at 2 s and mounts again 1.5 s later
+  'mp4-settings-replace', // same clip; rate, muted, volume, loop set, then replaceSourceAsync(hls)
+  'mp4-headers', // same clip with a request header; the fixture server counts who sent it
+  'hls-headers', // the HLS VOD with the same header, for the playlist and every segment
+  'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
+  'mp4-bg-pause', // the same with playInBackground: false
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):

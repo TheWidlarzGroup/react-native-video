@@ -29,7 +29,9 @@ import { Text } from 'react-native';
 import { useEvent, useVideoPlayer, VideoView } from 'react-native-video';
 
 export function Player() {
-  const player = useVideoPlayer('https://example.com/video.mp4');
+  const player = useVideoPlayer('https://example.com/video.mp4', (_player) => {
+    _player.play();
+  });
   const [problem, setProblem] = useState<string | null>(null);
 
   useEvent(player, 'onError', (error) => {
@@ -38,7 +40,6 @@ export function Player() {
         // The stream failed after loading started: HTTP 404, network loss, decoder error.
         setProblem(`Playback failed: ${error.message}`);
         break;
-      case 'source/file-does-not-exist':
       case 'source/invalid-uri':
         setProblem('This video is not available.');
         break;
@@ -66,7 +67,9 @@ import { Button } from 'react-native';
 import { useVideoPlayer, VideoView, type VideoViewRef } from 'react-native-video';
 
 export function PictureInPictureButton() {
-  const player = useVideoPlayer('https://example.com/video.mp4');
+  const player = useVideoPlayer('https://example.com/video.mp4', (_player) => {
+    _player.play();
+  });
   const view = useRef<VideoViewRef>(null);
 
   const startPictureInPicture = () => {
@@ -98,30 +101,30 @@ export function PictureInPictureButton() {
 
 | Code | Platforms | When |
 |------|-----------|------|
-| `library/deallocated` | iOS, Android | A native object was used after it was released. |
+| `library/deallocated` | iOS | A native object was used after it was released. |
 | `library/application-context-not-found` | Android | The library could not get the Android application context. |
 | `library/drm-plugin-not-found` | iOS, Android | A source with `drm` was loaded, but no DRM plugin is enabled. See [DRM](./drm.md). |
 | `player/released` | iOS, Android | The player was used after `release()`. |
-| `player/not-initialized` | iOS, Android | A method needs the native player, which does not exist (yet). |
-| `player/asset-not-initialized` | iOS, Android | A method needs the media item, which was not created, for example with `initializeOnCreation: false` before `initialize()`. |
+| `player/not-initialized` | iOS | A method needs the media item, which does not exist (yet), for example `seekBy()` before the source has loaded. |
+| `player/asset-not-initialized` | - | Reserved. Not reported at the moment. |
 | `player/invalid-source` | iOS, Android | The source passed to the player is not valid. |
 | `player/invalid-track-url` | iOS | The `uri` of an entry in `externalSubtitles` is not a valid URL. |
 | `player/invalid-buffer-config` | Android | Two durations set in `bufferConfig` contradict each other, such as a `minBufferMs` greater than `maxBufferMs`. `message` names them. Thrown by `new VideoPlayer()` and `useVideoPlayer()`, or the rejection of `initialize()` and `preload()`. |
 | `player/playback-failed` | iOS, Android | The native player failed after loading started (HTTP 404, network loss, decoder failure). `message` holds the ExoPlayer `errorCodeName` on Android, or the `NSError` domain, code and description on iOS. Delivered through `onError`, together with `onStatusChange('error')`. |
 | `player/thumbnail-failed` | iOS, Android, web | [`generateThumbnails`](./thumbnails.md) could not take a frame: an unsupported source (HLS or DASH on iOS and Android, DRM), an invalid time or size limit, or the image could not be saved. `message` holds the platform's reason. The promise rejects; not delivered to `onError`. |
 | `player/cancelled` | iOS, Android | A load did not finish: a newer `initialize()`, `preload()` or `replaceSourceAsync()` replaced it (not reported to `onError`), or the native player had been released (reported). |
-| `source/invalid-uri` | iOS, Android | The `uri` cannot be parsed. |
+| `source/invalid-uri` | iOS, Android | The `uri` is missing. On iOS also when it cannot be parsed, and from `getAssetInformationAsync()` when the playlist of an HLS source cannot be read. |
 | `source/photo-library-asset-not-found` | iOS | A photo library (`ph://`) asset does not exist. |
-| `source/missing-read-file-permission` | iOS, Android | The app may not read the local file. |
-| `source/file-does-not-exist` | iOS, Android | There is no file at the local `uri`. |
-| `source/failed-to-initialize-asset` | iOS, Android | The media item could not be created from the source. |
+| `source/missing-read-file-permission` | iOS | The app may not read the local file, or there is no such file. Only from `getAssetInformationAsync()`, which on Android rejects with an error without a code then. A player reports `player/playback-failed`. |
+| `source/file-does-not-exist` | - | Reserved. Not reported at the moment. |
+| `source/failed-to-initialize-asset` | iOS | The media item could not be created from the source. |
 | `source/unsupported-content-type` | iOS, Android | The type of the content is not supported. |
 | `source/cancelled` | iOS, Android | Loading the source was cancelled, as for `player/cancelled`. |
 | `view/not-found` | iOS, Android | The native view of a `VideoView` was not found, usually because it was unmounted. |
-| `view/deallocated` | iOS, Android | A ref method was called after the view was released. |
+| `view/deallocated` | iOS | A ref method was called after the view was released. |
 | `view/picture-in-picture-not-supported` | iOS, Android | The device or app does not support picture in picture. |
 | `web/aborted` | web | The browser aborted loading. |
 | `web/network` | web | A network error stopped loading. |
 | `web/decode` | web | The browser could not decode the media. |
 | `web/unsupported-source` | web | The browser does not support the source. |
-| `unknown/unknown` | iOS, Android, web | The platform reported a failure without a known cause. |
+| `unknown/unknown` | Android | The platform reported a failure without a known cause. |

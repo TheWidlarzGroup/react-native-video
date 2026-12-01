@@ -1,0 +1,48 @@
+# playInBackground: true (scenario mp4-bg-play, looping clip). After 2 s of playback the flow
+# sends the app to the home screen for about 5 s and brings it back; the app logs the
+# player's position and state on both changes of AppState. The player must
+# keep playing while the app is away: on return the position has advanced by at least
+# half the time it was away (a loop wrap counts).
+# - evt-bg-kept-playing; evt-bg-paused must not appear.
+# iOS needs the audio background mode for this, which the test app's config plugin adds.
+#
+# Timeouts: Maestro counts a timeout from the latest interaction; the home key and the
+# relaunch are interactions, so each block starts again from 0.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-bg-play
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 30000
+- pressKey: Home
+# Maestro has no sleep: waiting for an id that never exists, made optional, is the idiom.
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 5000
+    optional: true
+- launchApp:
+    appId: ${APP_ID}
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "evt-bg-kept-playing"
+    timeout: 15000
+- assertNotVisible:
+    id: "evt-bg-paused"
+# Android wraps a looping clip without onEnd, so an onEnd means that it stopped at its end.
+# iOS reports every pass as onEnd; there eventLog.ts tells the two apart by the stop.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertNotVisible:
+          id: "evt-onEnded"
+- assertNotVisible:
+    id: "evt-onError"
