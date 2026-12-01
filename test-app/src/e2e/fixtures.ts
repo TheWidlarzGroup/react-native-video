@@ -65,7 +65,8 @@ const heldFixture = (path: string, holdMs: number): VideoConfig =>
 // An HLS fixture with one external subtitle track, cues.vtt unless another file is named.
 const withExternalSubtitles = (
   path: string,
-  file = 'cues.vtt'
+  file = 'cues.vtt',
+  options: { type?: string } = {}
 ): VideoConfig => {
   const subtitle = {
     uri: `${FIXTURE_BASE}/subs/${file}`,
@@ -74,7 +75,7 @@ const withExternalSubtitles = (
     type: 'vtt' as const,
   };
   subtitleFiles.push(subtitle);
-  return { ...fixture(path), externalSubtitles: [subtitle] };
+  return { ...fixture(path), ...options, externalSubtitles: [subtitle] };
 };
 
 // Built for the default port; `setFixturePort` moves every entry when a run uses another
@@ -103,6 +104,7 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   'mp4-subs-closed-port': ['en'],
   'hls-external-subs': ['es'],
   'hls-dot-name': ['en'],
+  'hls-no-name': ['en'],
 };
 
 export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
@@ -257,6 +259,10 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
   'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
+  // A uri that does not say it is HLS. Android needs the type; iOS finds out by itself.
+  'hls-no-name': withExternalSubtitles('hls-noext/stream', 'ends-at-3s.vtt', {
+    type: 'm3u8',
+  }),
   // A playlist named only ".m3u8", as Unified Streaming serves it (#5432)
   'hls-dot-name': withExternalSubtitles('hls-dot/.m3u8', 'ends-at-3s.vtt'),
   'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),

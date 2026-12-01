@@ -279,7 +279,7 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
   }
 
   private func handleMainManifest(url: URL, loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-    guard url.path.hasSuffix(".m3u8") else {
+    guard url.path.lowercased().hasSuffix(".m3u8") else {
       return false
     }
 
