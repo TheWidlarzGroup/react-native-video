@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
@@ -672,6 +672,16 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     return;
   }
 
+  if (scenario === 'mp4-surface-type') {
+    // After the view has its texture surface: an app that loads on a press does that too.
+    setTimeout(() => {
+      start().catch(() => {
+        // Surfaced by the onError listener.
+      });
+    }, SURFACE_STEP_MS);
+    return;
+  }
+
   start().catch(() => {
     // Surfaced by the onError listener.
   });
@@ -1224,6 +1234,37 @@ function useFullscreenCycle(
       timers.forEach(clearTimeout);
     };
   }, [enabled, player, view]);
+}
+
+/**
+ * mp4-surface-type (Android): the view starts with a texture view, and surfaceType makes it
+ * a surface view while the clip plays; a source that is loaded after that has to show its
+ * first frame too. Each change makes a new native view for the same player.
+ */
+const SURFACE_STEP_MS = 2000;
+function useSurfaceType(enabled: boolean, player: VideoPlayer) {
+  const [surfaceType, setSurfaceType] = useState<'texture' | 'surface'>(
+    'texture'
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onReadyToDisplay', () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        setSurfaceType('surface');
+        timer = setTimeout(() => {
+          eventLog.handle({ type: 'surfaceSwitched' });
+          replaceSource(player, 'mp4');
+        }, SURFACE_STEP_MS);
+      }, SURFACE_STEP_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [enabled, player]);
+  return enabled ? surfaceType : undefined;
 }
 
 // mp4-resize-modes: every other mode, then back to the one the screen starts with, one
@@ -1789,6 +1830,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
+  const surfaceType = useSurfaceType(scenario === 'mp4-surface-type', player);
   const shownPlayer = useReleaseAndReuse(
     scenario === 'mp4-release-reuse',
     player
@@ -1807,6 +1849,15 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     eventLog.handle({ type: 'onFullscreenChange', fullscreen: isFullscreen });
     setFullscreen(isFullscreen);
   };
+
+  const willEnterFullscreen = useCallback(
+    () => eventLog.handle({ type: 'fullscreenWillChange', fullscreen: true }),
+    []
+  );
+  const willExitFullscreen = useCallback(
+    () => eventLog.handle({ type: 'fullscreenWillChange', fullscreen: false }),
+    []
+  );
 
   if (lateView) {
     return (
@@ -1845,6 +1896,10 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           // Android only (#5272): the smoke-controls-* flows check the native controls.
           controlsStyles={CONTROLS_STYLES[scenario]}
           onFullscreenChange={onFullscreenChange}
+          willEnterFullscreen={willEnterFullscreen}
+          willExitFullscreen={willExitFullscreen}
+          // Android only. Undefined: the default, a surface view.
+          surfaceType={surfaceType}
           renderLoader={
             scenario === 'mp4-loader' ||
             scenario.startsWith('error-404-loader') ? (

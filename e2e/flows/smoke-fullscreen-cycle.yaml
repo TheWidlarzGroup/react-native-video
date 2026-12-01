@@ -31,7 +31,13 @@ tags: [smoke]
 - assertVisible:
     id: "evt-fullscreen-reentered"
 - assertVisible:
+    id: "evt-fullscreen-will-events"   # willEnterFullscreen and willExitFullscreen, each before its change
+- assertVisible:
     id: "scenario-mp4-fullscreen-cycle"   # the app is back on screen, not a black window
+- assertNotVisible:
+    id: "evt-fullscreen-will-missing"
+- assertNotVisible:
+    id: "evt-fullscreen-will-repeated"
 - assertNotVisible:
     id: "evt-fullscreen-call-failed"
 - assertNotVisible:

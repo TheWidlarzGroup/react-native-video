@@ -462,6 +462,44 @@ describe('handle', () => {
     ]);
   });
 
+  test('every fullscreen change comes after its will event', () => {
+    const will = (fullscreen: boolean) =>
+      feed({ type: 'fullscreenWillChange', fullscreen });
+    const did = (fullscreen: boolean) =>
+      feed({ type: 'onFullscreenChange', fullscreen });
+    for (const fullscreen of [true, false, true]) {
+      will(fullscreen);
+      did(fullscreen);
+    }
+    expect(markers()).not.toContain('evt-fullscreen-will-events');
+    will(false);
+    did(false);
+    expect(markers()).toContain('evt-fullscreen-will-events');
+    expect(markers()).not.toContain('evt-fullscreen-will-missing');
+    expect(markers()).not.toContain('evt-fullscreen-will-repeated');
+  });
+
+  test('a fullscreen change without its will event, or with two', () => {
+    feed(
+      { type: 'fullscreenWillChange', fullscreen: true },
+      { type: 'onFullscreenChange', fullscreen: true },
+      { type: 'onFullscreenChange', fullscreen: false }
+    );
+    expect(markers()).toContain('evt-fullscreen-will-missing');
+    feed(
+      { type: 'fullscreenWillChange', fullscreen: false },
+      { type: 'fullscreenWillChange', fullscreen: false }
+    );
+    expect(markers()).toContain('evt-fullscreen-will-repeated');
+  });
+
+  test('a first frame counts for the new surface only after the switch', () => {
+    feed({ type: 'onReadyToDisplay' });
+    expect(markers()).not.toContain('evt-surface-switched-frame');
+    feed({ type: 'surfaceSwitched' }, { type: 'onReadyToDisplay' });
+    expect(markers()).toContain('evt-surface-switched-frame');
+  });
+
   describe('loop', () => {
     test('the third onEnd verifies loop (AVPlayer reports every pass)', () => {
       feed({ type: 'onEnd' }, { type: 'onEnd' });

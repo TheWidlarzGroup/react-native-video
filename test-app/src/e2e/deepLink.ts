@@ -20,6 +20,7 @@ export const SCENARIO_NAMES = [
   'mp4-controls', // every control shown (the ids the other two flows rely on)
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
+  'mp4-surface-type', // same clip; a texture view before initialize(), switched to a surface view while it plays (Android)
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
