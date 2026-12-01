@@ -352,7 +352,7 @@ The last column is the v6 payload → the v7 payload.
 | `onFullscreenPlayerDidDismiss` | view event | `onFullscreenChange` | No payload → `false` |
 | `onPictureInPictureStatusChanged` | view event | `onPictureInPictureChange` | `{ isActive }` → `boolean` |
 | `onAspectRatio` | player event | `onLoad` | `{ width, height }` → `width` and `height` of `onLoad`. Not emitted again when the size changes mid-stream. |
-| `onControlsVisibilityChange` | - | - | `{ isVisible }`. `onControlsVisibleChange` is in the types but is never emitted. |
+| `onControlsVisibilityChange` | player event | `onControlsVisibleChange` | `{ isVisible }` → `boolean`. Android, as in v6, after `7.0.0-rc.0`; before that it never fires. |
 | `onRestoreUserInterfaceForPictureInPictureStop` | - | - | Remove it, v7 restores the interface natively. |
 | `onReceiveAdEvent` | - | - | `{ event, data }`. Ads, not in v7 yet. |
 
