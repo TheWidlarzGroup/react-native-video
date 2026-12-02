@@ -591,10 +591,31 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         return await playerItemPrepareText(source: source, asset: asset, assetOptions: assetOptions, uri: source.uri ?? "")
     }
 
-    func setupPlayer(playerItem: AVPlayerItem) async throws {
+    func setupPlayer(playerItem: AVPlayerItem, requestId: UInt) async throws {
         if !isSetSourceOngoing {
             DebugLog("setSrc has been canceled last step")
             return
+        }
+
+        // A player can start as soon as its item is ready. Select explicit embedded tracks
+        // before attaching the item, so it buffers the requested audio and subtitles.
+        let explicitTrackTypes = ["disabled", "index", "language", "title"]
+        let usesEmbeddedText = _source?.textTracks.isEmpty == true
+        if (usesEmbeddedText && explicitTrackTypes.contains(_selectedTextTrackCriteria.type)) ||
+            explicitTrackTypes.contains(_selectedAudioTrackCriteria.type) {
+            let asset = playerItem.asset
+            async let textGroup = RCTVideoAssetsUtils.getMediaSelectionGroup(asset: asset, for: .legible)
+            async let audioGroup = RCTVideoAssetsUtils.getMediaSelectionGroup(asset: asset, for: .audible)
+            let (text, audio) = await (textGroup, audioGroup)
+            guard shouldProcessSourceRequest(requestId), isSetSourceOngoing else { return }
+
+            // Props may have changed while the groups were loading.
+            if usesEmbeddedText, let text, explicitTrackTypes.contains(_selectedTextTrackCriteria.type) {
+                RCTPlayerOperations.selectMediaOption(for: playerItem, in: text, criteria: _selectedTextTrackCriteria)
+            }
+            if let audio, explicitTrackTypes.contains(_selectedAudioTrackCriteria.type) {
+                RCTPlayerOperations.selectMediaOption(for: playerItem, in: audio, criteria: _selectedAudioTrackCriteria)
+            }
         }
 
         _player?.pause()
@@ -724,7 +745,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
                     let playerItem = try await self.preparePlayerItem()
                     guard self.shouldProcessSourceRequest(requestId) else { return }
-                    try await self.setupPlayer(playerItem: playerItem)
+                    try await self.setupPlayer(playerItem: playerItem, requestId: requestId)
                 } catch {
                     if let self, self.shouldProcessSourceRequest(requestId) {
                         DebugLog("An error occurred: \(error.localizedDescription)")

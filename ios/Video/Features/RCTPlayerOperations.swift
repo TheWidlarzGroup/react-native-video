@@ -83,12 +83,18 @@ enum RCTPlayerOperations {
     }
 
     static func setMediaSelectionTrackForCharacteristic(player: AVPlayer?, characteristic: AVMediaCharacteristic, criteria: SelectedTrackCriteria?) async {
-        let type = criteria?.type
-        var mediaOption: AVMediaSelectionOption!
-
-        guard let group = await RCTVideoAssetsUtils.getMediaSelectionGroup(asset: player?.currentItem?.asset, for: characteristic) else {
+        guard let playerItem = player?.currentItem,
+              let group = await RCTVideoAssetsUtils.getMediaSelectionGroup(asset: playerItem.asset, for: characteristic),
+              player?.currentItem === playerItem else {
             return
         }
+
+        selectMediaOption(for: playerItem, in: group, criteria: criteria)
+    }
+
+    static func selectMediaOption(for playerItem: AVPlayerItem, in group: AVMediaSelectionGroup, criteria: SelectedTrackCriteria?) {
+        let type = criteria?.type
+        var mediaOption: AVMediaSelectionOption?
 
         if type == "disabled" {
             // Do nothing. We want to ensure option is nil
@@ -100,7 +106,7 @@ enum RCTPlayerOperations {
                 if type == "language" {
                     optionValue = currentOption.extendedLanguageTag
                 } else {
-                    optionValue = currentOption.commonMetadata.map(\.value)[0] as? String
+                    optionValue = currentOption.commonMetadata.first?.value as? String
                 }
                 if value == optionValue {
                     mediaOption = currentOption
@@ -114,16 +120,16 @@ enum RCTPlayerOperations {
                // check value is provided
                let indexValue = Int(value as String),
                // ensure value is an integer an String to Snt
-               group.options.count > indexValue { // ensure value is in group range
+               group.options.indices.contains(indexValue) { // ensure value is in group range
                 mediaOption = group.options[indexValue]
             }
         } else { // default. invalid type or "system"
-            await player?.currentItem?.selectMediaOptionAutomatically(in: group)
+            playerItem.selectMediaOptionAutomatically(in: group)
             return
         }
 
         // If a match isn't found, option will be nil and text tracks will be disabled
-        await player?.currentItem?.select(mediaOption, in: group)
+        playerItem.select(mediaOption, in: group)
     }
 
     /// Returns false when there is nothing to seek: `completion` is not called then.
