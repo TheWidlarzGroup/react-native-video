@@ -63,6 +63,14 @@ test('serves a WebVTT subtitle file as text/vtt', async () => {
   expect((await res.text()).startsWith('WEBVTT')).toBe(true);
 });
 
+test('?noRanges answers a Range request with the whole file and no Accept-Ranges', async () => {
+  const whole = await (await fetch(`${BASE}/subs-en.vtt`)).text();
+  const res = await fetch(`${BASE}/subs-en.vtt?noRanges`, { headers: { Range: 'bytes=0-1' } });
+  expect(res.status).toBe(200);
+  expect(res.headers.get('accept-ranges')).toBeNull();
+  expect(await res.text()).toBe(whole);
+});
+
 test('?delay=<ms> holds the response back, and only a whole number of milliseconds does', async () => {
   const timed = async (query) => {
     const started = Date.now();
