@@ -360,6 +360,10 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
       video.removeAttribute('src');
       video.load();
       this._source = undefined;
+      setExternalSubtitles(video, undefined);
+      if (this.mediaSession?.enabled) {
+        this.mediaSession.updateMediaSession(undefined);
+      }
       return;
     }
 
