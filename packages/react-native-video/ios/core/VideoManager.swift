@@ -402,7 +402,12 @@ class VideoManager {
     }
     
     if activePlayers.isEmpty {
-      return .mixwithothers
+      // A mixable session cannot be the Now Playing app,
+      // so play from the lock screen would go to another app
+      let keepsNowPlaying = players.allObjects.contains { player in
+        player.showNotificationControls && player.mixAudioMode != .mixwithothers
+      }
+      return keepsNowPlaying ? .auto : .mixwithothers
     }
     
     let anyPlayerNeedsNotMixWithOthers = activePlayers.contains { player in
