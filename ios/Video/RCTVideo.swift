@@ -151,6 +151,10 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
     @objc
     func _onPictureInPictureExit() {
+        // The controller also starts picture in picture when the app goes to the background.
+        if !_enterPictureInPictureOnLeave {
+            _pip?.deinitPipController()
+        }
         handlePictureInPictureExit()
     }
 
@@ -1964,28 +1968,33 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     @objc
     func enterPictureInPicture() {
         #if os(iOS)
-            if _pip == nil {
-                initPictureinPicture()
-            }
+            initPictureinPicture()
+            _pip?.enterPictureInPicture(setUpController: { [weak self] in
+                self?.setUpPictureInPictureController()
+            })
+        #endif
+    }
+
+    #if os(iOS)
+        private func setUpPictureInPictureController() {
+            initPictureinPicture()
 
             if _pip?._pipController == nil, let playerViewController = _playerViewController, _controls,
                let existingPlayerLayer = findPlayerLayer(in: playerViewController.view) {
                 _pip?.setupPipController(existingPlayerLayer)
             }
-
-            _pip?.enterPictureInPicture()
-        #endif
-    }
+        }
+    #endif
 
     @objc
     func exitPictureInPicture() {
+        _pip?.cancelPendingStart()
         guard isPictureInPictureActive() else { return }
         _pip?.exitPictureInPicture()
         if _enterPictureInPictureOnLeave {
             initPictureinPicture()
-        } else {
-            _pip?.deinitPipController()
         }
+        // Otherwise the controller goes away in _onPictureInPictureExit(): AVKit reports the stop to its delegate.
     }
 
     /// Workaround for #3418 - https://github.com/TheWidlarzGroup/react-native-video/issues/3418#issuecomment-2043508862
