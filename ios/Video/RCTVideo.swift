@@ -1833,11 +1833,18 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     }
 
     func handleFullScreenTransitionCancelled() {
-        // back to where the transition started, so the next one is reported in full
+        // UIKit may leave the window of a cancelled transition without user interaction
+        if let window = _playerViewController?.view.window, !window.isUserInteractionEnabled {
+            window.isUserInteractionEnabled = true
+        }
+
+        // JS was told that a transition started: tell it that the player is back where it was
         if _fullscreenState == .presenting {
-            _fullscreenState = .inline
+            handleWillExitFullScreen()
+            handleDidExitFullScreen()
         } else if _fullscreenState == .dismissing {
-            _fullscreenState = .presented
+            handleWillEnterFullScreen()
+            handleDidEnterFullScreen()
         }
     }
 
