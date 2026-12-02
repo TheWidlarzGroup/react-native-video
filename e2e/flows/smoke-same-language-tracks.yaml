@@ -3,6 +3,9 @@
 # selectTextTrack() with the second subtitle shows its text. iOS gave the name of the language, in
 # the language of the phone, as label, and one id to both subtitles, so the first one was shown.
 # On iOS the id has the NAME in it, so it does not depend on the language of the phone either.
+# The closed captions have the NAME of the first subtitles (another group, so the manifest may):
+# on iOS they are listed with another label ("Plain CC"). On Android, from the code, probably with the
+# NAME alone, if they are listed; the flow does not ask it there yet.
 #
 # Timeouts: no taps, so every timeout is the time since the scenario opened.
 appId: ${APP_ID}
@@ -35,5 +38,7 @@ tags: [smoke]
     commands:
       - assertVisible:
           id: "evt-track-ids-named"
+      - assertVisible:
+          id: "evt-cc-label-distinct"
 - assertNotVisible:
     id: "evt-onError"

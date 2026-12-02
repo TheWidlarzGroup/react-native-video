@@ -1104,6 +1104,31 @@ describe('loader', () => {
     ]);
   });
 
+  test('closed captions need a label of their own', () => {
+    const audio = [
+      { id: 'a-0-Original', label: 'Original' },
+      { id: 'a-1-Director Commentary', label: 'Director Commentary' },
+    ];
+    const text = [
+      { id: 't-0-Plain', label: 'Plain' },
+      { id: 't-1-With Sounds', label: 'With Sounds' },
+    ];
+    feed({
+      type: 'trackNames',
+      audio,
+      text: [...text, { id: 't-2-Plain', label: 'Plain' }],
+    });
+    expect(markers()).toContain('evt-track-labels-named');
+    expect(markers()).not.toContain('evt-cc-label-distinct');
+    eventLog.reset();
+    feed({
+      type: 'trackNames',
+      audio,
+      text: [...text, { id: 't-2-Plain CC', label: 'Plain CC' }],
+    });
+    expect(markers()).toContain('evt-cc-label-distinct');
+  });
+
   test('the second subtitle is told by its text', () => {
     feed({ type: 'secondSubtitle', texts: ['Subtitle cue two'] });
     expect(markers()).toEqual([]);

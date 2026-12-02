@@ -138,8 +138,8 @@ Subtitle cue three
 Subtitle cue four
 EOF
 
-# Two audio and two subtitle renditions in the same language, told apart only by NAME
-# (smoke-same-language-tracks.yaml). The segments are the ones of hls-audio and hls-subtitles.
+# Two audio and two subtitle renditions in the same language, told apart only by NAME, and
+# closed captions with the NAME of the first subtitles (another group, so it may) (smoke-same-language-tracks.yaml). The segments are the ones of hls-audio and hls-subtitles.
 mkdir -p media/hls-same-language
 cat > media/hls-same-language/index.m3u8 <<'EOF'
 #EXTM3U
@@ -148,7 +148,8 @@ cat > media/hls-same-language/index.m3u8 <<'EOF'
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Director Commentary",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,CHANNELS="2",URI="../hls-audio/Spanish.m3u8"
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Plain",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,URI="../hls-subtitles/sub_en.m3u8"
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="With Sounds",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,URI="sub_sounds.m3u8"
-#EXT-X-STREAM-INF:BANDWIDTH=145888,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="aud",SUBTITLES="subs"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="Plain",LANGUAGE="en",INSTREAM-ID="CC1",DEFAULT=NO,AUTOSELECT=YES
+#EXT-X-STREAM-INF:BANDWIDTH=145888,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="aud",SUBTITLES="subs",CLOSED-CAPTIONS="cc"
 ../hls-audio/0.m3u8
 EOF
 sed 's/sub_en/sub_sounds/' media/hls-subtitles/sub_en.m3u8 > media/hls-same-language/sub_sounds.m3u8

@@ -232,6 +232,9 @@ export const MARKER_IDS = [
   'evt-track-labels-named',
   'evt-track-ids-named',
   'evt-track-ids-distinct',
+  // ...and the closed captions, which have the NAME of the first subtitles, are listed with
+  // another label than those subtitles.
+  'evt-cc-label-distinct',
   'evt-second-subtitle-shown',
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
@@ -493,7 +496,8 @@ export type PlayerEvent =
 // The hls-subtitles fixture's rendition and its first cue (e2e/fixtures/generate.sh).
 export const SUBTITLE_LANGUAGE = 'en';
 export const FIRST_CUE_TEXT = 'Subtitle cue one';
-// The renditions of hls-same-language, and the text of the cues of the second subtitle.
+// The renditions of hls-same-language (the subtitles; their closed captions are one more text
+// track), and the text of the cues of the second subtitle.
 export const SAME_LANGUAGE_AUDIO = ['Original', 'Director Commentary'];
 export const SAME_LANGUAGE_TEXT = ['Plain', 'With Sounds'];
 export const SECOND_SUBTITLE_CUE = '[music] cue';
@@ -1819,11 +1823,18 @@ function apply(event: PlayerEvent) {
           .map((track) => track.label)
           .sort()
           .join('|');
+      const textLabels = event.text.map((track) => track.label);
       if (
         labels(event.audio) === [...SAME_LANGUAGE_AUDIO].sort().join('|') &&
-        labels(event.text) === [...SAME_LANGUAGE_TEXT].sort().join('|')
+        SAME_LANGUAGE_TEXT.every((label) => textLabels.includes(label))
       ) {
         mark('evt-track-labels-named');
+      }
+      if (
+        textLabels.length === SAME_LANGUAGE_TEXT.length + 1 &&
+        new Set(textLabels).size === textLabels.length
+      ) {
+        mark('evt-cc-label-distinct');
       }
       if (tracks.every((track) => track.id.includes(track.label))) {
         mark('evt-track-ids-named');
