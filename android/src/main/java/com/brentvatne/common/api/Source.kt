@@ -88,9 +88,31 @@ class Source {
      */
     var sideLoadedTextTracks: SideLoadedTextTrackList? = null
 
-    override fun hashCode(): Int = Objects.hash(uriString, uri, startPositionMs, cropStartMs, cropEndMs, extension, metadata, headers, adsProps)
+    override fun hashCode(): Int =
+        Objects.hash(
+            uri,
+            cropStartMs,
+            cropEndMs,
+            startPositionMs,
+            extension,
+            drmProps,
+            contentStartTime,
+            cmcdProps,
+            sideLoadedTextTracks,
+            adsProps,
+            minLoadRetryCount,
+            isLocalAssetFile,
+            isAsset,
+            bufferConfig,
+            textTracksAllowChunklessPreparation,
+            headers
+        )
 
-    /** return true if this and src are equals  */
+    /**
+     * return true if this and src are equals
+     * `metadata` (what the notification shows) is left out: it does not change the media, and a
+     * source that differs only in it must not be reloaded from the start.
+     */
     override fun equals(other: Any?): Boolean {
         if (other == null || other !is Source) return false
         return (
@@ -107,7 +129,9 @@ class Source {
                 minLoadRetryCount == other.minLoadRetryCount &&
                 isLocalAssetFile == other.isLocalAssetFile &&
                 isAsset == other.isAsset &&
-                bufferConfig == other.bufferConfig
+                bufferConfig == other.bufferConfig &&
+                textTracksAllowChunklessPreparation == other.textTracksAllowChunklessPreparation &&
+                headers == other.headers
             )
     }
 
@@ -130,6 +154,16 @@ class Source {
 
         /** image uri to display */
         var imageUri: Uri? = null
+
+        override fun equals(other: Any?): Boolean =
+            other is Metadata &&
+                title == other.title &&
+                subtitle == other.subtitle &&
+                description == other.description &&
+                artist == other.artist &&
+                imageUri == other.imageUri
+
+        override fun hashCode(): Int = Objects.hash(title, subtitle, description, artist, imageUri)
 
         companion object {
             private const val PROP_SRC_METADATA_TITLE = "title"
