@@ -44,6 +44,11 @@ function setExternalSubtitles(
 
 type TrackType = 'textTracks' | 'audioTracks' | 'videoTracks';
 
+// Timed metadata (ID3, EMSG) is a text track too, but it is no subtitle: it stays out of the
+// list, and turning subtitles off must not disable it, or `onTimedMetadata` stops.
+const isMetadataTrack = (prop: TrackType, track: { kind?: string }) =>
+  prop === 'textTracks' && track.kind === 'metadata';
+
 /**
  * Reads tracks from HTMLVideoElement.
  * textTracks: 100% browser support. Uses .mode === "showing" for selection.
@@ -58,6 +63,7 @@ function getTracks(
   const result = [];
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i]!;
+    if (isMetadataTrack(prop, t)) continue;
     const selected =
       prop === 'textTracks'
         ? t.mode === 'showing'
@@ -82,6 +88,7 @@ function selectTrack(
   const tracks = (video as any)[prop];
   if (!tracks) return;
   for (let i = 0; i < tracks.length; i++) {
+    if (isMetadataTrack(prop, tracks[i]!)) continue;
     const id = tracks[i]!.id || tracks[i]!.label;
     if (prop === 'textTracks') {
       tracks[i]!.mode = id === trackId ? 'showing' : 'disabled';
