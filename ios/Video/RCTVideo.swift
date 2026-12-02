@@ -1170,6 +1170,15 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             var viewController: UIViewController! = RCTPresentedViewController() ?? RCTKeyWindow()?.rootViewController
             guard viewController != nil else { return }
             while let presented = viewController.presentedViewController {
+                // A controller that is being dismissed (a closing Modal) can't present: UIKit drops the request without
+                // calling the completion, and the inline view taken out below would not come back
+                if presented.isBeingDismissed {
+                    // This view goes away with it: fullscreen would stay open, empty, over the app
+                    if let view = presented.viewIfLoaded, isDescendant(of: view) {
+                        return
+                    }
+                    break
+                }
                 viewController = presented
             }
             if viewController != nil {
@@ -1181,7 +1190,10 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 if let playerViewController = _playerViewController {
                     if _controls {
                         // prevents crash https://github.com/TheWidlarzGroup/react-native-video/issues/3040
-                        self._playerViewController?.removeFromParent()
+                        playerViewController.removeFromParent()
+                        // The view goes too: while it stays in the view tree of the controller that presents it,
+                        // the responder chain is a loop and UIKit recurses until the stack overflows (#3671).
+                        playerViewController.view.removeFromSuperview()
                     }
 
                     viewController.present(playerViewController, animated: true, completion: { [weak self] in
