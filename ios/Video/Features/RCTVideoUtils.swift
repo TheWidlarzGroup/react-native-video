@@ -363,6 +363,14 @@ enum RCTVideoUtils {
         }
     }
 
+    /// Whether the source is an HLS stream, judged by the path of its address (without the query and the fragment) or by its `type`.
+    static func isHLS(uri: String, type: String?) -> Bool {
+        if type == "m3u8" || uri.hasSuffix(".m3u8") {
+            return true
+        }
+        return uri.prefix { $0 != "?" && $0 != "#" }.lowercased().hasSuffix(".m3u8")
+    }
+
     static func prepareAsset(source: VideoSource) -> (asset: AVURLAsset?, assetOptions: NSMutableDictionary?)? {
         guard let sourceUri = source.uri, sourceUri != "" else { return nil }
         var asset: AVURLAsset!
