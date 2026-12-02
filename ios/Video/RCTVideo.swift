@@ -576,7 +576,8 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 drmParams: source.drm,
                 reactTag: reactTag,
                 onVideoError: onVideoError,
-                onGetLicense: onGetLicense
+                // JS always sets onGetLicense; the source's drm says whether it has a getLicense
+                onGetLicense: source.drm.useExternalGetLicense ? onGetLicense : nil
             )
         }
 
