@@ -35,7 +35,8 @@ const wrapNativeViewManagerFunction = <T,>(
 ) => {
   try {
     if (manager === null) {
-      throw new VideoError('view/not-found', 'View manager not found');
+      // A VideoComponentError, like every other view/* error the ref methods throw.
+      throw new VideoComponentError('view/not-found', 'View manager not found');
     }
 
     return func(manager);
