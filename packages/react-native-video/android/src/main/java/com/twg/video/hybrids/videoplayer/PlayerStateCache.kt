@@ -152,8 +152,9 @@ internal class PlayerStateCache : Player.Listener {
     get() = synchronized(lock) {
       if (liveOffsetMs == C.TIME_UNSET) return@synchronized Double.NaN
       val now = SystemClock.elapsedRealtime()
-      // The edge moves on with the clock, the position with playback.
-      val offset = liveOffsetMs + (now - liveOffsetAtMs) - (estimatedPositionMs(now) - liveOffsetPositionMs)
+      // The edge moves on with the clock, the position with playback. Unclamped: in a sliding live
+      // window a paused position falls behind the window's start and is negative.
+      val offset = liveOffsetMs + (now - liveOffsetAtMs) - (unclampedPositionMs(now) - liveOffsetPositionMs)
       offset.coerceAtLeast(0L) / 1000.0
     }
 
@@ -161,7 +162,7 @@ internal class PlayerStateCache : Player.Listener {
   val currentLiveTimestampMs: Double
     get() = synchronized(lock) {
       if (windowStartMs == C.TIME_UNSET) Double.NaN
-      else (windowStartMs + estimatedPositionMs(SystemClock.elapsedRealtime())).toDouble()
+      else (windowStartMs + unclampedPositionMs(SystemClock.elapsedRealtime())).toDouble()
     }
 
   // Caller holds the lock.
@@ -170,6 +171,13 @@ internal class PlayerStateCache : Player.Listener {
     if (playing) position += ((now - positionAtMs) * speed).toLong()
     if (durationMs != C.TIME_UNSET) position = position.coerceAtMost(durationMs)
     return position.coerceAtLeast(0L)
+  }
+
+  // Caller holds the lock. The position relative to the live window's start, which can be negative.
+  private fun unclampedPositionMs(now: Long): Long {
+    var position = positionMs
+    if (playing) position += ((now - positionAtMs) * speed).toLong()
+    return position
   }
 
   // Caller holds the lock: moves the copied position to [now] before playing or speed changes.
