@@ -30,7 +30,7 @@ extension AVAsset {
     }
 
     if let videoTrack = tracks(withMediaType: .video).first {
-      let size = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
+      let size = videoTrack.naturalSize.turned(by: videoTrack.preferredTransform)
       width = size.width
       height = size.height
 

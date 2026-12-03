@@ -59,6 +59,10 @@ export const MARKER_IDS = [
   'evt-loader-back-hidden',
   // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
   'evt-late-view-mounted',
+  // What onLoad says of the shape of the video: every fixture but the rotated ones is wider than
+  // tall and not turned.
+  'evt-orientation-landscape',
+  'evt-orientation-unknown', // ...with a size that is known
   // VideoView's poster (mp4-poster). The load is held until the picture is drawn, so a poster
   // that never shows stops the scenario there.
   'evt-poster-drawn', // the image was loaded while nothing had been shown yet
@@ -139,6 +143,12 @@ export const MARKER_IDS = [
   // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
   'evt-asset-information-no-size', // ...or its duration and no size (hls-no-resolution)
+  // mp4-rotated: onLoad and getAssetInformationAsync() gave the size and the orientation of a clip
+  // that is shown turned.
+  'evt-rotated-90-load',
+  'evt-rotated-90-info',
+  'evt-rotated-180-load',
+  'evt-rotated-180-info',
   'evt-duration-fixture', // onLoad duration within FIXTURE_DURATION_SECONDS +- tolerance
   'evt-replace-resolved', // replaceSourceAsync() resolved
   'evt-replace-rejected', // replaceSourceAsync() rejected
@@ -320,6 +330,16 @@ export type PlayerEvent =
       // mp4-required only: an HLS source has no file size.
       fileSize?: number | bigint;
     }
+  // unturned: the platform gives the size before the turn (Android).
+  | {
+      type: 'rotatedSize';
+      rotation: 90 | 180;
+      from: 'load' | 'info';
+      width: number;
+      height: number;
+      orientation: string;
+      unturned: boolean;
+    }
   // bufferDuration is optional so tests of the other markers need not pass it.
   | { type: 'onProgress'; currentTime: number; bufferDuration?: number }
   | { type: 'onEnd' }
@@ -344,6 +364,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'loadedShape'; width: number; height: number; orientation: string }
   // The poster image: drawn (its onLoad), or unmounted.
   | { type: 'poster'; step: 'drawn' | 'gone' }
   | { type: 'lateViewMounted' }
@@ -1014,6 +1035,20 @@ function apply(event: PlayerEvent) {
       );
       return;
 
+    case 'rotatedSize': {
+      const { rotation, from, width, height, orientation } = event;
+      const turned = rotation === 90 && !event.unturned;
+      if (
+        width === (turned ? 360 : 640) &&
+        height === (turned ? 640 : 360) &&
+        orientation === (rotation === 90 ? 'portrait' : 'landscape-left')
+      ) {
+        mark(`evt-rotated-${rotation}-${from}`);
+      }
+      append(`rotated ${rotation} ${from}: ${width}x${height} ${orientation}`);
+      return;
+    }
+
     case 'onProgress': {
       mark('evt-onProgress');
       if (state.errorSettled) mark('evt-played-after-error');
@@ -1233,6 +1268,18 @@ function apply(event: PlayerEvent) {
           : 'evt-frame-after-move-second'
       );
       append(`first frame after the move: ${event.player} player`);
+      return;
+
+    case 'loadedShape':
+      if (event.width > event.height && event.orientation === 'landscape-right')
+        mark('evt-orientation-landscape');
+      if (
+        event.width > 0 &&
+        event.height > 0 &&
+        event.orientation === 'unknown'
+      )
+        mark('evt-orientation-unknown');
+      append(`shape ${event.width}x${event.height} ${event.orientation}`);
       return;
 
     case 'poster': {

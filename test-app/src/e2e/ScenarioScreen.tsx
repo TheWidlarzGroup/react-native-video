@@ -66,6 +66,7 @@ import {
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
+  ROTATED_180_SOURCE,
   scenarioSource,
 } from './fixtures';
 
@@ -572,6 +573,35 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         recovering = true;
         replaceSource(player, 'mp4');
       }
+    });
+  }
+
+  if (scenario === 'mp4-rotated') {
+    let rotation: 90 | 180 = 90;
+    const report = (
+      from: 'load' | 'info',
+      size: { width: number; height: number; orientation: string }
+    ) =>
+      eventLog.handle({
+        type: 'rotatedSize',
+        rotation,
+        from,
+        width: size.width,
+        height: size.height,
+        orientation: size.orientation,
+        unturned: Platform.OS === 'android',
+      });
+    player.addEventListener('onLoad', (data) => {
+      report('load', data);
+      player.source
+        .getAssetInformationAsync()
+        .then((info) => {
+          report('info', info);
+          if (rotation === 180) return;
+          rotation = 180;
+          return player.replaceSourceAsync(ROTATED_180_SOURCE);
+        })
+        .catch((error) => eventLog.log(`rotated failed: ${String(error)}`));
     });
   }
 
@@ -2037,14 +2067,18 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   const expectedLanguages = SCENARIO_TEXT_LANGUAGES[scenario];
   let textTracksReported = false;
   player.addEventListener('onLoadStart', () => handle({ type: 'onLoadStart' }));
-  player.addEventListener('onLoad', ({ duration }) => {
-    handle({ type: 'onLoad', duration });
-    // Once per scenario: Android repeats onLoad after a re-buffer or a replay.
-    if (expectedLanguages !== undefined && !textTracksReported) {
-      textTracksReported = true;
-      reportTextTracks(player, expectedLanguages);
+  player.addEventListener(
+    'onLoad',
+    ({ duration, width, height, orientation }) => {
+      handle({ type: 'onLoad', duration });
+      handle({ type: 'loadedShape', width, height, orientation });
+      // Once per scenario: Android repeats onLoad after a re-buffer or a replay.
+      if (expectedLanguages !== undefined && !textTracksReported) {
+        textTracksReported = true;
+        reportTextTracks(player, expectedLanguages);
+      }
     }
-  });
+  );
   player.addEventListener('onTrackChange', (track) => {
     // Read inside the listener: by now the selection the event reports is applied, so the
     // getter has to agree with it (an immediate read after selectTextTrack() need not).

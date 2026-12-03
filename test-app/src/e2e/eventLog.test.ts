@@ -1048,6 +1048,26 @@ describe('progress interval', () => {
   });
 });
 
+describe('the shape in onLoad', () => {
+  test('a wide video is landscape-right', () => {
+    feed({
+      type: 'loadedShape',
+      width: 640,
+      height: 360,
+      orientation: 'landscape-right',
+    });
+    expect(markers()).toEqual(['evt-orientation-landscape']);
+  });
+
+  test('unknown counts only for a size that is known', () => {
+    const unknown = { type: 'loadedShape', orientation: 'unknown' } as const;
+    feed({ ...unknown, width: 0, height: 0 });
+    expect(markers()).toEqual([]);
+    feed({ ...unknown, width: 640, height: 360 });
+    expect(markers()).toEqual(['evt-orientation-unknown']);
+  });
+});
+
 describe('poster', () => {
   test('drawn, hidden after the first frame, and the same for the next source', () => {
     feed({ type: 'poster', step: 'drawn' });
@@ -1180,6 +1200,38 @@ describe('loader', () => {
     expect(markers()).toEqual([]);
     feed(info);
     expect(markers()).toEqual(['evt-asset-information-ok']);
+  });
+
+  test('the size of a turned clip has no sign, and its orientation is the right one', () => {
+    const size = (
+      rotation: 90 | 180,
+      width: number,
+      height: number,
+      orientation: string,
+      unturned = false
+    ) =>
+      feed({
+        type: 'rotatedSize',
+        rotation,
+        from: 'info',
+        width,
+        height,
+        orientation,
+        unturned,
+      });
+    size(90, -360, 640, 'portrait');
+    size(90, 640, 360, 'portrait');
+    size(90, 360, 640, 'landscape-right');
+    size(180, -640, -360, 'landscape-left');
+    size(180, 640, 360, 'portrait-upside-down');
+    expect(markers()).toEqual([]);
+    size(90, 360, 640, 'portrait');
+    expect(markers()).toEqual(['evt-rotated-90-info']);
+    size(180, 640, 360, 'landscape-left');
+    expect(markers()).toContain('evt-rotated-180-info');
+    eventLog.reset();
+    size(90, 640, 360, 'portrait', true);
+    expect(markers()).toEqual(['evt-rotated-90-info']);
   });
 
   test('a load that ends in the background is marked', () => {
