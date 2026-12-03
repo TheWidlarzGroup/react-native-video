@@ -23,26 +23,34 @@ export function attachPlaybackListeners(
   const isBuffering = () => video.readyState < video.HAVE_FUTURE_DATA;
   let lastProgressAt = 0;
 
+  // As on iOS and Android: a player that waits for data is buffering, not playing, and the
+  // state goes out when either changes, once. `play` comes before the data does.
+  let lastPlaybackState: string | null = null;
+  const emitPlaybackState = () => {
+    const buffering = isBuffering();
+    const state = {
+      isPlaying: !video.paused && !buffering,
+      isBuffering: buffering,
+    };
+    const key = `${state.isPlaying}/${state.isBuffering}`;
+    if (key === lastPlaybackState) return;
+    lastPlaybackState = key;
+    emit('onPlaybackStateChange', state);
+  };
+
   return [
-    on(video, 'play', () => {
-      emit('onPlaybackStateChange', {
-        isPlaying: !video.paused,
-        isBuffering: isBuffering(),
-      });
-    }),
-    on(video, 'pause', () => {
-      emit('onPlaybackStateChange', {
-        isPlaying: !video.paused,
-        isBuffering: isBuffering(),
-      });
-    }),
+    on(video, 'play', emitPlaybackState),
+    on(video, 'pause', emitPlaybackState),
+    on(video, 'playing', emitPlaybackState),
     on(video, 'waiting', () => {
       emit('onBuffer', true);
       emit('onStatusChange', 'loading');
+      emitPlaybackState();
     }),
     on(video, 'canplay', () => {
       emit('onBuffer', false);
       emit('onStatusChange', 'readyToPlay');
+      emitPlaybackState();
     }),
     on(video, 'timeupdate', () => {
       // The browser picks the `timeupdate` rate, so the interval can only
