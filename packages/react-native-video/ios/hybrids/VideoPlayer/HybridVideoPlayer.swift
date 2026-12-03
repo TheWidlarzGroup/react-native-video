@@ -1081,10 +1081,22 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   @MainActor
   private static func makePlayerItem(
     asset: AVAsset,
-    config: NativeVideoConfig
+    config: NativeVideoConfig,
+    drmSource: HybridVideoPlayerSource?
   ) async throws -> AVPlayerItem {
     // Returns a plain `AVPlayerItem(asset:)` when the source has no external subtitles.
     let playerItem = try await AVPlayerItem.withExternalSubtitles(for: asset, config: config)
+
+    // HLS with external subtitles plays an asset of its own, which has to receive the keys too.
+    if let drmManager = drmSource?.drmManager, let drmParams = drmSource?.config.drm,
+      let playedAsset = playerItem.asset as? AVURLAsset, playedAsset !== asset
+    {
+      do {
+        try drmManager.createContentKeyRequest(for: playedAsset, drmParams: drmParams)
+      } catch {
+        print("[ReactNativeVideo] Failed to request keys for the source with subtitles: \(error)")
+      }
+    }
 
     playerItem.setCrop(start: config.cropStart, end: config.cropEnd)
 
@@ -1135,7 +1147,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     try ensureCurrentLoad(context)
 
-    let playerItem = try await Self.makePlayerItem(asset: asset, config: source.config)
+    let playerItem = try await Self.makePlayerItem(
+      asset: asset,
+      config: source.config,
+      drmSource: _source as? HybridVideoPlayerSource
+    )
     try ensureCurrentLoad(context)
 
     if let metadata = source.config.metadata {
