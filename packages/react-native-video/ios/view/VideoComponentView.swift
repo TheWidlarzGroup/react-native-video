@@ -243,6 +243,12 @@ import UIKit
         observer.isFullscreen || observer.isFullscreenBusy
       {
         controller.player = player
+        // The speed menu shows the new player's rate, as for a new controller below.
+        if #available(iOS 16.0, *) {
+          if let speed = controller.speeds.first(where: { $0.rate == player.rate }) {
+            controller.selectSpeed(speed)
+          }
+        }
         return
       }
 
