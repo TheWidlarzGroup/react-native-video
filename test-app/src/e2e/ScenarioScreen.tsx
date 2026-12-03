@@ -1474,6 +1474,9 @@ function useFullscreenLandscape(
  * with the first onLoad. No taps: the screen is covered while fullscreen is shown, and iOS
  * would hold a tap back until playback stops. On iOS 18 the first exit was never
  * reported and the second entry was dropped; before that it showed a black screen.
+ * A third round calls both back to back, like an effect that enters on mount and exits in
+ * its cleanup. On Android the exit missed the fragment the entry had not added yet, and
+ * fullscreen opened afterwards and stayed over the app.
  */
 const FULLSCREEN_CYCLE_STEP_MS = 3000;
 function useFullscreenCycle(
@@ -1490,24 +1493,33 @@ function useFullscreenCycle(
       'enterFullscreen',
       'exitFullscreen',
     ] as const;
+    const call = (name: (typeof calls)[number]) => {
+      eventLog.log(`call ${name}`);
+      try {
+        view.current?.[name]();
+      } catch (e) {
+        eventLog.handle({
+          type: 'fullscreenCallFailed',
+          call: name,
+          message: e instanceof Error ? e.message : String(e),
+        });
+      }
+    };
     const sub = player.addEventListener('onLoad', () => {
       if (timers.length > 0) return;
       player.loop = true;
       timers = calls.map((name, index) =>
+        setTimeout(() => call(name), (index + 1) * FULLSCREEN_CYCLE_STEP_MS)
+      );
+      const quick = (calls.length + 1) * FULLSCREEN_CYCLE_STEP_MS;
+      timers.push(
+        setTimeout(() => {
+          call('enterFullscreen');
+          call('exitFullscreen');
+        }, quick),
         setTimeout(
-          () => {
-            eventLog.log(`call ${name}`);
-            try {
-              view.current?.[name]();
-            } catch (e) {
-              eventLog.handle({
-                type: 'fullscreenCallFailed',
-                call: name,
-                message: e instanceof Error ? e.message : String(e),
-              });
-            }
-          },
-          (index + 1) * FULLSCREEN_CYCLE_STEP_MS
+          () => eventLog.handle({ type: 'fullscreenQuickPairSettled' }),
+          quick + FULLSCREEN_CYCLE_STEP_MS
         )
       );
     });

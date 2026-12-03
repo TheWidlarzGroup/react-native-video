@@ -24,7 +24,7 @@ export const SCENARIO_NAMES = [
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
   'mp4-controls-visible', // same clip, looping; native controls shown and hidden by pause and play, then the view unmounts
-  'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
+  'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart, then enter+exit at once
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a redirect without an extension, with type: 'm3u8' and an external track

@@ -999,6 +999,11 @@ describe('fullscreen', () => {
     expect(markers()).not.toContain('evt-fullscreen-exited-again');
   });
 
+  test('the settle after a back-to-back enter and exit marks only its own marker', () => {
+    feed({ type: 'fullscreenQuickPairSettled' });
+    expect(markers()).toEqual(['evt-fullscreen-quick-pair-settled']);
+  });
+
   test('a ref call that threw marks evt-fullscreen-call-failed and logs the message', () => {
     feed({
       type: 'fullscreenCallFailed',
