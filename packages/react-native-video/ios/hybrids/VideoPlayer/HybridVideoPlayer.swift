@@ -342,8 +342,58 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Distance from the live edge. With EXT-X-PROGRAM-DATE-TIME it is the wall-clock latency of the
   // current frame, as Media3's `currentLiveOffset` on Android; without it, the distance to the end
-  // of the seekable range.
+  // of the seekable range. Read from JS (any thread) it comes from the copy the main thread
+  // publishes with each progress update, moved on with the clock, as on Android.
   var currentOffsetFromLive: Double {
+    guard Thread.isMainThread else {
+      return livePositionCopy { copy, elapsed in
+        // The edge moves on with the clock, the position with playback.
+        max(0, copy.offsetFromLive + elapsed - elapsed * copy.rate)
+      }
+    }
+    return offsetFromLiveOnMain
+  }
+
+  // Wall-clock time of the current position from EXT-X-PROGRAM-DATE-TIME.
+  var currentLiveTimestamp: Double {
+    guard Thread.isMainThread else {
+      return livePositionCopy { copy, elapsed in
+        copy.liveTimestampMs + elapsed * copy.rate * 1000
+      }
+    }
+    return liveTimestampOnMain
+  }
+
+  private struct LivePositionCopy {
+    var offsetFromLive = Double.nan
+    var liveTimestampMs = Double.nan
+    var rate = 0.0
+    var takenAt: CFTimeInterval = 0
+  }
+  private let livePositionLock = NSLock()
+  private var livePosition = LivePositionCopy()
+
+  private func livePositionCopy(_ value: (LivePositionCopy, Double) -> Double) -> Double {
+    livePositionLock.lock()
+    let copy = livePosition
+    livePositionLock.unlock()
+    return value(copy, CACurrentMediaTime() - copy.takenAt)
+  }
+
+  /// Main thread, with every progress update: the copy the JS-thread getters read.
+  func publishLivePosition() {
+    let copy = LivePositionCopy(
+      offsetFromLive: offsetFromLiveOnMain,
+      liveTimestampMs: liveTimestampOnMain,
+      rate: Double(player.rate),
+      takenAt: CACurrentMediaTime()
+    )
+    livePositionLock.lock()
+    livePosition = copy
+    livePositionLock.unlock()
+  }
+
+  private var offsetFromLiveOnMain: Double {
     guard let item = player.currentItem, item.duration.isIndefinite else { return Double.nan }
     if let date = item.currentDate() {
       return max(0, Date().timeIntervalSince(date))
@@ -354,8 +404,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return max(0, CMTimeSubtract(end, item.currentTime()).seconds)
   }
 
-  // Wall-clock time of the current position from EXT-X-PROGRAM-DATE-TIME.
-  var currentLiveTimestamp: Double {
+  private var liveTimestampOnMain: Double {
     guard let date = player.currentItem?.currentDate() else { return Double.nan }
     return date.timeIntervalSince1970 * 1000
   }
