@@ -10,6 +10,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import com.twg.video.core.utils.TextTrackUtils
 import com.margelo.nitro.video.BufferConfig
 import com.margelo.nitro.video.CustomVideoMetadata
 import com.margelo.nitro.video.HybridVideoPlayerSource
@@ -103,7 +104,7 @@ fun getSubtitlesConfiguration(
 
       try {
         val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(subtitle.uri.toUri())
-          .setId("external-subtitle-${subtitle.uri}")
+          .setId("${TextTrackUtils.EXTERNAL_SUBTITLE_ID_PREFIX}${subtitle.uri}")
           .setMimeType(mimeType)
           .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
           .setLabel(subtitle.label)
