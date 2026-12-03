@@ -1,5 +1,6 @@
 package com.margelo.nitro.video
 
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.drm.DrmSessionManager
@@ -73,10 +74,27 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
    */
   fun skipExternalSubtitle(uri: String): Boolean {
     val subtitles = config.externalSubtitles ?: return false
-    if (subtitles.none { it.uri == uri } || !skippedSubtitleUris.add(uri)) return false
-    overriddenSource.skippedSubtitleUris.add(uri)
+    // The configured address as written: Media3 may report it with another scheme case or
+    // percent-encoding.
+    val subtitleUri = subtitles.firstOrNull { sameAddress(it.uri, uri) }?.uri ?: return false
+    if (!skippedSubtitleUris.add(subtitleUri)) return false
+    overriddenSource.skippedSubtitleUris.add(subtitleUri)
     rebuildMediaSource()
     return true
+  }
+
+  /** The source is set into a player again: every subtitle file is tried again. */
+  fun resetSkippedSubtitles() {
+    if (skippedSubtitleUris.isEmpty()) return
+    skippedSubtitleUris.clear()
+    overriddenSource.skippedSubtitleUris.clear()
+    rebuildMediaSource()
+  }
+
+  private fun sameAddress(a: String, b: String): Boolean {
+    if (a == b) return true
+    fun normalized(value: String) = Uri.decode(Uri.parse(value).normalizeScheme().toString())
+    return normalized(a) == normalized(b)
   }
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {

@@ -24,6 +24,10 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import java.io.IOException
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.common.ParserException
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.metadata.emsg.EventMessage
 import androidx.media3.extractor.metadata.id3.Id3Frame
@@ -644,6 +648,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   // Sets the source on the player, starting at `startPosition` (milliseconds) when it is given
   private fun setMediaSource(hybridSource: HybridVideoPlayerSource) {
+    // Files skipped during an earlier use of this source object are tried again.
+    hybridSource.resetSkippedSubtitles()
     val startPositionMs = hybridSource.config.startPosition?.toLong() ?: 0L
 
     if (startPositionMs > 0) {
@@ -706,11 +712,15 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private fun skipFailedSubtitleFile(error: PlaybackException): Boolean {
     val hybridSource = source as? HybridVideoPlayerSource ?: return false
     if (hybridSource.config.externalSubtitles.isNullOrEmpty()) return false
-    val failedUri = generateSequence<Throwable>(error) { it.cause }
+    val causes = generateSequence<Throwable>(error) { it.cause }.toList()
+    val httpFailureUri = causes
       .filterIsInstance<HttpDataSource.HttpDataSourceException>()
       .firstOrNull()
       ?.dataSpec?.uri?.toString()
-      ?: return false
+    // A file that loaded but is not valid WebVTT/SRT, as iOS skips it
+    val parseFailureUri = if (causes.any { it is ParserException }) lastFailedLoadUri else null
+    lastFailedLoadUri = null
+    val failedUri = httpFailureUri ?: parseFailureUri ?: return false
     if (!hybridSource.skipExternalSubtitle(failedUri)) return false
 
     Log.w(TAG, "External subtitle file could not be loaded, playing without it: $failedUri (${error.errorCodeName})")
@@ -926,7 +936,22 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ) {
       emitVideoTrackChange()
     }
+
+    // The address a failed load asked for (before redirects). A subtitle file that loads but
+    // cannot be parsed fails with a ParserException, which does not say which file it was.
+    override fun onLoadError(
+      eventTime: AnalyticsListener.EventTime,
+      loadEventInfo: LoadEventInfo,
+      mediaLoadData: MediaLoadData,
+      error: IOException,
+      wasCanceled: Boolean
+    ) {
+      if (!wasCanceled) lastFailedLoadUri = loadEventInfo.dataSpec.uri.toString()
+    }
   }
+
+  // Main thread (the analytics listener runs on the player's looper).
+  private var lastFailedLoadUri: String? = null
 
   internal val playerListener: Player.Listener = object : Player.Listener {
     // Every batch of changes ends here: the getters' copy follows the player. The callbacks
