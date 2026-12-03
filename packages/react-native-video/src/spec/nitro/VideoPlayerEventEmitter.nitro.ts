@@ -36,7 +36,10 @@ export interface onLoadStartData {
   source: VideoPlayerSource;
 }
 
-export interface ListenerSubscription {
+// Not `ListenerSubscription`: Nitrogen names the generated header after the type, and with
+// `use_frameworks!` a second Nitro library with a `ListenerSubscription.hpp` (VisionCamera v5)
+// makes one of the two headers unreachable, so the app does not build.
+export interface VideoListenerSubscription {
   remove(): void;
 }
 
@@ -61,7 +64,9 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnAudioBecomingNoisyListener(listener: () => void): ListenerSubscription;
+  addOnAudioBecomingNoisyListener(
+    listener: () => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onAudioFocusChange` event.
@@ -71,7 +76,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnAudioFocusChangeListener(
     listener: (hasAudioFocus: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onBandwidthUpdate` event.
@@ -81,7 +86,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnBandwidthUpdateListener(
     listener: (data: BandwidthData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onBuffer` event.
@@ -91,7 +96,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnBufferListener(
     listener: (buffering: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onControlsVisibleChange` event.
@@ -101,7 +106,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnControlsVisibleChangeListener(
     listener: (visible: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onEnd` event.
@@ -109,7 +114,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnEndListener(listener: () => void): ListenerSubscription;
+  addOnEndListener(listener: () => void): VideoListenerSubscription;
 
   /**
    * Adds a listener for asynchronous native errors (e.g. a source that fails to load,
@@ -121,7 +126,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnErrorListener(
     listener: (error: PlayerErrorEvent) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onExternalPlaybackChange` event.
@@ -131,7 +136,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnExternalPlaybackChangeListener(
     listener: (externalPlaybackActive: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onLoad` event.
@@ -139,7 +144,9 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnLoadListener(listener: (data: onLoadData) => void): ListenerSubscription;
+  addOnLoadListener(
+    listener: (data: onLoadData) => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onLoadStart` event.
@@ -149,7 +156,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnLoadStartListener(
     listener: (data: onLoadStartData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onPlaybackStateChange` event.
@@ -159,7 +166,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnPlaybackStateChangeListener(
     listener: (data: onPlaybackStateChangeData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onPlaybackRateChange` event.
@@ -169,7 +176,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnPlaybackRateChangeListener(
     listener: (rate: number) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onProgress` event.
@@ -179,7 +186,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnProgressListener(
     listener: (data: onProgressData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onReadyToDisplay` event.
@@ -187,7 +194,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnReadyToDisplayListener(listener: () => void): ListenerSubscription;
+  addOnReadyToDisplayListener(listener: () => void): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onSeek` event.
@@ -195,7 +202,9 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addOnSeekListener(listener: (position: number) => void): ListenerSubscription;
+  addOnSeekListener(
+    listener: (position: number) => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onStatusChange` event.
@@ -205,7 +214,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnStatusChangeListener(
     listener: (status: VideoPlayerStatus) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onTimedMetadata` event.
@@ -215,7 +224,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnTimedMetadataListener(
     listener: (data: TimedMetadata) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onTextTrackDataChanged` event.
@@ -225,7 +234,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnTextTrackDataChangedListener(
     listener: (data: string[]) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onTrackChange` event.
@@ -235,7 +244,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnTrackChangeListener(
     listener: (track: TextTrack | null) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onVideoTrackChange` event.
@@ -245,7 +254,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnVideoTrackChangeListener(
     listener: (data: VideoTrackChangeData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onAudioTrackChange` event.
@@ -255,7 +264,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnAudioTrackChangeListener(
     listener: (data: AudioTrackChangeData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onVolumeChange` event.
@@ -265,7 +274,7 @@ export interface VideoPlayerEventEmitter extends HybridObject<{
    */
   addOnVolumeChangeListener(
     listener: (data: onVolumeChangeData) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Clears all listeners from the event emitter.
