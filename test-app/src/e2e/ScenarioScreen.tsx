@@ -1267,6 +1267,70 @@ function useSurfaceType(enabled: boolean, player: VideoPlayer) {
   return enabled ? surfaceType : undefined;
 }
 
+/**
+ * mp4-surface-type-fullscreen (Android): fullscreen opens, surfaceType changes while it is open,
+ * and a new source loads there. Its first frame has to be drawn while fullscreen is still open:
+ * the PlayerView that fullscreen shows has to keep the player. Fullscreen closes after that frame,
+ * or after SURFACE_FULLSCREEN_FRAME_MS without it.
+ */
+const SURFACE_FULLSCREEN_FRAME_MS = 10000;
+function useSurfaceTypeInFullscreen(
+  enabled: boolean,
+  player: VideoPlayer,
+  view: React.RefObject<VideoViewRef | null>
+) {
+  const [surfaceType, setSurfaceType] = useState<'texture' | 'surface'>(
+    'surface'
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let step: 'start' | 'fullscreen' | 'loading' | 'done' = 'start';
+    const exit = () => {
+      step = 'done';
+      eventLog.log('call exitFullscreen');
+      view.current?.exitFullscreen();
+    };
+    const sub = player.addEventListener('onReadyToDisplay', () => {
+      if (step === 'loading') {
+        eventLog.handle({ type: 'surfaceFullscreenFrame', inFullscreen: true });
+        exit();
+        return;
+      }
+      if (step !== 'start') return;
+      step = 'fullscreen';
+      timers.push(
+        setTimeout(() => {
+          eventLog.log('call enterFullscreen');
+          view.current?.enterFullscreen();
+        }, SURFACE_STEP_MS),
+        setTimeout(() => setSurfaceType('texture'), 2 * SURFACE_STEP_MS),
+        setTimeout(() => {
+          eventLog.handle({ type: 'surfaceSwitched' });
+          step = 'loading';
+          replaceSource(player, 'mp4');
+        }, 3 * SURFACE_STEP_MS),
+        setTimeout(
+          () => {
+            if (step !== 'loading') return;
+            eventLog.handle({
+              type: 'surfaceFullscreenFrame',
+              inFullscreen: false,
+            });
+            exit();
+          },
+          3 * SURFACE_STEP_MS + SURFACE_FULLSCREEN_FRAME_MS
+        )
+      );
+    });
+    return () => {
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, [enabled, player, view]);
+  return enabled ? surfaceType : undefined;
+}
+
 // mp4-resize-modes: every other mode, then back to the one the screen starts with, one
 // per second of playback.
 const RESIZE_STEPS: readonly { mode: ResizeMode; after: number }[] = [
@@ -1830,7 +1894,14 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
-  const surfaceType = useSurfaceType(scenario === 'mp4-surface-type', player);
+  const surfaceTypeInFullscreen = useSurfaceTypeInFullscreen(
+    scenario === 'mp4-surface-type-fullscreen',
+    player,
+    viewRef
+  );
+  const surfaceType =
+    useSurfaceType(scenario === 'mp4-surface-type', player) ??
+    surfaceTypeInFullscreen;
   const shownPlayer = useReleaseAndReuse(
     scenario === 'mp4-release-reuse',
     player

@@ -28,6 +28,10 @@ export const MARKER_IDS = [
   'evt-onReadyToDisplay',
   // mp4-surface-type: the first frame of a source loaded after surfaceType changed
   'evt-surface-switched-frame',
+  // mp4-surface-type-fullscreen: that frame came while fullscreen was still open...
+  'evt-surface-fullscreen-frame',
+  // ...or did not come before fullscreen was closed (the shown PlayerView lost the player)
+  'evt-surface-fullscreen-no-frame',
   'evt-onReadyToDisplay-repeated', // a second onReadyToDisplay for the same source (#5282)
   'evt-onError', // onError itself, never the error status
   'evt-onError-repeated', // a second onError in one scenario: one failure must report once
@@ -305,6 +309,7 @@ export type PlayerEvent =
   | { type: 'onFullscreenChange'; fullscreen: boolean }
   | { type: 'fullscreenWillChange'; fullscreen: boolean }
   | { type: 'surfaceSwitched' }
+  | { type: 'surfaceFullscreenFrame'; inFullscreen: boolean }
   // The renderLoader element mounted (shown) or unmounted (hidden) inside VideoView. `at`
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
@@ -1066,6 +1071,19 @@ function apply(event: PlayerEvent) {
     case 'surfaceSwitched':
       state.surfaceSwitched = true;
       append('surfaceType changed');
+      return;
+
+    case 'surfaceFullscreenFrame':
+      mark(
+        event.inFullscreen
+          ? 'evt-surface-fullscreen-frame'
+          : 'evt-surface-fullscreen-no-frame'
+      );
+      append(
+        event.inFullscreen
+          ? 'first frame in fullscreen'
+          : 'no frame in fullscreen'
+      );
       return;
 
     case 'onFullscreenChange':
