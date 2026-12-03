@@ -1694,7 +1694,14 @@ function apply(event: PlayerEvent) {
             );
           });
         mark(right ? `evt-metadata-${part}` : 'evt-metadata-wrong');
-        append(`metadata ${part}: ${right ? 'as expected' : 'WRONG'}`);
+        // A wrong part lists what came: the CI summary shows only the end of the log.
+        const got =
+          state.metadataEvents
+            .map(({ position, frames }) => `${position.toFixed(2)} ${frames}`)
+            .join('; ') || 'nothing';
+        append(
+          `metadata ${part}: ${right ? 'as expected' : `WRONG, got ${got}`}`
+        );
       }
       state.metadataPart = event.part;
       state.metadataEvents = [];

@@ -3286,6 +3286,21 @@ describe('timed metadata', () => {
     }
   });
 
+  test('a wrong part lists what came, for the CI summary', () => {
+    feed(
+      part('seek'),
+      tag(4.02, txxx('tag-3')),
+      tag(5.2, txxx('tag-5')),
+      part(null)
+    );
+    expect(lines()).toContain(
+      'metadata seek: WRONG, got 4.02 TXXX=tag-3; 5.20 TXXX=tag-5'
+    );
+    eventLog.reset();
+    feed(part('first-pass'), part(null));
+    expect(lines()).toContain('metadata first-pass: WRONG, got nothing');
+  });
+
   test('a tag of the replaced source is wrong', () => {
     feed(part('none-after-replace'), all[0]!, part(null));
     expect(markers()).toEqual(['evt-metadata-wrong']);
