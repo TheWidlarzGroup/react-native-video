@@ -1084,7 +1084,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun getAvailableVideoTracks(): Array<VideoTrack> =
     VideoTrackUtils.getAvailableVideoTracks(player)
 
-  override fun selectVideoTrack(trackId: String?) {
+  // The selection state is read by onTracksChanged on the main thread, so it changes there too.
+  // From JS the state was written on the JS thread while that callback could read it.
+  override fun selectVideoTrack(trackId: String?) =
+    runOnMainThreadSync { selectVideoTrackOnMainThread(trackId) }
+
+  @MainThread
+  private fun selectVideoTrackOnMainThread(trackId: String?) {
     requestedVideoTrack = if (trackId == null) {
       VideoTrackUtils.selectVideoTrack(player, null)
       null
@@ -1150,7 +1156,12 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun getAvailableAudioTracks(): Array<AudioTrack> =
     AudioTrackUtils.getAvailableAudioTracks(player)
 
-  override fun selectAudioTrack(trackId: String?) {
+  // As selectVideoTrack: the switch state belongs to the main thread (onTracksChanged).
+  override fun selectAudioTrack(trackId: String?) =
+    runOnMainThreadSync { selectAudioTrackOnMainThread(trackId) }
+
+  @MainThread
+  private fun selectAudioTrackOnMainThread(trackId: String?) {
     val playingId = AudioTrackUtils.getSelectedAudioTrack(player)?.id
     val hadPick = requestedAudioTrack != null
     progressHandler.removeCallbacks(audioSwitchAckRunnable)
