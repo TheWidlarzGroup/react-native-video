@@ -235,6 +235,8 @@ export const MARKER_IDS = [
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
   'evt-default-text-track-dropped', // ...or no longer the default's language then
   'evt-text-track-report-matches', // ...and the last onTrackChange said the same
+  'evt-text-track-lost', // onTrackChange none after hls-external-subtitles-select chose the track
+  'evt-text-track-on-before-off', // hls-external-subtitles-off: selected when it was taken back
   'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
@@ -482,6 +484,10 @@ export type PlayerEvent =
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
   | { type: 'subtitleSelectionLost' }
+  // hls-external-subtitles-select, -off: the chosen track went off though the scenario did not ask.
+  | { type: 'textTrackLost' }
+  // hls-external-subtitles-off: the selected track right before selectTextTrack(null).
+  | { type: 'textTrackBeforeOff'; label: string | null }
   | { type: 'loadInBackground' }
   | { type: 'progressInBackground'; currentTime: number }
   | { type: 'bufferConfigs'; failures: readonly string[] }
@@ -1835,6 +1841,16 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'textTrackLost':
+      mark('evt-text-track-lost');
+      append('text track lost');
+      return;
+
+    case 'textTrackBeforeOff':
+      if (event.label !== null) mark('evt-text-track-on-before-off');
+      append(`text track before off: ${event.label ?? 'none'}`);
       return;
 
     case 'loadInBackground':

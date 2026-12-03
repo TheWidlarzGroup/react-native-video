@@ -94,6 +94,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // follows what is actually selected and drawn. Deduped: emits only on a change.
     // A choice from `selectTextTrack` made before playback started is put back first.
     reapplyPendingTextTrackSelection()
+    releaseAutomaticSelectionHold()
     emitSelectedTextTrackIfChanged()
   }
 
@@ -167,6 +168,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // A paused player has no progress ticks, and starting playback is when the subtitle
     // selection can change, so check it here as well (see `onProgressUpdate`).
     reapplyPendingTextTrackSelection()
+    releaseAutomaticSelectionHold()
     emitSelectedTextTrackIfChanged()
 
     // Keep the audio session in sync with playback: starting/stopping changes whether we hold
@@ -238,6 +240,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       // both where an audio pick made earlier gets replayed and where the
       // available audio renditions are first published.
       applyAudioTrackSelectionIfReady()
+      // A subtitle chosen before this: the audio track has been picked by now.
+      applyAutomaticSelectionHold(to: playerItem)
+      reapplyPendingTextTrackSelection()
       commitInitialTextTrackSelection(of: playerItem)
       emitSelectedTextTrackIfChanged()
 
