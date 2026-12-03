@@ -692,6 +692,22 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if let item = player.currentItem { applyAutomaticSelectionHold(to: item) }
   }
 
+  /// Whether the current item's subtitle selection differs from a `selectTextTrack` choice that
+  /// is still pending. On iOS 26 AVFoundation turns the choice off for a few milliseconds when the
+  /// item gets going after it (a `selectTextTrack` at `onLoad`, with a seek or `play()` there),
+  /// before the hold above is in play; `reapplyPendingTextTrackSelection` selects it again on the
+  /// next tick. Until then the drop is not reported, so the app gets no `onTrackChange(null)` for
+  /// it. The selection the app asked for is reported once it is back.
+  var isPendingSelectionOverridden: Bool {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending, let item = player.currentItem, item === pending.item,
+      let group = legibleGroup(of: item)
+    else { return false }
+    return item.currentMediaSelection.selectedMediaOption(in: group) != pending.option
+  }
+
   /// Main thread. Opens the window of `SelectionSettle` for `item`.
   private func beginSelectionSettle(for item: AVPlayerItem) {
     pendingLegibleSelectionLock.lock()
@@ -1401,6 +1417,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   func emitSelectedTextTrackIfChanged() {
     // Reported when the window ends, if the change is still there (see `SelectionSettle`).
     if isSettlingSelection { return }
+    // AVFoundation's own change, which `reapplyPendingTextTrackSelection` undoes: not reported.
+    if isPendingSelectionOverridden { return }
     let track = selectedTrack
     guard track?.id != emittedTextTrackId else { return }
     emittedTextTrackId = track?.id
