@@ -59,3 +59,20 @@ test('web: onBuffer is left as it was (only the status is deduplicated)', () => 
   fire('canplay', 'canplay');
   expect(buffers).toEqual([false, false]);
 });
+
+test('web: loading comes right after onLoadStart, as on iOS and Android', () => {
+  const video = new EventTarget() as any;
+  Object.assign(video, {
+    paused: true,
+    readyState: 0,
+    currentSrc: 'https://x/a.mp4',
+    buffered: { length: 0, end: () => 0 },
+    textTracks: Object.assign(new EventTarget(), { length: 0 }),
+  });
+  const emitter = new WebEventEmitter(new WebMediaProxy(video));
+  const order: string[] = [];
+  emitter.addListener('onLoadStart', () => order.push('onLoadStart'));
+  emitter.addListener('onStatusChange', (s: string) => order.push(s));
+  video.dispatchEvent(new Event('loadstart'));
+  expect(order).toEqual(['onLoadStart', 'loading']);
+});

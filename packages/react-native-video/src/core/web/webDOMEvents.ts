@@ -114,8 +114,6 @@ export function attachMediaInfoListeners(
     on(video, 'loadedmetadata', reportLoad),
     on(video, 'loadstart', () => {
       isLoadReported = false;
-      // A new load starts, as native reports it (and as `player.status` reads now).
-      emit('onStatusChange', 'loading');
       emit('onLoadStart', {
         sourceType: 'network',
         source: {
@@ -136,6 +134,9 @@ export function attachMediaInfoListeners(
           }),
         },
       });
+      // A new load starts, as native reports it (and as `player.status` reads now). After
+      // onLoadStart, as on iOS and Android.
+      emit('onStatusChange', 'loading');
     }),
     on(video, 'loadeddata', () => {
       emit('onReadyToDisplay');
