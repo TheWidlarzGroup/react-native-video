@@ -24,16 +24,6 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     let drmManager: DRMManagerSpec?
   }
 
-  private struct InformationRequest {
-    let token: SourceLoader.Token
-    let asset: AVAsset?
-  }
-
-  private struct AssetInformationResult {
-    let preparedAsset: PreparedAsset
-    let information: VideoInformation
-  }
-
   var asset: AVAsset? {
     get { sourceLoader.withState { storedAsset } }
     set {
@@ -79,20 +69,6 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
 
   func getAssetInformationAsync() -> Promise<VideoInformation> {
     let promise = Promise<VideoInformation>()
-    let request: InformationRequest
-
-    do {
-      var existingAsset: AVAsset?
-      guard let token = try sourceLoader.begin(onBegin: {
-        existingAsset = storedAsset
-      }) else {
-        throw CancellationError()
-      }
-      request = InformationRequest(token: token, asset: existingAsset)
-    } catch {
-      promise.reject(withError: SourceError.cancelled.error())
-      return promise
-    }
 
     Task.detached(priority: .utility) { [weak self] in
       guard let self else {
@@ -102,40 +78,16 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
       }
 
       do {
-        let result = try await self.sourceLoader.load(
-          token: request.token,
-          priority: .utility
-        ) {
-          if self.url.isFileURL {
-            try VideoFileHelper.validateReadPermission(for: self.url)
-          }
-
-          let prepared = try await self.prepareAsset(
-            existing: request.asset,
-            token: request.token,
-            isCurrent: { true }
-          )
-          let information = try await prepared.asset.getAssetInformation(
-            headers: self.config.headers ?? [:])
-          return AssetInformationResult(
-            preparedAsset: prepared,
-            information: information
-          )
+        if self.url.isFileURL {
+          try VideoFileHelper.validateReadPermission(for: self.url)
         }
 
-        try self.sourceLoader.commit(request.token) {
-          if let existingAsset = request.asset {
-            guard self.storedAsset === existingAsset else {
-              throw CancellationError()
-            }
-          } else {
-            self.storedAsset = result.preparedAsset.asset
-            self.storedDrmManager = result.preparedAsset.drmManager
-          }
-        }
-        promise.resolve(withResult: result.information)
+        let asset = try await self.assetForReading()
+        _ = try? await asset.load(.duration, .preferredTransform, .isPlayable) as Any
+        let information = try await asset.getAssetInformation(
+          headers: self.config.headers ?? [:])
+        promise.resolve(withResult: information)
       } catch {
-        self.sourceLoader.cancel(request.token) {}
         if error is CancellationError {
           promise.reject(withError: SourceError.cancelled.error())
         } else {
@@ -180,7 +132,6 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
         isCurrent: isCurrent
       ) {
         try await self.prepareAsset(
-          existing: nil,
           token: token,
           isCurrent: isCurrent
         )
@@ -205,8 +156,28 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     }
   }
 
+  /// An asset to read information from: the loaded one, or a separate one while there is none.
+  /// Not `getAsset()`: that starts a load of its own, which cancels a load in flight, so a player
+  /// still loading this source would lose its load.
+  private func assetForReading() async throws -> AVAsset {
+    if let asset { return asset }
+    return try await makeAsset()
+  }
+
+  private func makeAsset() async throws -> AVAsset {
+    if url.scheme?.lowercased() == "ph" {
+      return try await photoLibraryAssetLoader.loadAsset(for: uri)
+    }
+    if VideoCache.canCache(url: url, config: config, declaredType: config.type) {
+      return VideoCache.shared.asset(for: url, headers: config.headers)
+    }
+    if let headers = config.headers {
+      return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+    }
+    return AVURLAsset(url: url)
+  }
+
   private func prepareAsset(
-    existing: AVAsset?,
     token: SourceLoader.Token,
     isCurrent: () -> Bool
   ) async throws -> PreparedAsset {
@@ -214,30 +185,7 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
       throw CancellationError()
     }
 
-    if let existing {
-      if config.drm != nil, !(existing is AVURLAsset) {
-        throw SourceError.unsupportedContentType(uri: uri).error()
-      }
-
-      return PreparedAsset(
-        asset: existing,
-        drmManager: sourceLoader.withState { storedDrmManager }
-      )
-    }
-
-    let asset: AVAsset
-    if url.scheme?.lowercased() == "ph" {
-      asset = try await photoLibraryAssetLoader.loadAsset(for: uri)
-    } else if VideoCache.canCache(url: url, config: config, declaredType: config.type) {
-      asset = VideoCache.shared.asset(for: url, headers: config.headers)
-    } else if let headers = config.headers {
-      asset = AVURLAsset(
-        url: url,
-        options: ["AVURLAssetHTTPHeaderFieldsKey": headers]
-      )
-    } else {
-      asset = AVURLAsset(url: url)
-    }
+    let asset = try await makeAsset()
 
     let drmManager: DRMManagerSpec?
     if let drmParams = config.drm {

@@ -15,6 +15,7 @@ import type { VideoPlayerSourceBase } from './types/VideoPlayerSourceBase';
 import type { VideoPlayerStatus } from './types/VideoPlayerStatus';
 import { VideoPlayerEvents } from './events/VideoPlayerEvents';
 import { MediaSessionHandler } from './web/MediaSession';
+import { videoInformation } from './web/videoInformation';
 import { WebEventEmitter } from './web/WebEventEmitter';
 import { WebMediaProxy } from './web/WebMediaProxy';
 import {
@@ -22,6 +23,7 @@ import {
   acceptSeekTime,
   clampSeekTime,
   clampVolume,
+  progressIntervalFor,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
 
@@ -41,6 +43,10 @@ function setExternalSubtitles(
     video.appendChild(track);
   }
 }
+
+// HTMLMediaElement.HAVE_NOTHING and NETWORK_LOADING (the globals are not there outside a browser)
+const HAVE_NOTHING = 0;
+const NETWORK_LOADING = 2;
 
 type TrackType = 'textTracks' | 'audioTracks' | 'videoTracks';
 
@@ -100,6 +106,11 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   private _showNotificationControls = false;
   // A released player stays silent: nothing loads, plays or takes the Media Session again.
   private _released = false;
+  // The stores of the mounted views, oldest first; the last one is used.
+  private _stores: VideoStore[] = [];
+  private _store: VideoStore | null = null;
+  // Set by __holdPlay(): play() waits, and `wanted` is whether it was called.
+  private _heldPlay: { wanted: boolean } | undefined;
 
   /**
    * Creates a detached <video> element that works immediately.
@@ -129,6 +140,30 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   /** @internal */
   __setStore(store: VideoStore | null) {
     if (this._released) return;
+    this._stores = store
+      ? [...this._stores.filter((s) => s !== store), store]
+      : [];
+    this.useStore(store);
+  }
+
+  /**
+   * @internal
+   * A view that showed this player unmounts. With two views on one player (a list item and the
+   * screen it opens), the one that unmounts first must not take the player's store and Media
+   * Session from the one still on screen: the player goes back to the store of the newest view
+   * that is still mounted.
+   */
+  __removeStore(store: VideoStore) {
+    if (this._released) return;
+    this._stores = this._stores.filter((s) => s !== store && !s.destroyed);
+    const next = this._stores[this._stores.length - 1] ?? null;
+    if (next !== this._store) this.useStore(next);
+  }
+
+  private useStore(store: VideoStore | null) {
+    this._store = store;
+    this.mediaSession?.disable();
+    this.mediaSession = null;
     this._media.setStore(store);
     if (store) {
       this.mediaSession = new MediaSessionHandler(store);
@@ -138,9 +173,6 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
         this.mediaSession.enable();
         this.mediaSession.updateMediaSession(this._source?.metadata);
       }
-    } else {
-      this.mediaSession?.disable();
-      this.mediaSession = null;
     }
   }
 
@@ -181,23 +213,15 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return {
       uri: this._source?.uri ?? '',
       config: this._source ?? { uri: '' },
-      getAssetInformationAsync: async () => ({
-        bitrate: NaN,
-        width: this._media.video.videoWidth,
-        height: this._media.video.videoHeight,
-        duration: this._media.duration || NaN,
-        fileSize: -1n,
-        isHDR: false,
-        isLive: false,
-        orientation: 'landscape' as const,
-      }),
+      getAssetInformationAsync: async () => videoInformation(this._media.video),
     };
   }
 
   get status(): VideoPlayerStatus {
     const video = this._media.video;
     if (this._media.error) return 'error';
-    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+    // At the end there is no future data, so a browser may report less.
+    if (video.ended || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
       return 'readyToPlay';
     if (video.readyState > HTMLMediaElement.HAVE_NOTHING) return 'loading';
     if (video.src) return 'loading';
@@ -272,10 +296,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return this._media.progressUpdateInterval;
   }
   set progressUpdateInterval(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      return;
-    }
-    this._media.progressUpdateInterval = value;
+    const interval = progressIntervalFor(value);
+    if (interval === null) return;
+    this._media.progressUpdateInterval = interval;
   }
   get disableAudioSessionManagement(): boolean {
     return false;
@@ -318,18 +341,46 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
   async preload(): Promise<void> {
     if (this._released) return;
-    this._media.video.preload = 'auto';
-    this._media.video.load();
+    const video = this._media.video;
+    video.preload = 'auto';
+    // load() restarts the element: back to 0 and stopped. Only a source that has not started
+    // loading needs it; one that is loading or loaded keeps playing, as on iOS and Android.
+    if (
+      video.readyState === HAVE_NOTHING &&
+      video.networkState !== NETWORK_LOADING
+    ) {
+      video.load();
+    }
   }
 
   release(): void {
     this.__destroy();
   }
+  /**
+   * Makes play() wait for __resumeHeldPlay().
+   * @internal
+   */
+  __holdPlay() {
+    this._heldPlay = { wanted: false };
+  }
+
+  /** @internal */
+  __resumeHeldPlay() {
+    const wanted = this._heldPlay?.wanted;
+    this._heldPlay = undefined;
+    if (wanted) this.play();
+  }
+
   play(): void {
     if (this._released) return;
+    if (this._heldPlay) {
+      this._heldPlay.wanted = true;
+      return;
+    }
     this._media.play()?.catch(() => {});
   }
   pause(): void {
+    if (this._heldPlay) this._heldPlay.wanted = false;
     this._media.pause();
   }
 
@@ -374,16 +425,25 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
       return;
     }
 
-    this._source = source as NativeVideoConfig;
-    this._media.loadSource(source.uri);
+    // A source object (`player.source` of another player) keeps its settings in `config`, as
+    // the native source does; the top level has only the uri.
+    const config: NativeVideoConfig =
+      'config' in source &&
+      typeof source.config === 'object' &&
+      source.config !== null
+        ? { ...source.config, uri: source.uri }
+        : (source as NativeVideoConfig);
 
-    const startPosition = source.startPosition;
+    this._source = config;
+    this._media.loadSource(config.uri);
+
+    const startPosition = config.startPosition;
     if (startPosition !== undefined && startPosition > 0) {
       video.addEventListener(
         'loadedmetadata',
         () => {
           // Skip if the source was replaced before this one loaded
-          if (this._source === source) {
+          if (this._source === config) {
             video.currentTime = startPosition / 1000;
           }
         },
@@ -392,12 +452,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     }
 
     if (this.mediaSession?.enabled) {
-      this.mediaSession.updateMediaSession(source.metadata);
+      this.mediaSession.updateMediaSession(config.metadata);
     }
 
-    setExternalSubtitles(video, source.externalSubtitles);
+    setExternalSubtitles(video, config.externalSubtitles);
 
-    if (source.initializeOnCreation) await this.preload();
+    if (config.initializeOnCreation) await this.preload();
   }
 
   // --- Tracks ---

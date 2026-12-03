@@ -34,9 +34,10 @@ export interface VideoPlayerEvents {
    */
   onBuffer: (buffering: boolean) => void;
   /**
-   * Called when the video view's controls visibility changes.
-   * @param visible Whether the video view's controls are visible.
-   * @platform Android, Ios
+   * Called when the native controls of the view that shows the player appear or are gone,
+   * inline and in fullscreen, also when that view goes away.
+   * @param visible Whether the controls are visible.
+   * @platform Android
    */
   onControlsVisibleChange: (visible: boolean) => void;
   /**
