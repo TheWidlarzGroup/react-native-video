@@ -285,8 +285,7 @@ object VideoManager : LifecycleEventListener {
       }
 
       if (!player.playInBackground && isToldToPlay(player)) {
-        player.wasAutoPaused = true
-        player.pause()
+        player.pauseForApp()
       }
     }
   }

@@ -703,8 +703,19 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun pause() {
     writeOnMain(PlayerStateCache.Field.PLAYING, { requestPlaying(false) }) {
+      // A pause the app asks for cancels the resume the library planned when it paused the player
+      // on leaving the app: an AppState listener that pauses runs after that, in the background.
+      wasAutoPaused = false
       player.pause()
     }
+  }
+
+  // The pause the library makes when the app is left; the player plays again on return.
+  // Main thread.
+  internal fun pauseForApp() {
+    player.pause()
+    state.publish(player)
+    wasAutoPaused = true
   }
 
   override fun seekBy(time: Double) {

@@ -998,6 +998,17 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   func pause() throws {
     wasPlayingInBackground = false
+    // A pause the app asks for cancels the resume the library planned when it paused the player
+    // on leaving the app: an AppState listener that pauses runs after that, in the background.
+    wasAutoPaused = false
+    player.pause()
+  }
+
+  /// The pause the library makes when the app is left; the player plays again on return.
+  /// The flag is set first: the rate change this pause reports reads it.
+  func pauseForApp() {
+    wasPlayingInBackground = false
+    wasAutoPaused = true
     player.pause()
   }
 
