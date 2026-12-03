@@ -102,6 +102,10 @@ player.nativeHtmlVideoElement.setAttribute('crossorigin', 'anonymous');
 
 Prefer the player's own API for playback state: changes made on the element bypass the player.
 
+## Server rendering
+
+A screen with `useVideoPlayer` and `VideoView` can be rendered on a server (expo-router's static export, Next.js, `renderToString`). On the server the player has no `<video>` element: it plays nothing, and `status` reads `loading` once a source is set. The browser creates its own player with a real element when the page hydrates.
+
 ## Known limitations
 
 - `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput`, `disableAudioSessionManagement` and `initialize()` are no-ops on web
