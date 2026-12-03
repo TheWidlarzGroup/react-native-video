@@ -22,6 +22,8 @@ class VideoManager {
   // A background app can only resume with a mixable session; cleared when it is in front again (#4825)
   private var mixUntilForeground = false
   private var remoteControlEventsActive = false
+  private var pendingPauseUpdate: DispatchWorkItem?
+  private static let userPauseSettleDelay: TimeInterval = 1
 
   /// Global flag to force disable audio session management
   private var isAudioSessionManagementForcedDisabled: Bool = false
@@ -167,6 +169,46 @@ class VideoManager {
     runOnMainThread { [weak self] in
       self?.updateAudioSessionConfiguration()
     }
+  }
+
+  /// A user pause leaves the session active and exclusive, so other apps can never take over
+  /// or resume. Release it once the pause has settled; a seek or scrub that plays again within
+  /// the delay keeps it.
+  func requestAudioSessionUpdateAfterUserPause() {
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      self.pendingPauseUpdate?.cancel()
+      let update = DispatchWorkItem { [weak self] in
+        self?.updateAudioSessionIfPausedByUser()
+      }
+      self.pendingPauseUpdate = update
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.userPauseSettleDelay, execute: update)
+    }
+  }
+
+  private func updateAudioSessionIfPausedByUser() {
+    pendingPauseUpdate = nil
+
+    // In the background the session is what lets the app start playing again
+    guard UIApplication.shared.applicationState == .active else { return }
+
+    // Lock screen controls and PiP need the session while paused
+    if remoteControlEventsActive || videoView.allObjects.contains(where: { $0.isPictureInPictureActive }) {
+      return
+    }
+
+    let keepsSession = players.allObjects.contains { player in
+      player.player.rate != 0
+        || player.wasAutoPaused
+        || player.wasPlayingInBackground
+        || player.showNotificationControls
+    }
+    if keepsSession {
+      return
+    }
+
+    // Skips itself during an interruption, so the system's own resume still works (#4825)
+    updateAudioSessionConfiguration()
   }
 
   /// Clears the resume intent for the player backing `avPlayer` — for remote
@@ -558,8 +600,8 @@ class VideoManager {
           continue
         }
 
-        try? player.pause()
         player.wasAutoPaused = true
+        try? player.pause()
       }
     }
   }
@@ -591,8 +633,8 @@ class VideoManager {
           continue
         }
 
-        try? player.pause()
         player.wasAutoPaused = true
+        try? player.pause()
       }
     }
   }

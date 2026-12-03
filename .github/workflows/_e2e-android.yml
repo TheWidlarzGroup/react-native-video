@@ -38,7 +38,9 @@ jobs:
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Green legs have taken up to 44.9 minutes, and 8 of 356 were cut at 45, 7 of them
+    # after every flow had passed (29 and 30 November 2026).
+    timeout-minutes: 60
     # Only changes the conclusion reported to the caller; the summary/upload steps below
     # still need their own `if: always()`.
     continue-on-error: ${{ !inputs.blocking }}
@@ -78,13 +80,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      # cache-read-only defaults to true off the default branch, which would mean no
-      # Gradle cache is ever written by PR runs (the only runs this workflow has until
-      # the nightly exists); --build-cache below then reuses compiled Kotlin/dex/jar
-      # outputs between runs.
+      # Pull requests only read it. A leg of a pull request wrote about 1.5 GB. On 1 December
+      # 2026 the repository held 11.8 GB of its 10 GB, with none of master's Gradle entries,
+      # and half of the legs of the two days before had started from an empty cache. Runs on
+      # master and the nightly write it, and --build-cache below reuses their compiled
+      # Kotlin/dex/jar outputs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
           # Drop files the build did not touch before saving, so a cache entry only
           # carries what this build actually needs.
           cache-cleanup: on-success
@@ -230,6 +233,14 @@ jobs:
         run: |
           echo "::error::flows failed on the emulator (see the job summary and the artifacts)" >&2
           exit 1
+
+      # So a rare red flow can be read here, without the artifact (hundreds of MB). Prints
+      # nothing when the leg died for another reason, and never adds a failure of its own.
+      - name: Log of failed flows
+        if: failure()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/e2e/failed-flow-log.mjs e2e-report.xml maestro-debug "$RUNNER_TEMP/fixture-server.log"
 
       - name: Job summary
         if: always()
