@@ -125,7 +125,7 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
 
   // Methods
   @inline(__always)
-  public final func addOnAudioBecomingNoisyListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnAudioBecomingNoisyListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnAudioBecomingNoisyListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -134,15 +134,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnAudioFocusChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnAudioFocusChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnAudioFocusChangeListener(listener: { () -> (Bool) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_bool(listener)
@@ -151,15 +151,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnBandwidthUpdateListener(listener: bridge.Func_void_BandwidthData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnBandwidthUpdateListener(listener: bridge.Func_void_BandwidthData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnBandwidthUpdateListener(listener: { () -> (BandwidthData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_BandwidthData(listener)
@@ -168,15 +168,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnBufferListener(listener: bridge.Func_void_bool) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnBufferListener(listener: bridge.Func_void_bool) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnBufferListener(listener: { () -> (Bool) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_bool(listener)
@@ -185,15 +185,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnControlsVisibleChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnControlsVisibleChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnControlsVisibleChangeListener(listener: { () -> (Bool) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_bool(listener)
@@ -202,15 +202,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnEndListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnEndListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnEndListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -219,15 +219,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnErrorListener(listener: bridge.Func_void_PlayerErrorEvent) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnErrorListener(listener: bridge.Func_void_PlayerErrorEvent) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnErrorListener(listener: { () -> (PlayerErrorEvent) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_PlayerErrorEvent(listener)
@@ -236,15 +236,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnExternalPlaybackChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnExternalPlaybackChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnExternalPlaybackChangeListener(listener: { () -> (Bool) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_bool(listener)
@@ -253,15 +253,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnLoadListener(listener: bridge.Func_void_onLoadData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnLoadListener(listener: bridge.Func_void_onLoadData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnLoadListener(listener: { () -> (onLoadData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_onLoadData(listener)
@@ -270,15 +270,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnLoadStartListener(listener: bridge.Func_void_onLoadStartData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnLoadStartListener(listener: bridge.Func_void_onLoadStartData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnLoadStartListener(listener: { () -> (onLoadStartData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_onLoadStartData(listener)
@@ -287,15 +287,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnPlaybackStateChangeListener(listener: bridge.Func_void_onPlaybackStateChangeData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnPlaybackStateChangeListener(listener: bridge.Func_void_onPlaybackStateChangeData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnPlaybackStateChangeListener(listener: { () -> (onPlaybackStateChangeData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_onPlaybackStateChangeData(listener)
@@ -304,15 +304,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnPlaybackRateChangeListener(listener: bridge.Func_void_double) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnPlaybackRateChangeListener(listener: bridge.Func_void_double) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnPlaybackRateChangeListener(listener: { () -> (Double) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_double(listener)
@@ -321,15 +321,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnProgressListener(listener: bridge.Func_void_onProgressData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnProgressListener(listener: bridge.Func_void_onProgressData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnProgressListener(listener: { () -> (onProgressData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_onProgressData(listener)
@@ -338,15 +338,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnReadyToDisplayListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnReadyToDisplayListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnReadyToDisplayListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -355,15 +355,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnSeekListener(listener: bridge.Func_void_double) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnSeekListener(listener: bridge.Func_void_double) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnSeekListener(listener: { () -> (Double) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_double(listener)
@@ -372,15 +372,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnStatusChangeListener(listener: bridge.Func_void_VideoPlayerStatus) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnStatusChangeListener(listener: bridge.Func_void_VideoPlayerStatus) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnStatusChangeListener(listener: { () -> (VideoPlayerStatus) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_VideoPlayerStatus(listener)
@@ -389,15 +389,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnTimedMetadataListener(listener: bridge.Func_void_TimedMetadata) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnTimedMetadataListener(listener: bridge.Func_void_TimedMetadata) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnTimedMetadataListener(listener: { () -> (TimedMetadata) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_TimedMetadata(listener)
@@ -406,15 +406,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnTextTrackDataChangedListener(listener: bridge.Func_void_std__vector_std__string_) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnTextTrackDataChangedListener(listener: bridge.Func_void_std__vector_std__string_) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnTextTrackDataChangedListener(listener: { () -> ([String]) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_std__vector_std__string_(listener)
@@ -429,15 +429,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnTrackChangeListener(listener: bridge.Func_void_std__optional_std__variant_nitro__NullType__TextTrack__) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnTrackChangeListener(listener: bridge.Func_void_std__optional_std__variant_nitro__NullType__TextTrack__) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnTrackChangeListener(listener: { () -> (Variant_NullType_TextTrack?) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_std__optional_std__variant_nitro__NullType__TextTrack__(listener)
@@ -459,15 +459,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnVideoTrackChangeListener(listener: bridge.Func_void_VideoTrackChangeData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnVideoTrackChangeListener(listener: bridge.Func_void_VideoTrackChangeData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnVideoTrackChangeListener(listener: { () -> (VideoTrackChangeData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_VideoTrackChangeData(listener)
@@ -476,15 +476,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnAudioTrackChangeListener(listener: bridge.Func_void_AudioTrackChangeData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnAudioTrackChangeListener(listener: bridge.Func_void_AudioTrackChangeData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnAudioTrackChangeListener(listener: { () -> (AudioTrackChangeData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_AudioTrackChangeData(listener)
@@ -493,15 +493,15 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnVolumeChangeListener(listener: bridge.Func_void_onVolumeChangeData) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnVolumeChangeListener(listener: bridge.Func_void_onVolumeChangeData) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnVolumeChangeListener(listener: { () -> (onVolumeChangeData) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_onVolumeChangeData(listener)
@@ -510,10 +510,10 @@ open class HybridVideoPlayerEventEmitterSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   

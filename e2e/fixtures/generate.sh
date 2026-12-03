@@ -14,6 +14,9 @@ ffmpeg -y \
   -c:a aac -b:a 96k -shortest \
   media/short.mp4
 
+# The same clip with a display matrix that turns it by 90 and by 180 degrees (rotated-*.mp4)
+node rotate.mjs
+
 # HLS VOD from the same clip, 2 s segments
 ffmpeg -y -i media/short.mp4 \
   -c copy -start_number 0 \
@@ -188,6 +191,22 @@ EOF
 # the uri.
 mkdir -p media/hls-noext
 sed 's#^seg_#../hls/seg_#' media/hls/index.m3u8 > media/hls-noext/stream
+cat > media/hls-noext/master <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
+stream
+EOF
+
+# The same HLS VOD behind a master playlist whose variant is an absolute path with a query, as
+# signed streams have.
+mkdir -p media/hls-query
+cat > media/hls-query/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,CODECS="avc1.42c01e,mp4a.40.2"
+/hls/index.m3u8?variant=1
+EOF
 
 # The same HLS VOD with a WebVTT subtitle rendition (onTextTrackDataChanged): three 1 s cues
 # with gaps between them, so each one appears and goes away. The ffmpeg segments start at
@@ -241,6 +260,9 @@ ffmpeg -y \
   -master_pl_name index.m3u8 \
   -hls_segment_filename "media/hls-quality/v%v_%03d.ts" \
   "media/hls-quality/v%v.m3u8"
+
+# media/hls/ with a timed ID3 track (onTimedMetadata).
+node id3.mjs
 
 echo "Fixtures written to $(pwd)/media"
 ls -laR media
