@@ -124,11 +124,21 @@ class VideoView @JvmOverloads constructor(
       field = value
 
       runOnMainThread {
-        removeView(playerView)
-        playerView.player = null
+        val previousPlayerView = playerView
+        val player = hybridPlayer
+        // Only a view that shows its player takes it to the new PlayerView: another view may show it.
+        val showsPlayer = player != null && previousPlayerView.player === player.player
+        removeView(previousPlayerView)
         playerView = createPlayerView()
-        playerView.player = hybridPlayer?.player
         addView(playerView)
+        // Through the player, so that it knows its new PlayerView. Set directly, the player kept the
+        // old one as its view: a later move to another view left the player on this PlayerView too,
+        // and when the player came back here PlayerView.setPlayer() saw the same player and did not
+        // attach its surface again, so the video stayed black.
+        if (showsPlayer) {
+          player?.movePlayerToVideoView(this)
+        }
+        previousPlayerView.player = null
         setupFullscreenButton()
         applyControlsStyles()
       }
