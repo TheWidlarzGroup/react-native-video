@@ -124,6 +124,9 @@ export const MARKER_IDS = [
   // a few milliseconds after both, iOS keeps readyToPlay and error.
   'evt-ready-after-end', // status after the end of the clip is readyToPlay
   'evt-error-status-held', // status after a failed load is error
+  // From that same moment until a replacement is requested: nothing plays, nothing buffers.
+  'evt-played-after-error', // isPlaying, or an onProgress
+  'evt-buffering-after-error', // the last onBuffer was true
   // VideoView ref calls made from JS (smoke-fullscreen-rotate): onFullscreenChange(true/false).
   'evt-fullscreen-entered',
   'evt-fullscreen-exited',
@@ -661,6 +664,8 @@ type State = {
   lastBuffering: boolean | null;
   // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
   lastPlaybackState: string | null;
+  // player.status was read after onError (statusSettled) and no replacement was requested yet.
+  errorSettled: boolean;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
@@ -746,6 +751,7 @@ const initialState = (): State => ({
   reloadPending: false,
   lastBuffering: null,
   lastPlaybackState: null,
+  errorSettled: false,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
   restartWatch: false,
@@ -903,6 +909,7 @@ function apply(event: PlayerEvent) {
 
     case 'onProgress': {
       mark('evt-onProgress');
+      if (state.errorSettled) mark('evt-played-after-error');
       const t = event.currentTime;
       followBackground(t);
       // derived markers: assert text, not numbers
@@ -1235,6 +1242,7 @@ function apply(event: PlayerEvent) {
       // something once we've actually seen it playing — same for "resumed" vs. evt-paused.
       if (event.isPlaying) {
         mark('evt-playing');
+        if (state.errorSettled) mark('evt-played-after-error');
         if (state.markers.has('evt-paused')) mark('evt-resumed');
       } else if (state.markers.has('evt-playing')) {
         mark('evt-paused');
@@ -1263,6 +1271,7 @@ function apply(event: PlayerEvent) {
     case 'onBuffer':
       if (event.buffering) {
         mark('evt-onBuffer');
+        if (state.errorSettled) mark('evt-buffering-after-error');
         if (state.lastBuffering === true) mark('evt-onBuffer-true-repeated');
       } else if (state.lastBuffering === false) {
         mark('evt-onBuffer-false-repeated');
@@ -1408,6 +1417,7 @@ function apply(event: PlayerEvent) {
       if (event.phase === 'requested' && event.source !== 'null') {
         state.readyToDisplayOfSource = 0;
         state.replaceRequested = true;
+        state.errorSettled = false;
         state.loadsOfSource = 0;
       }
       if (event.phase === 'resolved') mark('evt-replace-resolved');
@@ -1497,6 +1507,13 @@ function apply(event: PlayerEvent) {
       }
       if (event.after === 'error' && event.status === 'error') {
         mark('evt-error-status-held');
+      }
+      if (event.after === 'error' && !state.replaceRequested) {
+        state.errorSettled = true;
+        if (state.lastPlaybackState?.startsWith('true/')) {
+          mark('evt-played-after-error');
+        }
+        if (state.lastBuffering === true) mark('evt-buffering-after-error');
       }
       append(`status after ${event.after}:${event.status}`);
       return;

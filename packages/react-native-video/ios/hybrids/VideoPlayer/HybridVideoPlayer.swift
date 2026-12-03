@@ -226,18 +226,41 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       videoError = PlayerError.playbackFailed(error: error).error()
     }
 
-    guard sourceLoader.isCurrent(context.token) else { return videoError }
-    let previous = sourceLoader.withState { () -> VideoPlayerStatus in
+    // Checked and set under one lock: a newer load that begins in between must not get the
+    // error status of this one. Cancelling a load can surface as another error than
+    // `CancellationError` (URLError.cancelled from a plugin, an AVError), so whatever a
+    // superseded load failed with, it was superseded.
+    guard let previous = try? sourceLoader.commit(context.token, update: { () -> VideoPlayerStatus in
       let previous = storedStatus
       storedStatus = .error
+      storedPlayerItem = nil
       return previous
-    }
+    }) else { return PlayerError.cancelled.error() }
+    settleAfterFailedLoad(context)
     guard previous != .error else { return videoError }
     _eventEmitter?.onStatusChange(.error)
     if emitOnError {
       _eventEmitter?.onError(PlayerErrorEvent(videoError))
     }
     return videoError
+  }
+
+  /// After a load that failed before its item existed, the player may still have the item of
+  /// the previous source. It must not play on: its progress would take the status back to
+  /// ready, and a later `initialize()` or `preload()` would find an item and load nothing.
+  /// Also without one, `play()` during the load reported buffering: nothing is coming now.
+  private func settleAfterFailedLoad(_ context: LoadContext) {
+    DispatchQueue.main.async { [weak self] in
+      // A newer load installs its own item, on this thread too.
+      guard let self, self.sourceLoader.isCurrent(context.token), self.playerItem == nil else {
+        return
+      }
+      if self.player.currentItem != nil {
+        self.player.replaceCurrentItem(with: nil)
+      }
+      self.isCurrentlyBuffering = false
+      self.updateAndEmitPlaybackState()
+    }
   }
 
   var isReleased: Bool { sourceLoader.isClosed }

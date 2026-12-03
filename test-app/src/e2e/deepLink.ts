@@ -51,6 +51,8 @@ export const SCENARIO_NAMES = [
   'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
+  // short.mp4, then replaceSourceAsync(mp4-subs-main-404) while it plays, then the clip again
+  'mp4-replace-fails',
   'error-then-recover', // a 404 source; replaceSourceAsync(mp4) from JS once onError arrived
   'mp4-seek-by', // short.mp4; seekBy(+3), seekBy(-2), seekBy(-100) from JS during playback
   'mp4-resize-modes', // short.mp4; the VideoView resizeMode prop changes four times while it plays

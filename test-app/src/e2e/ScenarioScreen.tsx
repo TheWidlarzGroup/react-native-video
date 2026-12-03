@@ -188,6 +188,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = 1000;
   }
 
+  // play() before a load that fails without an item: on iOS AVPlayer waits for the item and
+  // reports buffering, which must end with the failure.
+  if (scenario === 'mp4-subs-main-404' && Platform.OS === 'ios') player.play();
   if (scenario === 'mp4-buffer-config') {
     eventLog.handle({
       type: 'bufferConfigs',
@@ -542,6 +545,28 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         recovering = true;
         replaceSource(player, 'mp4');
       }
+    });
+  }
+
+  if (scenario === 'mp4-replace-fails') {
+    // The replacement fails before its player item exists (iOS). play() right after the
+    // failure must not move the status either; the good source follows once the status was
+    // read (reportStatusSettled).
+    let step: 'playing' | 'failing' | 'recovering' = 'playing';
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (step !== 'playing' || currentTime <= PROGRESS_MARKER_SECONDS) return;
+      step = 'failing';
+      player
+        .replaceSourceAsync(SCENARIO_SOURCES['mp4-subs-main-404'])
+        .catch(() => {
+          // Surfaced by the onError listener.
+        });
+    });
+    player.addEventListener('onError', () => {
+      if (step !== 'failing') return;
+      step = 'recovering';
+      player.play();
+      setTimeout(() => replaceSource(player, 'mp4'), 2 * STATUS_SETTLE_MS);
     });
   }
 
