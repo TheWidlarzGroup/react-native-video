@@ -16,7 +16,7 @@ const element = () => ({
   muted: false,
   playbackRate: 1,
   error: null,
-  buffered: { length: 1, end: () => 8 },
+  buffered: { length: 1, start: () => 0, end: () => 8 },
 });
 
 // A store as video.js keeps it: a copy of the element from the last event it handled.

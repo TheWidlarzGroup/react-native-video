@@ -2,7 +2,7 @@
 // would fetch a package from the network before every CI job, which is a flake source
 // unrelated to the library under test.
 import { createServer } from 'node:http';
-import { closeSync, createReadStream, openSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, createReadStream, openSync, readSync, statSync } from 'node:fs';
 import { join, normalize, extname, resolve } from 'node:path';
 import { openLink, scenarioLink, simulatorDevice } from './open-link.mjs';
 import { gsm, gsmAction, emulatorSerial } from './gsm.mjs';
@@ -41,6 +41,29 @@ function sniffType(file) {
 // (`GET /__requests?token=<t>` answers `{ "count": n }`; smoke-retry-count.yaml).
 const requestCounts = new Map();
 
+// Common Media Client Data of a source's segments, told apart by the request header the source
+// carries: `GET /__cmcd?token=<t>` answers how many segments were asked for with
+// `X-RNV-Test: <t>`, how many had it in the query and in headers, and what the last one said
+// (smoke-cmcd.yaml).
+const cmcdCounts = new Map();
+
+function countCmcd(req, path, query) {
+  const token = req.headers['x-rnv-test'];
+  if (!token || extname(path) !== '.ts') return;
+  const seen = cmcdCounts.get(token) ?? { segments: 0, query: 0, header: 0, said: {} };
+  const said = {};
+  if (query.has('CMCD')) said.query = query.get('CMCD');
+  for (const part of ['object', 'request', 'session', 'status']) {
+    const value = req.headers[`cmcd-${part}`];
+    if (value !== undefined) said[part] = value;
+  }
+  seen.segments += 1;
+  if (said.query !== undefined) seen.query += 1;
+  if (Object.keys(said).some((key) => key !== 'query')) seen.header += 1;
+  seen.said = { ...seen.said, ...said };
+  cmcdCounts.set(token, seen);
+}
+
 // Request headers of a source (`headers` in the source config). `GET
 // /__header-watch?token=<t>&prefix=<path>` starts counting every later request whose path
 // starts with `/<prefix>`: how many there were, how many carried `X-RNV-Test: <t>`, and the
@@ -64,6 +87,20 @@ function countHeaders(req, path) {
     }
     console.log(`[fixtures] header ${path}: ${HEADER_NAME}=${req.headers[HEADER_NAME] ?? '(none)'}`);
   }
+}
+
+// Media requests per path of a source, told apart by the request header it carries on every one
+// of them: `GET /__paths?token=<t>` answers `{ "/hls-quality/v0_000.ts": 1, ... }` for
+// `X-RNV-Test: <t>`. A query would not do: HLS segments are relative to the playlist and lose
+// it (smoke-quality-*.yaml).
+const pathCounts = new Map();
+
+function countPath(req, path) {
+  const token = req.headers[HEADER_NAME];
+  if (!token) return;
+  const counts = pathCounts.get(token) ?? new Map();
+  counts.set(path, (counts.get(path) ?? 0) + 1);
+  pathCounts.set(token, counts);
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -165,7 +202,36 @@ function holdMs(url, now = Date.now()) {
   return Math.max(0, holdDeadlines.get(id) - now);
 }
 
+// E2E_FIXTURE_LOG=<file>: one line per request, for the failed flows' part of a CI job's log
+// (scripts/e2e/failed-flow-log.mjs). Local time, like the app's event log and Maestro's
+// report. The query is left out: it carries tokens.
+const requestLog = process.env.E2E_FIXTURE_LOG;
+const pad = (n, width = 2) => String(n).padStart(width, '0');
+function localTime(d) {
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
+  );
+}
+
+function logRequest(req, res) {
+  const started = new Date();
+  const path = req.url.split('?', 1)[0];
+  const range = req.headers.range ? ` ${req.headers.range}` : '';
+  res.on('close', () => {
+    // A client that went away, or a source taken offline: what the server never finished.
+    const status = res.writableFinished ? res.statusCode : res.headersSent ? `${res.statusCode} aborted` : 'no answer';
+    const line = `${localTime(started)} ${req.method} ${path}${range} ${status} ${Date.now() - started}ms\n`;
+    try {
+      appendFileSync(requestLog, line);
+    } catch {
+      // The log is an aid; a full disk must not take the fixtures down.
+    }
+  });
+}
+
 const server = createServer((req, res) => {
+  if (requestLog) logRequest(req, res);
   let delay = 0;
   try {
     delay = responseDelay(req.url);
@@ -251,7 +317,22 @@ function respond(req, res) {
         );
       return;
     }
+    if (path === '/__cmcd') {
+      const seen = token ? (cmcdCounts.get(token) ?? { segments: 0, query: 0, header: 0, said: {} }) : undefined;
+      res
+        .writeHead(seen ? 200 : 400, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(seen ?? { error: 'expected ?token=<t>' }));
+      return;
+    }
+    if (path === '/__paths') {
+      res
+        .writeHead(token ? 200 : 400, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(token ? Object.fromEntries(pathCounts.get(token) ?? []) : { error: 'expected ?token=<t>' }));
+      return;
+    }
     countHeaders(req, path);
+    countCmcd(req, path, url.searchParams);
+    countPath(req, path);
 
     if (path === '/__requests') {
       res
@@ -260,6 +341,20 @@ function respond(req, res) {
       return;
     }
     if (token) requestCounts.set(token, (requestCounts.get(token) ?? 0) + 1);
+    // `/__redirect?to=<path>` answers 302 to that file, for a client on localhost under another
+    // host name, as a playback URL that sends the player to a CDN does.
+    if (path === '/__redirect') {
+      const to = url.searchParams.get('to');
+      if (!to || !/^[\w.-]+(\/[\w.-]+)*$/.test(to)) {
+        res.writeHead(400).end('expected ?to=<path>');
+        return;
+      }
+      const fromLocalhost = req.headers.host === `localhost:${port}`;
+      res
+        .writeHead(302, { Location: fromLocalhost ? `http://127.0.0.1:${port}/${to}` : `/${to}` })
+        .end();
+      return;
+    }
     // A server that is temporarily unavailable (503), which players retry, unlike a 404.
     if (path.startsWith('/__unavailable/')) {
       res.writeHead(503).end();
@@ -285,6 +380,13 @@ function respond(req, res) {
         console.error(`[fixtures] open-link failed: ${err.message}`);
         res.destroy();
       });
+      return;
+    }
+    // `?master=` is in the address of the hls-query master playlist alone. Any other file asked
+    // for with it was given a query that its playlist does not have, which no player does.
+    if (url.searchParams.has('master') && path !== '/hls-query/index.m3u8') {
+      console.error(`[fixtures] the master's query on another file: ${req.url}`);
+      res.writeHead(403).end();
       return;
     }
     // Files under /__protected/ need a request header, as on a protected CDN.

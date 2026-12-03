@@ -1,5 +1,8 @@
 import type { VideoStore } from './VideoStore';
 
+// Media often starts a little after 0 (audio priming), and the browser plays over that gap.
+const BUFFER_START_TOLERANCE = 0.25;
+
 /**
  * Unified read/write access to video state.
  * Reads come from the HTMLVideoElement. The video.js store, which a VideoView attaches, copies the
@@ -49,10 +52,22 @@ export class WebMediaProxy {
     return this.video.error;
   }
 
+  /**
+   * How far the media is buffered ahead of the position. Only the range that holds the position
+   * counts: a seek leaves ranges before and after it, with gaps between them. From the element,
+   * because the position and the ranges have to be of the same moment.
+   */
   get bufferAhead(): number {
-    const ranges = this.video.buffered;
-    const end = ranges.length > 0 ? ranges.end(ranges.length - 1) : 0;
-    return Math.max(0, end - this.currentTime);
+    const { buffered, currentTime } = this.video;
+    for (let i = 0; i < buffered.length; i++) {
+      if (
+        buffered.start(i) <= currentTime + BUFFER_START_TOLERANCE &&
+        buffered.end(i) >= currentTime
+      ) {
+        return buffered.end(i) - currentTime;
+      }
+    }
+    return 0;
   }
 
   // --- Write (route to store or video) ---

@@ -105,8 +105,9 @@ export class VideoError<TCode extends VideoErrorCode> extends Error {
 
 export class VideoComponentError extends VideoError<VideoViewError> {}
 
+// `web/*` codes are runtime errors too: the web player's `onError` sends them (docs/errors.md).
 export class VideoRuntimeError extends VideoError<
-  LibraryError | PlayerError | SourceError | UnknownError
+  LibraryError | PlayerError | SourceError | WebError | UnknownError
 > {}
 
 // (...){%@(match[1])::(match[2])@%}(...)
@@ -152,9 +153,11 @@ const maybeFixErrorStack = (error: object) => {
       typeof match[1] === 'string' &&
       typeof match[2] === 'string'
     ) {
+      // A replacer function, because a `$1` or `$&` in the message (an Android
+      // `Player$1` class name) is special in a replacement string.
       error.stack = error.stack.replace(
         ENCODED_ERROR_REGEX,
-        `[${match[1]}]: ${match[2]}`
+        () => `[${match[1]}]: ${match[2]}`
       );
     }
   }
