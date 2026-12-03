@@ -305,6 +305,19 @@ test('/__header-watch needs a token and a prefix, and stats need a watch', async
   expect((await fetch(`${BASE}/__header-stats?token=never-watched`)).status).toBe(404);
 });
 
+test('/__paths counts the requests of a header value per path', async () => {
+  const headers = { 'X-RNV-Test': `t-paths-${Date.now()}` };
+  const paths = async () => (await fetch(`${BASE}/__paths?token=${headers['X-RNV-Test']}`)).json();
+  expect(await paths()).toEqual({});
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers });
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers });
+  await fetch(`${BASE}/hls/seg_001.ts?x=1`, { headers });
+  await fetch(`${BASE}/hls/seg_000.ts`); // no header
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers: { 'X-RNV-Test': 'another' } });
+  expect(await paths()).toEqual({ '/hls/seg_000.ts': 2, '/hls/seg_001.ts': 1 });
+  expect((await fetch(`${BASE}/__paths`)).status).toBe(400);
+});
+
 test('/__open-link opens a scenario link on the simulator, retrying a failed attempt', async () => {
   const res = await fetch(openLinkUrl('rnvtest://scenario/mp4'), { method: 'POST' });
   expect(res.status).toBe(200);

@@ -5,7 +5,7 @@ import {
   rebaseFixtureSources,
   type ScenarioName,
 } from './deepLink';
-import { LOADER_SOURCE_HOLD_MS } from './eventLog';
+import { LIMIT_BITRATE, LOADER_SOURCE_HOLD_MS } from './eventLog';
 
 /**
  * Fixture server on the CI host (or dev machine):
@@ -41,6 +41,16 @@ export const RETRY_TOKEN = Math.random().toString(36).slice(2);
 export const HEADER_NAME = 'X-RNV-Test';
 export const HEADER_TOKEN = Math.random().toString(36).slice(2);
 
+// hls-max-resolution and the other limits: a header value per app launch and load, so the fixture
+// server tells which renditions each load asked for (`/__paths`). The replacements repeat the
+// source of `video-tracks`.
+export const LIMIT_TOKENS = {
+  open: Math.random().toString(36).slice(2),
+  limited: Math.random().toString(36).slice(2),
+  lifted: Math.random().toString(36).slice(2),
+};
+export type LimitPhase = keyof typeof LIMIT_TOKENS;
+
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
@@ -56,6 +66,18 @@ const fixture = (path: string): VideoConfig => {
   };
   fixtureSources.push(source);
   return source;
+};
+
+const limitSource = (
+  phase: LimitPhase,
+  bufferConfig?: VideoConfig['bufferConfig']
+): VideoConfig =>
+  Object.assign(fixture('hls-quality/index.m3u8'), {
+    headers: { [HEADER_NAME]: LIMIT_TOKENS[phase] },
+    bufferConfig,
+  });
+const LIMIT_RESOLUTION = {
+  preferredMaximumResolution: { width: 320, height: 180 },
 };
 
 // A fixture whose requests the server keeps waiting until `holdMs` after the first one
@@ -182,6 +204,15 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'broken-manifest': fixture('broken/index.m3u8'),
   'error-mid-playback': fixture('missing-segment/index.m3u8'), // 2 segments, then a 404
   'video-tracks': fixture('hls-quality/index.m3u8'), // HLS, 3 video renditions (360p/180p/90p)
+  'hls-max-resolution': limitSource('limited', LIMIT_RESOLUTION),
+  'hls-peak-bitrate': limitSource('limited', {
+    preferredPeakBitRate: LIMIT_BITRATE,
+  }),
+  // 0 is no limit, as in v6 and for AVPlayer.
+  'hls-limit-replace': limitSource('open', {
+    preferredPeakBitRate: 0,
+    preferredMaximumResolution: { width: 0, height: 0 },
+  }),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
@@ -296,6 +327,10 @@ export const CACHE_NEWER_SOURCE: VideoConfig = Object.assign(
   fixture(`short.mp4?token=cache-manage-newer-${CACHE_TOKEN}`),
   { shouldCache: true }
 );
+
+// hls-limit-replace: the same stream with a limit, then without one again.
+export const LIMITED_SOURCE = limitSource('limited', LIMIT_RESOLUTION);
+export const LIFTED_SOURCE = limitSource('lifted');
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');

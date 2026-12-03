@@ -109,7 +109,7 @@ export interface BufferConfig {
    */
   preferredForwardBufferDurationMs?: number;
   /**
-   * The desired limit, in bits per second, of network bandwidth used for loading the current item.
+   * The desired limit, in bits per second, of network bandwidth used for loading the current item. `0` is no limit.
    *
    * You can use {@linkcode preferredPeakBitRateForExpensiveNetworks} to set a different bit rate when on an expensive network (e.g. cellular).
    *
@@ -118,7 +118,7 @@ export interface BufferConfig {
    */
   preferredPeakBitRate?: number;
   /**
-   * The preferred maximum resolution of the video.
+   * The preferred maximum resolution of the video. A width and height of `0` is no limit.
    *
    * You can use {@linkcode preferredMaximumResolutionForExpensiveNetworks} to set a different resolution when on an expensive network (e.g. cellular).
    *

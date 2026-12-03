@@ -89,6 +89,14 @@ export const MARKER_IDS = [
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
   'evt-video-track-pinned', // ...then reports the lowest rendition as the pinned selection
   'evt-video-track-auto', // ...then reports no pinned selection again (automatic)
+  // bufferConfig limits (hls-max-resolution, hls-peak-bitrate, hls-limit-replace), from the
+  // segments the fixture server was asked for and from activeTrackId:
+  'evt-limit-held', // the load with a limit asked for renditions within it, and no other
+  'evt-limit-exceeded', // ...it asked for one above it
+  'evt-limit-active-over', // ...onVideoTrackChange reported one above it as active
+  'evt-limit-open-top', // the load before it, without a limit, asked for the best rendition
+  'evt-limit-lifted', // the load after it, without a limit, did
+  'evt-limit-not-lifted', // ...it did not
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
@@ -444,6 +452,16 @@ export type PlayerEvent =
       type: 'onVideoTrackChange';
       tracks: readonly { id: string; height?: number }[];
       selectedTrackId?: string;
+      activeTrackId?: string;
+    }
+  // A load with a limit (null: without one): the highest rendition it may play.
+  | { type: 'limitPhase'; maxHeight: number | null }
+  // Segments of v0, v1 and v2 the fixture server was asked for by one of the loads.
+  | {
+      type: 'limitRequests';
+      phase: 'open' | 'limited' | 'lifted';
+      maxHeight: number;
+      segments: readonly [v0: number, v1: number, v2: number];
     }
   | {
       type: 'onAudioTrackChange';
@@ -513,6 +531,9 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+export const VIDEO_TRACK_HEIGHTS = [360, 180, 90] as const; // v0, v1, v2
+// Between the two lowest renditions (432399 and 218080 bits per second).
+export const LIMIT_BITRATE = 300_000;
 export const PROGRESS_MARKER_SECONDS = 2;
 export const PROGRESS_SPARSE_MIN_GAP_SECONDS = 0.8;
 export const PROGRESS_SPARSE_MAX_GAP_SECONDS = 2;
@@ -719,6 +740,8 @@ type State = {
   // seekBy(): the request waiting for its onSeek, then the landing waiting for progress.
   seekByRequested: SeekByTarget | null;
   seekByLanding: (SeekByTarget & { samplesLeft: number }) | null;
+  // hls-*-limit: the highest rendition the current load may play, null without a limit.
+  limitHeight: number | null;
   // resizeMode changes: which modes were applied, and the position at the latest one.
   resizeModesApplied: ReadonlySet<string>;
   lastResizeAt: number | null;
@@ -783,6 +806,7 @@ const initialState = (): State => ({
   trackChangesSinceRequest: 0,
   seekByRequested: null,
   seekByLanding: null,
+  limitHeight: null,
   resizeModesApplied: new Set(),
   lastResizeAt: null,
   loopToggle: 'unset',
@@ -1576,7 +1600,44 @@ function apply(event: PlayerEvent) {
       ) {
         mark('evt-video-track-auto');
       }
-      append(`onVideoTrackChange selected=${event.selectedTrackId ?? 'auto'}`);
+      const active = event.tracks.find((t) => t.id === event.activeTrackId);
+      if (
+        state.limitHeight !== null &&
+        active?.height !== undefined &&
+        active.height > state.limitHeight
+      ) {
+        mark('evt-limit-active-over');
+      }
+      append(
+        `onVideoTrackChange selected=${event.selectedTrackId ?? 'auto'} active=${active?.height ?? '?'}`
+      );
+      return;
+    }
+
+    case 'limitPhase':
+      state.limitHeight = event.maxHeight;
+      append(`limit: ${event.maxHeight ?? 'none'}`);
+      return;
+
+    case 'limitRequests': {
+      const top = event.segments[0] > 0;
+      const over = event.segments.some(
+        (count, i) => count > 0 && VIDEO_TRACK_HEIGHTS[i]! > event.maxHeight
+      );
+      const within = event.segments.some(
+        (count, i) => count > 0 && VIDEO_TRACK_HEIGHTS[i]! <= event.maxHeight
+      );
+      if (event.phase === 'open' && top) mark('evt-limit-open-top');
+      if (event.phase === 'lifted') {
+        mark(top ? 'evt-limit-lifted' : 'evt-limit-not-lifted');
+      }
+      if (event.phase === 'limited') {
+        if (over) mark('evt-limit-exceeded');
+        else if (within) mark('evt-limit-held');
+      }
+      append(
+        `limit ${event.phase}: 360p ${event.segments[0]}, 180p ${event.segments[1]}, 90p ${event.segments[2]} segments`
+      );
       return;
     }
 

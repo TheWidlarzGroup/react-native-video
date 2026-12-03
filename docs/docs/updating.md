@@ -153,7 +153,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `textTracks`, `source.textTracks` | `externalSubtitles` | `title` is now `label`. `type` is `'vtt'`, `'srt'`, `'ssa'` or `'ass'` instead of a MIME type, and you can leave it out when the URL ends with that extension. iOS plays only WebVTT. TTML is not supported. |
 | `drm`, `source.drm` | `drm` | Needs the DRM plugin. See [DRM](#drm). |
 | `bufferConfig`, `source.bufferConfig` | `bufferConfig` | See the next table. |
-| `maxBitRate` | `bufferConfig.preferredPeakBitRate` | Bits per second, as in v6. |
+| `maxBitRate` | `bufferConfig.preferredPeakBitRate` | Bits per second, as in v6. `0` is no limit, on Android after `7.0.0-rc.0`. |
 | `preferredForwardBufferDuration` | `bufferConfig.preferredForwardBufferDurationMs` | iOS. Seconds in v6, milliseconds in v7. |
 | `source.startPosition` | `startPosition` | From `7.0.0-rc.0`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From `7.0.0-rc.0`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |

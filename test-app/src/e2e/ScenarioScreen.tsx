@@ -49,6 +49,10 @@ import {
   CACHE_TOKEN,
   FIXTURE_BASE,
   HEADER_TOKEN,
+  LIFTED_SOURCE,
+  LIMITED_SOURCE,
+  LIMIT_TOKENS,
+  type LimitPhase,
   HELD_REPLACEMENT_SOURCE,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
@@ -693,6 +697,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
 
+  const limitHeight = LIMIT_HEIGHTS[scenario];
+  if (limitHeight !== undefined) runQualityLimit(scenario, limitHeight, player);
+
   const start = () =>
     scenario === 'mp4-preload'
       ? player.preload()
@@ -719,6 +726,84 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   start().catch(() => {
     // Surfaced by the onError listener.
+  });
+}
+
+// The highest rendition of hls-quality within the scenario's limit.
+const LIMIT_HEIGHTS: Partial<Record<ScenarioName, number>> = {
+  'hls-max-resolution': 180,
+  'hls-peak-bitrate': 90,
+  'hls-limit-replace': 180,
+};
+
+// What the fixture server was asked for by one load (LIMIT_TOKENS).
+function reportLimitRequests(phase: LimitPhase, maxHeight: number) {
+  return fetch(`${FIXTURE_BASE}/__paths?token=${LIMIT_TOKENS[phase]}`)
+    .then((res) => res.json())
+    .then((paths: Record<string, number>) => {
+      const count = (rendition: string) =>
+        Object.entries(paths).reduce(
+          (sum, [path, n]) =>
+            path.startsWith(`/hls-quality/${rendition}_`) ? sum + n : sum,
+          0
+        );
+      eventLog.handle({
+        type: 'limitRequests',
+        phase,
+        maxHeight,
+        segments: [count('v0'), count('v1'), count('v2')],
+      });
+    })
+    .catch((error) => eventLog.log(`limit requests failed: ${String(error)}`));
+}
+
+/**
+ * The limits in bufferConfig. A load is judged at its end. hls-limit-replace plays without a
+ * limit for 1.5 s, replaces the source with one that has a limit, plays it to its end, and
+ * replaces it with one without again.
+ */
+function runQualityLimit(
+  scenario: ScenarioName,
+  maxHeight: number,
+  player: VideoPlayer
+) {
+  let phase: LimitPhase = scenario === 'hls-limit-replace' ? 'open' : 'limited';
+  const enter = (next: LimitPhase) => {
+    phase = next;
+    eventLog.handle({
+      type: 'limitPhase',
+      maxHeight: next === 'limited' ? maxHeight : null,
+    });
+  };
+  enter(phase);
+  let replacing = false;
+  const replace = (next: LimitPhase, source: VideoConfig) => {
+    if (replacing) return;
+    replacing = true;
+    reportLimitRequests(phase, maxHeight)
+      .then(() => {
+        enter(next);
+        return player.replaceSourceAsync(source);
+      })
+      .then(
+        () => {
+          replacing = false;
+          player.play();
+        },
+        (error) => eventLog.log(`replace failed: ${String(error)}`)
+      );
+  };
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (phase === 'open' && currentTime > 1.5) {
+      replace('limited', LIMITED_SOURCE);
+    }
+  });
+  player.addEventListener('onEnd', () => {
+    if (scenario === 'hls-limit-replace' && phase === 'limited') {
+      replace('lifted', LIFTED_SOURCE);
+    } else if (phase !== 'open') {
+      reportLimitRequests(phase, maxHeight);
+    }
   });
 }
 
@@ -1892,11 +1977,12 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   );
   player.addEventListener(
     'onVideoTrackChange',
-    ({ availableTracks, selectedTrackId }) =>
+    ({ availableTracks, selectedTrackId, activeTrackId }) =>
       handle({
         type: 'onVideoTrackChange',
         tracks: availableTracks,
         selectedTrackId,
+        activeTrackId,
       })
   );
   player.addEventListener('onAudioFocusChange', (hasAudioFocus) =>
