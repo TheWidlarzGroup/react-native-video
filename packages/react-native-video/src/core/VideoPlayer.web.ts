@@ -96,6 +96,22 @@ function selectTrack(
   const tracks = (video as any)[prop];
   if (!tracks) return;
   const ids = trackIds(tracks);
+  if (prop !== 'textTracks') {
+    // Audio and video have no "off": undefined means the default track, as on iOS and Android,
+    // and an id that is not in the list changes nothing. Turning every track off left the video
+    // silent (audio) or without a picture (video).
+    if (trackId === null) {
+      let main = 0;
+      for (let i = 0; i < tracks.length; i++) {
+        if (tracks[i]!.kind === 'main') {
+          main = i;
+          break;
+        }
+      }
+      trackId = ids[main] ?? null;
+    }
+    if (trackId === null || !ids.includes(trackId)) return;
+  }
   for (let i = 0; i < tracks.length; i++) {
     if (isMetadataTrack(prop, tracks[i]!)) continue;
     const id = ids[i];
