@@ -28,6 +28,27 @@ final class VideoPlayerViewController: AVPlayerViewController {
   private var orientationBeforeFullscreen: UIInterfaceOrientation?
   #endif
 
+  /// Set when the view that owned this controller went away during picture in picture. AVKit
+  /// holds a weak delegate, and the view's observer went with the view: this one is kept here.
+  private var pictureInPictureEndCleanup: PictureInPictureEndCleanup?
+
+  /// The view is gone and picture in picture still runs on this controller. Nothing else takes
+  /// the controller, and the `AVPlayer` it holds, off its parent view controller (often the root
+  /// one, which lives as long as the app) once picture in picture ends, so it does that itself.
+  func detachFromParentWhenPictureInPictureEnds() {
+    let cleanup = PictureInPictureEndCleanup()
+    pictureInPictureEndCleanup = cleanup
+    delegate = cleanup
+  }
+
+  fileprivate func detachFromParent() {
+    delegate = nil
+    pictureInPictureEndCleanup = nil
+    willMove(toParent: nil)
+    view.removeFromSuperview()
+    removeFromParent()
+  }
+
   func fullscreenWillBegin() {
     isInFullscreen = true
     holdsRequestedOrientation = true
@@ -120,6 +141,36 @@ final class VideoPlayerViewController: AVPlayerViewController {
       setNeedsUpdateOfSupportedInterfaceOrientations()
     }
     #endif
+  }
+}
+
+/// The delegate of a controller whose view is gone (see
+/// `detachFromParentWhenPictureInPictureEnds()`). There is no inline view to go back to.
+private final class PictureInPictureEndCleanup: NSObject, AVPlayerViewControllerDelegate {
+  func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
+    detach(playerViewController)
+  }
+
+  func playerViewController(
+    _ playerViewController: AVPlayerViewController,
+    failedToStartPictureInPictureWithError _: Error
+  ) {
+    detach(playerViewController)
+  }
+
+  func playerViewControllerRestoreUserInterfaceForPictureInPictureStop(
+    _: AVPlayerViewController,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    completionHandler(false)
+  }
+
+  private func detach(_ playerViewController: AVPlayerViewController) {
+    guard let controller = playerViewController as? VideoPlayerViewController else { return }
+    // Not from inside AVKit's callback, which this object, released by the detach, is answering.
+    DispatchQueue.main.async {
+      controller.detachFromParent()
+    }
   }
 }
 
