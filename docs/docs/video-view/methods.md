@@ -27,6 +27,6 @@ Available methods on the `VideoViewRef`:
 |--------|------|-------------|
 | `enterFullscreen()` | `() => void` | Programmatically requests the video view to enter fullscreen mode. |
 | `exitFullscreen()` | `() => void` | Programmatically requests the video view to exit fullscreen mode. |
-| `enterPictureInPicture()` | `() => void` | Programmatically requests the video view to enter picture-in-picture mode. |
+| `enterPictureInPicture()` | `() => void` | Programmatically requests the video view to enter picture-in-picture mode. On Android it does nothing unless the view has `pictureInPicture`, or while it is in fullscreen, and it throws `view/picture-in-picture-not-supported` when the device or the activity cannot enter picture-in-picture. |
 | `exitPictureInPicture()` | `() => void` | Programmatically requests the video view to exit picture-in-picture mode. |
 | `canEnterPictureInPicture()` | `() => boolean` | Checks if picture-in-picture mode is currently available and supported. Returns `true` if PiP can be entered, `false` otherwise. |
