@@ -59,3 +59,15 @@ test('a seek is clamped on the main thread, to the source the player has then', 
     'seekPositionMsFor(seconds, durationMs / 1000.0)'
   );
 });
+
+test('a seek on a source that is ready without a duration runs unclamped instead of waiting', () => {
+  // A progressive live stream or a file without a length never gets a duration: a seek that
+  // waited for one would be lost.
+  const seekToSeconds = member('private fun seekToSeconds(');
+  expect(seekToSeconds).toContain('player.playbackState == Player.STATE_READY');
+  expect(seekToSeconds).toContain('player.seekTo((target * 1000).toLong())');
+  const runPendingSeek = member('private fun runPendingSeek(');
+  expect(runPendingSeek).toContain(
+    'player.duration == C.TIME_UNSET && player.playbackState != Player.STATE_READY'
+  );
+});

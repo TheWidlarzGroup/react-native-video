@@ -323,7 +323,15 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     if (durationMs == C.TIME_UNSET) {
       // Without a known end, an infinite target means nothing.
       if (seconds.isInfinite() && seconds > 0) return
-      pendingSeekSeconds = seconds.coerceAtLeast(0.0)
+      val target = seconds.coerceAtLeast(0.0)
+      // A source that is ready and still has no duration (a progressive live stream, a file
+      // without a length) never gets one: seek there unclamped, as before, instead of waiting.
+      if (player.playbackState == Player.STATE_READY) {
+        pendingSeekSeconds = null
+        player.seekTo((target * 1000).toLong())
+        return
+      }
+      pendingSeekSeconds = target
       return
     }
     pendingSeekSeconds = null
@@ -331,9 +339,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     player.seekTo(targetMs)
   }
 
+  // Clamped once the duration is known; unclamped once the player is ready without one.
   private fun runPendingSeek() {
     val pending = pendingSeekSeconds ?: return
-    if (player.duration == C.TIME_UNSET) return
+    if (player.duration == C.TIME_UNSET && player.playbackState != Player.STATE_READY) return
     seekToSeconds(pending)
   }
 
