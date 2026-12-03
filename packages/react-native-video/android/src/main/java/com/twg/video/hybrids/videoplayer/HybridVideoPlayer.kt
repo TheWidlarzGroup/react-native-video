@@ -96,6 +96,27 @@ internal fun Player.setPlaybackSpeed(speed: Float) {
   playbackParameters = playbackParameters.withSpeed(speed)
 }
 
+// Settings that every ExoPlayer of the library gets, the placeholder too.
+//
+// Media3 1.9 ends a player that looks stuck with an error (`StuckPlayerException`,
+// `ERROR_CODE_TIMEOUT`), which 1.4.1 never did:
+// - 10 minutes of buffering. `disableDisconnectError` waits for the connection for as long as it
+//   takes, and the source can change on a living player;
+// - playing without the position moving (10 s on a device);
+// - still playing 60 s past the declared duration (a file whose metadata has the wrong duration);
+// - suppressed for 10 minutes, other than by a transient loss of audio focus.
+// All four are off, as before 1.9.
+//
+// With any of them off, Media3 also turns its wake lock off unless the wake mode is set, so it is
+// set: the CPU stays awake while the player plays (`WAKE_LOCK`, merged from Media3's manifest).
+@UnstableApi
+private fun ExoPlayer.Builder.withLibraryDefaults(): ExoPlayer.Builder =
+  setStuckBufferingDetectionTimeoutMs(Int.MAX_VALUE)
+    .setStuckPlayingDetectionTimeoutMs(Int.MAX_VALUE)
+    .setStuckPlayingNotEndingTimeoutMs(Int.MAX_VALUE)
+    .setStuckSuppressedDetectionTimeoutMs(Int.MAX_VALUE)
+    .setWakeMode(C.WAKE_MODE_LOCAL)
+
 @UnstableApi
 @DoNotStrip
 class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
@@ -116,7 +137,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   var player: ExoPlayer = runOnMainThreadSync {
     // Build Temporary player that will be replaced when source is loaded
-    return@runOnMainThreadSync ExoPlayer.Builder(context).build()
+    return@runOnMainThreadSync ExoPlayer.Builder(context).withLibraryDefaults().build()
   }
 
   // Releases the native player if this object is dropped without release().
@@ -496,10 +517,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .setLoadControl(loadControl)
       .setLooper(Looper.getMainLooper())
       .setRenderersFactory(renderersFactory)
-      // Media3 1.9 and newer end 10 minutes of buffering with an error. `disableDisconnectError`
-      // waits for the connection for as long as it takes, and the source can change on a living
-      // player, so that limit is off for every source.
-      .setStuckBufferingDetectionTimeoutMs(Int.MAX_VALUE)
+      .withLibraryDefaults()
       .build()
     // loop, volume and rate set before initialize() live on the previous player
     player.repeatMode = previousPlayer.repeatMode
