@@ -153,7 +153,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `textTracks`, `source.textTracks` | `externalSubtitles` | `title` is now `label`. `type` is `'vtt'`, `'srt'`, `'ssa'` or `'ass'` instead of a MIME type, and you can leave it out when the URL ends with that extension. iOS plays only WebVTT. TTML is not supported. |
 | `drm`, `source.drm` | `drm` | Needs the DRM plugin. See [DRM](#drm). |
 | `bufferConfig`, `source.bufferConfig` | `bufferConfig` | See the next table. |
-| `maxBitRate` | `bufferConfig.preferredPeakBitRate` | Bits per second, as in v6. |
+| `maxBitRate` | `bufferConfig.preferredPeakBitRate` | Bits per second, as in v6. `0` is no limit, on Android after `7.0.0-rc.0`. |
 | `preferredForwardBufferDuration` | `bufferConfig.preferredForwardBufferDurationMs` | iOS. Seconds in v6, milliseconds in v7. |
 | `source.startPosition` | `startPosition` | From `7.0.0-rc.0`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From `7.0.0-rc.0`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
@@ -220,7 +220,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onSeek` | `onSeek` | `{ currentTime, seekTime }` is now a `number`: the position the player moved to. From `7.0.0-rc.0` it comes on iOS when the seek is done; a seek that a newer one interrupts sends none. |
 | `onEnd` | `onEnd` | |
 | `onError` | `onError` | `{ error }` is now a `VideoRuntimeError` with a `code`, such as `'player/playback-failed'`, and a `message`. |
-| `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web `'idle'` comes at the end. |
+| `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web the status also stays `'readyToPlay'` at the end. |
 | `onBandwidthUpdate` | `onBandwidthUpdate` | `trackId` is gone. Android and iOS. |
 | `onTimedMetadata` | `onTimedMetadata` | Unchanged. |
 | `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. From `7.0.0-rc.0` it also comes with `[]` when the subtitle goes away. |

@@ -305,6 +305,37 @@ test('/__header-watch needs a token and a prefix, and stats need a watch', async
   expect((await fetch(`${BASE}/__header-stats?token=never-watched`)).status).toBe(404);
 });
 
+test('/__cmcd tells where the segments of a header value had their CMCD', async () => {
+  const headers = { 'X-RNV-Test': `t-cmcd-${Date.now()}` };
+  const cmcd = async () => (await fetch(`${BASE}/__cmcd?token=${headers['X-RNV-Test']}`)).json();
+  expect(await cmcd()).toEqual({ segments: 0, query: 0, header: 0, said: {} });
+  await fetch(`${BASE}/hls/seg_000.ts?CMCD=${encodeURIComponent('bl=1,sid="a"')}`, { headers });
+  await fetch(`${BASE}/hls/seg_001.ts`, { headers: { ...headers, 'CMCD-Session': 'sid="b"', 'CMCD-Request': 'bl=2' } });
+  await fetch(`${BASE}/hls/seg_002.ts`, { headers });
+  await fetch(`${BASE}/hls/index.m3u8?CMCD=x`, { headers }); // not a segment
+  await fetch(`${BASE}/hls/seg_003.ts?CMCD=x`); // another source
+  expect(await cmcd()).toEqual({
+    segments: 3,
+    query: 1,
+    header: 1,
+    said: { query: 'bl=1,sid="a"', session: 'sid="b"', request: 'bl=2' },
+  });
+  expect((await fetch(`${BASE}/__cmcd`)).status).toBe(400);
+});
+
+test('/__paths counts the requests of a header value per path', async () => {
+  const headers = { 'X-RNV-Test': `t-paths-${Date.now()}` };
+  const paths = async () => (await fetch(`${BASE}/__paths?token=${headers['X-RNV-Test']}`)).json();
+  expect(await paths()).toEqual({});
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers });
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers });
+  await fetch(`${BASE}/hls/seg_001.ts?x=1`, { headers });
+  await fetch(`${BASE}/hls/seg_000.ts`); // no header
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers: { 'X-RNV-Test': 'another' } });
+  expect(await paths()).toEqual({ '/hls/seg_000.ts': 2, '/hls/seg_001.ts': 1 });
+  expect((await fetch(`${BASE}/__paths`)).status).toBe(400);
+});
+
 test('/__open-link opens a scenario link on the simulator, retrying a failed attempt', async () => {
   const res = await fetch(openLinkUrl('rnvtest://scenario/mp4'), { method: 'POST' });
   expect(res.status).toBe(200);

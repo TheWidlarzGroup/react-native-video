@@ -39,8 +39,6 @@ import com.twg.video.core.utils.PictureInPictureUtils.createPictureInPicturePara
 import com.twg.video.core.utils.PictureInPictureUtils.safeEnterPictureInPictureMode
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.extensions.toAspectRatioFrameLayout
-import com.twg.video.core.utils.PictureInPictureUtils
-import com.twg.video.core.utils.PictureInPictureUtils.createDisabledPictureInPictureParams
 import com.twg.video.core.utils.ControlsStylesUtils
 import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.core.utils.SubtitleStyleUtils
@@ -91,13 +89,9 @@ class VideoView @JvmOverloads constructor(
   var autoEnterPictureInPicture: Boolean = false
     set(value) {
       field = value
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        PictureInPictureUtils.safeSetPictureInPictureParams(
-          if (value) createPictureInPictureParams(this)
-          else createDisabledPictureInPictureParams()
-        )
-      }
+      // The activity has one set of PiP params, driven by the last played video: this view must
+      // not overwrite them for another view that is playing.
+      VideoManager.refreshPictureInPictureParams()
     }
 
   var useController: Boolean = false
@@ -659,16 +653,19 @@ class VideoView @JvmOverloads constructor(
   // -------- View Lifecycle Methods --------
   override fun onDetachedFromWindow() {
     removePipHelper()
+    // Fullscreen ends with its fragment (FullscreenVideoFragment.onDestroy), which reports
+    // onFullscreenChange(false) but not what comes before it. Not exitFullscreen() here: it would put
+    // the PlayerView back into this view while the view is being detached.
+    if (isInFullscreen) {
+      eventsEmitter?.willExitFullscreen()
+    }
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
     hybridPlayer?.let { reportControlsGone(it) }
     unregisteredOnDetach = true
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      PictureInPictureUtils.safeSetPictureInPictureParams(
-        createDisabledPictureInPictureParams()
-      )
-    }
+    // Disables auto-enter if this view drove it, and keeps it for another view that is playing.
+    VideoManager.refreshPictureInPictureParams()
 
     super.onDetachedFromWindow()
   }

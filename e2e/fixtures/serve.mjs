@@ -41,6 +41,29 @@ function sniffType(file) {
 // (`GET /__requests?token=<t>` answers `{ "count": n }`; smoke-retry-count.yaml).
 const requestCounts = new Map();
 
+// Common Media Client Data of a source's segments, told apart by the request header the source
+// carries: `GET /__cmcd?token=<t>` answers how many segments were asked for with
+// `X-RNV-Test: <t>`, how many had it in the query and in headers, and what the last one said
+// (smoke-cmcd.yaml).
+const cmcdCounts = new Map();
+
+function countCmcd(req, path, query) {
+  const token = req.headers['x-rnv-test'];
+  if (!token || extname(path) !== '.ts') return;
+  const seen = cmcdCounts.get(token) ?? { segments: 0, query: 0, header: 0, said: {} };
+  const said = {};
+  if (query.has('CMCD')) said.query = query.get('CMCD');
+  for (const part of ['object', 'request', 'session', 'status']) {
+    const value = req.headers[`cmcd-${part}`];
+    if (value !== undefined) said[part] = value;
+  }
+  seen.segments += 1;
+  if (said.query !== undefined) seen.query += 1;
+  if (Object.keys(said).some((key) => key !== 'query')) seen.header += 1;
+  seen.said = { ...seen.said, ...said };
+  cmcdCounts.set(token, seen);
+}
+
 // Request headers of a source (`headers` in the source config). `GET
 // /__header-watch?token=<t>&prefix=<path>` starts counting every later request whose path
 // starts with `/<prefix>`: how many there were, how many carried `X-RNV-Test: <t>`, and the
@@ -64,6 +87,20 @@ function countHeaders(req, path) {
     }
     console.log(`[fixtures] header ${path}: ${HEADER_NAME}=${req.headers[HEADER_NAME] ?? '(none)'}`);
   }
+}
+
+// Media requests per path of a source, told apart by the request header it carries on every one
+// of them: `GET /__paths?token=<t>` answers `{ "/hls-quality/v0_000.ts": 1, ... }` for
+// `X-RNV-Test: <t>`. A query would not do: HLS segments are relative to the playlist and lose
+// it (smoke-quality-*.yaml).
+const pathCounts = new Map();
+
+function countPath(req, path) {
+  const token = req.headers[HEADER_NAME];
+  if (!token) return;
+  const counts = pathCounts.get(token) ?? new Map();
+  counts.set(path, (counts.get(path) ?? 0) + 1);
+  pathCounts.set(token, counts);
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -280,7 +317,22 @@ function respond(req, res) {
         );
       return;
     }
+    if (path === '/__cmcd') {
+      const seen = token ? (cmcdCounts.get(token) ?? { segments: 0, query: 0, header: 0, said: {} }) : undefined;
+      res
+        .writeHead(seen ? 200 : 400, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(seen ?? { error: 'expected ?token=<t>' }));
+      return;
+    }
+    if (path === '/__paths') {
+      res
+        .writeHead(token ? 200 : 400, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(token ? Object.fromEntries(pathCounts.get(token) ?? []) : { error: 'expected ?token=<t>' }));
+      return;
+    }
     countHeaders(req, path);
+    countCmcd(req, path, url.searchParams);
+    countPath(req, path);
 
     if (path === '/__requests') {
       res

@@ -36,6 +36,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if rate == 0, reason == .setRateCalled {
       wasPlayingInBackground = false
       wasInterruptedWhilePlaying = false
+      // Not for the pause the app does itself when it is left: the foreground resumes that one
+      if !wasAutoPaused {
+        VideoManager.shared.requestAudioSessionUpdateAfterUserPause()
+      }
     }
     if rate == 0, reason == .audioSessionInterrupted {
       wasInterruptedWhilePlaying = true
@@ -225,9 +229,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
       let height = playerItem.presentationSize.height
       let width = playerItem.presentationSize.width
+      // An HLS asset lists no tracks, so the size it is shown in tells.
       let orientation: VideoOrientation =
         playerItem.asset.tracks.first(where: { $0.mediaType == .video })?
-        .orientation ?? .unknown
+        .orientation ?? VideoOrientation(size: playerItem.presentationSize)
 
       _eventEmitter?.onLoad(
         .init(currentTime, duration, height, width, orientation)
@@ -313,6 +318,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       }
     }
 
+    // A group with only items that have no text value (binary ID3 frames such as PRIV) gives
+    // nothing to report; Android and the web send no event then either.
+    guard !metadata.isEmpty else { return }
     _eventEmitter?.onTimedMetadata(.init(metadata: metadata))
   }
 

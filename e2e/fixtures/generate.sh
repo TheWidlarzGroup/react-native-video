@@ -14,6 +14,9 @@ ffmpeg -y \
   -c:a aac -b:a 96k -shortest \
   media/short.mp4
 
+# The same clip with a display matrix that turns it by 90 and by 180 degrees (rotated-*.mp4)
+node rotate.mjs
+
 # HLS VOD from the same clip, 2 s segments
 ffmpeg -y -i media/short.mp4 \
   -c copy -start_number 0 \
@@ -240,6 +243,9 @@ ffmpeg -y \
   -master_pl_name index.m3u8 \
   -hls_segment_filename "media/hls-quality/v%v_%03d.ts" \
   "media/hls-quality/v%v.m3u8"
+
+# media/hls/ with a timed ID3 track (onTimedMetadata).
+node id3.mjs
 
 # media/thumb-edges/ (thumbnails at the edges of a clip) is not made here: longaudio.mp4 (video
 # 4 s, audio 8 s) and latevideo.mp4 (the video starts at 0.5 s, after an empty edit) come from

@@ -59,6 +59,17 @@ export const MARKER_IDS = [
   'evt-loader-back-hidden',
   // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
   'evt-late-view-mounted',
+  // What onLoad says of the shape of the video: every fixture but the rotated ones is wider than
+  // tall and not turned.
+  'evt-orientation-landscape',
+  'evt-orientation-unknown', // ...with a size that is known
+  // VideoView's poster (mp4-poster). The load is held until the picture is drawn, so a poster
+  // that never shows stops the scenario there.
+  'evt-poster-drawn', // the image was loaded while nothing had been shown yet
+  'evt-poster-hidden', // it went away after onReadyToDisplay
+  'evt-poster-dropped-early', // it went away before onReadyToDisplay
+  'evt-poster-back', // the same for the source set with replaceSourceAsync()
+  'evt-poster-back-hidden',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -89,6 +100,14 @@ export const MARKER_IDS = [
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
   'evt-video-track-pinned', // ...then reports the lowest rendition as the pinned selection
   'evt-video-track-auto', // ...then reports no pinned selection again (automatic)
+  // bufferConfig limits (hls-max-resolution, hls-peak-bitrate, hls-limit-replace), from the
+  // segments the fixture server was asked for and from activeTrackId:
+  'evt-limit-held', // the load with a limit asked for renditions within it, and no other
+  'evt-limit-exceeded', // ...it asked for one above it
+  'evt-limit-active-over', // ...onVideoTrackChange reported one above it as active
+  'evt-limit-open-top', // the load before it, without a limit, asked for the best rendition
+  'evt-limit-lifted', // the load after it, without a limit, did
+  'evt-limit-not-lifted', // ...it did not
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
@@ -120,6 +139,13 @@ export const MARKER_IDS = [
   'evt-text-cleared', // [] after it, when the cue ended
   'evt-text-cleared-after-off', // [] after the scenario turned the text track off during a cue
   'evt-text-cleared-unpaired', // a [] that did not follow text (the first event, or a second [])
+  // onTimedMetadata (timed-metadata): the ID3 tags of the stream, each once, in order, with its
+  // text and near its time...
+  'evt-metadata-first-pass', // ...while the clip plays the first time
+  'evt-metadata-loop', // ...and when it loops
+  'evt-metadata-seek', // after a seek to 4 s only the tag at 5 s
+  'evt-metadata-none-after-replace', // none from a source without metadata that replaced it
+  'evt-metadata-wrong', // ...or anything else, in the log
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
   // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
   // so both are covered (see smoke-loop.yaml).
@@ -135,6 +161,12 @@ export const MARKER_IDS = [
   // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
   'evt-asset-information-no-size', // ...or its duration and no size (hls-no-resolution)
+  // mp4-rotated: onLoad and getAssetInformationAsync() gave the size and the orientation of a clip
+  // that is shown turned.
+  'evt-rotated-90-load',
+  'evt-rotated-90-info',
+  'evt-rotated-180-load',
+  'evt-rotated-180-info',
   'evt-duration-fixture', // onLoad duration within FIXTURE_DURATION_SECONDS +- tolerance
   'evt-replace-resolved', // replaceSourceAsync() resolved
   'evt-replace-rejected', // replaceSourceAsync() rejected
@@ -252,6 +284,11 @@ export const MARKER_IDS = [
   // Player settings read after replaceSourceAsync() (mp4-settings-replace):
   'evt-settings-kept-after-replace',
   'evt-settings-lost-after-replace',
+  // CMCD of the segments the fixture server was asked for (hls-cmcd):
+  'evt-cmcd-query', // cmcd: true: every segment had it in the query, with a session id
+  'evt-cmcd-header', // mode 'header': every segment had it in headers, with the custom keys
+  'evt-cmcd-none', // without cmcd: no segment had it
+  'evt-cmcd-wrong', // a source for which it is not so
   // Request headers seen by the fixture server for the scenario's source (mp4/hls-headers):
   'evt-headers-sent', // every watched request carried the header (and, for HLS, segments were watched)
   'evt-headers-missing',
@@ -310,6 +347,16 @@ export type PlayerEvent =
       duration: number;
       // mp4-required only: an HLS source has no file size.
       fileSize?: number | bigint;
+    }
+  // unturned: the platform gives the size before the turn (Android).
+  | {
+      type: 'rotatedSize';
+      rotation: 90 | 180;
+      from: 'load' | 'info';
+      width: number;
+      height: number;
+      orientation: string;
+      unturned: boolean;
     }
   // bufferDuration is optional so tests of the other markers need not pass it.
   | { type: 'onProgress'; currentTime: number; bufferDuration?: number }
@@ -383,6 +430,9 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'loadedShape'; width: number; height: number; orientation: string }
+  // The poster image: drawn (its onLoad), or unmounted.
+  | { type: 'poster'; step: 'drawn' | 'gone' }
   | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
@@ -411,6 +461,17 @@ export type PlayerEvent =
       segments: number;
       segmentsWithHeader: number;
       expectSegments: boolean;
+    }
+  // What the fixture server saw of a source's CMCD (`/__cmcd`).
+  | {
+      type: 'cmcd';
+      phase: 'query' | 'header' | 'none';
+      segments: number;
+      query: number;
+      header: number;
+      said: Partial<
+        Record<'query' | 'object' | 'request' | 'session' | 'status', string>
+      >;
     }
   // AppState left active (inactive or background) or came back to active; `at` is a
   // millisecond clock reading.
@@ -471,7 +532,14 @@ export type PlayerEvent =
       type: 'replaceSource';
       phase: 'requested' | 'resolved' | 'rejected';
       // 'cache': the mp4-cache source again, with the fixture server cut off.
-      source: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held';
+      source:
+        | 'hls'
+        | 'mp4'
+        | 'null'
+        | 'audio-tracks'
+        | 'cache'
+        | 'held'
+        | 'poster';
     }
   // mp4-cache-manage: what the cache functions reported. `size` is getVideoCacheSizeAsync()
   // right after the step; `bytes` is the limit for 'limited'.
@@ -503,6 +571,13 @@ export type PlayerEvent =
       at: number;
     }
   // The scenario is about to call seekBy(by); `from` is the position it last saw.
+  | {
+      type: 'timedMetadata';
+      position: number;
+      metadata: readonly { identifier: string; value: string }[];
+    }
+  // The scenario begins the next part; the events of the part before it are checked.
+  | { type: 'timedMetadataPart'; part: MetadataPart | null }
   | { type: 'seekByRequest'; from: number; by: number }
   // How the promise of a load settled after a newer load replaced it.
   | { type: 'supersededLoad'; outcome: 'rejected' | 'resolved' }
@@ -510,6 +585,16 @@ export type PlayerEvent =
       type: 'onVideoTrackChange';
       tracks: readonly { id: string; height?: number }[];
       selectedTrackId?: string;
+      activeTrackId?: string;
+    }
+  // A load with a limit (null: without one): the highest rendition it may play.
+  | { type: 'limitPhase'; maxHeight: number | null }
+  // Segments of v0, v1 and v2 the fixture server was asked for by one of the loads.
+  | {
+      type: 'limitRequests';
+      phase: 'open' | 'limited' | 'lifted';
+      maxHeight: number;
+      segments: readonly [v0: number, v1: number, v2: number];
     }
   | {
       type: 'onAudioTrackChange';
@@ -579,6 +664,30 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+// The tags of the hls-id3 fixture (e2e/fixtures/id3.mjs). iOS prefixes the frame with "id3/".
+export const METADATA_TAGS: readonly { at: number; frames: string }[] = [
+  { at: 1, frames: 'TXXX=tag-1' },
+  { at: 3, frames: 'TIT2=title-3 TXXX=tag-3' },
+  { at: 5, frames: 'TXXX=tag-5' },
+];
+export type MetadataPart =
+  | 'first-pass'
+  | 'loop'
+  | 'seek'
+  | 'none-after-replace';
+export const METADATA_SEEK_TO_SECONDS = 4;
+const METADATA_PART_TAGS: Record<MetadataPart, typeof METADATA_TAGS> = {
+  'first-pass': METADATA_TAGS,
+  'loop': METADATA_TAGS,
+  'seek': METADATA_TAGS.filter(({ at }) => at > METADATA_SEEK_TO_SECONDS),
+  'none-after-replace': [],
+};
+// How far the position read in the listener may be from the tag's time. Tags are 2 s apart.
+export const METADATA_EARLY_SECONDS = 0.5;
+export const METADATA_LATE_SECONDS = 1.4;
+export const VIDEO_TRACK_HEIGHTS = [360, 180, 90] as const; // v0, v1, v2
+// Between the two lowest renditions (432399 and 218080 bits per second).
+export const LIMIT_BITRATE = 300_000;
 export const PROGRESS_MARKER_SECONDS = 2;
 export const PROGRESS_SPARSE_MIN_GAP_SECONDS = 0.8;
 export const PROGRESS_SPARSE_MAX_GAP_SECONDS = 2;
@@ -756,6 +865,9 @@ type State = {
   lastBuffering: boolean | null;
   // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
   lastPlaybackState: string | null;
+  // timed-metadata: the part that runs and its onTimedMetadata events.
+  metadataPart: MetadataPart | null;
+  metadataEvents: { position: number; frames: string }[];
   // player.status was read after onError (statusSettled) and no replacement was requested yet.
   errorSettled: boolean;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
@@ -805,6 +917,8 @@ type State = {
   // seekBy(): the request waiting for its onSeek, then the landing waiting for progress.
   seekByRequested: SeekByTarget | null;
   seekByLanding: (SeekByTarget & { samplesLeft: number }) | null;
+  // hls-*-limit: the highest rendition the current load may play, null without a limit.
+  limitHeight: number | null;
   // resizeMode changes: which modes were applied, and the position at the latest one.
   resizeModesApplied: ReadonlySet<string>;
   lastResizeAt: number | null;
@@ -847,6 +961,8 @@ const initialState = (): State => ({
   reloadPending: false,
   lastBuffering: null,
   lastPlaybackState: null,
+  metadataPart: null,
+  metadataEvents: [],
   errorSettled: false,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
@@ -870,6 +986,7 @@ const initialState = (): State => ({
   trackChangesSinceRequest: 0,
   seekByRequested: null,
   seekByLanding: null,
+  limitHeight: null,
   resizeModesApplied: new Set(),
   lastResizeAt: null,
   loopToggle: 'unset',
@@ -1004,6 +1121,20 @@ function apply(event: PlayerEvent) {
         `info ${event.width}x${event.height} ${event.duration} s ${event.fileSize ?? '?'} B`
       );
       return;
+
+    case 'rotatedSize': {
+      const { rotation, from, width, height, orientation } = event;
+      const turned = rotation === 90 && !event.unturned;
+      if (
+        width === (turned ? 360 : 640) &&
+        height === (turned ? 640 : 360) &&
+        orientation === (rotation === 90 ? 'portrait' : 'landscape-left')
+      ) {
+        mark(`evt-rotated-${rotation}-${from}`);
+      }
+      append(`rotated ${rotation} ${from}: ${width}x${height} ${orientation}`);
+      return;
+    }
 
     case 'onProgress': {
       mark('evt-onProgress');
@@ -1225,6 +1356,36 @@ function apply(event: PlayerEvent) {
       );
       append(`first frame after the move: ${event.player} player`);
       return;
+
+    case 'loadedShape':
+      if (event.width > event.height && event.orientation === 'landscape-right')
+        mark('evt-orientation-landscape');
+      if (
+        event.width > 0 &&
+        event.height > 0 &&
+        event.orientation === 'unknown'
+      )
+        mark('evt-orientation-unknown');
+      append(`shape ${event.width}x${event.height} ${event.orientation}`);
+      return;
+
+    case 'poster': {
+      const ready = state.readyToDisplayOfSource > 0;
+      if (event.step === 'drawn') {
+        if (!ready)
+          mark(state.replaceRequested ? 'evt-poster-back' : 'evt-poster-drawn');
+      } else if (!ready) {
+        mark('evt-poster-dropped-early');
+      } else {
+        mark(
+          state.replaceRequested
+            ? 'evt-poster-back-hidden'
+            : 'evt-poster-hidden'
+        );
+      }
+      append(`poster ${event.step}`);
+      return;
+    }
 
     case 'lateViewMounted':
       mark('evt-late-view-mounted');
@@ -1720,6 +1881,46 @@ function apply(event: PlayerEvent) {
       append(`resizeMode=${event.mode} at ${event.at}`);
       return;
 
+    case 'timedMetadata': {
+      const frames = event.metadata
+        .map(
+          ({ identifier, value }) =>
+            `${identifier.replace(/^id3\//, '')}=${value}`
+        )
+        .join(' ');
+      if (state.metadataPart !== null) {
+        state.metadataEvents.push({ position: event.position, frames });
+      }
+      append(
+        `onTimedMetadata ${event.position.toFixed(2)} ${event.metadata
+          .map(({ identifier, value }) => `${identifier}=${value}`)
+          .join(' ')}`
+      );
+      return;
+    }
+
+    case 'timedMetadataPart': {
+      if (state.metadataPart !== null) {
+        const part = state.metadataPart;
+        const expected = METADATA_PART_TAGS[part];
+        const right =
+          state.metadataEvents.length === expected.length &&
+          state.metadataEvents.every(({ position, frames }, index) => {
+            const tag = expected[index]!;
+            return (
+              frames === tag.frames &&
+              position >= tag.at - METADATA_EARLY_SECONDS &&
+              position <= tag.at + METADATA_LATE_SECONDS
+            );
+          });
+        mark(right ? `evt-metadata-${part}` : 'evt-metadata-wrong');
+        append(`metadata ${part}: ${right ? 'as expected' : 'WRONG'}`);
+      }
+      state.metadataPart = event.part;
+      state.metadataEvents = [];
+      return;
+    }
+
     case 'seekByRequest': {
       const target = event.from + event.by;
       const end =
@@ -1796,7 +1997,44 @@ function apply(event: PlayerEvent) {
       ) {
         mark('evt-video-track-auto');
       }
-      append(`onVideoTrackChange selected=${event.selectedTrackId ?? 'auto'}`);
+      const active = event.tracks.find((t) => t.id === event.activeTrackId);
+      if (
+        state.limitHeight !== null &&
+        active?.height !== undefined &&
+        active.height > state.limitHeight
+      ) {
+        mark('evt-limit-active-over');
+      }
+      append(
+        `onVideoTrackChange selected=${event.selectedTrackId ?? 'auto'} active=${active?.height ?? '?'}`
+      );
+      return;
+    }
+
+    case 'limitPhase':
+      state.limitHeight = event.maxHeight;
+      append(`limit: ${event.maxHeight ?? 'none'}`);
+      return;
+
+    case 'limitRequests': {
+      const top = event.segments[0] > 0;
+      const over = event.segments.some(
+        (count, i) => count > 0 && VIDEO_TRACK_HEIGHTS[i]! > event.maxHeight
+      );
+      const within = event.segments.some(
+        (count, i) => count > 0 && VIDEO_TRACK_HEIGHTS[i]! <= event.maxHeight
+      );
+      if (event.phase === 'open' && top) mark('evt-limit-open-top');
+      if (event.phase === 'lifted') {
+        mark(top ? 'evt-limit-lifted' : 'evt-limit-not-lifted');
+      }
+      if (event.phase === 'limited') {
+        if (over) mark('evt-limit-exceeded');
+        else if (within) mark('evt-limit-held');
+      }
+      append(
+        `limit ${event.phase}: 360p ${event.segments[0]}, 180p ${event.segments[1]}, 90p ${event.segments[2]} segments`
+      );
       return;
     }
 
@@ -1930,6 +2168,33 @@ function apply(event: PlayerEvent) {
       );
       append(
         `settings after replace: rate=${event.rate} muted=${event.muted} volume=${event.volume} loop=${event.loop}`
+      );
+      return;
+    }
+
+    case 'cmcd': {
+      const { segments, query, header, said } = event;
+      const has = (text: string | undefined, ...parts: string[]) =>
+        text !== undefined && parts.every((part) => text.includes(part));
+      const right =
+        segments > 0 &&
+        {
+          query: query === segments && header === 0 && has(said.query, 'sid="'),
+          header:
+            header === segments &&
+            query === 0 &&
+            has(
+              said.session,
+              'sid="',
+              'com.example-tenant="acme"',
+              'com.example-tier=2'
+            ) &&
+            has(said.request, 'com.example-note="say \\"hi\\""'),
+          none: query === 0 && header === 0,
+        }[event.phase];
+      mark(right ? `evt-cmcd-${event.phase}` : 'evt-cmcd-wrong');
+      append(
+        `cmcd ${event.phase}: ${query} in the query and ${header} in headers of ${segments} segments ${JSON.stringify(said)}`
       );
       return;
     }

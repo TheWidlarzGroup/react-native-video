@@ -42,8 +42,6 @@ namespace margelo::nitro::video { class HybridVideoThumbnailSpec; }
 namespace margelo::nitro::video { class HybridVideoViewViewManagerFactorySpec; }
 // Forward declaration of `HybridVideoViewViewManagerSpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoViewViewManagerSpec; }
-// Forward declaration of `ListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct ListenerSubscription; }
 // Forward declaration of `LivePlaybackParams` to properly resolve imports.
 namespace margelo::nitro::video { struct LivePlaybackParams; }
 // Forward declaration of `NativeCmcdConfiguration` to properly resolve imports.
@@ -74,6 +72,8 @@ namespace margelo::nitro::video { struct TimedMetadataObject; }
 namespace margelo::nitro::video { struct TimedMetadata; }
 // Forward declaration of `VideoInformation` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoInformation; }
+// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoListenerSubscription; }
 // Forward declaration of `VideoOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class VideoOrientation; }
 // Forward declaration of `VideoPlayerStatus` to properly resolve imports.
@@ -130,7 +130,6 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "HybridVideoThumbnailSpec.hpp"
 #include "HybridVideoViewViewManagerFactorySpec.hpp"
 #include "HybridVideoViewViewManagerSpec.hpp"
-#include "ListenerSubscription.hpp"
 #include "LivePlaybackParams.hpp"
 #include "NativeCmcdConfiguration.hpp"
 #include "NativeDrmParams.hpp"
@@ -146,6 +145,7 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "TimedMetadata.hpp"
 #include "TimedMetadataObject.hpp"
 #include "VideoInformation.hpp"
+#include "VideoListenerSubscription.hpp"
 #include "VideoOrientation.hpp"
 #include "VideoPlayerStatus.hpp"
 #include "VideoTrack.hpp"
@@ -1105,13 +1105,13 @@ namespace margelo::nitro::video::bridge::swift {
     return Func_void_onVolumeChangeData_Wrapper(std::move(value));
   }
   
-  // pragma MARK: Result<ListenerSubscription>
-  using Result_ListenerSubscription_ = Result<ListenerSubscription>;
-  inline Result_ListenerSubscription_ create_Result_ListenerSubscription_(const ListenerSubscription& value) noexcept {
-    return Result<ListenerSubscription>::withValue(value);
+  // pragma MARK: Result<VideoListenerSubscription>
+  using Result_VideoListenerSubscription_ = Result<VideoListenerSubscription>;
+  inline Result_VideoListenerSubscription_ create_Result_VideoListenerSubscription_(const VideoListenerSubscription& value) noexcept {
+    return Result<VideoListenerSubscription>::withValue(value);
   }
-  inline Result_ListenerSubscription_ create_Result_ListenerSubscription_(const std::exception_ptr& error) noexcept {
-    return Result<ListenerSubscription>::withError(error);
+  inline Result_VideoListenerSubscription_ create_Result_VideoListenerSubscription_(const std::exception_ptr& error) noexcept {
+    return Result<VideoListenerSubscription>::withError(error);
   }
   
   // pragma MARK: std::vector<NativeExternalSubtitle>
