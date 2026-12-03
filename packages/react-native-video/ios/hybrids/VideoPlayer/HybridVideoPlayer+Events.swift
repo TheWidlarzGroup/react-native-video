@@ -36,6 +36,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if rate == 0, reason == .setRateCalled {
       wasPlayingInBackground = false
       wasInterruptedWhilePlaying = false
+      // Not for the pause the app does itself when it is left: the foreground resumes that one
+      if !wasAutoPaused {
+        VideoManager.shared.requestAudioSessionUpdateAfterUserPause()
+      }
     }
     if rate == 0, reason == .audioSessionInterrupted {
       wasInterruptedWhilePlaying = true
