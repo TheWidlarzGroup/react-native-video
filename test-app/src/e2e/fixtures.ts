@@ -44,6 +44,10 @@ export const HEADER_TOKEN = Math.random().toString(36).slice(2);
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
+// mp4-info-while-loading: how long the server holds the clip, so the information is asked for
+// while the player still loads.
+const INFO_SOURCE_HOLD_MS = 2000;
+
 // Every scenario starts its own load after attaching listeners (see ScenarioScreen).
 const fixture = (path: string): VideoConfig => {
   const source: VideoConfig = {
@@ -102,6 +106,7 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   'mp4-subs-404': ['en'],
   'mp4-subs-closed-port': ['en'],
   'hls-external-subs': ['es'],
+  'hls-type': ['es'],
 };
 
 export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
@@ -124,6 +129,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('short.mp4'),
     bufferConfig: { minBufferMs: 15000 },
   },
+  // Loads on creation, as in most apps: no promise reports a load that is dropped.
+  'mp4-info-while-loading': {
+    ...heldFixture('short.mp4', INFO_SOURCE_HOLD_MS),
+    initializeOnCreation: true,
+  },
   'mp4-loader': heldFixture('short.mp4', LOADER_SOURCE_HOLD_MS),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
@@ -141,6 +151,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-controls': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
   'mp4-controls-no-play-pause': fixture('short.mp4'),
+  'mp4-controls-visible': fixture('short.mp4'),
   'mp4-fullscreen-cycle': fixture('short.mp4'),
   'hls': fixture('hls/index.m3u8'), // ~8 s VOD, 2 s segments
   // The server answers 401 to a request without the header.
@@ -148,7 +159,11 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('__protected/hls-no-resolution/index.m3u8'),
     headers: { 'x-e2e-key': 'fixture' },
   },
-  'hls-type': { ...fixture('hls-noext/stream'), type: 'm3u8' },
+  'hls-type': {
+    ...fixture('__redirect?to=hls-noext/master'),
+    type: 'm3u8',
+    externalSubtitles: [subtitle('es', 'Spanish')],
+  },
   'error-404': fixture('does-not-exist.mp4'),
   'error-404-loader': fixture('does-not-exist.mp4'),
   'error-404-loader-retry': fixture('does-not-exist.mp4'),
@@ -199,6 +214,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-seek-events': fixture('short.mp4'),
   'mp4-non-finite': fixture('short.mp4'),
   'mp4-seek-edges': fixture('short.mp4'),
+  'mp4-rate-zero': fixture('short.mp4'),
   'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
   'mp4-seek-before-load': fixture('short.mp4'),
   // Held, so the seek lands while the player cannot know the duration yet. A local file
@@ -232,14 +248,15 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('does-not-exist.mp4'),
     externalSubtitles: [subtitle('en', 'English'), subtitle('es', 'Spanish')],
   },
-  // hls/index.m3u8 is a media playlist: there is no master playlist to add the track to.
+  // A master playlist whose variant is an absolute path with a query (generate.sh).
   'hls-external-subs': {
-    ...fixture('hls/index.m3u8'),
+    ...fixture('hls-query/index.m3u8?master=1'),
     externalSubtitles: [subtitle('es', 'Spanish')],
   },
   // The fixture server holds every response for this URL back by 4 s (`?delay`, serve.mjs),
   // so the first load is still in flight when the scenario replaces the source.
   'mp4-replace-while-loading': fixture('short.mp4?delay=4000'),
+  'mp4-replace-fails': fixture('short.mp4'),
   'error-then-recover': fixture('does-not-exist.mp4'),
   'mp4-seek-by': fixture('short.mp4'),
   'mp4-resize-modes': fixture('short.mp4'),
@@ -266,6 +283,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
       },
     ],
   },
+  'hls-external-subtitles-select': withExternalSubtitles('hls/index.m3u8'),
+  'hls-external-subtitles-off': withExternalSubtitles('hls/index.m3u8'),
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
   'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
   'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),

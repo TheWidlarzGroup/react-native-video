@@ -10,6 +10,7 @@ import {
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
   PROPS_BEFORE_INIT,
+  RATE_ZERO_BEFORE,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
   SEEK_CHECK_TOLERANCE_SECONDS,
@@ -462,6 +463,31 @@ describe('handle', () => {
     ]);
   });
 
+  test('the native controls shown, hidden, shown again and gone with their view', () => {
+    const visible = (value: boolean) =>
+      feed({ type: 'onControlsVisibleChange', visible: value });
+    visible(true);
+    expect(markers()).toEqual(['evt-controls-shown']);
+    visible(false);
+    visible(true);
+    expect(markers()).toEqual([
+      'evt-controls-hidden',
+      'evt-controls-shown',
+      'evt-controls-shown-again',
+    ]);
+    feed({ type: 'view', phase: 'unmounted', currentTime: 3 });
+    visible(false);
+    expect(markers()).toContain('evt-controls-hidden-unmounted');
+    expect(markers()).not.toContain('evt-controls-visible-repeated');
+    visible(false);
+    expect(markers()).toContain('evt-controls-visible-repeated');
+  });
+
+  test('controls hidden before they were shown are a repeated value', () => {
+    feed({ type: 'onControlsVisibleChange', visible: false });
+    expect(markers()).toContain('evt-controls-visible-repeated');
+  });
+
   describe('loop', () => {
     test('the third onEnd verifies loop (AVPlayer reports every pass)', () => {
       feed({ type: 'onEnd' }, { type: 'onEnd' });
@@ -718,6 +744,46 @@ describe('lifecycle (ported from #4743)', () => {
       'status after end:readyToPlay',
       'status after error:error',
     ]);
+  });
+
+  test('a player that is still playing or buffering after an error is marked', () => {
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'onBuffer', buffering: true },
+      { type: 'statusSettled', after: 'error', status: 'error' }
+    );
+    expect(markers()).toContain('evt-played-after-error');
+    expect(markers()).toContain('evt-buffering-after-error');
+  });
+
+  test('so is one that starts later, until a replacement is requested', () => {
+    const progress = {
+      type: 'onProgress',
+      currentTime: 1,
+      bufferDuration: 1,
+    } as const;
+    feed(
+      { type: 'onPlaybackStateChange', isPlaying: false, isBuffering: false },
+      { type: 'onBuffer', buffering: false },
+      { type: 'statusSettled', after: 'error', status: 'error' }
+    );
+    expect(markers()).not.toContain('evt-played-after-error');
+    expect(markers()).not.toContain('evt-buffering-after-error');
+    feed(progress);
+    expect(markers()).toContain('evt-played-after-error');
+  });
+
+  test('a replacement that plays after the error is not marked', () => {
+    feed(
+      { type: 'onBuffer', buffering: false },
+      { type: 'statusSettled', after: 'error', status: 'error' },
+      { type: 'replaceSource', phase: 'requested', source: 'mp4' },
+      { type: 'onBuffer', buffering: true },
+      { type: 'onPlaybackStateChange', isPlaying: true, isBuffering: false },
+      { type: 'onProgress', currentTime: 1, bufferDuration: 1 }
+    );
+    expect(markers()).not.toContain('evt-played-after-error');
+    expect(markers()).not.toContain('evt-buffering-after-error');
   });
 
   test('a status that only fits the other event does not mark', () => {
@@ -2396,6 +2462,37 @@ describe('background and back', () => {
     expect(markers()).not.toContain('evt-bg-kept-playing');
   });
 
+  test('a loop pass right after the resume is not a move, even without onEnd', () => {
+    const returned = (currentTime: number): PlayerEvent[] => [
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 7.9,
+        isPlaying: false,
+      },
+      { type: 'backgroundPlayback', isPlaying: false, at: 5 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 6100 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 6400,
+        currentTime,
+        isPlaying: true,
+      },
+    ];
+    feed(...returned(0.2));
+    expect(markers()).toContain('evt-bg-paused');
+    // What a red run needs in its log (scripts/e2e/failed-flow-log.mjs prints the panel).
+    expect(lines()).toContain(
+      'away 6.4 s, stopped 6.1 s, moved 0.30 s from 7.90 s, resumed 0.30 s before, loop passes 1'
+    );
+    eventLog.reset();
+    // Further than 0.3 s of playback and the tolerance: it did not hold its position.
+    feed(...returned(1.5));
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
   test('a stop reported before the app state is counted from the leave', () => {
     feed(
       { type: 'backgroundPlayback', isPlaying: false, at: 9860 },
@@ -2674,6 +2771,23 @@ describe('text tracks', () => {
     expect(lines()).toEqual([
       'onTrackChange none (selectedTrack=none)',
       'onTrackChange text-0:en (selectedTrack=text-0)',
+    ]);
+  });
+
+  test('a chosen text track that goes off on its own has its marker', () => {
+    feed({ type: 'textTrackLost' });
+    expect(markers()).toEqual(['evt-text-track-lost']);
+    expect(lines()).toEqual(['text track lost']);
+  });
+
+  test('a track that is on before it is taken back has its marker; none has not', () => {
+    feed({ type: 'textTrackBeforeOff', label: null });
+    expect(markers()).toEqual([]);
+    feed({ type: 'textTrackBeforeOff', label: 'English' });
+    expect(markers()).toEqual(['evt-text-track-on-before-off']);
+    expect(lines()).toEqual([
+      'text track before off: none',
+      'text track before off: English',
     ]);
   });
 
@@ -3175,5 +3289,38 @@ describe('thumbnails at the edges of a clip', () => {
       ],
     });
     expect(markers()).not.toContain('evt-thumbnails-edges-ok');
+  });
+});
+
+describe('rate 0, then play()', () => {
+  const check = (
+    paused: number,
+    held: number,
+    resumed: number,
+    rate = RATE_ZERO_BEFORE
+  ): PlayerEvent => ({ type: 'rateZeroCheck', paused, held, resumed, rate });
+
+  test('paused and played on at the rate from before', () => {
+    feed(check(3, 3.02, 4.6));
+    expect(markers()).toEqual([
+      'evt-rate-zero-paused',
+      'evt-rate-zero-resumed',
+    ]);
+  });
+
+  test('play() that does nothing fails', () => {
+    feed(check(3, 3, 3, 0));
+    expect(markers()).toEqual(['evt-rate-zero-failed', 'evt-rate-zero-paused']);
+  });
+
+  test('playing on at another rate fails', () => {
+    feed(check(3, 3, 4.5, 1));
+    expect(markers()).toContain('evt-rate-zero-failed');
+    expect(markers()).not.toContain('evt-rate-zero-resumed');
+  });
+
+  test('a player that rate 0 did not pause fails', () => {
+    feed(check(3, 4.5, 6));
+    expect(markers()).toEqual(['evt-rate-zero-failed']);
   });
 });

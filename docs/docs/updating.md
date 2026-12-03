@@ -159,7 +159,7 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From `7.0.0-rc.0`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
 | `source.shouldCache` | `shouldCache` | From `7.0.0-rc.0`. iOS and Android, up to 500 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
 | `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From `7.0.0-rc.0`. Android. |
-| `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From `7.0.0-rc.0`. Android. |
+| `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From `7.0.0-rc.0`. Android. On iOS `type` is used for `shouldCache`, and after `7.0.0-rc.0` for `externalSubtitles`. |
 | `automaticallyWaitsToMinimizeStalling` | `bufferConfig.automaticallyWaitsToMinimizeStalling` | From `7.0.0-rc.0`. iOS. |
 
 | v6 `bufferConfig` | v7 `bufferConfig` |
@@ -228,6 +228,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
 | `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Not emitted yet. |
+| `onControlsVisibilityChange` | `onControlsVisibleChange` | `{ isVisible }` is now a `boolean`. Android, as in v6, after `7.0.0-rc.0`. |
 | `onAudioFocusChanged` | `onAudioFocusChange` | `{ hasAudioFocus }` is now a `boolean`. Up to `7.0.0-beta.15` it never fires; from `7.0.0-rc.0`, on Android when the focus is lost and comes back, and also on iOS, for an audio session interruption. |
 | `onExternalPlaybackChange` | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` is now a `boolean`. iOS. |
 
@@ -350,7 +351,6 @@ If your app needs ads or TV platforms, stay on v6 for now.
 | :--- | :--- | :--- |
 | Seeking | the `tolerance` argument of `seek`, `seekableDuration` in `onProgress`, `isSeeking` in `onPlaybackStateChanged` | Read `player.duration` instead of `seekableDuration`. |
 | Stream types | RTSP and SmoothStreaming on Android | |
-| Controls | `onControlsVisibilityChange` | `onControlsVisibleChange` is in the types but is not emitted yet. |
 | Audio | `onAudioBecomingNoisy` | In the types, but not emitted yet. |
 | Decoder info | `VideoDecoderProperties.getWidevineLevel`, `isCodecSupported`, `isHEVCSupported` | |
 | Saving and local encryption | `save()`, `currentPlaybackTime`, `localSourceEncryptionKeyScheme`, `drm.base64Certificate` | |

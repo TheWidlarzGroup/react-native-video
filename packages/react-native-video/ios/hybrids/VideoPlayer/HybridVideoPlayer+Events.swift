@@ -67,7 +67,13 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   /// A failed item can still fire buffer callbacks. They must not move the status out of
   /// `.error`, or the next failure callback would report the same failure again.
   private var hasFailed: Bool {
-    player.status == .failed || playerItem?.status == .failed
+    player.status == .failed || playerItem?.status == .failed || hasFailedWithoutItem
+  }
+
+  /// The load failed before its item existed. `play()` makes AVPlayer wait for an item, and
+  /// nothing is coming: the status stays `.error` until a source is loaded again.
+  private var hasFailedWithoutItem: Bool {
+    status == .error && playerItem == nil
   }
 
   func onPlaybackBufferEmpty() {
@@ -94,6 +100,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // follows what is actually selected and drawn. Deduped: emits only on a change.
     // A choice from `selectTextTrack` made before playback started is put back first.
     reapplyPendingTextTrackSelection()
+    releaseAutomaticSelectionHold()
     emitSelectedTextTrackIfChanged()
   }
 
@@ -140,6 +147,11 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       return
     }
 
+    if hasFailedWithoutItem {
+      isCurrentlyBuffering = false
+      return
+    }
+
     switch status {
     case .waitingToPlayAtSpecifiedRate:
       isCurrentlyBuffering = true
@@ -167,6 +179,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // A paused player has no progress ticks, and starting playback is when the subtitle
     // selection can change, so check it here as well (see `onProgressUpdate`).
     reapplyPendingTextTrackSelection()
+    releaseAutomaticSelectionHold()
     emitSelectedTextTrackIfChanged()
 
     // Keep the audio session in sync with playback: starting/stopping changes whether we hold
@@ -238,6 +251,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       // both where an audio pick made earlier gets replayed and where the
       // available audio renditions are first published.
       applyAudioTrackSelectionIfReady()
+      // A subtitle chosen before this: the audio track has been picked by now.
+      applyAutomaticSelectionHold(to: playerItem)
+      reapplyPendingTextTrackSelection()
       commitInitialTextTrackSelection(of: playerItem)
       emitSelectedTextTrackIfChanged()
 
@@ -337,7 +353,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func updateAndEmitPlaybackState() {
-    let isPlaying = player.rate > 0 && !isCurrentlyBuffering
+    // After a failure `play()` still sets the rate to 1: there is nothing to play.
+    let isPlaying = player.rate > 0 && !isCurrentlyBuffering && !hasFailed
 
     emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
     if lastReportedBuffering != isCurrentlyBuffering {

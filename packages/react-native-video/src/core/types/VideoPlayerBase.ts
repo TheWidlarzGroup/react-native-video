@@ -125,7 +125,8 @@ export interface VideoPlayerSpecBase {
    * The interval, in milliseconds, between two `onProgress` events while the
    * video is playing.
    *
-   * Values that are not a finite number greater than 0 are ignored.
+   * Values that are not a finite number greater than 0 are ignored, and a value
+   * above 1e12 counts as 1e12.
    *
    * Reading it returns the interval in effect, so before anything is set it
    * reports the platform default.

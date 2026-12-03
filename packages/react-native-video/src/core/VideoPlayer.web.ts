@@ -29,6 +29,7 @@ import {
   acceptSeekTime,
   clampSeekTime,
   clampVolume,
+  progressIntervalFor,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
 
@@ -107,6 +108,8 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   private _showNotificationControls = false;
   // A released player stays silent: nothing loads, plays or takes the Media Session again.
   private _released = false;
+  // Set by __holdPlay(): play() waits, and `wanted` is whether it was called.
+  private _heldPlay: { wanted: boolean } | undefined;
 
   /**
    * Creates a detached <video> element that works immediately.
@@ -279,10 +282,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return this._media.progressUpdateInterval;
   }
   set progressUpdateInterval(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      return;
-    }
-    this._media.progressUpdateInterval = value;
+    const interval = progressIntervalFor(value);
+    if (interval === null) return;
+    this._media.progressUpdateInterval = interval;
   }
   get disableAudioSessionManagement(): boolean {
     return false;
@@ -332,11 +334,31 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   release(): void {
     this.__destroy();
   }
+  /**
+   * Makes play() wait for __resumeHeldPlay().
+   * @internal
+   */
+  __holdPlay() {
+    this._heldPlay = { wanted: false };
+  }
+
+  /** @internal */
+  __resumeHeldPlay() {
+    const wanted = this._heldPlay?.wanted;
+    this._heldPlay = undefined;
+    if (wanted) this.play();
+  }
+
   play(): void {
     if (this._released) return;
+    if (this._heldPlay) {
+      this._heldPlay.wanted = true;
+      return;
+    }
     this._media.play()?.catch(() => {});
   }
   pause(): void {
+    if (this._heldPlay) this._heldPlay.wanted = false;
     this._media.pause();
   }
 
