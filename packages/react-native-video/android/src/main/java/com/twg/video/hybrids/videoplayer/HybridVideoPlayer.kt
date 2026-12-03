@@ -259,6 +259,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private companion object {
     const val DEFAULT_PROGRESS_UPDATE_INTERVAL_MS = 250L
     const val AUDIO_SWITCH_ACK_TIMEOUT_MS = 300L
+    const val DUCKED_VOLUME_FACTOR = 0.5
     private const val TAG = "HybridVideoPlayer"
   }
 
@@ -291,6 +292,21 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // volume defined by user
   var userVolume: Double = 1.0
 
+  // Another app asked to duck (AudioFocusManager): the player plays at half of userVolume, which
+  // stays what the app asked for, so the volume comes back to it when the focus does. Main thread.
+  var isDucked = false
+    set(value) {
+      if (field == value) return
+      field = value
+      // A muted player stays at 0
+      if (player.volume != 0f) {
+        player.volume = audibleVolume()
+      }
+    }
+
+  private fun audibleVolume(): Float =
+    (if (isDucked) userVolume * DUCKED_VOLUME_FACTOR else userVolume).toFloat()
+
   // Last onPlaybackStateChange sent. ExoPlayer reports the same state through both
   // onPlaybackStateChanged and onIsPlayingChanged (e.g. at the end of a clip); send changes only.
   private var lastPlaybackState: Pair<Boolean, Boolean>? = null
@@ -319,7 +335,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     set = { value ->
       val volume = volumeFor(value) ?: return@mainThreadProperty
       userVolume = volume
-      player.volume = volume.toFloat()
+      player.volume = audibleVolume()
       emitVolumeChangeIfChanged()
     }
   )
@@ -349,10 +365,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       if (value == muted) return@mainThreadProperty
 
       if (value) {
-        userVolume = volume
+        // Not while ducked: the player's volume is then half of what the app asked for.
+        if (!isDucked) userVolume = volume
         player.volume = 0f
       } else {
-        player.volume = userVolume.toFloat()
+        player.volume = audibleVolume()
       }
       emitVolumeChangeIfChanged()
     }
@@ -997,9 +1014,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
     override fun onVolumeChanged(volume: Float) {
-      // We get here device volume changes, and if
-      // player is not muted we will sync it
-      if (!muted) {
+      // The player's own volume (not the device's). A duck changes it too, and must not change
+      // what the app asked for.
+      if (!muted && !isDucked) {
         this@HybridVideoPlayer.volume = volume.toDouble()
       }
 
