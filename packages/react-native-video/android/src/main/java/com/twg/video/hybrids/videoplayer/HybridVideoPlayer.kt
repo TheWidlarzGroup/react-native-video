@@ -243,6 +243,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Audio track selection state. The whole AudioTrack is kept, not just its id, so the pick can be
   // resolved again by language/label/channels after the track set changes and ids shift.
   private var requestedAudioTrack: AudioTrack? = null
+  // The pick above was made before the tracks were known, so only its id is real.
+  private var requestedAudioTrackIdOnly = false
   private var lastAudioTrackChangeSignature: String? = null
   // A pick that switches tracks lands asynchronously: ExoPlayer re-runs selection and reports the
   // result through onTracksChanged. While a switch is on its way, audioSwitchFromId is the track
@@ -1165,6 +1167,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     val hadPick = requestedAudioTrack != null
     progressHandler.removeCallbacks(audioSwitchAckRunnable)
     val applied = AudioTrackUtils.selectAudioTrack(player, trackId)
+    requestedAudioTrackIdOnly = false
     requestedAudioTrack = if (trackId == null) {
       null
     } else {
@@ -1178,7 +1181,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           language = null,
           selected = false,
           channels = null,
-        )
+        ).also { requestedAudioTrackIdOnly = true }
     }
 
     // Where this call moves playback: the picked track, or ExoPlayer's own choice when the pick is
@@ -1262,7 +1265,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     val available = AudioTrackUtils.getAvailableAudioTracks(player)
     // No tracks yet (mid source transition, or a pick made before load): keep the pick for later.
     if (available.isEmpty()) return
-    val match = AudioTrackUtils.findEquivalent(available, desired)
+    val match = AudioTrackUtils.findEquivalent(available, desired, requestedAudioTrackIdOnly)
     if (match == null) {
       // The new content has nothing equivalent. Drop the pick instead of letting
       // selectedAudioTrackId keep reporting an id that doesn't exist in the current track list.
@@ -1272,6 +1275,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       return
     }
     requestedAudioTrack = match
+    requestedAudioTrackIdOnly = false
     // Cheap when it's already in force: ExoPlayer no-ops on unchanged track selection parameters.
     AudioTrackUtils.selectAudioTrack(player, match.id)
   }

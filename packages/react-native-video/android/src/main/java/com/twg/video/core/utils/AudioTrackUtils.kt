@@ -76,9 +76,14 @@ object AudioTrackUtils {
    * and the id decides between tracks they do not tell apart, or where nothing else is known of
    * the pick (made before the tracks were).
    */
-  fun findEquivalent(available: Array<AudioTrack>, desired: AudioTrack): AudioTrack? {
+  fun findEquivalent(
+    available: Array<AudioTrack>,
+    desired: AudioTrack,
+    // The pick was made before the tracks were known: only its id is real. Passed by the caller,
+    // not guessed from `label == id`, which a track without a NAME in its manifest also has.
+    onlyIdKnown: Boolean = false
+  ): AudioTrack? {
     val sameId = available.firstOrNull { it.id == desired.id }
-    val onlyIdKnown = desired.language == null && desired.channels == null && desired.label == desired.id
     if (onlyIdKnown) return sameId
 
     fun sameName(track: AudioTrack) = track.language == desired.language && track.label == desired.label
