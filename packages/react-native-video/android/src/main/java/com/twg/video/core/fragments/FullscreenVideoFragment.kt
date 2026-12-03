@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -27,8 +29,19 @@ import com.twg.video.view.VideoView
 import java.util.UUID
 
 @OptIn(UnstableApi::class)
-class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
+class FullscreenVideoFragment() : Fragment() {
+  // Null in a fragment that FragmentManager restored after the activity was recreated: the view
+  // it belonged to is gone, and fullscreen ended with it. That fragment removes itself.
+  private var boundVideoView: VideoView? = null
+  private val videoView: VideoView
+    get() = checkNotNull(boundVideoView) { "FullscreenVideoFragment has no VideoView" }
+
   val id: String = UUID.randomUUID().toString()
+
+  // FragmentManager restores fragments with the no-argument constructor
+  constructor(videoView: VideoView) : this() {
+    boundVideoView = videoView
+  }
 
   private var container: FrameLayout? = null
   private var originalPlayerParent: ViewGroup? = null
@@ -47,11 +60,27 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
     }
   }
 
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    if (boundVideoView == null) {
+      Handler(Looper.getMainLooper()).post {
+        if (isAdded) {
+          parentFragmentManager.beginTransaction()
+            .remove(this)
+            .commitAllowingStateLoss()
+        }
+      }
+    }
+  }
+
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
     savedInstanceState: Bundle?
   ): View? {
+    if (boundVideoView == null) return null
+
     // Create a fullscreen container
     this.container = FrameLayout(requireContext()).apply {
       layoutParams = ViewGroup.LayoutParams(
@@ -66,6 +95,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
   override fun onResume() {
     super.onResume()
+    if (boundVideoView == null) return
 
     // System UI is re-enabled when user have exited app and go back
     // We need to hide it again
@@ -93,6 +123,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    if (boundVideoView == null) return
 
     if (isInPictureInPictureMode) {
       videoView.playerView.useController = false
@@ -105,6 +136,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    if (boundVideoView == null) return
 
     val isInPictureInPictureMode = requireActivity().isInPictureInPictureMode
 
@@ -300,7 +332,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
     super.onDestroy()
 
     // Ensure we clean up properly if fragment is destroyed
-    if (videoView.isInFullscreen) {
+    if (boundVideoView?.isInFullscreen == true) {
       exitFullscreen()
     }
   }
