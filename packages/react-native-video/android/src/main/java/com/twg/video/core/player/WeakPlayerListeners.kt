@@ -31,6 +31,10 @@ internal class WeakPlayerListener(player: HybridVideoPlayer) : Player.Listener {
   private val listener: Player.Listener?
     get() = owner.get()?.playerListener
 
+  override fun onEvents(player: Player, events: Player.Events) {
+    listener?.onEvents(player, events)
+  }
+
   override fun onRenderedFirstFrame() {
     listener?.onRenderedFirstFrame()
   }
