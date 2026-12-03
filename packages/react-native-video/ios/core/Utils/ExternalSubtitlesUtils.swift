@@ -140,13 +140,17 @@ enum ExternalSubtitlesUtils {
       // the video: it plays without that track, which is then missing from
       // getAvailableTextTracks().
       let track: AVAssetTrack?
+      // Held until the track is inserted: an AVAssetTrack does not keep its asset alive
+      var subtitleAsset: AVURLAsset?
       do {
         try Task.checkCancellation()
         var assetURL = url
         if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
           assetURL = try await downloadedFiles.download(url, headers: headers)
         }
-        track = try await AVURLAsset(url: assetURL).loadTracks(withMediaType: .text).first
+        let asset = AVURLAsset(url: assetURL)
+        subtitleAsset = asset
+        track = try await asset.loadTracks(withMediaType: .text).first
       } catch is CancellationError {
         throw CancellationError()
       } catch {
@@ -184,6 +188,7 @@ enum ExternalSubtitlesUtils {
             language: subtitle.language
           )
         )
+        withExtendedLifetime(subtitleAsset) {}
       } catch {
         print("[ReactNativeVideo] Error inserting subtitle track: \(error.localizedDescription)")
         continue
