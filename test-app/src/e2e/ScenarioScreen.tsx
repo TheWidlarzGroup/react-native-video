@@ -825,6 +825,12 @@ function runTimedMetadata(player: VideoPlayer) {
   const next = (to: MetadataPart | null) => {
     part = to;
     handle({ type: 'timedMetadataPart', part: to });
+    // A wrong part ends the scenario: its line, with what came, stays the last one on screen,
+    // where the failed-flow log reads it.
+    if (eventLog.getMarkers().has('evt-metadata-wrong')) {
+      part = null;
+      player.pause();
+    }
   };
   next(part);
   player.loop = true;

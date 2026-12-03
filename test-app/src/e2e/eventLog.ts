@@ -1694,7 +1694,15 @@ function apply(event: PlayerEvent) {
             );
           });
         mark(right ? `evt-metadata-${part}` : 'evt-metadata-wrong');
-        append(`metadata ${part}: ${right ? 'as expected' : 'WRONG'}`);
+        const got = state.metadataEvents
+          .map(({ position, frames }) => `${position.toFixed(2)} ${frames}`)
+          .join('; ');
+        const wanted = expected
+          .map(({ at, frames }) => `${at} ${frames}`)
+          .join('; ');
+        append(
+          `metadata ${part}: ${right ? 'as expected' : `WRONG, got [${got || 'none'}], expected [${wanted || 'none'}]`}`
+        );
       }
       state.metadataPart = event.part;
       state.metadataEvents = [];
