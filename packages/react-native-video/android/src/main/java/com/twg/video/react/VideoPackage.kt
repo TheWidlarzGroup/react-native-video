@@ -1,20 +1,19 @@
 package com.twg.video.react
 
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.uimanager.ViewManager
+import com.margelo.nitro.video.views.HybridReactNativeVideoViewManager
 
 class VideoPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
     return emptyList()
   }
 
-  @OptIn(UnstableApi::class)
+  // The video view is a Nitro Hybrid View; nitrogen generates its view manager.
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {
-    return listOf(VideoViewViewManager())
+    return listOf(HybridReactNativeVideoViewManager())
   }
 
   companion object {

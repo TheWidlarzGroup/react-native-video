@@ -1,18 +1,11 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
-import { NitroModules } from 'react-native-nitro-modules';
+import { callback } from 'react-native-nitro-modules';
+import type { ReactNativeVideoView } from '../../spec/nitro/ReactNativeVideoView.nitro';
 import type { ListenerSubscription } from '../../spec/nitro/VideoPlayerEventEmitter.nitro';
-import type {
-  VideoViewViewManager,
-  VideoViewViewManagerFactory,
-} from '../../spec/nitro/VideoViewViewManager.nitro';
 import { resolveControlsStyles } from '../types/ControlsStyles';
 import { type VideoViewEvents } from '../types/Events';
-import {
-  tryParseNativeVideoError,
-  VideoComponentError,
-  VideoError,
-} from '../types/VideoError';
+import { tryParseNativeVideoError, VideoError } from '../types/VideoError';
 import type { VideoPlayer } from '../VideoPlayer';
 import { NativeVideoView } from './NativeVideoView';
 import { hasShownFirstFrame, trackFirstFrame } from './firstFrame';
@@ -23,39 +16,36 @@ import {
 } from './VideoViewOverlay';
 import type { VideoViewProps, VideoViewRef } from './VideoViewProps';
 
-let nitroIdCounter = 1;
-const VideoViewViewManagerFactory =
-  NitroModules.createHybridObject<VideoViewViewManagerFactory>(
-    'VideoViewViewManagerFactory'
-  );
+type ViewEventName = keyof VideoViewEvents;
+// Listeners are kept untyped per event; addEventListener() is typed at the boundary. One entry
+// per addEventListener() call, so a listener added twice is called twice, as before Nitro views.
+type ViewListeners = Partial<Record<ViewEventName, Set<{ listener: unknown }>>>;
 
-const wrapNativeViewManagerFunction = <T,>(
-  manager: VideoViewViewManager | null,
-  func: (manager: VideoViewViewManager) => T
-) => {
+const VIEW_EVENTS: readonly ViewEventName[] = [
+  'onPictureInPictureChange',
+  'onFullscreenChange',
+  'willEnterFullscreen',
+  'willExitFullscreen',
+  'willEnterPictureInPicture',
+  'willExitPictureInPicture',
+];
+
+const callNativeView = <T,>(
+  view: ReactNativeVideoView | null,
+  func: (view: ReactNativeVideoView) => T
+): T => {
   try {
-    if (manager === null) {
-      throw new VideoError('view/not-found', 'View manager not found');
+    if (view === null) {
+      throw new VideoError(
+        'view/not-found',
+        'The native video view is not mounted'
+      );
     }
 
-    return func(manager);
+    return func(view);
   } catch (error) {
     throw tryParseNativeVideoError(error);
   }
-};
-
-const updateProps = (manager: VideoViewViewManager, props: VideoViewProps) => {
-  manager.player = (props.player as VideoPlayer).__getNativePlayer();
-  manager.controls = props.controls ?? false;
-  manager.pictureInPicture = props.pictureInPicture ?? false;
-  manager.autoEnterPictureInPicture = props.autoEnterPictureInPicture ?? false;
-  manager.resizeMode = props.resizeMode ?? 'none';
-  manager.keepScreenAwake = props.keepScreenAwake ?? true;
-  manager.surfaceType = props.surfaceType ?? 'surface';
-  manager.controlsStyles = resolveControlsStyles(props.controlsStyles);
-  manager.fullscreenOrientation = props.fullscreenOrientation ?? 'all';
-  manager.fullscreenAutorotate = props.fullscreenAutorotate ?? true;
-  manager.subtitleStyle = props.subtitleStyle ?? {};
 };
 
 // Android reports "ready to display" once per source, whichever view draws the first
@@ -80,10 +70,16 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
   (
     {
       player,
-      controls = false,
-      pictureInPicture = false,
-      autoEnterPictureInPicture = false,
-      resizeMode = 'none',
+      controls,
+      pictureInPicture,
+      autoEnterPictureInPicture,
+      resizeMode,
+      keepScreenAwake,
+      surfaceType,
+      controlsStyles,
+      fullscreenOrientation,
+      fullscreenAutorotate,
+      subtitleStyle,
       onPictureInPictureChange,
       onFullscreenChange,
       willEnterFullscreen,
@@ -95,243 +91,165 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       renderLoader,
       shutterColor,
       hideShutterView,
-      ...props
+      ...viewProps
     },
     ref
   ) => {
     // Before the native view exists, so the player's first frame is never missed.
     trackFirstFrame(player);
 
-    const nitroId = React.useMemo(() => nitroIdCounter++, []);
-    const nitroViewManager = React.useRef<VideoViewViewManager | null>(null);
-    const [managerGeneration, setManagerGeneration] = React.useState(0);
+    // The native view (a Nitro Hybrid View), set through `hybridRef` when it mounts.
+    const nativeView = React.useRef<ReactNativeVideoView | null>(null);
 
-    const setupViewManager = React.useCallback(
-      (id: number) => {
-        try {
-          nitroViewManager.current =
-            VideoViewViewManagerFactory.createViewManager(id);
-
-          // Should never happen
-          if (!nitroViewManager.current) {
-            throw new VideoError(
-              'view/not-found',
-              'Failed to create View Manager'
-            );
-          }
-
-          setManagerGeneration((generation) => generation + 1);
-        } catch (error) {
-          const parsedError = tryParseNativeVideoError(error);
-
-          if (
-            parsedError instanceof VideoComponentError &&
-            parsedError.code === 'view/not-found'
-          ) {
-            // The view was not found, did view get unmounted?
-            if (id === nitroId) {
-              // The id from native is same as the one we have,
-              // so the view was unmounted before native manager was able to find it
-
-              // On slow devices, when we quickly mount and unmount the view,
-              // the native manager may not have been able to find the view before the view was unmounted
-              // This should really never happen, but it's better to be safe than sorry
-
-              // We don't throw an error here, because it's not an actual error.
-              console.warn(
-                '[ReactNativeVideo] VideoView was unmounted before native manager was able to find it. It can happen when the view is quickly mounted and unmounted.'
-              );
-
-              return;
-            }
-          }
-
-          throw parsedError;
-        }
-      },
-      [nitroId]
-    );
-
-    const onNitroIdChange = React.useCallback(
-      (event: { nativeEvent: { nitroId: number } }) => {
-        setupViewManager(event.nativeEvent.nitroId);
-      },
-      [setupViewManager]
-    );
-
-    React.useImperativeHandle(
-      ref,
-      () => ({
-        enterFullscreen: () => {
-          wrapNativeViewManagerFunction(nitroViewManager.current, (manager) => {
-            manager.enterFullscreen();
-          });
-        },
-        exitFullscreen: () => {
-          wrapNativeViewManagerFunction(nitroViewManager.current, (manager) => {
-            manager.exitFullscreen();
-          });
-        },
-        enterPictureInPicture: () => {
-          wrapNativeViewManagerFunction(nitroViewManager.current, (manager) => {
-            manager.enterPictureInPicture();
-          });
-        },
-        exitPictureInPicture: () => {
-          wrapNativeViewManagerFunction(nitroViewManager.current, (manager) => {
-            manager.exitPictureInPicture();
-          });
-        },
-        canEnterPictureInPicture: () => {
-          return wrapNativeViewManagerFunction(
-            nitroViewManager.current,
-            (manager) => {
-              return manager.canEnterPictureInPicture();
-            }
-          );
-        },
-        addEventListener: <Event extends keyof VideoViewEvents>(
-          event: Event,
-          callback: VideoViewEvents[Event]
-        ): ListenerSubscription => {
-          return wrapNativeViewManagerFunction(
-            nitroViewManager.current,
-            (manager) => {
-              switch (event) {
-                case 'onPictureInPictureChange':
-                  return manager.addOnPictureInPictureChangeListener(
-                    callback as VideoViewEvents['onPictureInPictureChange']
-                  );
-                case 'onFullscreenChange':
-                  return manager.addOnFullscreenChangeListener(
-                    callback as VideoViewEvents['onFullscreenChange']
-                  );
-                case 'willEnterFullscreen':
-                  return manager.addWillEnterFullscreenListener(
-                    callback as VideoViewEvents['willEnterFullscreen']
-                  );
-                case 'willExitFullscreen':
-                  return manager.addWillExitFullscreenListener(
-                    callback as VideoViewEvents['willExitFullscreen']
-                  );
-                case 'willEnterPictureInPicture':
-                  return manager.addWillEnterPictureInPictureListener(
-                    callback as VideoViewEvents['willEnterPictureInPicture']
-                  );
-                case 'willExitPictureInPicture':
-                  return manager.addWillExitPictureInPictureListener(
-                    callback as VideoViewEvents['willExitPictureInPicture']
-                  );
-                default:
-                  throw new Error(
-                    `[React Native Video] Unsupported event: ${event}`
-                  );
-              }
-            }
-          );
-        },
-      }),
-      []
-    );
-
-    // Cleanup all listeners on unmount
-    React.useEffect(() => {
-      return () => {
-        if (nitroViewManager.current) {
-          nitroViewManager.current.clearAllListeners();
-          setManagerGeneration(0);
-        }
-      };
-    }, []);
-
-    // Register prop-based event callbacks as listeners
-    React.useEffect(() => {
-      if (!nitroViewManager.current) {
-        return;
-      }
-
-      const subscriptions: ListenerSubscription[] = [];
-
-      if (onPictureInPictureChange) {
-        subscriptions.push(
-          nitroViewManager.current.addOnPictureInPictureChangeListener(
-            onPictureInPictureChange
-          )
-        );
-      }
-      if (onFullscreenChange) {
-        subscriptions.push(
-          nitroViewManager.current.addOnFullscreenChangeListener(
-            onFullscreenChange
-          )
-        );
-      }
-      if (willEnterFullscreen) {
-        subscriptions.push(
-          nitroViewManager.current.addWillEnterFullscreenListener(
-            willEnterFullscreen
-          )
-        );
-      }
-      if (willExitFullscreen) {
-        subscriptions.push(
-          nitroViewManager.current.addWillExitFullscreenListener(
-            willExitFullscreen
-          )
-        );
-      }
-      if (willEnterPictureInPicture) {
-        subscriptions.push(
-          nitroViewManager.current.addWillEnterPictureInPictureListener(
-            willEnterPictureInPicture
-          )
-        );
-      }
-      if (willExitPictureInPicture) {
-        subscriptions.push(
-          nitroViewManager.current.addWillExitPictureInPictureListener(
-            willExitPictureInPicture
-          )
-        );
-      }
-
-      return () => {
-        subscriptions.forEach((sub) => sub.remove());
-      };
-    }, [
+    // Event props and listeners added with `ref.addEventListener()`. The native view gets one
+    // stable callback per event, set once, which calls whatever is current, so a new inline
+    // callback does not reach native on every render.
+    const eventProps: Partial<VideoViewEvents> = {
       onPictureInPictureChange,
       onFullscreenChange,
       willEnterFullscreen,
       willExitFullscreen,
       willEnterPictureInPicture,
       willExitPictureInPicture,
-      managerGeneration,
-    ]);
+    };
+    const latestEventProps = React.useRef(eventProps);
+    latestEventProps.current = eventProps;
+    const listeners = React.useRef<ViewListeners>({});
 
-    // Update non-event props
-    React.useEffect(() => {
-      if (!nitroViewManager.current) {
-        return;
-      }
+    // Cleared before React removes the native view, so an event the native side still sends
+    // while it goes away (fullscreen closing because of the unmount) reaches no callback,
+    // as before Nitro views. Listeners added through the ref end with the view, too.
+    //
+    // An insertion effect, because its cleanup runs only when React deletes the view. Layout and
+    // passive effects are also undone when React hides it (a frozen screen, `Activity`), and a
+    // hidden view keeps its native view: it still gets events (picture in picture closed from
+    // another screen), and native does not call `hybridRef` again when it is shown. React skips
+    // the cleanup for a view it deletes while hidden; native drops the callbacks then, too.
+    const mounted = React.useRef(true);
+    React.useInsertionEffect(() => {
+      mounted.current = true;
+      const viewListeners = listeners;
+      const viewRef = nativeView;
+      return () => {
+        mounted.current = false;
+        viewListeners.current = {};
+        viewRef.current = null;
+      };
+    }, []);
 
-      // Updates props to native view
-      updateProps(nitroViewManager.current, {
-        ...props,
-        player: player,
-        controls: controls,
-        pictureInPicture: pictureInPicture,
-        autoEnterPictureInPicture: autoEnterPictureInPicture,
-        resizeMode: resizeMode,
-      });
-    }, [
-      player,
-      controls,
-      pictureInPicture,
-      autoEnterPictureInPicture,
-      resizeMode,
-      props,
-      managerGeneration,
-    ]);
+    const nativeCallbacks = React.useMemo(() => {
+      const emit = <Event extends ViewEventName>(
+        event: Event,
+        ...args: Parameters<VideoViewEvents[Event]>
+      ) => {
+        type Handler = (
+          ...handlerArgs: Parameters<VideoViewEvents[Event]>
+        ) => void;
+        if (!mounted.current) return;
+        // A copy: a listener may add or remove listeners.
+        const handlers = [
+          latestEventProps.current[event] as Handler | undefined,
+          ...Array.from(
+            listeners.current[event] ?? [],
+            ({ listener }) => listener as Handler
+          ),
+        ];
+        // One that throws does not stop the others; the first error goes to native, as before.
+        const errors: unknown[] = [];
+        handlers.forEach((handler) => {
+          try {
+            handler?.(...args);
+          } catch (error) {
+            errors.push(error);
+          }
+        });
+        if (errors.length > 0) throw errors[0];
+      };
+
+      return {
+        onPictureInPictureChange: callback((isInPictureInPicture: boolean) =>
+          emit('onPictureInPictureChange', isInPictureInPicture)
+        ),
+        onFullscreenChange: callback((fullscreen: boolean) =>
+          emit('onFullscreenChange', fullscreen)
+        ),
+        willEnterFullscreen: callback(() => emit('willEnterFullscreen')),
+        willExitFullscreen: callback(() => emit('willExitFullscreen')),
+        willEnterPictureInPicture: callback(() =>
+          emit('willEnterPictureInPicture')
+        ),
+        willExitPictureInPicture: callback(() =>
+          emit('willExitPictureInPicture')
+        ),
+        hybridRef: callback((view: ReactNativeVideoView) => {
+          nativeView.current = view;
+        }),
+      };
+    }, []);
+
+    React.useImperativeHandle(
+      ref,
+      () => ({
+        enterFullscreen: () => {
+          callNativeView(nativeView.current, (view) => view.enterFullscreen());
+        },
+        exitFullscreen: () => {
+          callNativeView(nativeView.current, (view) => view.exitFullscreen());
+        },
+        enterPictureInPicture: () => {
+          callNativeView(nativeView.current, (view) =>
+            view.enterPictureInPicture()
+          );
+        },
+        exitPictureInPicture: () => {
+          callNativeView(nativeView.current, (view) =>
+            view.exitPictureInPicture()
+          );
+        },
+        canEnterPictureInPicture: () => {
+          return callNativeView(nativeView.current, (view) =>
+            view.canEnterPictureInPicture()
+          );
+        },
+        addEventListener: <Event extends ViewEventName>(
+          event: Event,
+          listener: VideoViewEvents[Event]
+        ): ListenerSubscription => {
+          if (!VIEW_EVENTS.includes(event)) {
+            throw new Error(`[React Native Video] Unsupported event: ${event}`);
+          }
+
+          const eventListeners = (listeners.current[event] ??= new Set());
+          const entry = { listener };
+          eventListeners.add(entry);
+
+          return {
+            remove: () => {
+              eventListeners.delete(entry);
+            },
+          };
+        },
+      }),
+      []
+    );
+
+    // A new `controlsStyles` object with the same content is not a change for native.
+    const controlsStylesKey = JSON.stringify(controlsStyles ?? null);
+    const nativeControlsStyles = React.useMemo(
+      () => resolveControlsStyles(controlsStyles),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the content
+      [controlsStylesKey]
+    );
+
+    // Same for `subtitleStyle`: native re-applies the text style rules on every change.
+    const subtitleStyleKey = JSON.stringify(subtitleStyle ?? null);
+    const nativeSubtitleStyle = React.useMemo(
+      () => subtitleStyle ?? {},
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the content
+      [subtitleStyleKey]
+    );
+
+    const nativePlayer = (player as VideoPlayer).__getNativePlayer();
 
     const overlayProps = {
       poster,
@@ -343,15 +261,27 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
 
     return (
       <VideoViewOverlayHost
-        style={props.style}
-        onLayout={props.onLayout}
+        style={viewProps.style}
+        onLayout={viewProps.onLayout}
         hasOverlay={hasVideoViewOverlay(overlayProps)}
         renderVideo={(layoutProps) => (
           <NativeVideoView
-            nitroId={nitroId}
-            onNitroIdChange={onNitroIdChange}
-            {...props}
+            {...viewProps}
             {...layoutProps}
+            player={nativePlayer}
+            // `??` and not default parameters: those don't cover null, which an untyped app may
+            // pass and Nitro refuses with an error during the render.
+            controls={controls ?? false}
+            pictureInPicture={pictureInPicture ?? false}
+            autoEnterPictureInPicture={autoEnterPictureInPicture ?? false}
+            resizeMode={resizeMode ?? 'none'}
+            keepScreenAwake={keepScreenAwake ?? true}
+            surfaceType={surfaceType ?? 'surface'}
+            controlsStyles={nativeControlsStyles}
+            fullscreenOrientation={fullscreenOrientation ?? 'all'}
+            fullscreenAutorotate={fullscreenAutorotate ?? true}
+            subtitleStyle={nativeSubtitleStyle}
+            {...nativeCallbacks}
           />
         )}
         renderOverlay={(addedToMountedView) => (

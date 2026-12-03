@@ -109,6 +109,7 @@ const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
     hideDuration: true,
   },
   'mp4-controls-no-play-pause': { hidePlayPause: true },
+  'mp4-controls-texture': {},
 };
 
 const STATUS_AFTER_RELEASE_TIMEOUT_MS = 2000;
@@ -1844,6 +1845,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           }
           // Android only (#5272): the smoke-controls-* flows check the native controls.
           controlsStyles={CONTROLS_STYLES[scenario]}
+          surfaceType={
+            scenario === 'mp4-controls-texture' ? 'texture' : undefined
+          }
           onFullscreenChange={onFullscreenChange}
           renderLoader={
             scenario === 'mp4-loader' ||

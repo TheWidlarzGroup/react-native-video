@@ -8,21 +8,21 @@
 import NitroModules
 
 /**
- * Wraps a Swift `(_ isInPictureInPicture: Bool) -> Void` as a class.
+ * Wraps a Swift `(_ hasAudioFocus: Bool) -> Void` as a class.
  * This class can be used from C++, e.g. to wrap the Swift closure as a `std::function`.
  */
 public final class Func_void_bool {
   public typealias bridge = margelo.nitro.video.bridge.swift
 
-  private let closure: (_ isInPictureInPicture: Bool) -> Void
+  private let closure: (_ hasAudioFocus: Bool) -> Void
 
-  public init(_ closure: @escaping (_ isInPictureInPicture: Bool) -> Void) {
+  public init(_ closure: @escaping (_ hasAudioFocus: Bool) -> Void) {
     self.closure = closure
   }
 
   @inline(__always)
-  public func call(isInPictureInPicture: Bool) -> Void {
-    self.closure(isInPictureInPicture)
+  public func call(hasAudioFocus: Bool) -> Void {
+    self.closure(hasAudioFocus)
   }
 
   /**

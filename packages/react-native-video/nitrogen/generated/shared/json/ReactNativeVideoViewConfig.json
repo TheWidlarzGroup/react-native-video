@@ -1,0 +1,26 @@
+{
+  "uiViewClassName": "ReactNativeVideoView",
+  "supportsRawText": false,
+  "bubblingEventTypes": {},
+  "directEventTypes": {},
+  "validAttributes": {
+    "player": true,
+    "controls": true,
+    "pictureInPicture": true,
+    "autoEnterPictureInPicture": true,
+    "resizeMode": true,
+    "keepScreenAwake": true,
+    "surfaceType": true,
+    "controlsStyles": true,
+    "fullscreenOrientation": true,
+    "fullscreenAutorotate": true,
+    "subtitleStyle": true,
+    "onPictureInPictureChange": true,
+    "onFullscreenChange": true,
+    "willEnterFullscreen": true,
+    "willExitFullscreen": true,
+    "willEnterPictureInPicture": true,
+    "willExitPictureInPicture": true,
+    "hybridRef": true
+  }
+}

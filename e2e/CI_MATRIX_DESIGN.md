@@ -52,6 +52,9 @@ RN 0.87 needed three changes, all in place:
    - `ios/view/fabric/RCTVideoViewViewManager.mm` — `<React/RCTBridge.h>`
    - `ios/view/paper/RCTVideoViewViewManager.m` — `<React/RCTEventDispatcher.h>`
    - `ios/view/fabric/RCTVideoViewComponentView.mm` — `<React/RCTFabricComponentsPlugins.h>`
+
+   These files are gone since `VideoView` became a Nitro Hybrid View: nitrogen generates the
+   component (`nitrogen/generated/ios/c++/views/`).
 3. `react-native-nitro-modules` is `0.37.2` on the floor and in the 0.87 overlay, the same version
    as the library. RN 0.87 on iOS only calls `installJSIBindingsWithRuntime:callInvoker:`, which
    Nitro has had since 0.36.2: with 0.35.0 the app builds and launches, then red-screens with

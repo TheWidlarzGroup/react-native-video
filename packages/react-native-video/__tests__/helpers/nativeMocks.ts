@@ -54,17 +54,6 @@ export const player = {
   created: [] as FakePlayer[],
 };
 
-// Every native view manager the fake factory handed out, oldest first. Each one records
-// what the library assigned to it, so tests can read the props that reached native.
-export type FakeViewManager = Record<string, unknown> & {
-  nitroId: number;
-  clearAllListeners: () => void;
-};
-
-export const viewManagers = {
-  created: [] as FakeViewManager[],
-};
-
 export function resetNativeMocks() {
   platform.OS = 'ios';
   assets.resolved = { uri: 'file:///asset.mp4' };
@@ -77,7 +66,6 @@ export function resetNativeMocks() {
   player.replaceSourceRejects = null;
   player.released = 0;
   player.created = [];
-  viewManagers.created = [];
   videoCache.calls = [];
   videoCache.size = 0;
   videoCache.removed = true;
@@ -133,8 +121,6 @@ mock.module('react-native', () => ({
     { resolveAssetSource: () => assets.resolved }
   ),
   View: 'View',
-  // The lookup NativeVideoView does before it renders the native component.
-  UIManager: { hasViewManagerConfig: () => true },
   StyleSheet: {
     absoluteFill: {
       position: 'absolute',
@@ -146,12 +132,12 @@ mock.module('react-native', () => ({
   },
 }));
 
-// The Fabric spec file calls this at import time; render a plain host element instead.
-mock.module('react-native/Libraries/Utilities/codegenNativeComponent', () => ({
-  default: (name: string) => name,
-}));
-
 mock.module('react-native-nitro-modules', () => ({
+  // The native video view is a Nitro Hybrid View: render a plain host element with its name,
+  // and wrap callbacks the way Nitro does, so tests read the props that reach native.
+  getHostComponent: (name: string) => name,
+  callback: (func: unknown) =>
+    typeof func === 'function' ? { f: func } : func,
   NitroModules: {
     updateMemorySize: () => {},
     createHybridObject: (name: string) => {
@@ -230,18 +216,6 @@ mock.module('react-native-nitro-modules', () => ({
           remove: (uri: string, headers?: Record<string, string>) => {
             call('remove', uri, headers);
             return Promise.resolve(videoCache.removed);
-          },
-        };
-      }
-      if (name === 'VideoViewViewManagerFactory') {
-        return {
-          createViewManager: (nitroId: number) => {
-            const manager: FakeViewManager = {
-              nitroId,
-              clearAllListeners: () => {},
-            };
-            viewManagers.created.push(manager);
-            return manager;
           },
         };
       }

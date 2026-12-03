@@ -32,14 +32,14 @@
         "implementationClassName": "HybridVideoPlayerSourceFactory"
       }
     },
-    "VideoViewViewManagerFactory": {
+    "ReactNativeVideoView": {
       "ios": {
         "language": "swift",
-        "implementationClassName": "HybridVideoViewViewManagerFactory"
+        "implementationClassName": "HybridReactNativeVideoView"
       },
       "android": {
         "language": "kotlin",
-        "implementationClassName": "HybridVideoViewViewManagerFactory"
+        "implementationClassName": "HybridReactNativeVideoView"
       }
     },
     "VideoCacheManager": {

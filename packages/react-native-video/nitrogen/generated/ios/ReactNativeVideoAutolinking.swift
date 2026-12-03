@@ -28,12 +28,16 @@ public final class ReactNativeVideoAutolinking {
     }()
   }
   
-  public static func createVideoViewViewManagerFactory() -> bridge.std__shared_ptr_HybridVideoViewViewManagerFactorySpec_ {
-    let hybridObject = HybridVideoViewViewManagerFactory()
-    return { () -> bridge.std__shared_ptr_HybridVideoViewViewManagerFactorySpec_ in
+  public static func createReactNativeVideoView() -> bridge.std__shared_ptr_HybridReactNativeVideoViewSpec_ {
+    let hybridObject = HybridReactNativeVideoView()
+    return { () -> bridge.std__shared_ptr_HybridReactNativeVideoViewSpec_ in
       let __cxxWrapped = hybridObject.getCxxWrapper()
       return __cxxWrapped.getCxxPart()
     }()
+  }
+  
+  public static func isReactNativeVideoViewRecyclable() -> Bool {
+    return HybridReactNativeVideoView.self is any RecyclableView.Type
   }
   
   public static func createVideoCacheManager() -> bridge.std__shared_ptr_HybridVideoCacheManagerSpec_ {

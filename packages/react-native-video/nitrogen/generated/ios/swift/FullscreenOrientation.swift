@@ -17,12 +17,12 @@ public extension FullscreenOrientation {
    */
   init?(fromString string: String) {
     switch string {
-      case "portrait":
-        self = .portrait
-      case "landscape":
-        self = .landscape
       case "all":
         self = .all
+      case "landscape":
+        self = .landscape
+      case "portrait":
+        self = .portrait
       default:
         return nil
     }
@@ -33,12 +33,12 @@ public extension FullscreenOrientation {
    */
   var stringValue: String {
     switch self {
-      case .portrait:
-        return "portrait"
-      case .landscape:
-        return "landscape"
       case .all:
         return "all"
+      case .landscape:
+        return "landscape"
+      case .portrait:
+        return "portrait"
     }
   }
 }

@@ -186,10 +186,6 @@ android {
 
   sourceSets {
     main {
-      if (!isNewArchitectureEnabled()) {
-        java.srcDirs += ["src/paper/java"]
-      }
-
       if (!ExoplayerDependencies.useExoplayerDash) {
         java.srcDirs += ["src/stubs/dash"]
       }
@@ -250,12 +246,3 @@ dependencies {
     implementation "androidx.media3:media3-exoplayer-hls:$media3_version"
   }
 }
-
-if (isNewArchitectureEnabled()) {
-  react {
-    jsRootDir = file("../src/spec/fabric")
-    libraryName = "RNCVideoView"
-    codegenJavaPackageName = "com.twg.video"
-  }
-}
-

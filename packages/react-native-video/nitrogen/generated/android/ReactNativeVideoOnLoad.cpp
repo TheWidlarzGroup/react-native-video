@@ -15,12 +15,14 @@
 #include <fbjni/fbjni.h>
 #include <NitroModules/HybridObjectRegistry.hpp>
 
+#include "JHybridReactNativeVideoViewSpec.hpp"
+#include "JFunc_void_bool.hpp"
+#include "JFunc_void.hpp"
+#include "views/JHybridReactNativeVideoViewStateUpdater.hpp"
 #include "JHybridVideoCacheManagerSpec.hpp"
 #include "JHybridVideoPlayerSpec.hpp"
 #include "JHybridVideoPlayerFactorySpec.hpp"
 #include "JHybridVideoPlayerEventEmitterSpec.hpp"
-#include "JFunc_void.hpp"
-#include "JFunc_void_bool.hpp"
 #include "JFunc_void_BandwidthData.hpp"
 #include "JFunc_void_PlayerErrorEvent.hpp"
 #include "JFunc_void_onLoadData.hpp"
@@ -38,8 +40,6 @@
 #include "JHybridVideoPlayerSourceSpec.hpp"
 #include "JFunc_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload.hpp"
 #include "JHybridVideoPlayerSourceFactorySpec.hpp"
-#include "JHybridVideoViewViewManagerSpec.hpp"
-#include "JHybridVideoViewViewManagerFactorySpec.hpp"
 #include <NitroModules/DefaultConstructableObject.hpp>
 
 namespace margelo::nitro::video {
@@ -66,12 +66,12 @@ struct JHybridVideoPlayerSourceFactorySpecImpl: public jni::JavaClass<JHybridVid
     return javaPart->getJHybridVideoPlayerSourceFactorySpec();
   }
 };
-struct JHybridVideoViewViewManagerFactorySpecImpl: public jni::JavaClass<JHybridVideoViewViewManagerFactorySpecImpl, JHybridVideoViewViewManagerFactorySpec::JavaPart> {
-  static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/video/HybridVideoViewViewManagerFactory;";
-  static std::shared_ptr<JHybridVideoViewViewManagerFactorySpec> create() {
-    static const auto constructorFn = javaClassStatic()->getConstructor<JHybridVideoViewViewManagerFactorySpecImpl::javaobject()>();
-    jni::local_ref<JHybridVideoViewViewManagerFactorySpec::JavaPart> javaPart = javaClassStatic()->newObject(constructorFn);
-    return javaPart->getJHybridVideoViewViewManagerFactorySpec();
+struct JHybridReactNativeVideoViewSpecImpl: public jni::JavaClass<JHybridReactNativeVideoViewSpecImpl, JHybridReactNativeVideoViewSpec::JavaPart> {
+  static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/video/HybridReactNativeVideoView;";
+  static std::shared_ptr<JHybridReactNativeVideoViewSpec> create() {
+    static const auto constructorFn = javaClassStatic()->getConstructor<JHybridReactNativeVideoViewSpecImpl::javaobject()>();
+    jni::local_ref<JHybridReactNativeVideoViewSpec::JavaPart> javaPart = javaClassStatic()->newObject(constructorFn);
+    return javaPart->getJHybridReactNativeVideoViewSpec();
   }
 };
 struct JHybridVideoCacheManagerSpecImpl: public jni::JavaClass<JHybridVideoCacheManagerSpecImpl, JHybridVideoCacheManagerSpec::JavaPart> {
@@ -88,12 +88,14 @@ void registerAllNatives() {
   using namespace margelo::nitro::video;
 
   // Register native JNI methods
+  margelo::nitro::video::JHybridReactNativeVideoViewSpec::CxxPart::registerNatives();
+  margelo::nitro::video::JFunc_void_bool_cxx::registerNatives();
+  margelo::nitro::video::JFunc_void_cxx::registerNatives();
+  margelo::nitro::video::views::JHybridReactNativeVideoViewStateUpdater::registerNatives();
   margelo::nitro::video::JHybridVideoCacheManagerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerSpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerFactorySpec::CxxPart::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerEventEmitterSpec::CxxPart::registerNatives();
-  margelo::nitro::video::JFunc_void_cxx::registerNatives();
-  margelo::nitro::video::JFunc_void_bool_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_BandwidthData_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_PlayerErrorEvent_cxx::registerNatives();
   margelo::nitro::video::JFunc_void_onLoadData_cxx::registerNatives();
@@ -111,8 +113,6 @@ void registerAllNatives() {
   margelo::nitro::video::JHybridVideoPlayerSourceSpec::CxxPart::registerNatives();
   margelo::nitro::video::JFunc_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload_cxx::registerNatives();
   margelo::nitro::video::JHybridVideoPlayerSourceFactorySpec::CxxPart::registerNatives();
-  margelo::nitro::video::JHybridVideoViewViewManagerSpec::CxxPart::registerNatives();
-  margelo::nitro::video::JHybridVideoViewViewManagerFactorySpec::CxxPart::registerNatives();
 
   // Register Nitro Hybrid Objects
   HybridObjectRegistry::registerHybridObjectConstructor(
@@ -128,9 +128,9 @@ void registerAllNatives() {
     }
   );
   HybridObjectRegistry::registerHybridObjectConstructor(
-    "VideoViewViewManagerFactory",
+    "ReactNativeVideoView",
     []() -> std::shared_ptr<HybridObject> {
-      return JHybridVideoViewViewManagerFactorySpecImpl::create();
+      return JHybridReactNativeVideoViewSpecImpl::create();
     }
   );
   HybridObjectRegistry::registerHybridObjectConstructor(

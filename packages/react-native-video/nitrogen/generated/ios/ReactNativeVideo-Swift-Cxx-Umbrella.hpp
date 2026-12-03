@@ -26,6 +26,8 @@ namespace margelo::nitro::video { enum class CmcdMode; }
 namespace margelo::nitro::video { struct CustomVideoMetadata; }
 // Forward declaration of `FullscreenOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class FullscreenOrientation; }
+// Forward declaration of `HybridReactNativeVideoViewSpec` to properly resolve imports.
+namespace margelo::nitro::video { class HybridReactNativeVideoViewSpec; }
 // Forward declaration of `HybridVideoCacheManagerSpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoCacheManagerSpec; }
 // Forward declaration of `HybridVideoPlayerEventEmitterSpec` to properly resolve imports.
@@ -38,10 +40,6 @@ namespace margelo::nitro::video { class HybridVideoPlayerSourceFactorySpec; }
 namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
 // Forward declaration of `HybridVideoPlayerSpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoPlayerSpec; }
-// Forward declaration of `HybridVideoViewViewManagerFactorySpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoViewViewManagerFactorySpec; }
-// Forward declaration of `HybridVideoViewViewManagerSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoViewViewManagerSpec; }
 // Forward declaration of `IgnoreSilentSwitchMode` to properly resolve imports.
 namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 // Forward declaration of `ListenerSubscription` to properly resolve imports.
@@ -115,14 +113,13 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "CmcdMode.hpp"
 #include "CustomVideoMetadata.hpp"
 #include "FullscreenOrientation.hpp"
+#include "HybridReactNativeVideoViewSpec.hpp"
 #include "HybridVideoCacheManagerSpec.hpp"
 #include "HybridVideoPlayerEventEmitterSpec.hpp"
 #include "HybridVideoPlayerFactorySpec.hpp"
 #include "HybridVideoPlayerSourceFactorySpec.hpp"
 #include "HybridVideoPlayerSourceSpec.hpp"
 #include "HybridVideoPlayerSpec.hpp"
-#include "HybridVideoViewViewManagerFactorySpec.hpp"
-#include "HybridVideoViewViewManagerSpec.hpp"
 #include "IgnoreSilentSwitchMode.hpp"
 #include "ListenerSubscription.hpp"
 #include "LivePlaybackParams.hpp"
@@ -176,6 +173,8 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include <NitroModules/DateToChronoDate.hpp>
 
 // Forward declarations of Swift defined types
+// Forward declaration of `HybridReactNativeVideoViewSpec_cxx` to properly resolve imports.
+namespace ReactNativeVideo { class HybridReactNativeVideoViewSpec_cxx; }
 // Forward declaration of `HybridVideoCacheManagerSpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoCacheManagerSpec_cxx; }
 // Forward declaration of `HybridVideoPlayerEventEmitterSpec_cxx` to properly resolve imports.
@@ -188,10 +187,6 @@ namespace ReactNativeVideo { class HybridVideoPlayerSourceFactorySpec_cxx; }
 namespace ReactNativeVideo { class HybridVideoPlayerSourceSpec_cxx; }
 // Forward declaration of `HybridVideoPlayerSpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoPlayerSpec_cxx; }
-// Forward declaration of `HybridVideoViewViewManagerFactorySpec_cxx` to properly resolve imports.
-namespace ReactNativeVideo { class HybridVideoViewViewManagerFactorySpec_cxx; }
-// Forward declaration of `HybridVideoViewViewManagerSpec_cxx` to properly resolve imports.
-namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 
 // Include Swift defined types
 #if __has_include("ReactNativeVideo-Swift.h")

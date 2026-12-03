@@ -19,40 +19,40 @@ protocol VideoComponentViewDelegate: AnyObject {
   func onReadyToDisplay()
 }
 
-// Map delegate methods to view manager methods
+// Map view events to the callback props of the Hybrid View
 final class VideoViewDelegate: NSObject, VideoComponentViewDelegate {
-  weak var viewManager: HybridVideoViewViewManager?
+  weak var hybridView: HybridReactNativeVideoView?
   
-  init(viewManager: HybridVideoViewViewManager) {
-    self.viewManager = viewManager
+  init(hybridView: HybridReactNativeVideoView) {
+    self.hybridView = hybridView
   }
   
   func onPictureInPictureChange(_ isActive: Bool) {
-    viewManager?.onPictureInPictureChange(isActive)
+    hybridView?.onPictureInPictureChange?(isActive)
   }
   
   func onFullscreenChange(_ isActive: Bool) {
-    viewManager?.onFullscreenChange(isActive)
+    hybridView?.onFullscreenChange?(isActive)
   }
   
   func willEnterFullscreen() {
-    viewManager?.willEnterFullscreen()
+    hybridView?.willEnterFullscreen?()
   }
   
   func willExitFullscreen() {
-    viewManager?.willExitFullscreen()
+    hybridView?.willExitFullscreen?()
   }
   
   func willEnterPictureInPicture() {
-    viewManager?.willEnterPictureInPicture()
+    hybridView?.willEnterPictureInPicture?()
   }
   
   func willExitPictureInPicture() {
-    viewManager?.willExitPictureInPicture()
+    hybridView?.willExitPictureInPicture?()
   }
   
   func onReadyToDisplay() {
-    if let player = viewManager?.player as? HybridVideoPlayer {
+    if let player = hybridView?.player as? HybridVideoPlayer {
       player._eventEmitter?.onReadyToDisplay()
     }
   }

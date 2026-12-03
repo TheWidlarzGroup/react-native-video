@@ -16,9 +16,9 @@ import com.facebook.proguard.annotations.DoNotStrip
 @DoNotStrip
 @Keep
 enum class FullscreenOrientation(@DoNotStrip @Keep val value: Int) {
-  PORTRAIT(0),
+  ALL(0),
   LANDSCAPE(1),
-  ALL(2);
+  PORTRAIT(2);
 
   companion object
 }

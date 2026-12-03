@@ -42,15 +42,15 @@ namespace margelo::nitro::video {
     static jni::alias_ref<JFullscreenOrientation> fromCpp(FullscreenOrientation value) {
       static const auto clazz = javaClassStatic();
       switch (value) {
-        case FullscreenOrientation::PORTRAIT:
-          static const auto fieldPORTRAIT = clazz->getStaticField<JFullscreenOrientation>("PORTRAIT");
-          return clazz->getStaticFieldValue(fieldPORTRAIT);
-        case FullscreenOrientation::LANDSCAPE:
-          static const auto fieldLANDSCAPE = clazz->getStaticField<JFullscreenOrientation>("LANDSCAPE");
-          return clazz->getStaticFieldValue(fieldLANDSCAPE);
         case FullscreenOrientation::ALL:
           static const auto fieldALL = clazz->getStaticField<JFullscreenOrientation>("ALL");
           return clazz->getStaticFieldValue(fieldALL);
+        case FullscreenOrientation::LANDSCAPE:
+          static const auto fieldLANDSCAPE = clazz->getStaticField<JFullscreenOrientation>("LANDSCAPE");
+          return clazz->getStaticFieldValue(fieldLANDSCAPE);
+        case FullscreenOrientation::PORTRAIT:
+          static const auto fieldPORTRAIT = clazz->getStaticField<JFullscreenOrientation>("PORTRAIT");
+          return clazz->getStaticFieldValue(fieldPORTRAIT);
         default:
           std::string stringValue = std::to_string(static_cast<int>(value));
           throw std::invalid_argument("Invalid enum value (" + stringValue + "!");

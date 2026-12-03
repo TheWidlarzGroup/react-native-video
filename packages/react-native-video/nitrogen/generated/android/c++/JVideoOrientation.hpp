@@ -42,12 +42,12 @@ namespace margelo::nitro::video {
     static jni::alias_ref<JVideoOrientation> fromCpp(VideoOrientation value) {
       static const auto clazz = javaClassStatic();
       switch (value) {
-        case VideoOrientation::PORTRAIT:
-          static const auto fieldPORTRAIT = clazz->getStaticField<JVideoOrientation>("PORTRAIT");
-          return clazz->getStaticFieldValue(fieldPORTRAIT);
         case VideoOrientation::LANDSCAPE:
           static const auto fieldLANDSCAPE = clazz->getStaticField<JVideoOrientation>("LANDSCAPE");
           return clazz->getStaticFieldValue(fieldLANDSCAPE);
+        case VideoOrientation::PORTRAIT:
+          static const auto fieldPORTRAIT = clazz->getStaticField<JVideoOrientation>("PORTRAIT");
+          return clazz->getStaticFieldValue(fieldPORTRAIT);
         case VideoOrientation::PORTRAIT_UPSIDE_DOWN:
           static const auto fieldPORTRAIT_UPSIDE_DOWN = clazz->getStaticField<JVideoOrientation>("PORTRAIT_UPSIDE_DOWN");
           return clazz->getStaticFieldValue(fieldPORTRAIT_UPSIDE_DOWN);

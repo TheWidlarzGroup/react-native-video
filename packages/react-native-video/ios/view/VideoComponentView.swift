@@ -14,6 +14,8 @@ import UIKit
   public weak var player: HybridVideoPlayerSpec? = nil {
     didSet {
       guard let player = player as? HybridVideoPlayer else { return }
+      // Props are sent only when they change, so a new player takes the value the view has.
+      applyKeepScreenAwake()
       configureAVPlayerViewController(with: player.player)
     }
   }
@@ -28,17 +30,14 @@ import UIKit
     }
   }
 
-  private var _keepScreenAwake: Bool = false
-  var keepScreenAwake: Bool {
-    get {
-      guard let player = player as? HybridVideoPlayer else { return false }
-      return player.player.preventsDisplaySleepDuringVideoPlayback
-    }
-    set {
-      guard let player = player as? HybridVideoPlayer else { return }
-      player.player.preventsDisplaySleepDuringVideoPlayback = newValue
-      _keepScreenAwake = newValue
-    }
+  // Starts with AVPlayer's own default.
+  var keepScreenAwake: Bool = true {
+    didSet { applyKeepScreenAwake() }
+  }
+
+  private func applyKeepScreenAwake() {
+    guard let player = player as? HybridVideoPlayer else { return }
+    player.player.preventsDisplaySleepDuringVideoPlayback = keepScreenAwake
   }
 
   var playerViewController: AVPlayerViewController? {
@@ -61,10 +60,12 @@ import UIKit
   public var allowsPictureInPicturePlayback: Bool = false {
     didSet {
       DispatchQueue.main.async { [weak self] in
-        guard let self = self, let playerViewController = self.playerViewController else { return }
+        guard let self = self else { return }
 
+        // Reads the prop from the view, so it does not wait for the controller, which may come
+        // later (didMoveToWindow) and takes the prop over then.
         VideoManager.shared.requestAudioSessionUpdate()
-        playerViewController.allowsPictureInPicturePlayback = self.allowsPictureInPicturePlayback
+        self.playerViewController?.allowsPictureInPicturePlayback = self.allowsPictureInPicturePlayback
       }
     }
   }
@@ -148,15 +149,6 @@ import UIKit
     }
   }
 
-  @objc public var nitroId: NSNumber = -1 {
-    didSet {
-      VideoComponentView.globalViewsMap.setObject(self, forKey: nitroId)
-    }
-  }
-
-  @objc public static var globalViewsMap: NSMapTable<NSNumber, VideoComponentView> =
-    .strongToWeakObjects()
-
   @objc public override init(frame: CGRect) {
     super.init(frame: frame)
     VideoManager.shared.register(view: self)
@@ -172,13 +164,16 @@ import UIKit
   /// The controller is a child of the nearest view controller. Without this, that parent keeps
   /// it, and the `AVPlayer` it holds, for as long as the screen lives: one controller and one
   /// player for every `VideoView` that was ever mounted there.
-  private func detachPlayerViewController() {
-    guard let controller = playerViewController else { return }
+  ///
+  /// Returns false when the controller stays in place.
+  @discardableResult
+  private func detachPlayerViewController() -> Bool {
+    guard let controller = playerViewController else { return true }
 
     // Picture in picture and native fullscreen are run by this controller and may outlive the
     // view. Leave it in place for them.
     if isPictureInPictureActive || controller.presentedViewController != nil {
-      return
+      return false
     }
 
     let detach = {
@@ -192,15 +187,26 @@ import UIKit
     } else {
       DispatchQueue.main.async(execute: detach)
     }
+    return true
+  }
+
+  /// The view left the hierarchy. JS can hold the Hybrid View, and with it this view, until its
+  /// garbage collector runs, so the clean-up in `deinit` is done here.
+  private func letGoOfPlayerViewController() {
+    // Not from `onDropView()`: the component view may be released only after the next turn, and
+    // leaving fullscreen (`exitFullscreenBeforeUnmount()`) needs the controller until then.
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.superview == nil, self.detachPlayerViewController() else { return }
+      VideoManager.shared.unregister(view: self)
+      self.currentItemObservation = nil
+      self.observer?.removePlayerViewControllerObservers()
+      self.playerViewController = nil
+    }
   }
 
   @objc public required init?(coder: NSCoder) {
     super.init(coder: coder)
     setupPlayerView()
-  }
-
-  func setNitroId(nitroId: NSNumber) {
-    self.nitroId = nitroId
   }
 
   private func setupPlayerView() {
@@ -306,18 +312,32 @@ import UIKit
       exitFullscreenBeforeUnmount()
       #endif
 
-      // We want to disable this when view is about to unmount
-      if keepScreenAwake {
-        keepScreenAwake = false
+      // We want to disable this when view is about to unmount, unless another view shows the player:
+      // that view sets the prop once, when it mounts.
+      if keepScreenAwake, let player = player as? HybridVideoPlayer,
+        !VideoManager.shared.isShown(player, outside: self) {
+        player.player.preventsDisplaySleepDuringVideoPlayback = false
       }
+
+      letGoOfPlayerViewController()
     } else {
+      VideoManager.shared.register(view: self)
       PluginsRegistry.shared.notifyVideoViewCreated(view: self)
 
       // We want to restore keepScreenAwake after component remount
-      if _keepScreenAwake {
-        keepScreenAwake = true
-      }
+      applyKeepScreenAwake()
     }
+  }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+
+    // The player is set once. If no view controller was above this view then (a page of a pager,
+    // a clipped list row), there is no AVPlayerViewController yet.
+    guard window != nil, playerViewController == nil,
+      let player = player as? HybridVideoPlayer
+    else { return }
+    configureAVPlayerViewController(with: player.player)
   }
 
   public override func layoutSubviews() {

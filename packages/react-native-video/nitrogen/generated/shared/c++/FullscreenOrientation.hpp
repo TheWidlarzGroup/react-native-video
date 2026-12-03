@@ -29,9 +29,9 @@ namespace margelo::nitro::video {
    * An enum which can be represented as a JavaScript union (FullscreenOrientation).
    */
   enum class FullscreenOrientation {
-    PORTRAIT      SWIFT_NAME(portrait) = 0,
+    ALL      SWIFT_NAME(all) = 0,
     LANDSCAPE      SWIFT_NAME(landscape) = 1,
-    ALL      SWIFT_NAME(all) = 2,
+    PORTRAIT      SWIFT_NAME(portrait) = 2,
   } CLOSED_ENUM;
 
 } // namespace margelo::nitro::video
@@ -44,18 +44,18 @@ namespace margelo::nitro {
     static inline margelo::nitro::video::FullscreenOrientation fromJSI(jsi::Runtime& runtime, const jsi::Value& arg) {
       std::string unionValue = JSIConverter<std::string>::fromJSI(runtime, arg);
       switch (hashString(unionValue.c_str(), unionValue.size())) {
-        case hashString("portrait"): return margelo::nitro::video::FullscreenOrientation::PORTRAIT;
-        case hashString("landscape"): return margelo::nitro::video::FullscreenOrientation::LANDSCAPE;
         case hashString("all"): return margelo::nitro::video::FullscreenOrientation::ALL;
+        case hashString("landscape"): return margelo::nitro::video::FullscreenOrientation::LANDSCAPE;
+        case hashString("portrait"): return margelo::nitro::video::FullscreenOrientation::PORTRAIT;
         default: [[unlikely]]
           throw std::invalid_argument("Cannot convert \"" + unionValue + "\" to enum FullscreenOrientation - invalid value!");
       }
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, margelo::nitro::video::FullscreenOrientation arg) {
       switch (arg) {
-        case margelo::nitro::video::FullscreenOrientation::PORTRAIT: return JSIConverter<std::string>::toJSI(runtime, "portrait");
-        case margelo::nitro::video::FullscreenOrientation::LANDSCAPE: return JSIConverter<std::string>::toJSI(runtime, "landscape");
         case margelo::nitro::video::FullscreenOrientation::ALL: return JSIConverter<std::string>::toJSI(runtime, "all");
+        case margelo::nitro::video::FullscreenOrientation::LANDSCAPE: return JSIConverter<std::string>::toJSI(runtime, "landscape");
+        case margelo::nitro::video::FullscreenOrientation::PORTRAIT: return JSIConverter<std::string>::toJSI(runtime, "portrait");
         default: [[unlikely]]
           throw std::invalid_argument("Cannot convert FullscreenOrientation to JS - invalid value: "
                                     + std::to_string(static_cast<int>(arg)) + "!");
@@ -67,9 +67,9 @@ namespace margelo::nitro {
       }
       std::string unionValue = JSIConverter<std::string>::fromJSI(runtime, value);
       switch (hashString(unionValue.c_str(), unionValue.size())) {
-        case hashString("portrait"):
-        case hashString("landscape"):
         case hashString("all"):
+        case hashString("landscape"):
+        case hashString("portrait"):
           return true;
         default:
           return false;
