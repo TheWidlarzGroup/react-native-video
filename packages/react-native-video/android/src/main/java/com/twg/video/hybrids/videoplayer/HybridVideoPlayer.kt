@@ -268,6 +268,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   private companion object {
     const val DEFAULT_PROGRESS_UPDATE_INTERVAL_MS = 250L
+    // As in JS (numericInput.ts) and on iOS
+    const val MAX_PROGRESS_UPDATE_INTERVAL_MS = 1_000_000_000_000L
     const val AUDIO_SWITCH_ACK_TIMEOUT_MS = 300L
     private const val TAG = "HybridVideoPlayer"
   }
@@ -492,7 +494,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     get() = progressUpdateIntervalMs.toDouble()
     set(value) {
       if (value.isNaN() || value.isInfinite() || value < 1.0) return
-      progressUpdateIntervalMs = value.toLong()
+      // Added to uptimeMillis() by the handler, which must not overflow.
+      progressUpdateIntervalMs = value.toLong().coerceAtMost(MAX_PROGRESS_UPDATE_INTERVAL_MS)
     }
 
   override val isPlaying: Boolean

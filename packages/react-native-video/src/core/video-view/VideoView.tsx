@@ -7,6 +7,7 @@ import type {
   VideoViewViewManagerFactory,
 } from '../../spec/nitro/VideoViewViewManager.nitro';
 import { resolveControlsStyles } from '../types/ControlsStyles';
+import { resolveSubtitleStyle } from './subtitleStyle';
 import { type VideoViewEvents } from '../types/Events';
 import {
   tryParseNativeVideoError,
@@ -55,7 +56,7 @@ const updateProps = (manager: VideoViewViewManager, props: VideoViewProps) => {
   manager.controlsStyles = resolveControlsStyles(props.controlsStyles);
   manager.fullscreenOrientation = props.fullscreenOrientation ?? 'all';
   manager.fullscreenAutorotate = props.fullscreenAutorotate ?? true;
-  manager.subtitleStyle = props.subtitleStyle ?? {};
+  manager.subtitleStyle = resolveSubtitleStyle(props.subtitleStyle);
 };
 
 // Android reports "ready to display" once per source, whichever view draws the first
