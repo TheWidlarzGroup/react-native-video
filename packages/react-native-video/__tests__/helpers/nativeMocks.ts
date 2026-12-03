@@ -65,6 +65,8 @@ export type FakeViewManager = Record<string, unknown> & {
 
 export const viewManagers = {
   created: [] as FakeViewManager[],
+  // When true, createViewManager returns null (native found no view for the id).
+  createReturnsNull: false,
 };
 
 export function resetNativeMocks() {
@@ -80,6 +82,7 @@ export function resetNativeMocks() {
   player.released = 0;
   player.created = [];
   viewManagers.created = [];
+  viewManagers.createReturnsNull = false;
   videoCache.calls = [];
   videoCache.size = 0;
   videoCache.removed = true;
@@ -241,6 +244,7 @@ mock.module('react-native-nitro-modules', () => ({
       if (name === 'VideoViewViewManagerFactory') {
         return {
           createViewManager: (nitroId: number) => {
+            if (viewManagers.createReturnsNull) return null;
             // View event listeners added through add<Event>Listener, by method name, so tests
             // can see what the view subscribed and whether it removed it.
             const listeners = new Map<
