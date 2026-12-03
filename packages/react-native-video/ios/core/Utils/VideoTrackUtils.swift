@@ -64,7 +64,7 @@ enum VideoTrackUtils {
     guard HLSManifestParser.isPlaylist(url) else { return [] }
 
     let manifest = try await HLSManifestParser.downloadManifest(from: url, headers: headers)
-    let info = try HLSManifestParser.parseM3U8Manifest(manifest, baseURL: url)
+    let info = try HLSManifestParser.parseM3U8Manifest(manifest.content, baseURL: manifest.url)
 
     return renditions(from: info.streams)
   }

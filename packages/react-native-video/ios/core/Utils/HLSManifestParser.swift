@@ -18,9 +18,10 @@ class HLSManifestParser {
     return fileExtension(of: url) == "m3u8"
   }
 
-  /// Downloads manifest content from the given URL
+  /// Downloads a manifest. `url` in the result is where it came from, after redirects: the
+  /// addresses in it are relative to that one.
   static func downloadManifest(from url: URL, headers: [String: String] = [:]) async throws
-    -> String
+    -> (content: String, url: URL)
   {
     let (data, response) = try await URLSession.shared.data(
       for: URLRequest(url: url, headers: headers))
@@ -35,10 +36,27 @@ class HLSManifestParser {
       throw SourceError.invalidUri(uri: url.absoluteString).error()
     }
 
-    return manifestContent
+    return (manifestContent, httpResponse.url ?? url)
   }
 
-  /// Converts relative URLs in a manifest line to absolute URLs
+  /// `uri` from a manifest as an absolute URL. `baseURL` is the URL of the manifest itself, after
+  /// redirects, with its file name and query: the query of `uri` is kept, the one of the manifest
+  /// is not, and `/path` starts at the host. A `uri` with its own scheme (`skd:` of a key) stays
+  /// as it is.
+  private static func absoluteURL(_ uri: String, baseURL: URL) -> String {
+    if uri.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil {
+      return uri
+    }
+    // Before iOS 17 `URL(string:)` gives nil for a character that should have been encoded.
+    let url =
+      URL(string: uri, relativeTo: baseURL)
+      ?? uri.addingPercentEncoding(
+        withAllowedCharacters: .urlFragmentAllowed.union(CharacterSet(charactersIn: "%#"))
+      ).flatMap { URL(string: $0, relativeTo: baseURL) }
+    return url?.absoluteString ?? uri
+  }
+
+  /// Converts relative URLs in a manifest line to absolute URLs. `baseURL` is the manifest's URL.
   static func convertRelativeURLsToAbsolute(line: String, baseURL: URL) -> String {
     let trimmedLine = line.trimmingCharacters(in: .whitespaces)
 
@@ -54,8 +72,7 @@ class HLSManifestParser {
     }
 
     if !trimmedLine.hasPrefix("http://") && !trimmedLine.hasPrefix("https://") {
-      let absoluteURL = baseURL.appendingPathComponent(trimmedLine)
-      return absoluteURL.absoluteString
+      return absoluteURL(trimmedLine, baseURL: baseURL)
     }
 
     return line
@@ -84,9 +101,8 @@ class HLSManifestParser {
         let uri = nsLine.substring(with: uriRange)
 
         if !uri.hasPrefix("http://") && !uri.hasPrefix("https://") {
-          let absoluteURL = baseURL.appendingPathComponent(uri)
           let fullRange = match.range(at: 0)
-          let replacement = "URI=\"\(absoluteURL.absoluteString)\""
+          let replacement = "URI=\"\(absoluteURL(uri, baseURL: baseURL))\""
           modifiedLine = (modifiedLine as NSString).replacingCharacters(
             in: fullRange,
             with: replacement
