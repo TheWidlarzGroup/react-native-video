@@ -289,6 +289,20 @@ function respond(req, res) {
       return;
     }
     if (token) requestCounts.set(token, (requestCounts.get(token) ?? 0) + 1);
+    // `/__redirect?to=<path>` answers 302 to that file, for a client on localhost under another
+    // host name, as a playback URL that sends the player to a CDN does.
+    if (path === '/__redirect') {
+      const to = url.searchParams.get('to');
+      if (!to || !/^[\w.-]+(\/[\w.-]+)*$/.test(to)) {
+        res.writeHead(400).end('expected ?to=<path>');
+        return;
+      }
+      const fromLocalhost = req.headers.host === `localhost:${port}`;
+      res
+        .writeHead(302, { Location: fromLocalhost ? `http://127.0.0.1:${port}/${to}` : `/${to}` })
+        .end();
+      return;
+    }
     // A server that is temporarily unavailable (503), which players retry, unlike a 404.
     if (path.startsWith('/__unavailable/')) {
       res.writeHead(503).end();
@@ -314,6 +328,13 @@ function respond(req, res) {
         console.error(`[fixtures] open-link failed: ${err.message}`);
         res.destroy();
       });
+      return;
+    }
+    // `?master=` is in the address of the hls-query master playlist alone. Any other file asked
+    // for with it was given a query that its playlist does not have, which no player does.
+    if (url.searchParams.has('master') && path !== '/hls-query/index.m3u8') {
+      console.error(`[fixtures] the master's query on another file: ${req.url}`);
+      res.writeHead(403).end();
       return;
     }
     // Files under /__protected/ need a request header, as on a protected CDN.
