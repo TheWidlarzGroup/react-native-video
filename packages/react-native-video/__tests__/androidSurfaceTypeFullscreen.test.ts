@@ -26,7 +26,9 @@ const block = (start: string) => {
 
 test('the PlayerView is not made again while it is in fullscreen or picture in picture', () => {
   const recreate = block('private fun recreatePlayerView()');
-  const guard = recreate.indexOf('if (isInFullscreen || isInPictureInPicture)');
+  const guard = recreate.indexOf(
+    'if ((isInFullscreen || isInPictureInPicture) &&'
+  );
   expect(guard).toBeGreaterThan(-1);
   expect(guard).toBeLessThan(
     recreate.indexOf('playerView = createPlayerView()')
@@ -39,3 +41,12 @@ for (const flag of ['var isInFullscreen', 'var isInPictureInPicture']) {
     expect(block(flag)).toContain('recreatePlayerViewIfOutdated()');
   });
 }
+
+// Waiting must not lower protection: a change to 'secureSurface' applies at once, so the PlayerView
+// that fullscreen shows (not secure) loses the player instead of showing the video until the end.
+test('a change to SECURESURFACE is not deferred', () => {
+  const recreate = block('private fun recreatePlayerView()');
+  expect(recreate).toContain(
+    'if ((isInFullscreen || isInPictureInPicture) && surfaceType != SurfaceType.SECURESURFACE)'
+  );
+});

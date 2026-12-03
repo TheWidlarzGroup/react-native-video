@@ -135,7 +135,11 @@ class VideoView @JvmOverloads constructor(
     // In fullscreen and picture in picture the PlayerView is not a child of this view, and the new
     // one would stay hidden here while the old one, without its player, showed black. The new
     // surface type applies when the PlayerView is back.
-    if (isInFullscreen || isInPictureInPicture) {
+    // Not a change to SECURESURFACE: the shown PlayerView is not secure, and waiting would leave the
+    // video open to screenshots and recording until then. setSecure() on it is no way out either: it
+    // has to be set before the window is attached. Made at once, the shown view has no player, so
+    // nothing can be captured from it.
+    if ((isInFullscreen || isInPictureInPicture) && surfaceType != SurfaceType.SECURESURFACE) {
       playerViewOutdated = true
       return
     }
