@@ -8,7 +8,7 @@ The source concept is the same across versions; only *where* you put it differs.
 ## Formats
 
 - **HLS** (`.m3u8`) and progressive **MP4/MOV** are supported on Android (ExoPlayer/Media3), iOS (AVPlayer) and web (where the browser plays them); **DASH** (`.mpd`) on Android only. SmoothStreaming is **v6-only**.
-- Format is auto-detected from the URL extension. If the URL has no extension, set it explicitly — v6: `source={{ uri, type: 'm3u8' }}`; v7 (Android): `useVideoPlayer({ uri, type: 'm3u8' })`.
+- Format is auto-detected from the URL extension. If the URL has no extension, set it explicitly — v6: `source={{ uri, type: 'm3u8' }}`; v7 (needed on Android; on iOS only with `externalSubtitles` or `shouldCache`): `useVideoPlayer({ uri, type: 'm3u8' })`.
 - Android DASH/HLS use ExoPlayer extensions; in **v7 they're on by default** (toggle off only to slim the build) — see `platform-setup.md`.
 
 ## Auth headers

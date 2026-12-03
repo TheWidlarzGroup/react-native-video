@@ -39,6 +39,19 @@ export function acceptSeekTime(name: string, value: number): boolean {
 export const clampVolume = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
+ * The longest `progressUpdateInterval`, in milliseconds (over 30 years). Android adds the interval
+ * to its clock as a 64-bit integer, and the sum of a longer one can overflow: the next event is
+ * then always due. iOS has the same limit for its own clock (VideoPlayerObserver.swift).
+ */
+export const MAX_PROGRESS_INTERVAL_MS = 1e12;
+
+/** `progressUpdateInterval`, or null to ignore it: a finite number above 0, up to the limit. */
+export const progressIntervalFor = (value: number): number | null =>
+  Number.isFinite(value) && value > 0
+    ? Math.min(value, MAX_PROGRESS_INTERVAL_MS)
+    : null;
+
+/**
  * Web: an HTMLMediaElement throws on a non-finite `currentTime`, so the clamp happens
  * here. The end is known only when the duration is finite and above 0: the video.js store
  * reports 0 before the metadata has loaded, and a live stream reports Infinity, and then

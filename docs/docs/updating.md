@@ -154,13 +154,13 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `textTracks`, `source.textTracks` | `externalSubtitles` | `title` is now `label`. `type` is `'vtt'`, `'srt'`, `'ssa'` or `'ass'` instead of a MIME type, and you can leave it out when the URL ends with that extension. iOS plays only WebVTT. TTML is not supported. |
 | `drm`, `source.drm` | `drm` | Needs the DRM plugin. See [DRM](#drm). |
 | `bufferConfig`, `source.bufferConfig` | `bufferConfig` | See the next table. |
-| `maxBitRate` | `bufferConfig.preferredPeakBitRate` | Bits per second, as in v6. |
+| `maxBitRate` | `bufferConfig.preferredPeakBitRate` | Bits per second, as in v6. `0` is no limit, on Android after `7.0.0-rc.0`. |
 | `preferredForwardBufferDuration` | `bufferConfig.preferredForwardBufferDurationMs` | iOS. Seconds in v6, milliseconds in v7. |
 | `source.startPosition` | `startPosition` | From `7.0.0-rc.0`. Milliseconds, as in v6. Also on web. |
 | `source.cropStart`, `source.cropEnd` | `cropStart`, `cropEnd` | From `7.0.0-rc.0`. Milliseconds, as in v6. iOS and Android. The player treats the cropped part as the whole video. |
 | `source.shouldCache` | `shouldCache` | From `7.0.0-rc.0`. iOS and Android, up to 500 MB by default (see `cacheSizeMB` below). Progressive files only: HLS, DASH, DRM content and sources with `externalSubtitles` play without the cache. |
 | `minLoadRetryCount`, `disableDisconnectError` | Same names, in the config | From `7.0.0-rc.0`. Android. |
-| `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From `7.0.0-rc.0`. Android. |
+| `source.type`, `source.textTracksAllowChunklessPreparation`, `source.cmcd` | `type`, `textTracksAllowChunklessPreparation`, `cmcd` | From `7.0.0-rc.0`. Android. On iOS `type` is used for `shouldCache`, and after `7.0.0-rc.0` for `externalSubtitles`. |
 | `automaticallyWaitsToMinimizeStalling` | `bufferConfig.automaticallyWaitsToMinimizeStalling` | From `7.0.0-rc.0`. iOS. |
 
 | v6 `bufferConfig` | v7 `bufferConfig` |
@@ -168,8 +168,16 @@ The first argument of `useVideoPlayer` is a URL, a `require()` asset or a config
 | `minBufferMs`, `maxBufferMs`, `bufferForPlaybackMs`, `bufferForPlaybackAfterRebufferMs`, `backBufferDurationMs` | Same names, with smaller defaults (`maxBufferMs` is `10000`, not `50000`). A value you leave out follows the ones you set: with `minBufferMs: 15000` alone, `maxBufferMs` is `15000` as well. Up to `7.0.0-beta.15` such a config throws. Android. |
 | `live` | `livePlayback`, with the same five fields. |
 | `bufferingStrategy`, `maxHeapAllocationPercent`, `minBufferMemoryReservePercent` | Same names, from `7.0.0-rc.0`. Android. |
-| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)` | From `7.0.0-rc.0`. iOS and Android. A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts, before the first player. See [Caching](./player/use-video-player.md#managing-the-cache). |
+| `cacheSizeMB` | `setVideoCacheSizeAsync(bytes)`, from `7.0.0-rc.0`. iOS and Android. A function, not a buffer option: bytes instead of megabytes, can be changed at runtime and is not stored, so call it when the app starts, before the first player. See [Caching](./player/use-video-player.md#managing-the-cache). Files that v6 cached are not played by v7; see [Cached video files from v6](#cached-video-files-from-v6). |
 | `minBackBufferMemoryReservePercent`, `initialBitrate` | Not available. |
+
+#### Cached video files from v6
+
+v7 caches video files from `7.0.0-rc.0`. It does not play the files that v6 cached, because it names cached files differently. What happens to them depends on the platform:
+
+- **Android:** v6 (with `cacheSizeMB`) used the same folder, `cacheDir/RNVCache`. Its files stay there and count in `getVideoCacheSizeAsync` and against the size limit until they are evicted as the least recently used. To free the space at once, call `clearVideoCacheAsync()` once after the upgrade: it removes the v6 files too.
+- **iOS:** v6 (built with video caching) used `Library/Caches/rct.video.cache`. v7 neither counts nor removes that folder, and `clearVideoCacheAsync()` does not touch it. The system may delete it when the device runs low on storage; to free the space sooner, delete the folder from your app with a file system library, for example `${CachesDirectoryPath}/rct.video.cache` with `react-native-fs`.
+  v6 also kept a copy of each cached file in `tmp/rct.video.cache`. v7 does not read or delete that folder either. The system can empty `tmp` when the app is not running; to free the space sooner, delete `${TemporaryDirectoryPath}/rct.video.cache` the same way.
 
 #### View props are on `VideoView`
 
@@ -213,7 +221,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onSeek` | `onSeek` | `{ currentTime, seekTime }` is now a `number`: the position the player moved to. From `7.0.0-rc.0` it comes on iOS when the seek is done; a seek that a newer one interrupts sends none. |
 | `onEnd` | `onEnd` | |
 | `onError` | `onError` | `{ error }` is now a `VideoRuntimeError` with a `code`, such as `'player/playback-failed'`, and a `message`. |
-| `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web `'idle'` comes at the end. |
+| `onIdle` | `onStatusChange` | Called with `'idle'`, `'loading'`, `'readyToPlay'` or `'error'`. `'idle'` means that no source is loaded. Up to `7.0.0-beta.15` on Android `'idle'` also comes after an error and at the end; see [Check the behavior changes](#3-check-the-behavior-changes). On web the status also stays `'readyToPlay'` at the end. |
 | `onBandwidthUpdate` | `onBandwidthUpdate` | `trackId` is gone. Android and iOS. |
 | `onTimedMetadata` | `onTimedMetadata` | Unchanged. |
 | `onTextTrackDataChanged` | `onTextTrackDataChanged` | `{ subtitleTracks }` is now a `string[]`. From `7.0.0-rc.0` it also comes with `[]` when the subtitle goes away. |
@@ -221,6 +229,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
 | `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Not emitted yet. |
+| `onControlsVisibilityChange` | `onControlsVisibleChange` | `{ isVisible }` is now a `boolean`. Android, as in v6, after `7.0.0-rc.0`. |
 | `onAudioFocusChanged` | `onAudioFocusChange` | `{ hasAudioFocus }` is now a `boolean`. Up to `7.0.0-beta.15` it never fires; from `7.0.0-rc.0`, on Android when the focus is lost and comes back, and also on iOS, for an audio session interruption. |
 | `onExternalPlaybackChange` | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` is now a `boolean`. iOS. |
 
@@ -343,7 +352,6 @@ If your app needs ads or TV platforms, stay on v6 for now.
 | :--- | :--- | :--- |
 | Seeking | the `tolerance` argument of `seek`, `seekableDuration` in `onProgress`, `isSeeking` in `onPlaybackStateChanged` | Read `player.duration` instead of `seekableDuration`. |
 | Stream types | RTSP and SmoothStreaming on Android | |
-| Controls | `onControlsVisibilityChange` | `onControlsVisibleChange` is in the types but is not emitted yet. |
 | Audio | `onAudioBecomingNoisy` | In the types, but not emitted yet. |
 | Decoder info | `VideoDecoderProperties.getWidevineLevel`, `isCodecSupported`, `isHEVCSupported` | |
 | Saving and local encryption | `save()`, `currentPlaybackTime`, `localSourceEncryptionKeyScheme`, `drm.base64Certificate` | |
