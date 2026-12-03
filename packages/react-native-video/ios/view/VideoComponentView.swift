@@ -30,6 +30,8 @@ import UIKit
 
   // What the view was told. The value itself is on the AVPlayer, which other views may show too.
   private var _keepScreenAwake: Bool = false
+  /// Whether this view was told to keep the screen on (`keepScreenAwake`).
+  var requestsScreenAwake: Bool { _keepScreenAwake }
   var keepScreenAwake: Bool {
     get {
       guard let player = player as? HybridVideoPlayer else { return false }
@@ -308,8 +310,9 @@ import UIKit
       #endif
 
       // We want to disable this when view is about to unmount, unless another view shows the player
+      // and asks for it too
       if _keepScreenAwake, let player = player as? HybridVideoPlayer,
-        !VideoManager.shared.isShown(player, outside: self)
+        !VideoManager.shared.keepsScreenAwake(player, outside: self)
       {
         player.player.preventsDisplaySleepDuringVideoPlayback = false
       }

@@ -1,0 +1,28 @@
+# keepScreenAwake with two views of one player that ask for different things (iOS keeps the value
+# on the AVPlayer): a view with it off mounts first, one with it on next, and then the one with it
+# on goes away. The view that stays asked for the screen to go off, so the player must not hold it
+# on after that (scenario mp4-keep-awake-mixed).
+# - evt-awake-mixed-both: on while the view that asked for it shows the player;
+# - evt-awake-mixed-off: off after it has gone; evt-awake-mixed-held: still on (the bug).
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, ios-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-keep-awake-mixed
+- extendedWaitUntil:
+    visible:
+      id: "evt-awake-mixed-both"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-awake-mixed-off"
+    timeout: 40000            # 3 more steps of 1.5 s after the first
+- assertNotVisible:
+    id: "evt-awake-mixed-held"
+- assertNotVisible:
+    id: "evt-onError"

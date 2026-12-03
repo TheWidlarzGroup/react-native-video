@@ -1300,6 +1300,66 @@ function KeepAwakeViews({ player }: { player: VideoPlayer }) {
   );
 }
 
+/**
+ * mp4-keep-awake-mixed: a view with keepScreenAwake off mounts first, a view with it on (the
+ * default) next, and then that one goes away. The view that stays asked for the screen to go off,
+ * so after the second view has gone the player must not hold it on.
+ */
+function KeepAwakeMixedViews({ player }: { player: VideoPlayer }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onLoad', () => {
+      if (timer) return;
+      const steps = [
+        () => setStep(1),
+        () =>
+          eventLog.handle({
+            type: 'keepAwakeMixed',
+            step: 'both',
+            awake: readKeepAwake(),
+          }),
+        () => setStep(2),
+        () =>
+          eventLog.handle({
+            type: 'keepAwakeMixed',
+            step: 'off-view-left',
+            awake: readKeepAwake(),
+          }),
+      ];
+      const next = () => {
+        steps.shift()?.();
+        if (steps.length > 0) timer = setTimeout(next, KEEP_AWAKE_STEP_MS);
+      };
+      timer = setTimeout(next, KEEP_AWAKE_STEP_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [player]);
+  return (
+    <>
+      <KeepAwakeOffView key="off" player={player} />
+      {step === 1 ? <KeepAwakeView key="on" player={player} /> : null}
+    </>
+  );
+}
+
+const KeepAwakeOffView = memo(function KeepAwakeOffView({
+  player,
+}: {
+  player: VideoPlayer;
+}) {
+  return (
+    <VideoView
+      player={player}
+      keepScreenAwake={false}
+      style={styles.secondVideo}
+    />
+  );
+});
+
 // mp4-resize-modes: every other mode, then back to the one the screen starts with, one
 // per second of playback.
 const RESIZE_STEPS: readonly { mode: ResizeMode; after: number }[] = [
@@ -1895,6 +1955,16 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         ) : (
           <View style={styles.video} />
         )}
+        <EventLogPanel />
+      </View>
+    );
+  }
+
+  if (scenario === 'mp4-keep-awake-mixed') {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        <KeepAwakeMixedViews player={player} />
         <EventLogPanel />
       </View>
     );

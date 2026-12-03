@@ -64,6 +64,10 @@ export const MARKER_IDS = [
   'evt-awake-two-views',
   'evt-awake-one-view',
   'evt-awake-lost',
+  // mp4-keep-awake-mixed (iOS): a view with keepScreenAwake on goes away, one with it off stays.
+  'evt-awake-mixed-both',
+  'evt-awake-mixed-off',
+  'evt-awake-mixed-held',
   'evt-playing', // isPlaying seen true at least once
   'evt-paused', // isPlaying seen false after having been true (real pause, not initial state)
   'evt-resumed', // isPlaying seen true again after evt-paused
@@ -306,6 +310,11 @@ export type PlayerEvent =
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
   | { type: 'keepAwake'; views: 1 | 2; awake: boolean | null }
+  | {
+      type: 'keepAwakeMixed';
+      step: 'both' | 'off-view-left';
+      awake: boolean | null;
+    }
   | { type: 'lateViewMounted' }
   // The window's shape, reported whenever its size or the fullscreen state changes.
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
@@ -1111,6 +1120,17 @@ function apply(event: PlayerEvent) {
         mark('evt-awake-lost');
       }
       append(`keep awake with ${event.views} view(s): ${event.awake}`);
+      return;
+
+    case 'keepAwakeMixed':
+      // null: no view was found to ask, which says nothing.
+      if (event.awake === null) return;
+      if (event.step === 'both') {
+        if (event.awake) mark('evt-awake-mixed-both');
+      } else {
+        mark(event.awake ? 'evt-awake-mixed-held' : 'evt-awake-mixed-off');
+      }
+      append(`keep awake (mixed, ${event.step}): ${event.awake}`);
       return;
 
     case 'lateViewMounted':
