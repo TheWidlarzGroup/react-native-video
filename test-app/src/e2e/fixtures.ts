@@ -243,6 +243,18 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   }),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
+  'mp4-thumbnails': fixture('short.mp4'),
+  'hls-thumbnails': fixture('hls/index.m3u8'),
+  'mp4-thumbnails-many': fixture('short.mp4'),
+  'mp4-thumbnail-cover': fixture('short.mp4'),
+  'mp4-thumbnail-during-load': heldFixture('short.mp4', 2000),
+  'mp4-thumbnails-long-audio': fixture('thumb-edges/longaudio.mp4'),
+  'mp4-thumbnails-late-video': fixture('thumb-edges/latevideo.mp4'),
+  'mp4-crop-thumbnails': {
+    ...fixture('short.mp4'),
+    cropStart: 2000,
+    cropEnd: 5000,
+  },
   'timed-metadata': fixture('hls-id3/index.m3u8'), // ID3 tags at 1, 3 and 5 s (e2e/fixtures/id3.mjs)
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),

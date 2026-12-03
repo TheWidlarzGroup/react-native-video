@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -22,6 +23,7 @@ import {
   type VideoConfig,
   type VideoPlayer,
   type VideoPoster,
+  type VideoThumbnail,
   type VideoTrack,
   type VideoViewRef,
 } from 'react-native-video';
@@ -35,6 +37,11 @@ import {
   RATE_ZERO_STEP_MS,
   SETTINGS_FOR_REPLACE,
   STATUS_SETTLE_MS,
+  CROP_THUMBNAIL_TIMES,
+  MANY_THUMBNAIL_COUNT,
+  MANY_THUMBNAIL_MAX_WIDTH,
+  THUMBNAIL_MAX_WIDTH,
+  THUMBNAIL_TIMES,
   PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
@@ -2154,6 +2161,212 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   );
 }
 
+// How often ThumbnailStrip checks whether the player is ready.
+const THUMBNAIL_READY_POLL_MS = 100;
+
+/** Whether bytes start with the JPEG start-of-image marker (FF D8). */
+function isJpeg(data: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(data);
+  return bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
+}
+
+/** What the event log judges about a thumbnail: plain values, its bytes checked here. */
+function describeThumbnail(thumbnail: VideoThumbnail) {
+  return {
+    jpeg: isJpeg(thumbnail.getFileData()),
+    width: thumbnail.width,
+    height: thumbnail.height,
+    requestedTime: thumbnail.requestedTime,
+    actualTime: thumbnail.actualTime,
+  };
+}
+
+/** Whether getFileData() throws: it must, once the thumbnail is disposed. */
+function refusesBytes(thumbnail: VideoThumbnail): boolean {
+  try {
+    thumbnail.getFileData();
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+type ShownThumbnail = { uri: string; width: number; height: number };
+
+const shownAsDataUri = (thumbnail: VideoThumbnail): ShownThumbnail => ({
+  uri: thumbnail.toDataUri(),
+  width: thumbnail.width,
+  height: thumbnail.height,
+});
+
+/**
+ * mp4-thumbnails: once the player is ready, generateThumbnails() for THUMBNAIL_TIMES, and
+ * each returned thumbnail shown in an <Image> from its toDataUri(), so the flow also proves
+ * the JPEGs load. Polls the status instead of listening for onLoad, which may have fired
+ * before this effect ran.
+ */
+function ThumbnailStrip({
+  player,
+  cropped,
+  many,
+  cover,
+  edges,
+  immediate,
+}: {
+  player: VideoPlayer;
+  cropped: boolean;
+  many: boolean;
+  cover: boolean;
+  edges: boolean;
+  immediate: boolean;
+}) {
+  const [thumbnails, setThumbnails] = useState<ShownThumbnail[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    // mp4-thumbnails-many: keyframes (exact: false) at MANY_THUMBNAIL_COUNT times, with each
+    // onThumbnailReady call recorded; judged once the promise has resolved and the callbacks that
+    // were already on their way have run. Then every thumbnail is disposed, and must refuse to
+    // hand out its bytes.
+    const runMany = async () => {
+      const times = Array.from(
+        { length: MANY_THUMBNAIL_COUNT },
+        (_, i) => (i * 7.6) / MANY_THUMBNAIL_COUNT
+      );
+      const callbacks: { index: number; requestedTime: number }[] = [];
+      try {
+        const results = await player.generateThumbnails({
+          times,
+          exact: false,
+          maxWidth: MANY_THUMBNAIL_MAX_WIDTH,
+          onThumbnailReady: (thumbnail, index) =>
+            callbacks.push({ index, requestedTime: thumbnail.requestedTime }),
+        });
+        await new Promise<void>((r) => setTimeout(r, 500));
+        if (cancelled) return;
+        const described = results.map(describeThumbnail);
+        results.forEach((thumbnail) => thumbnail.dispose());
+        eventLog.handle({
+          type: 'thumbnailsMany',
+          results: described,
+          callbacks,
+          disposed: results.every(refusesBytes),
+        });
+      } catch (e) {
+        const error = e as { code?: string; message?: string };
+        eventLog.handle({
+          type: 'thumbnailsFailed',
+          code: error.code ?? 'unknown',
+          message: error.message ?? String(e),
+        });
+      }
+    };
+    const run = async () => {
+      // mp4-thumbnail-during-load asks at once, while the source is still loading.
+      while (!immediate && !cancelled && player.status !== 'readyToPlay') {
+        await new Promise<void>((r) => setTimeout(r, THUMBNAIL_READY_POLL_MS));
+      }
+      if (cancelled) return;
+      if (many) {
+        await runMany();
+        return;
+      }
+      if (edges) {
+        try {
+          const results = await player.generateThumbnails({
+            times: [0, 20],
+            maxWidth: THUMBNAIL_MAX_WIDTH,
+          });
+          if (cancelled) return;
+          eventLog.handle({
+            type: 'thumbnailsEdges',
+            results: results.map(describeThumbnail),
+          });
+          setThumbnails(results.map(shownAsDataUri));
+        } catch (e) {
+          const error = e as { code?: string; message?: string };
+          eventLog.handle({
+            type: 'thumbnailsFailed',
+            code: error.code ?? 'unknown',
+            message: error.message ?? String(e),
+          });
+        }
+        return;
+      }
+      if (cover) {
+        // The cover goes through a file: saveToTemporaryFileAsync(), shown from that path.
+        try {
+          const thumbnail = await player.generateThumbnail();
+          const path = await thumbnail.saveToTemporaryFileAsync();
+          if (cancelled) return;
+          eventLog.handle({
+            type: 'thumbnailCover',
+            isArray: Array.isArray(thumbnail),
+            jpeg: isJpeg(await thumbnail.getFileDataAsync()),
+            path,
+            width: thumbnail.width,
+            height: thumbnail.height,
+            requestedTime: thumbnail.requestedTime,
+          });
+          setThumbnails([
+            {
+              uri: `file://${path}`,
+              width: thumbnail.width,
+              height: thumbnail.height,
+            },
+          ]);
+        } catch (e) {
+          const error = e as { code?: string; message?: string };
+          eventLog.handle({
+            type: 'thumbnailsFailed',
+            code: error.code ?? 'unknown',
+            message: error.message ?? String(e),
+          });
+        }
+        return;
+      }
+      try {
+        const results = await player.generateThumbnails({
+          times: cropped ? CROP_THUMBNAIL_TIMES : THUMBNAIL_TIMES,
+          maxWidth: THUMBNAIL_MAX_WIDTH,
+        });
+        if (cancelled) return;
+        eventLog.handle({
+          type: 'thumbnails',
+          results: results.map(describeThumbnail),
+          cropped,
+        });
+        setThumbnails(results.map(shownAsDataUri));
+      } catch (e) {
+        const error = e as { code?: string; message?: string };
+        eventLog.handle({
+          type: 'thumbnailsFailed',
+          code: error.code ?? 'unknown',
+          message: error.message ?? String(e),
+        });
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [player, cropped, many, cover, edges, immediate]);
+
+  return (
+    <View style={styles.thumbnails}>
+      {thumbnails.map((t, index) => (
+        <Image
+          key={index}
+          source={{ uri: t.uri }}
+          style={{ width: t.width / 2, height: t.height / 2 }}
+          onLoad={() =>
+            eventLog.handle({ type: 'thumbnailImageLoaded', index })
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
 // #5302 review: scenarios that play() at the first readyToPlay and read selectedTrack
 // TEXT_TRACK_CHECK_MS later, with the language their manifest marks DEFAULT=YES.
 const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
@@ -2337,6 +2550,29 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           />
         ))}
       </View>
+      {(scenario === 'mp4-thumbnails' ||
+        scenario === 'mp4-crop-thumbnails' ||
+        scenario === 'hls-thumbnails' ||
+        scenario === 'mp4-thumbnails-many' ||
+        scenario === 'mp4-thumbnail-cover' ||
+        scenario === 'mp4-thumbnail-during-load' ||
+        scenario === 'mp4-thumbnails-long-audio' ||
+        scenario === 'mp4-thumbnails-late-video') && (
+        <ThumbnailStrip
+          player={player}
+          cropped={scenario === 'mp4-crop-thumbnails'}
+          many={scenario === 'mp4-thumbnails-many'}
+          cover={
+            scenario === 'mp4-thumbnail-cover' ||
+            scenario === 'mp4-thumbnail-during-load'
+          }
+          edges={
+            scenario === 'mp4-thumbnails-long-audio' ||
+            scenario === 'mp4-thumbnails-late-video'
+          }
+          immediate={scenario === 'mp4-thumbnail-during-load'}
+        />
+      )}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}
       <EventLogPanel />
     </View>
@@ -2348,6 +2584,7 @@ const styles = StyleSheet.create({
   video: { width: '100%', aspectRatio: 16 / 9 },
   secondVideo: { width: 160, height: 90 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  thumbnails: { flexDirection: 'row', gap: 4 },
   loader: {
     flex: 1,
     alignItems: 'center',

@@ -61,6 +61,11 @@ sealed class PlayerError(code: String, message: String) : VideoError(code, messa
     "player/playback-failed",
     if (message != null) "$errorCodeName: $message" else errorCodeName
   )
+
+  class ThumbnailFailed(reason: String) : PlayerError(
+    "player/thumbnail-failed",
+    "Could not generate a thumbnail: $reason"
+  )
 }
 
 // Source related errors

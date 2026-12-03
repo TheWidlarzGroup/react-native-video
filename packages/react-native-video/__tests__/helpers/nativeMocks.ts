@@ -32,6 +32,11 @@ export type FakePlayer = {
   pause: () => void;
   initialize: () => Promise<void>;
   replaceSourceAsync: (source: unknown) => Promise<void>;
+  generateThumbnails: (
+    times: number[],
+    options?: unknown,
+    onThumbnailReady?: (thumbnail: unknown, index: number) => void
+  ) => Promise<unknown[]>;
   release: () => void;
 };
 
@@ -51,6 +56,8 @@ export const player = {
   // When set, initialize() returns this instead of resolving/rejecting immediately.
   initializeImpl: null as (() => Promise<void>) | null,
   replaceSourceRejects: null as unknown,
+  thumbnailsRejects: null as unknown,
+  thumbnailCalls: [] as { times: number[]; options?: unknown }[],
   released: 0,
   // Every native player the fake factory handed out, oldest first.
   created: [] as FakePlayer[],
@@ -79,6 +86,8 @@ export function resetNativeMocks() {
   player.initializeRejects = null;
   player.initializeImpl = null;
   player.replaceSourceRejects = null;
+  player.thumbnailsRejects = null;
+  player.thumbnailCalls = [];
   player.released = 0;
   player.created = [];
   viewManagers.created = [];
@@ -205,6 +214,34 @@ mock.module('react-native-nitro-modules', () => ({
                 }
                 fake.source = nextSource;
                 return Promise.resolve();
+              },
+              generateThumbnails: (
+                times: number[],
+                options?: unknown,
+                onThumbnailReady?: (thumbnail: unknown, index: number) => void
+              ) => {
+                player.thumbnailCalls.push({ times, options });
+                if (player.thumbnailsRejects) {
+                  return Promise.reject(player.thumbnailsRejects);
+                }
+                // Like the native VideoThumbnail HybridObject: times reported back from
+                // cropStart when the wrapper passes requestedTimes and timeOffset.
+                const { requestedTimes, timeOffset = 0 } = (options ?? {}) as {
+                  requestedTimes?: number[];
+                  timeOffset?: number;
+                };
+                const thumbnails = times.map((time, i) => ({
+                  width: 160,
+                  height: 90,
+                  requestedTime: requestedTimes?.[i] ?? time,
+                  actualTime: Math.max(0, time - timeOffset),
+                  toDataUri: () => `data:image/jpeg;base64,${i}`,
+                }));
+                // Native reports in completion order: last first here, to prove `index` is used.
+                for (let i = thumbnails.length - 1; i >= 0; i--) {
+                  onThumbnailReady?.(thumbnails[i], i);
+                }
+                return Promise.resolve(thumbnails);
               },
               release: () => {
                 fake.released++;

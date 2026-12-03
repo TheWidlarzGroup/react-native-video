@@ -156,10 +156,10 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     }
   }
 
-  /// An asset to read information from: the loaded one, or a separate one while there is none.
-  /// Not `getAsset()`: that starts a load of its own, which cancels a load in flight, so a player
-  /// still loading this source would lose its load.
-  private func assetForReading() async throws -> AVAsset {
+  /// An asset to read information or frames (thumbnails) from: the loaded one, or a separate one
+  /// while there is none. Not `getAsset()`: that starts a load of its own, which cancels a load in
+  /// flight, so a player still loading this source would lose its load.
+  func assetForReading() async throws -> AVAsset {
     if let asset { return asset }
     return try await makeAsset()
   }

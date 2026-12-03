@@ -1,0 +1,29 @@
+# Many thumbnails for a seek-bar preview: 20 times over the mp4 fixture with exact: false
+# (nearest keyframe) and onThumbnailReady. Markers derived in eventLog.ts: one onThumbnailReady call
+# per time, each index once and matching the resolved array (evt-thumbnails-callbacks-ok),
+# every keyframe thumbnail back as a JPEG within the 80 px limit (evt-thumbnails-inexact-ok),
+# and after dispose() no thumbnail hands out its bytes any more (evt-thumbnails-dispose-ok).
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-thumbnails-many
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnails-callbacks-ok"
+    timeout: 40000
+- assertVisible:
+    id: "evt-thumbnails-inexact-ok"
+- assertVisible:
+    id: "evt-thumbnails-dispose-ok"
+- assertNotVisible:
+    id: "evt-thumbnails-failed"
+- assertNotVisible:
+    id: "evt-onError"

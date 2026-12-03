@@ -870,6 +870,63 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
   }
 
+  // MARK: - Thumbnails
+
+  func generateThumbnails(
+    times: [Double],
+    options: NativeThumbnailOptions?,
+    onThumbnailReady: ((_ thumbnail: any HybridVideoThumbnailSpec, _ index: Double) -> Void)?
+  ) throws -> Promise<[any HybridVideoThumbnailSpec]> {
+    let promise = Promise<[any HybridVideoThumbnailSpec]>()
+    guard !isReleased, let source = source as? NativeVideoPlayerSource else {
+      promise.reject(withError: PlayerError.notInitialized.error())
+      return promise
+    }
+    guard source.config.drm == nil else {
+      // A second asset on a DRM source would start key requests of its own.
+      promise.reject(
+        withError: PlayerError.thumbnailFailed(reason: "DRM-protected sources are not supported")
+          .error()
+      )
+      return promise
+    }
+
+    // The thumbnails hold their JPEG in memory and do not depend on the player: they stay
+    // usable after release().
+    Task.detached(priority: .utility) {
+      do {
+        // Never getAsset(): it starts a load of its own and cancels the player's load in
+        // flight. The loaded asset is read, or a separate one while there is none.
+        let asset: AVAsset
+        if let hybridSource = source as? HybridVideoPlayerSource {
+          asset = try await hybridSource.assetForReading()
+        } else {
+          asset = try await source.getAsset()
+        }
+        let thumbnails = try await VideoThumbnailGenerator.generate(
+          asset: asset,
+          times: times,
+          options: options,
+          onThumbnailReady: onThumbnailReady.map { callback in
+            { thumbnail, index in callback(thumbnail, Double(index)) }
+          }
+        )
+        promise.resolve(withResult: thumbnails)
+      } catch let error as RuntimeError {
+        promise.reject(withError: error)
+      } catch {
+        // AVFoundation errors (an asset that fails to load, for example) get the same code.
+        let nsError = error as NSError
+        promise.reject(
+          withError: PlayerError.thumbnailFailed(
+            reason: "\(nsError.domain) \(nsError.code): \(nsError.localizedDescription)"
+          ).error()
+        )
+      }
+    }
+    return promise
+  }
+
   func release() {
     guard let releasedSource = close() else { return }
 
@@ -955,7 +1012,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return LoadedPlayerItem(item: playerItem, context: context)
   }
 
-  func preload() throws -> NitroModules.Promise<Void> {
+  func preload() throws -> Promise<Void> {
     let promise = Promise<Void>()
 
     let context: LoadContext?

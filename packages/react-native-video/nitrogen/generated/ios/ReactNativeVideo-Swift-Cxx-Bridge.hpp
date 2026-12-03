@@ -8,6 +8,8 @@
 #pragma once
 
 // Forward declarations of C++ defined types
+// Forward declaration of `ArrayBufferHolder` to properly resolve imports.
+namespace NitroModules { class ArrayBufferHolder; }
 // Forward declaration of `AudioTrackChangeData` to properly resolve imports.
 namespace margelo::nitro::video { struct AudioTrackChangeData; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
@@ -34,6 +36,8 @@ namespace margelo::nitro::video { class HybridVideoPlayerSourceFactorySpec; }
 namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
 // Forward declaration of `HybridVideoPlayerSpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoPlayerSpec; }
+// Forward declaration of `HybridVideoThumbnailSpec` to properly resolve imports.
+namespace margelo::nitro::video { class HybridVideoThumbnailSpec; }
 // Forward declaration of `HybridVideoViewViewManagerFactorySpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoViewViewManagerFactorySpec; }
 // Forward declaration of `HybridVideoViewViewManagerSpec` to properly resolve imports.
@@ -46,6 +50,8 @@ namespace margelo::nitro::video { struct NativeCmcdConfiguration; }
 namespace margelo::nitro::video { struct NativeDrmParams; }
 // Forward declaration of `NativeExternalSubtitle` to properly resolve imports.
 namespace margelo::nitro::video { struct NativeExternalSubtitle; }
+// Forward declaration of `NativeThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 // Forward declaration of `OnGetLicensePayload` to properly resolve imports.
 namespace margelo::nitro::video { struct OnGetLicensePayload; }
 // Forward declaration of `PlayerErrorEvent` to properly resolve imports.
@@ -100,6 +106,8 @@ namespace ReactNativeVideo { class HybridVideoPlayerSourceFactorySpec_cxx; }
 namespace ReactNativeVideo { class HybridVideoPlayerSourceSpec_cxx; }
 // Forward declaration of `HybridVideoPlayerSpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoPlayerSpec_cxx; }
+// Forward declaration of `HybridVideoThumbnailSpec_cxx` to properly resolve imports.
+namespace ReactNativeVideo { class HybridVideoThumbnailSpec_cxx; }
 // Forward declaration of `HybridVideoViewViewManagerFactorySpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoViewViewManagerFactorySpec_cxx; }
 // Forward declaration of `HybridVideoViewViewManagerSpec_cxx` to properly resolve imports.
@@ -119,12 +127,14 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "HybridVideoPlayerSourceFactorySpec.hpp"
 #include "HybridVideoPlayerSourceSpec.hpp"
 #include "HybridVideoPlayerSpec.hpp"
+#include "HybridVideoThumbnailSpec.hpp"
 #include "HybridVideoViewViewManagerFactorySpec.hpp"
 #include "HybridVideoViewViewManagerSpec.hpp"
 #include "LivePlaybackParams.hpp"
 #include "NativeCmcdConfiguration.hpp"
 #include "NativeDrmParams.hpp"
 #include "NativeExternalSubtitle.hpp"
+#include "NativeThumbnailOptions.hpp"
 #include "OnGetLicensePayload.hpp"
 #include "PlayerErrorEvent.hpp"
 #include "Resolution.hpp"
@@ -145,6 +155,8 @@ namespace ReactNativeVideo { class HybridVideoViewViewManagerSpec_cxx; }
 #include "onPlaybackStateChangeData.hpp"
 #include "onProgressData.hpp"
 #include "onVolumeChangeData.hpp"
+#include <NitroModules/ArrayBuffer.hpp>
+#include <NitroModules/ArrayBufferHolder.hpp>
 #include <NitroModules/Null.hpp>
 #include <NitroModules/Promise.hpp>
 #include <NitroModules/PromiseHolder.hpp>
@@ -505,19 +517,72 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.value();
   }
   
-  // pragma MARK: std::optional<TextTrack>
+  // pragma MARK: std::shared_ptr<HybridVideoThumbnailSpec>
   /**
-   * Specialized version of `std::optional<TextTrack>`.
+   * Specialized version of `std::shared_ptr<HybridVideoThumbnailSpec>`.
    */
-  using std__optional_TextTrack_ = std::optional<TextTrack>;
-  inline std::optional<TextTrack> create_std__optional_TextTrack_(const TextTrack& value) noexcept {
-    return std::optional<TextTrack>(value);
+  using std__shared_ptr_HybridVideoThumbnailSpec_ = std::shared_ptr<HybridVideoThumbnailSpec>;
+  std::shared_ptr<HybridVideoThumbnailSpec> create_std__shared_ptr_HybridVideoThumbnailSpec_(void* NON_NULL swiftUnsafePointer) noexcept;
+  void* NON_NULL get_std__shared_ptr_HybridVideoThumbnailSpec_(std__shared_ptr_HybridVideoThumbnailSpec_ cppType);
+  
+  // pragma MARK: std::weak_ptr<HybridVideoThumbnailSpec>
+  using std__weak_ptr_HybridVideoThumbnailSpec_ = std::weak_ptr<HybridVideoThumbnailSpec>;
+  inline std__weak_ptr_HybridVideoThumbnailSpec_ weakify_std__shared_ptr_HybridVideoThumbnailSpec_(const std::shared_ptr<HybridVideoThumbnailSpec>& strong) noexcept { return strong; }
+  
+  // pragma MARK: std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>
+  /**
+   * Specialized version of `std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>`.
+   */
+  using std__vector_std__shared_ptr_HybridVideoThumbnailSpec__ = std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>;
+  inline std::vector<std::shared_ptr<HybridVideoThumbnailSpec>> create_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__(size_t size) noexcept {
+    std::vector<std::shared_ptr<HybridVideoThumbnailSpec>> vector;
+    vector.reserve(size);
+    return vector;
   }
-  inline bool has_value_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
-    return optional.has_value();
+  
+  // pragma MARK: std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>`.
+   */
+  using std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec____ = std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>;
+  inline std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>> create_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec____() noexcept {
+    return Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>::create();
   }
-  inline TextTrack get_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
-    return optional.value();
+  inline PromiseHolder<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>> wrap_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec____(std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>> promise) noexcept {
+    return PromiseHolder<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>&)>`.
+   */
+  using Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__ = std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec___Wrapper final {
+  public:
+    explicit Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec___Wrapper(std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& /* result */)>>(std::move(func))) {}
+    inline void call(std::vector<std::shared_ptr<HybridVideoThumbnailSpec>> result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__ create_Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec___Wrapper wrap_Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__(Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__ value) noexcept {
+    return Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec___Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::vector<double>
+  /**
+   * Specialized version of `std::vector<double>`.
+   */
+  using std__vector_double_ = std::vector<double>;
+  inline std::vector<double> create_std__vector_double_(size_t size) noexcept {
+    std::vector<double> vector;
+    vector.reserve(size);
+    return vector;
   }
   
   // pragma MARK: std::optional<double>
@@ -532,6 +597,103 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.has_value();
   }
   inline double get_std__optional_double_(const std::optional<double>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<bool>
+  /**
+   * Specialized version of `std::optional<bool>`.
+   */
+  using std__optional_bool_ = std::optional<bool>;
+  inline std::optional<bool> create_std__optional_bool_(const bool& value) noexcept {
+    return std::optional<bool>(value);
+  }
+  inline bool has_value_std__optional_bool_(const std::optional<bool>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline bool get_std__optional_bool_(const std::optional<bool>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<std::vector<double>>
+  /**
+   * Specialized version of `std::optional<std::vector<double>>`.
+   */
+  using std__optional_std__vector_double__ = std::optional<std::vector<double>>;
+  inline std::optional<std::vector<double>> create_std__optional_std__vector_double__(const std::vector<double>& value) noexcept {
+    return std::optional<std::vector<double>>(value);
+  }
+  inline bool has_value_std__optional_std__vector_double__(const std::optional<std::vector<double>>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline std::vector<double> get_std__optional_std__vector_double__(const std::optional<std::vector<double>>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<NativeThumbnailOptions>
+  /**
+   * Specialized version of `std::optional<NativeThumbnailOptions>`.
+   */
+  using std__optional_NativeThumbnailOptions_ = std::optional<NativeThumbnailOptions>;
+  inline std::optional<NativeThumbnailOptions> create_std__optional_NativeThumbnailOptions_(const NativeThumbnailOptions& value) noexcept {
+    return std::optional<NativeThumbnailOptions>(value);
+  }
+  inline bool has_value_std__optional_NativeThumbnailOptions_(const std::optional<NativeThumbnailOptions>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline NativeThumbnailOptions get_std__optional_NativeThumbnailOptions_(const std::optional<NativeThumbnailOptions>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>
+  /**
+   * Specialized version of `std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>&, double)>`.
+   */
+  using Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double = std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& / * thumbnail * /, double / * index * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double_Wrapper final {
+  public:
+    explicit Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double_Wrapper(std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>&& func): _function(std::make_unique<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>(std::move(func))) {}
+    inline void call(std::shared_ptr<HybridVideoThumbnailSpec> thumbnail, double index) const noexcept {
+      _function->operator()(thumbnail, index);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double create_Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double_Wrapper wrap_Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double(Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double value) noexcept {
+    return Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double_Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>
+  /**
+   * Specialized version of `std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& / * thumbnail * /, double / * index * /)>>`.
+   */
+  using std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______ = std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>;
+  inline std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>> create_std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______(const std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>& value) noexcept {
+    return std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>(value);
+  }
+  inline bool has_value_std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______(const std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)> get_std__optional_std__function_void_const_std__shared_ptr_HybridVideoThumbnailSpec______thumbnail_____double____index______(const std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::optional<TextTrack>
+  /**
+   * Specialized version of `std::optional<TextTrack>`.
+   */
+  using std__optional_TextTrack_ = std::optional<TextTrack>;
+  inline std::optional<TextTrack> create_std__optional_TextTrack_(const TextTrack& value) noexcept {
+    return std::optional<TextTrack>(value);
+  }
+  inline bool has_value_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline TextTrack get_std__optional_TextTrack_(const std::optional<TextTrack>& optional) noexcept {
     return optional.value();
   }
   
@@ -585,6 +747,15 @@ namespace margelo::nitro::video::bridge::swift {
   }
   inline Result_void_ create_Result_void_(const std::exception_ptr& error) noexcept {
     return Result<void>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>>
+  using Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____ = Result<std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>>;
+  inline Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____ create_Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____(const std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____ create_Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridVideoThumbnailSpec_____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>>>::withError(error);
   }
   
   // pragma MARK: Result<std::vector<VideoTrack>>
@@ -969,21 +1140,6 @@ namespace margelo::nitro::video::bridge::swift {
     return optional.value();
   }
   
-  // pragma MARK: std::optional<bool>
-  /**
-   * Specialized version of `std::optional<bool>`.
-   */
-  using std__optional_bool_ = std::optional<bool>;
-  inline std::optional<bool> create_std__optional_bool_(const bool& value) noexcept {
-    return std::optional<bool>(value);
-  }
-  inline bool has_value_std__optional_bool_(const std::optional<bool>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline bool get_std__optional_bool_(const std::optional<bool>& optional) noexcept {
-    return optional.value();
-  }
-  
   // pragma MARK: std::shared_ptr<Promise<std::string>>
   /**
    * Specialized version of `std::shared_ptr<Promise<std::string>>`.
@@ -1272,6 +1428,76 @@ namespace margelo::nitro::video::bridge::swift {
   }
   inline Result_std__shared_ptr_HybridVideoPlayerSourceSpec__ create_Result_std__shared_ptr_HybridVideoPlayerSourceSpec__(const std::exception_ptr& error) noexcept {
     return Result<std::shared_ptr<HybridVideoPlayerSourceSpec>>::withError(error);
+  }
+  
+  // pragma MARK: std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>`.
+   */
+  using std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer___ = std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>;
+  inline std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>> create_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer___() noexcept {
+    return Promise<std::shared_ptr<ArrayBuffer>>::create();
+  }
+  inline PromiseHolder<std::shared_ptr<ArrayBuffer>> wrap_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer___(std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>> promise) noexcept {
+    return PromiseHolder<std::shared_ptr<ArrayBuffer>>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::shared_ptr<ArrayBuffer>& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::shared_ptr<ArrayBuffer>&)>`.
+   */
+  using Func_void_std__shared_ptr_ArrayBuffer_ = std::function<void(const std::shared_ptr<ArrayBuffer>& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::shared_ptr<ArrayBuffer>& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__shared_ptr_ArrayBuffer__Wrapper final {
+  public:
+    explicit Func_void_std__shared_ptr_ArrayBuffer__Wrapper(std::function<void(const std::shared_ptr<ArrayBuffer>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::shared_ptr<ArrayBuffer>& /* result */)>>(std::move(func))) {}
+    inline void call(ArrayBufferHolder result) const noexcept {
+      _function->operator()(result.getArrayBuffer());
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::shared_ptr<ArrayBuffer>& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__shared_ptr_ArrayBuffer_ create_Func_void_std__shared_ptr_ArrayBuffer_(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__shared_ptr_ArrayBuffer__Wrapper wrap_Func_void_std__shared_ptr_ArrayBuffer_(Func_void_std__shared_ptr_ArrayBuffer_ value) noexcept {
+    return Func_void_std__shared_ptr_ArrayBuffer__Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<ArrayBuffer>>
+  using Result_std__shared_ptr_ArrayBuffer__ = Result<std::shared_ptr<ArrayBuffer>>;
+  inline Result_std__shared_ptr_ArrayBuffer__ create_Result_std__shared_ptr_ArrayBuffer__(const std::shared_ptr<ArrayBuffer>& value) noexcept {
+    return Result<std::shared_ptr<ArrayBuffer>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_ArrayBuffer__ create_Result_std__shared_ptr_ArrayBuffer__(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<ArrayBuffer>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>>
+  using Result_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer____ = Result<std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>>;
+  inline Result_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer____ create_Result_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer____(const std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer____ create_Result_std__shared_ptr_Promise_std__shared_ptr_ArrayBuffer____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::string>>>
+  using Result_std__shared_ptr_Promise_std__string___ = Result<std::shared_ptr<Promise<std::string>>>;
+  inline Result_std__shared_ptr_Promise_std__string___ create_Result_std__shared_ptr_Promise_std__string___(const std::shared_ptr<Promise<std::string>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::string>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__string___ create_Result_std__shared_ptr_Promise_std__string___(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::string>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::string>
+  using Result_std__string_ = Result<std::string>;
+  inline Result_std__string_ create_Result_std__string_(const std::string& value) noexcept {
+    return Result<std::string>::withValue(value);
+  }
+  inline Result_std__string_ create_Result_std__string_(const std::exception_ptr& error) noexcept {
+    return Result<std::string>::withError(error);
   }
   
   // pragma MARK: std::optional<std::shared_ptr<HybridVideoPlayerSpec>>

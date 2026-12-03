@@ -5,6 +5,12 @@ import type { VideoPlayerSource } from '../spec/nitro/VideoPlayerSource.nitro';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { AudioTrack } from './types/AudioTrack';
+import type {
+  ThumbnailOptions,
+  ThumbnailsOptions,
+  VideoThumbnail,
+} from './types/VideoThumbnail';
+import { toNativeThumbnailTimes } from './utils/thumbnailCrop';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
 import type { VideoTrack } from './types/VideoTrack';
@@ -508,6 +514,62 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   // Selected Audio Track
   get selectedAudioTrackId(): string | undefined {
     return this.player.selectedAudioTrackId;
+  }
+
+  /**
+   * One frame as an in-memory JPEG. See {@link VideoPlayerBase.generateThumbnail}: the same
+   * path as {@link generateThumbnails} with one time.
+   */
+  async generateThumbnail(
+    options: ThumbnailOptions = {}
+  ): Promise<VideoThumbnail> {
+    const { time = 0, ...size } = options;
+    const [thumbnail] = await this.generateThumbnails({
+      ...size,
+      times: [time],
+    });
+    if (!thumbnail) {
+      throw new VideoRuntimeError(
+        'player/thumbnail-failed',
+        'Could not generate a thumbnail: no frame was returned'
+      );
+    }
+    return thumbnail;
+  }
+
+  /**
+   * Frames as in-memory JPEGs, one per time. See {@link VideoPlayerBase.generateThumbnails}.
+   * A failure rejects the promise and is not reported to `onError`: playback is not affected.
+   */
+  async generateThumbnails(
+    options: ThumbnailsOptions
+  ): Promise<VideoThumbnail[]> {
+    const { times, onThumbnailReady, ...sizeOptions } = options;
+    const { cropStart, cropEnd } = this.player.source.config;
+    // On a cropped source the native side reads file times and reports them back from
+    // cropStart, with the times that were asked for.
+    const native = toNativeThumbnailTimes(times, cropStart, cropEnd);
+    try {
+      return await this.player.generateThumbnails(
+        native.times,
+        { ...sizeOptions, ...native.options },
+        onThumbnailReady
+          ? (thumbnail, index) => {
+              try {
+                onThumbnailReady(thumbnail, index);
+              } catch (error) {
+                // A throwing callback must not fail the native work or the promise.
+                console.error(
+                  '[ReactNativeVideo] onThumbnailReady threw:',
+                  error
+                );
+              }
+            }
+          : undefined
+      );
+    } catch (error) {
+      throw tryParseNativeVideoError(error);
+    }
   }
 }
 

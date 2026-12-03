@@ -1,0 +1,23 @@
+# Times 0 and 20 s on a clip whose video does not cover the whole asset (the video starts at 0.5 s, after an empty edit):
+# both give a frame, the first and the last of the video (evt-thumbnails-edges-ok), instead
+# of rejecting the whole call. Clip made by e2e/fixtures/make-thumb-edges.swift.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-thumbnails-late-video
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnails-edges-ok"
+    timeout: 35000
+- assertNotVisible:
+    id: "evt-thumbnails-failed"
+- assertNotVisible:
+    id: "evt-onError"

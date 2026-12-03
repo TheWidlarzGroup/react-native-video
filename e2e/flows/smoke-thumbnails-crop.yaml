@@ -1,0 +1,24 @@
+# generateThumbnails() on a cropped source (cropStart 2 s, cropEnd 5 s): times count from
+# cropStart, like currentTime and seekTo, and a time past the cropped part gives a frame
+# from its end. Times 0, 1 and 10 s must come back as frames at about 0, 1 and 3 s
+# (evt-thumbnails-crop-ok, derived in eventLog.ts).
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-crop-thumbnails
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnails-crop-ok"
+    timeout: 35000
+- assertNotVisible:
+    id: "evt-thumbnails-failed"
+- assertNotVisible:
+    id: "evt-onError"

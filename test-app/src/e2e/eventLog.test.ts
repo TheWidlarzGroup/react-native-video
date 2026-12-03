@@ -3181,6 +3181,202 @@ describe('non-finite writes', () => {
   });
 });
 
+describe('thumbnails', () => {
+  const thumb = (requestedTime: number, actualTime = requestedTime) => ({
+    jpeg: true,
+    width: 160,
+    height: 90,
+    requestedTime,
+    actualTime,
+  });
+
+  test('one JPEG per time within the size limit marks ok, the time past the end the last frame', () => {
+    feed({
+      type: 'thumbnails',
+      results: [thumb(1), thumb(4), thumb(20, 7.97)],
+    });
+    expect(markers()).toEqual([
+      'evt-thumbnail-last-frame',
+      'evt-thumbnails-ok',
+    ]);
+  });
+
+  test('a thumbnail over the limit, a missing one or a wrong aspect is not ok', () => {
+    feed({
+      type: 'thumbnails',
+      results: [
+        thumb(1),
+        { ...thumb(4), width: 320, height: 180 },
+        thumb(20, 7.9),
+      ],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+    eventLog.reset();
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4)] });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+    eventLog.reset();
+    feed({
+      type: 'thumbnails',
+      results: [thumb(1), { ...thumb(4), height: 160 }, thumb(20, 7.9)],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-ok');
+  });
+
+  test('a past-end time answered with an early frame is not the last frame', () => {
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 0)] });
+    expect(markers()).not.toContain('evt-thumbnail-last-frame');
+  });
+
+  test('images loaded is marked once every returned image has loaded', () => {
+    feed({ type: 'thumbnails', results: [thumb(1), thumb(4), thumb(20, 7.9)] });
+    feed(
+      { type: 'thumbnailImageLoaded', index: 0 },
+      { type: 'thumbnailImageLoaded', index: 1 }
+    );
+    expect(markers()).not.toContain('evt-thumbnail-images-loaded');
+    feed({ type: 'thumbnailImageLoaded', index: 2 });
+    expect(markers()).toContain('evt-thumbnail-images-loaded');
+  });
+
+  test('a rejection marks failed', () => {
+    feed({
+      type: 'thumbnailsFailed',
+      code: 'player/thumbnail-failed',
+      message: 'x',
+    });
+    expect(markers()).toEqual(['evt-thumbnails-failed']);
+  });
+});
+
+describe('thumbnails on a cropped source', () => {
+  const t = (requestedTime: number, actualTime: number) => ({
+    jpeg: true,
+    width: 160,
+    height: 90,
+    requestedTime,
+    actualTime,
+  });
+
+  test('times from cropStart and the last frame of the cropped part mark crop-ok', () => {
+    feed({
+      type: 'thumbnails',
+      cropped: true,
+      results: [t(0, 0), t(1, 1), t(10, 2.966)],
+    });
+    expect(markers()).toEqual(['evt-thumbnails-crop-ok']);
+  });
+
+  test('times from the start of the file (the bug) do not', () => {
+    // Frames from 0, 1 and the end of the 8 s file, reported as file times.
+    feed({
+      type: 'thumbnails',
+      cropped: true,
+      results: [t(0, 0), t(1, 1), t(10, 7.966)],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-crop-ok');
+  });
+});
+
+describe('many thumbnails with onThumbnailReady', () => {
+  const result = (i: number) => ({
+    jpeg: true,
+    width: 80,
+    requestedTime: i * 0.38,
+  });
+  const all = Array.from({ length: 20 }, (_, i) => result(i));
+
+  test('one callback per time, each index once, marks callbacks-ok, inexact-ok and dispose-ok', () => {
+    const callbacks = all
+      .map((t, index) => ({ index, requestedTime: t.requestedTime }))
+      .reverse();
+    feed({ type: 'thumbnailsMany', results: all, callbacks, disposed: true });
+    expect(markers()).toEqual([
+      'evt-thumbnails-callbacks-ok',
+      'evt-thumbnails-dispose-ok',
+      'evt-thumbnails-inexact-ok',
+    ]);
+  });
+
+  test('bytes that are not a JPEG, or bytes still there after dispose(), are not ok', () => {
+    const callbacks = all.map((t, index) => ({
+      index,
+      requestedTime: t.requestedTime,
+    }));
+    feed({
+      type: 'thumbnailsMany',
+      results: all.map((t, i) => (i === 5 ? { ...t, jpeg: false } : t)),
+      callbacks,
+      disposed: false,
+    });
+    expect(markers()).not.toContain('evt-thumbnails-inexact-ok');
+    expect(markers()).not.toContain('evt-thumbnails-dispose-ok');
+  });
+
+  test('a missing or repeated callback is not ok', () => {
+    const callbacks = all.map((t, index) => ({
+      index: index === 3 ? 2 : index,
+      requestedTime: t.requestedTime,
+    }));
+    feed({ type: 'thumbnailsMany', results: all, callbacks, disposed: true });
+    expect(markers()).not.toContain('evt-thumbnails-callbacks-ok');
+  });
+});
+
+describe('cover thumbnail', () => {
+  const cover = {
+    type: 'thumbnailCover' as const,
+    isArray: false,
+    jpeg: true,
+    path: '/data/cache/rnv-thumbnail-0.jpg',
+    width: 640,
+    height: 360,
+    requestedTime: 0,
+  };
+
+  test('one first-frame object at the video size marks cover-ok', () => {
+    feed(cover);
+    expect(markers()).toEqual(['evt-thumbnail-cover-ok']);
+  });
+
+  test('an array, another time or a scaled image is not', () => {
+    feed({ ...cover, isArray: true });
+    feed({ ...cover, requestedTime: 1 });
+    feed({ ...cover, width: 160, height: 90 });
+    feed({ ...cover, jpeg: false });
+    // saveToTemporaryFileAsync() resolves a filesystem path, not a file:// URL.
+    feed({ ...cover, path: 'file:///data/cache/rnv-thumbnail-0.jpg' });
+    expect(markers()).not.toContain('evt-thumbnail-cover-ok');
+  });
+});
+
+describe('thumbnails at the edges of a clip', () => {
+  test('two frames, the second later than the first, mark edges-ok', () => {
+    feed({
+      type: 'thumbnailsEdges',
+      results: [
+        { width: 160, requestedTime: 0, actualTime: 0.5 },
+        { width: 160, requestedTime: 20, actualTime: 4.47 },
+      ],
+    });
+    expect(markers()).toEqual(['evt-thumbnails-edges-ok']);
+  });
+
+  test('a missing frame or the same frame twice is not ok', () => {
+    feed({
+      type: 'thumbnailsEdges',
+      results: [{ width: 160, requestedTime: 0, actualTime: 0 }],
+    });
+    feed({
+      type: 'thumbnailsEdges',
+      results: [
+        { width: 160, requestedTime: 0, actualTime: 1 },
+        { width: 160, requestedTime: 20, actualTime: 1 },
+      ],
+    });
+    expect(markers()).not.toContain('evt-thumbnails-edges-ok');
+  });
+});
+
 describe('CMCD', () => {
   const cmcd = (
     phase: 'query' | 'header' | 'none',

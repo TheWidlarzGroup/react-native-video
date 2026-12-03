@@ -1,4 +1,11 @@
 import type { AudioTrack } from './types/AudioTrack';
+import type {
+  ThumbnailOptions,
+  ThumbnailsOptions,
+  VideoThumbnail,
+} from './types/VideoThumbnail';
+import { generateWebThumbnails } from './web/thumbnails';
+import { VideoError } from './types/VideoError';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
 import type { MixAudioMode } from './types/MixAudioMode';
@@ -502,6 +509,39 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
   get selectedVideoTrackId(): string | undefined {
     return this.getAvailableVideoTracks().find((x) => x.selected)?.id;
+  }
+
+  /**
+   * Takes frames with a hidden `<video>` and a canvas and keeps them as JPEG bytes in
+   * memory. The source must play in the browser and, from another origin, be served with
+   * CORS headers. Saving to a file is not supported on the web.
+   */
+  generateThumbnails(options: ThumbnailsOptions): Promise<VideoThumbnail[]> {
+    const { times, onThumbnailReady, ...nativeOptions } = options;
+    return generateWebThumbnails(
+      this._source?.uri ?? '',
+      times,
+      nativeOptions,
+      onThumbnailReady
+    );
+  }
+
+  /** One frame; the same path as {@link generateThumbnails} with one time. */
+  async generateThumbnail(
+    options: ThumbnailOptions = {}
+  ): Promise<VideoThumbnail> {
+    const { time = 0, ...size } = options;
+    const [thumbnail] = await this.generateThumbnails({
+      ...size,
+      times: [time],
+    });
+    if (!thumbnail) {
+      throw new VideoError(
+        'player/thumbnail-failed',
+        'Could not generate a thumbnail: no frame was returned'
+      );
+    }
+    return thumbnail;
   }
 }
 

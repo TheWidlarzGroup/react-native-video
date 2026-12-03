@@ -1,0 +1,27 @@
+# player.generateThumbnail() with no options: one thumbnail of the first frame, as a single
+# object (not an array), at the video's own size, saved with saveToTemporaryFileAsync() and
+# that file loaded in an <Image>. Markers derived in eventLog.ts.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-thumbnail-cover
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnail-cover-ok"
+    timeout: 35000
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnail-images-loaded"
+    timeout: 45000
+- assertNotVisible:
+    id: "evt-thumbnails-failed"
+- assertNotVisible:
+    id: "evt-onError"

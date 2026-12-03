@@ -27,6 +27,10 @@ namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 namespace margelo::nitro::video { enum class AudioOutput; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
+// Forward declaration of `HybridVideoThumbnailSpec` to properly resolve imports.
+namespace margelo::nitro::video { class HybridVideoThumbnailSpec; }
+// Forward declaration of `NativeThumbnailOptions` to properly resolve imports.
+namespace margelo::nitro::video { struct NativeThumbnailOptions; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoTrack; }
 // Forward declaration of `AudioTrack` to properly resolve imports.
@@ -46,6 +50,9 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include <NitroModules/Null.hpp>
 #include <variant>
 #include <vector>
+#include "HybridVideoThumbnailSpec.hpp"
+#include "NativeThumbnailOptions.hpp"
+#include <functional>
 #include "VideoTrack.hpp"
 #include "AudioTrack.hpp"
 
@@ -120,6 +127,7 @@ namespace margelo::nitro::video {
       virtual std::shared_ptr<Promise<void>> replaceSourceAsync(const std::optional<std::variant<std::shared_ptr<HybridVideoPlayerSourceSpec>, nitro::NullType>>& source) = 0;
       virtual std::vector<TextTrack> getAvailableTextTracks() = 0;
       virtual void selectTextTrack(const std::optional<std::variant<nitro::NullType, TextTrack>>& textTrack) = 0;
+      virtual std::shared_ptr<Promise<std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>>> generateThumbnails(const std::vector<double>& times, const std::optional<NativeThumbnailOptions>& options, const std::optional<std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>>& onThumbnailReady) = 0;
       virtual void release() = 0;
       virtual std::shared_ptr<Promise<void>> initialize() = 0;
       virtual std::shared_ptr<Promise<void>> preload() = 0;

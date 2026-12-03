@@ -1,0 +1,30 @@
+# player.generateThumbnails() on the mp4 fixture once the player is ready: times 1 s, 4 s
+# and 20 s (past the end of the 8 s clip) at maxWidth 160. Markers derived in eventLog.ts:
+# one in-memory JPEG per time, in order, no wider than 160 px and 16:9; the past-end time
+# answered with a frame from the end; and every toDataUri() loaded in an <Image>.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-thumbnails
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnails-ok"
+    timeout: 35000
+- assertVisible:
+    id: "evt-thumbnail-last-frame"
+- extendedWaitUntil:
+    visible:
+      id: "evt-thumbnail-images-loaded"
+    timeout: 45000
+- assertNotVisible:
+    id: "evt-thumbnails-failed"
+- assertNotVisible:
+    id: "evt-onError"

@@ -8,6 +8,12 @@ export type { ControlsStyles } from './core/types/ControlsStyles';
 export type { FullscreenOrientation } from './core/types/FullscreenOrientation';
 export type { ResizeMode } from './core/types/ResizeMode';
 export type { AudioTrack } from './core/types/AudioTrack';
+export type {
+  ThumbnailOptions,
+  ThumbnailSizeOptions,
+  ThumbnailsOptions,
+  VideoThumbnail,
+} from './core/types/VideoThumbnail';
 export type { TextTrack } from './core/types/TextTrack';
 export type {
   SubtitleEdgeType,

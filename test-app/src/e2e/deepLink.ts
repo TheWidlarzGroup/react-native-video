@@ -45,6 +45,17 @@ export const SCENARIO_NAMES = [
   'audio-tracks',
   'audio-tracks-replace', // same stream; once loaded, replaceSourceAsync() onto it under another URL (#5291)
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
+  'mp4-thumbnails', // same clip; generateThumbnails() once it is ready, shown as images
+  'mp4-crop-thumbnails', // mp4-crop's source; generateThumbnails() with times from cropStart
+  'hls-thumbnails', // the hls clip; generateThumbnails() rejects (no HLS), playback goes on
+  // short.mp4; 20 keyframe thumbnails (exact: false) with onThumbnailReady for each
+  'mp4-thumbnails-many',
+  'mp4-thumbnail-cover', // short.mp4; generateThumbnail() with no options: the first frame
+  // generateThumbnail() right at mount, while the (held) source is still loading
+  'mp4-thumbnail-during-load',
+  // times 0 and 20 s on clips whose video does not cover the asset (thumb-edges/)
+  'mp4-thumbnails-long-audio', // video 4 s, audio 8 s
+  'mp4-thumbnails-late-video', // the video starts at 0.5 s
   'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
   'mp4-non-finite', // same clip; NaN for rate, volume, seekTo and seekBy while it plays
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter

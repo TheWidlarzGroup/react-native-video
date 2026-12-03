@@ -39,6 +39,7 @@ import {
   ToggleButton,
 } from './components/Controls';
 import AudioTrackManager from './components/AudioTrackManager';
+import { ThumbnailStrip } from './components/ThumbnailStrip';
 import SubtitleStyleManager from './components/SubtitleStyleManager';
 import TextTrackManager from './components/TextTrackManager';
 import VideoCacheManager from './components/VideoCacheManager';
@@ -882,6 +883,11 @@ const VideoDemo = () => {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Audio Tracks</Text>
         <AudioTrackManager player={player} />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Thumbnails</Text>
+        <ThumbnailStrip player={player} />
       </View>
 
       <View style={styles.section}>

@@ -14,6 +14,7 @@
 #include "HybridVideoPlayerSourceFactorySpecSwift.hpp"
 #include "HybridVideoPlayerSourceSpecSwift.hpp"
 #include "HybridVideoPlayerSpecSwift.hpp"
+#include "HybridVideoThumbnailSpecSwift.hpp"
 #include "HybridVideoViewViewManagerFactorySpecSwift.hpp"
 #include "HybridVideoViewViewManagerSpecSwift.hpp"
 #include "ReactNativeVideo-Swift-Cxx-Umbrella.hpp"
@@ -99,6 +100,38 @@ namespace margelo::nitro::video::bridge::swift {
     #endif
     ReactNativeVideo::HybridVideoPlayerEventEmitterSpec_cxx& swiftPart = swiftWrapper->getSwiftPart();
     return swiftPart.toUnsafe();
+  }
+  
+  // pragma MARK: std::shared_ptr<HybridVideoThumbnailSpec>
+  std::shared_ptr<HybridVideoThumbnailSpec> create_std__shared_ptr_HybridVideoThumbnailSpec_(void* NON_NULL swiftUnsafePointer) noexcept {
+    ReactNativeVideo::HybridVideoThumbnailSpec_cxx swiftPart = ReactNativeVideo::HybridVideoThumbnailSpec_cxx::fromUnsafe(swiftUnsafePointer);
+    return std::make_shared<margelo::nitro::video::HybridVideoThumbnailSpecSwift>(swiftPart);
+  }
+  void* NON_NULL get_std__shared_ptr_HybridVideoThumbnailSpec_(std__shared_ptr_HybridVideoThumbnailSpec_ cppType) {
+    std::shared_ptr<margelo::nitro::video::HybridVideoThumbnailSpecSwift> swiftWrapper = std::dynamic_pointer_cast<margelo::nitro::video::HybridVideoThumbnailSpecSwift>(cppType);
+    #ifdef NITRO_DEBUG
+    if (swiftWrapper == nullptr) [[unlikely]] {
+      throw std::runtime_error("Class \"HybridVideoThumbnailSpec\" is not implemented in Swift!");
+    }
+    #endif
+    ReactNativeVideo::HybridVideoThumbnailSpec_cxx& swiftPart = swiftWrapper->getSwiftPart();
+    return swiftPart.toUnsafe();
+  }
+  
+  // pragma MARK: std::function<void(const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& /* result */)>
+  Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__ create_Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = ReactNativeVideo::Func_void_std__vector_std__shared_ptr_HybridVideoThumbnailSpec__::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::vector<std::shared_ptr<HybridVideoThumbnailSpec>>& result) mutable -> void {
+      swiftClosure.call(result);
+    };
+  }
+  
+  // pragma MARK: std::function<void(const std::shared_ptr<HybridVideoThumbnailSpec>& /* thumbnail */, double /* index */)>
+  Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double create_Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = ReactNativeVideo::Func_void_std__shared_ptr_HybridVideoThumbnailSpec__double::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::shared_ptr<HybridVideoThumbnailSpec>& thumbnail, double index) mutable -> void {
+      swiftClosure.call(thumbnail, index);
+    };
   }
   
   // pragma MARK: std::shared_ptr<HybridVideoPlayerSpec>
@@ -284,6 +317,14 @@ namespace margelo::nitro::video::bridge::swift {
     #endif
     ReactNativeVideo::HybridVideoPlayerSourceFactorySpec_cxx& swiftPart = swiftWrapper->getSwiftPart();
     return swiftPart.toUnsafe();
+  }
+  
+  // pragma MARK: std::function<void(const std::shared_ptr<ArrayBuffer>& /* result */)>
+  Func_void_std__shared_ptr_ArrayBuffer_ create_Func_void_std__shared_ptr_ArrayBuffer_(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = ReactNativeVideo::Func_void_std__shared_ptr_ArrayBuffer_::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::shared_ptr<ArrayBuffer>& result) mutable -> void {
+      swiftClosure.call(ArrayBufferHolder(result));
+    };
   }
   
   // pragma MARK: std::shared_ptr<HybridVideoViewViewManagerSpec>

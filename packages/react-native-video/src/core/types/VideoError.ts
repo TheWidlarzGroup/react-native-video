@@ -23,6 +23,12 @@ export type PlayerError =
   | 'player/invalid-buffer-config'
   | 'player/playback-failed'
   /**
+   * `generateThumbnails` could not take a frame: the source has no video track the platform
+   * can read frames from (an HLS or DASH stream on Android, HLS on iOS, DRM), the time is
+   * invalid, or the image could not be saved. `message` holds the platform reason.
+   */
+  | 'player/thumbnail-failed'
+  /**
    * The load did not run to completion: a newer `initialize()`/`preload()`/
    * `replaceSourceAsync()` superseded it, or the native player had been released (for
    * example by `replaceSourceAsync(null)`). The promise rejects either way; a load

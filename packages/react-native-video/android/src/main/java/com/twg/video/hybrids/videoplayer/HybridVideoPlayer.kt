@@ -48,6 +48,7 @@ import com.twg.video.core.utils.TextTrackUtils
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.utils.Threading.runOnMainThreadSync
 import com.twg.video.core.utils.VideoOrientationUtils
+import com.twg.video.core.utils.VideoThumbnailGenerator
 import com.twg.video.core.utils.VideoTrackUtils
 import com.twg.video.view.VideoView
 import java.lang.ref.WeakReference
@@ -771,6 +772,35 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     beginPendingLoad(promise)
     player.prepare()
     ensureNotReleased()
+  }
+
+  // The thumbnails hold their JPEG in memory and do not depend on the player: they stay
+  // usable after release().
+  override fun generateThumbnails(
+    times: DoubleArray,
+    options: NativeThumbnailOptions?,
+    onThumbnailReady: ((thumbnail: HybridVideoThumbnailSpec, index: Double) -> Unit)?
+  ): Promise<Array<HybridVideoThumbnailSpec>> {
+    return Promise.async {
+      ensureNotReleased()
+      val appContext = context ?: throw LibraryError.ApplicationContextNotFound
+      val hybridSource = source as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
+      try {
+        VideoThumbnailGenerator.generate(
+          appContext,
+          hybridSource.uri,
+          hybridSource.config.headers,
+          times,
+          options,
+          onThumbnailReady?.let { callback ->
+            { thumbnail: HybridVideoThumbnail, index: Int -> callback(thumbnail, index.toDouble()) }
+          }
+        ).map { it as HybridVideoThumbnailSpec }.toTypedArray()
+      } catch (e: Exception) {
+        // Retriever and IO exceptions get the same code; our own errors are not Exceptions.
+        throw PlayerError.ThumbnailFailed(e.message ?: e.javaClass.simpleName)
+      }
+    }
   }
 
   override fun release() {

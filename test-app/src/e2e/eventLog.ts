@@ -116,6 +116,24 @@ export const MARKER_IDS = [
   'evt-external-screen-kept', // ...and still true once a replacement source has loaded
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
+  // generateThumbnails (mp4-thumbnails): THUMBNAIL_TIMES at THUMBNAIL_MAX_WIDTH.
+  'evt-thumbnails-ok', // one in-memory JPEG per time, in order, within the size limit, 16:9
+  'evt-thumbnail-last-frame', // the time past the end gave a frame near the end
+  'evt-thumbnails-failed', // the promise rejected
+  // mp4-thumbnails-many: MANY_THUMBNAIL_COUNT times with exact: false and onThumbnailReady.
+  'evt-thumbnails-callbacks-ok', // one onThumbnailReady per time, each index once, matching the result
+  'evt-thumbnails-inexact-ok', // every keyframe thumbnail came back, within the size limit
+  'evt-thumbnails-dispose-ok', // after dispose() every thumbnail refused to hand out its bytes
+  // mp4-thumbnail-cover: generateThumbnail() resolved one JPEG thumbnail of the first frame at
+  // the video's own size (no limits given), saved with saveToTemporaryFileAsync() to a path.
+  'evt-thumbnail-cover-ok',
+  // mp4-thumbnails-long-audio / -late-video: times 0 and 20 s both gave a frame (the first and
+  // the last of the video) instead of rejecting the call.
+  'evt-thumbnails-edges-ok',
+  // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES count from cropStart, the last one (past the
+  // cropped part) gives a frame from its end.
+  'evt-thumbnails-crop-ok',
+  'evt-thumbnail-images-loaded', // every thumbnail (its data: URI, the cover's file) loaded in an <Image>
   // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
   'evt-text-shown', // a subtitle with text
   'evt-text-cleared', // [] after it, when the cue ended
@@ -358,6 +376,54 @@ export type PlayerEvent =
   // value is String(read value): 'false' before it is set, 'undefined' without the property.
   | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
+  | {
+      type: 'thumbnails';
+      // mp4-crop-thumbnails: CROP_THUMBNAIL_TIMES on the cropped source.
+      cropped?: boolean;
+      // jpeg: getFileData() starts with the JPEG marker (FF D8).
+      results: readonly {
+        jpeg: boolean;
+        width: number;
+        height: number;
+        requestedTime: number;
+        actualTime: number;
+      }[];
+    }
+  | { type: 'thumbnailsFailed'; code: string; message: string }
+  // mp4-thumbnail-cover: what generateThumbnail() resolved (one object, not an array).
+  // mp4-thumbnails-long-audio / -late-video: what times [0, 20] resolved.
+  | {
+      type: 'thumbnailsEdges';
+      results: readonly {
+        width: number;
+        requestedTime: number;
+        actualTime: number;
+      }[];
+    }
+  | {
+      type: 'thumbnailCover';
+      isArray: boolean;
+      jpeg: boolean;
+      // What saveToTemporaryFileAsync() resolved: a filesystem path.
+      path: string;
+      width: number;
+      height: number;
+      requestedTime: number;
+    }
+  // mp4-thumbnails-many: the resolved array and the (index, requestedTime) of each callback;
+  // disposed: getFileData() threw on every thumbnail after dispose().
+  | {
+      type: 'thumbnailsMany';
+      results: readonly {
+        jpeg: boolean;
+        width: number;
+        requestedTime: number;
+      }[];
+      callbacks: readonly { index: number; requestedTime: number }[];
+      disposed: boolean;
+    }
+  // An <Image> showing a returned thumbnail fired onLoad.
+  | { type: 'thumbnailImageLoaded'; index: number }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
   // The renderLoader element mounted (shown) or unmounted (hidden) inside VideoView. `at`
@@ -661,6 +727,24 @@ export const STATUS_SETTLE_MS = 750;
 // after it mounted did not.
 export const LOADER_SOURCE_HOLD_MS = 4000;
 export const LOADER_HELD_MIN_MS = 2500;
+// mp4-thumbnails: the last time is past the end of the 8 s clip.
+export const THUMBNAIL_TIMES = [1, 4, 20];
+export const THUMBNAIL_MAX_WIDTH = 160;
+// mp4-thumbnails-many: how many times, spread over the clip, and their size limit.
+export const MANY_THUMBNAIL_COUNT = 20;
+export const MANY_THUMBNAIL_MAX_WIDTH = 80;
+// The fixture's size: a cover without limits keeps it.
+const COVER_WIDTH = 640;
+const COVER_HEIGHT = 360;
+// mp4-crop-thumbnails (cropStart 2 s, cropEnd 5 s): the last time is past the cropped part.
+export const CROP_THUMBNAIL_TIMES = [0, 1, 10];
+// A frame within this of the expected time is the right one (30 fps, exact frames).
+const THUMBNAIL_TIME_TOLERANCE_SECONDS = 0.1;
+// The fixture is 640x360.
+const THUMBNAIL_ASPECT = 16 / 9;
+const THUMBNAIL_ASPECT_TOLERANCE = 0.05;
+// A frame taken for a time past the end comes from the last second of the clip.
+const THUMBNAIL_LAST_FRAME_FROM_SECONDS = FIXTURE_DURATION_SECONDS - 1.5;
 // How far from its interval a cue may arrive and still count as in sync: the position is read
 // in JS when the event arrives, after the player has drawn the cue.
 export const SUBTITLE_TOLERANCE_SECONDS = 0.5;
@@ -800,6 +884,8 @@ type State = {
   loadsOfSource: number;
   // The duration the last onLoad reported, NaN before it.
   loadedDuration: number;
+  // Thumbnail images that have not fired onLoad yet (mp4-thumbnails).
+  thumbnailsPending: number;
   // mp4-two-views / mp4-view-remount: position when a view was unmounted (null before),
   // whether a pause came after it, and whether the next progress after a remount is due.
   unmountedAt: number | null;
@@ -884,6 +970,7 @@ const initialState = (): State => ({
   sparseGaps: 0,
   loadsOfSource: 0,
   loadedDuration: NaN,
+  thumbnailsPending: 0,
   unmountedAt: null,
   controlsVisible: false,
   pausedSinceUnmount: false,
@@ -1510,6 +1597,139 @@ function apply(event: PlayerEvent) {
       if (event.rate === 2) mark('evt-rate-2x');
       if (event.rate === 0.5) mark('evt-rate-0-5x');
       append(`onPlaybackRateChange ${event.rate}`);
+      return;
+
+    case 'thumbnails': {
+      const { results } = event;
+      if (event.cropped) {
+        const near = (actual: number, expected: number) =>
+          Math.abs(actual - expected) <= THUMBNAIL_TIME_TOLERANCE_SECONDS;
+        const [first, second, last] = results;
+        if (
+          results.length === CROP_THUMBNAIL_TIMES.length &&
+          first &&
+          second &&
+          last &&
+          near(first.actualTime, 0) &&
+          near(second.actualTime, 1) &&
+          last.actualTime <= CROP_DURATION_SECONDS &&
+          near(last.actualTime, CROP_DURATION_SECONDS)
+        ) {
+          mark('evt-thumbnails-crop-ok');
+        }
+        for (const t of results) {
+          append(
+            `thumbnail (crop) ${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s`
+          );
+        }
+        return;
+      }
+      const ok =
+        results.length === THUMBNAIL_TIMES.length &&
+        results.every(
+          (t, i) =>
+            t.jpeg &&
+            t.requestedTime === THUMBNAIL_TIMES[i] &&
+            t.width > 0 &&
+            t.width <= THUMBNAIL_MAX_WIDTH &&
+            t.height > 0 &&
+            Math.abs(t.width / t.height - THUMBNAIL_ASPECT) <=
+              THUMBNAIL_ASPECT_TOLERANCE
+        );
+      if (ok) mark('evt-thumbnails-ok');
+      const last = results[results.length - 1];
+      if (
+        last &&
+        last.actualTime >= THUMBNAIL_LAST_FRAME_FROM_SECONDS &&
+        last.actualTime <=
+          FIXTURE_DURATION_SECONDS + FIXTURE_DURATION_TOLERANCE_SECONDS
+      ) {
+        mark('evt-thumbnail-last-frame');
+      }
+      state.thumbnailsPending = results.length;
+      for (const t of results) {
+        append(
+          `thumbnail ${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s ${t.width}x${t.height}`
+        );
+      }
+      return;
+    }
+
+    case 'thumbnailsMany': {
+      const { results, callbacks } = event;
+      const indices = callbacks.map((c) => c.index).sort((a, b) => a - b);
+      if (
+        results.length === MANY_THUMBNAIL_COUNT &&
+        callbacks.length === MANY_THUMBNAIL_COUNT &&
+        indices.every((index, i) => index === i) &&
+        callbacks.every(
+          (c) => results[c.index]?.requestedTime === c.requestedTime
+        )
+      ) {
+        mark('evt-thumbnails-callbacks-ok');
+      }
+      if (
+        results.length === MANY_THUMBNAIL_COUNT &&
+        results.every(
+          (t) => t.jpeg && t.width > 0 && t.width <= MANY_THUMBNAIL_MAX_WIDTH
+        )
+      ) {
+        mark('evt-thumbnails-inexact-ok');
+      }
+      if (results.length === MANY_THUMBNAIL_COUNT && event.disposed) {
+        mark('evt-thumbnails-dispose-ok');
+      }
+      append(
+        `thumbnails many: ${results.length} results, ${callbacks.length} callbacks, first index ${callbacks[0]?.index ?? 'none'}`
+      );
+      return;
+    }
+
+    case 'thumbnailsEdges': {
+      const [first, last] = event.results;
+      if (
+        event.results.length === 2 &&
+        first &&
+        last &&
+        first.width > 0 &&
+        last.width > 0 &&
+        last.actualTime > first.actualTime
+      ) {
+        mark('evt-thumbnails-edges-ok');
+      }
+      append(
+        `thumbnails edges: ${event.results.map((t) => `${t.requestedTime}s -> ${t.actualTime.toFixed(2)}s`).join(', ')}`
+      );
+      return;
+    }
+
+    case 'thumbnailCover':
+      if (
+        !event.isArray &&
+        event.jpeg &&
+        event.path.startsWith('/') &&
+        event.path.endsWith('.jpg') &&
+        event.requestedTime === 0 &&
+        event.width === COVER_WIDTH &&
+        event.height === COVER_HEIGHT
+      ) {
+        mark('evt-thumbnail-cover-ok');
+      }
+      state.thumbnailsPending = 1;
+      append(
+        `thumbnail cover ${event.isArray ? 'array' : 'object'} ${event.width}x${event.height} at ${event.requestedTime}s`
+      );
+      return;
+
+    case 'thumbnailsFailed':
+      mark('evt-thumbnails-failed');
+      append(`thumbnails failed: ${event.code} ${event.message}`);
+      return;
+
+    case 'thumbnailImageLoaded':
+      state.thumbnailsPending -= 1;
+      if (state.thumbnailsPending === 0) mark('evt-thumbnail-images-loaded');
+      append(`thumbnail image ${event.index} loaded`);
       return;
 
     case 'seekCheck': {

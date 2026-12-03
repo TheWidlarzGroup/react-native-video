@@ -247,6 +247,10 @@ ffmpeg -y \
 # media/hls/ with a timed ID3 track (onTimedMetadata).
 node id3.mjs
 
+# media/thumb-edges/ (thumbnails at the edges of a clip) is not made here: longaudio.mp4 (video
+# 4 s, audio 8 s) and latevideo.mp4 (the video starts at 0.5 s, after an empty edit) come from
+# AVFoundation compositions, macOS only: swift make-thumb-edges.swift media/short.mp4 media/thumb-edges
+
 echo "Fixtures written to $(pwd)/media"
 ls -laR media
 
