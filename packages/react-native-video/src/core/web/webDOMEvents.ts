@@ -1,5 +1,5 @@
 import type { TextTrack } from '../types/TextTrack';
-import { type WebError, VideoError } from '../types/VideoError';
+import { type WebError, VideoRuntimeError } from '../types/VideoError';
 import { videoInformation } from './videoInformation';
 import type { WebMediaProxy } from './WebMediaProxy';
 
@@ -162,7 +162,10 @@ export function attachMediaInfoListeners(
       };
       emit(
         'onError',
-        new VideoError(codeMap[err.code] ?? 'unknown/unknown', err.message)
+        new VideoRuntimeError(
+          codeMap[err.code] ?? 'unknown/unknown',
+          err.message
+        )
       );
     }),
   ];
