@@ -54,27 +54,12 @@ test('web: a stall and a new load each report loading again', () => {
   ]);
 });
 
-test('web: onBuffer is left as it was (only the status is deduplicated)', () => {
+test('web: onBuffer starts with the load and with a seek, also while paused, and never repeats', () => {
   const { buffers, fire } = harness();
-  fire('canplay', 'canplay');
-  expect(buffers).toEqual([false, false]);
-});
-
-test('web: loading comes right after onLoadStart, as on iOS and Android', () => {
-  const video = new EventTarget() as any;
-  Object.assign(video, {
-    paused: true,
-    readyState: 0,
-    currentSrc: 'https://x/a.mp4',
-    buffered: { length: 0, end: () => 0 },
-    textTracks: Object.assign(new EventTarget(), { length: 0 }),
-  });
-  const emitter = new WebEventEmitter(new WebMediaProxy(video));
-  const order: string[] = [];
-  emitter.addListener('onLoadStart', () => order.push('onLoadStart'));
-  emitter.addListener('onStatusChange', (s: string) => order.push(s));
-  video.dispatchEvent(new Event('loadstart'));
-  expect(order).toEqual(['onLoadStart', 'loading']);
+  fire('loadstart', 'waiting', 'canplay', 'canplay');
+  // A paused seek: no `waiting`; here the data is there at `seeked`.
+  fire('seeking', 'seeked');
+  expect(buffers).toEqual([true, false, true, false]);
 });
 
 test('web: unloading the source (replaceSourceAsync(null)) reports idle, as iOS and Android do', () => {

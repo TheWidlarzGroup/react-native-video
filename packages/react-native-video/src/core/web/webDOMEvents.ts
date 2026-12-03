@@ -77,7 +77,13 @@ export function attachPlaybackListeners(
     on(video, 'ratechange', () => {
       emit('onPlaybackRateChange', video.playbackRate);
     }),
+    // A seek loads data again, also on a paused player (`waiting` comes only while playing), as
+    // on iOS and Android. `canplay` ends it, or `seeked` when the data was already there.
+    on(video, 'seeking', () => {
+      emit('onBuffer', true);
+    }),
     on(video, 'seeked', () => {
+      if (!isBuffering()) emit('onBuffer', false);
       emit('onSeek', video.currentTime);
     }),
   ];
@@ -143,6 +149,8 @@ export function attachMediaInfoListeners(
       // A new load starts, as native reports it (and as `player.status` reads now). After
       // onLoadStart, as on iOS and Android.
       emit('onStatusChange', 'loading');
+      // Loading is buffering, also before play(): iOS and Android report it at the load start.
+      emit('onBuffer', true);
     }),
     on(video, 'loadeddata', () => {
       emit('onReadyToDisplay');
