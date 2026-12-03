@@ -66,6 +66,24 @@ test('the noisy receiver goes with the last player, also a dropped one', () => {
   );
 });
 
+// ExoPlayer keeps its listeners and its playback thread keeps ExoPlayer, also the placeholder player of
+// a source that is not initialized yet. So none of them may hold the player: the two weak ones don't,
+// and the getters' copy of the state knows no player.
+test('ExoPlayer gets no listener that holds the player', () => {
+  const listeners = Array.from(
+    PLAYER.matchAll(/\badd(?:Analytics)?Listener\(\s*(\w+)/g),
+    (match) => match[1]!
+  );
+  expect([...new Set(listeners)].sort()).toEqual([
+    'state',
+    'weakAnalyticsListener',
+    'weakPlayerListener',
+  ]);
+  expect(
+    read('twg/video/hybrids/videoplayer/PlayerStateCache.kt')
+  ).not.toContain('HybridVideoPlayer');
+});
+
 // toList() of a collection with one element takes it with iterator().next(), and size() of a weak
 // collection also counts a player that the collector has cleared but not removed yet: that throws
 // NoSuchElementException.

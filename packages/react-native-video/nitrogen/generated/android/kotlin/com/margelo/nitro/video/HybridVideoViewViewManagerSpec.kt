@@ -113,56 +113,56 @@ abstract class HybridVideoViewViewManagerSpec: HybridObject() {
   @Keep
   abstract fun canEnterPictureInPicture(): Boolean
   
-  abstract fun addOnPictureInPictureChangeListener(listener: (isInPictureInPicture: Boolean) -> Unit): ListenerSubscription
+  abstract fun addOnPictureInPictureChangeListener(listener: (isInPictureInPicture: Boolean) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnPictureInPictureChangeListener_cxx(listener: Func_void_bool): ListenerSubscription {
+  private fun addOnPictureInPictureChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
     val __result = addOnPictureInPictureChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnFullscreenChangeListener(listener: (fullscreen: Boolean) -> Unit): ListenerSubscription
+  abstract fun addOnFullscreenChangeListener(listener: (fullscreen: Boolean) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnFullscreenChangeListener_cxx(listener: Func_void_bool): ListenerSubscription {
+  private fun addOnFullscreenChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
     val __result = addOnFullscreenChangeListener(listener)
     return __result
   }
   
-  abstract fun addWillEnterFullscreenListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addWillEnterFullscreenListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addWillEnterFullscreenListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addWillEnterFullscreenListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addWillEnterFullscreenListener(listener)
     return __result
   }
   
-  abstract fun addWillExitFullscreenListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addWillExitFullscreenListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addWillExitFullscreenListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addWillExitFullscreenListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addWillExitFullscreenListener(listener)
     return __result
   }
   
-  abstract fun addWillEnterPictureInPictureListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addWillEnterPictureInPictureListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addWillEnterPictureInPictureListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addWillEnterPictureInPictureListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addWillEnterPictureInPictureListener(listener)
     return __result
   }
   
-  abstract fun addWillExitPictureInPictureListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addWillExitPictureInPictureListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addWillExitPictureInPictureListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addWillExitPictureInPictureListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addWillExitPictureInPictureListener(listener)
     return __result
   }
