@@ -134,10 +134,10 @@ class HybridVideoViewViewManager(nitroId: Int): HybridVideoViewViewManagerSpec()
 
   // MARK: - Private helpers
 
-  private fun <T> addListener(eventName: String, listener: T): ListenerSubscription {
+  private fun <T> addListener(eventName: String, listener: T): VideoListenerSubscription {
     val id = UUID.randomUUID()
     listeners.add(ViewListenerPair(id, eventName, listener as Any))
-    return ListenerSubscription { listeners.removeAll { it.id == id } }
+    return VideoListenerSubscription { listeners.removeAll { it.id == id } }
   }
 
   @Suppress("UNCHECKED_CAST")
@@ -153,27 +153,27 @@ class HybridVideoViewViewManager(nitroId: Int): HybridVideoViewViewManagerSpec()
 
   // MARK: - Listener registration methods
 
-  override fun addOnPictureInPictureChangeListener(listener: (Boolean) -> Unit): ListenerSubscription {
+  override fun addOnPictureInPictureChangeListener(listener: (Boolean) -> Unit): VideoListenerSubscription {
     return addListener("onPictureInPictureChange", listener)
   }
 
-  override fun addOnFullscreenChangeListener(listener: (Boolean) -> Unit): ListenerSubscription {
+  override fun addOnFullscreenChangeListener(listener: (Boolean) -> Unit): VideoListenerSubscription {
     return addListener("onFullscreenChange", listener)
   }
 
-  override fun addWillEnterFullscreenListener(listener: () -> Unit): ListenerSubscription {
+  override fun addWillEnterFullscreenListener(listener: () -> Unit): VideoListenerSubscription {
     return addListener("willEnterFullscreen", listener)
   }
 
-  override fun addWillExitFullscreenListener(listener: () -> Unit): ListenerSubscription {
+  override fun addWillExitFullscreenListener(listener: () -> Unit): VideoListenerSubscription {
     return addListener("willExitFullscreen", listener)
   }
 
-  override fun addWillEnterPictureInPictureListener(listener: () -> Unit): ListenerSubscription {
+  override fun addWillEnterPictureInPictureListener(listener: () -> Unit): VideoListenerSubscription {
     return addListener("willEnterPictureInPicture", listener)
   }
 
-  override fun addWillExitPictureInPictureListener(listener: () -> Unit): ListenerSubscription {
+  override fun addWillExitPictureInPictureListener(listener: () -> Unit): VideoListenerSubscription {
     return addListener("willExitPictureInPicture", listener)
   }
 
