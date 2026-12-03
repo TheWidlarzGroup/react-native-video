@@ -317,6 +317,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       }
     }
 
+    // A group with only items that have no text value (binary ID3 frames such as PRIV) gives
+    // nothing to report; Android and the web send no event then either.
+    guard !metadata.isEmpty else { return }
     _eventEmitter?.onTimedMetadata(.init(metadata: metadata))
   }
 
