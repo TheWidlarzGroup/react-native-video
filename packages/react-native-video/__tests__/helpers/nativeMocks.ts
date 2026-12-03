@@ -236,10 +236,31 @@ mock.module('react-native-nitro-modules', () => ({
       if (name === 'VideoViewViewManagerFactory') {
         return {
           createViewManager: (nitroId: number) => {
-            const manager: FakeViewManager = {
+            // View event listeners added through add<Event>Listener, by method name, so tests
+            // can see what the view subscribed and whether it removed it.
+            const listeners = new Map<
+              string,
+              Set<(...args: unknown[]) => void>
+            >();
+            const target: FakeViewManager = {
               nitroId,
-              clearAllListeners: () => {},
+              clearAllListeners: () => listeners.clear(),
+              listeners,
             };
+            const manager = new Proxy(target, {
+              get(object, prop: string) {
+                if (prop in object) return object[prop];
+                if (/^add(On|Will)[A-Za-z]+Listener$/.test(prop)) {
+                  return (fn: (...args: unknown[]) => void) => {
+                    const set = listeners.get(prop) ?? new Set();
+                    listeners.set(prop, set);
+                    set.add(fn);
+                    return { remove: () => set.delete(fn) };
+                  };
+                }
+                return undefined;
+              },
+            });
             viewManagers.created.push(manager);
             return manager;
           },
