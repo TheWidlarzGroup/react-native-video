@@ -290,12 +290,23 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       return
     }
     isTextTrackDataShown = true
+    // The same subtitle back after its `[]` was held back: nothing changed for the app.
+    let isRepeat = isTextTrackClearHeld && strings == shownTextTrackData
+    isTextTrackClearHeld = false
+    guard !isRepeat else { return }
+    shownTextTrackData = strings
     _eventEmitter?.onTextTrackDataChanged(strings)
   }
 
   /// Reports `[]` if the last `onTextTrackDataChanged` had text, so the app can clear it.
+  /// While the subtitle selection settles, the `[]` waits (see `SelectionSettle`).
   func clearTextTrackDataIfShown() {
     guard isTextTrackDataShown else { return }
+    if isSettlingSelection {
+      isTextTrackClearHeld = true
+      return
+    }
+    isTextTrackClearHeld = false
     isTextTrackDataShown = false
     _eventEmitter?.onTextTrackDataChanged([])
   }
