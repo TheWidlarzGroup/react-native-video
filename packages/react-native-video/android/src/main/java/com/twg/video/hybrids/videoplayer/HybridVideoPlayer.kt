@@ -1128,10 +1128,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
               value = entry.values.first()
             }
 
-            timedMetadataObjects.add(TimedMetadataObject(entry.id, value))
+            timedMetadataObjects.add(TimedMetadataObject(value = value, identifier = entry.id))
           }
           is EventMessage ->
-            timedMetadataObjects.add(TimedMetadataObject(entry.schemeIdUri, entry.value))
+            timedMetadataObjects.add(TimedMetadataObject(value = entry.value, identifier = entry.schemeIdUri))
           else -> Log.d(TAG, "Unknown metadata: $entry")
         }
       }
