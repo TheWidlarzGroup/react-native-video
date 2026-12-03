@@ -24,6 +24,7 @@ import {
   clampVolume,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
+import { createServerVideo } from './web/serverVideo';
 
 function setExternalSubtitles(
   video: HTMLVideoElement,
@@ -32,6 +33,8 @@ function setExternalSubtitles(
     | undefined
 ) {
   video.querySelectorAll('track').forEach((t) => t.remove());
+  // On a server there is no document to make <track> elements with, and nothing to show them.
+  if (typeof document === 'undefined') return;
   for (const sub of subtitles ?? []) {
     const track = document.createElement('track');
     track.kind = 'subtitles';
@@ -106,13 +109,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
    * VideoView later mounts it into the DOM and connects the video.js store.
    */
   constructor(source: VideoSource | VideoConfig | VideoPlayerSourceBase) {
-    if (typeof window === 'undefined') {
-      throw new Error(
-        '[react-native-video] VideoPlayer cannot be created in SSR environment.'
-      );
-    }
-
-    const video = document.createElement('video');
+    // A server render (static export, SSR) has no document: the player gets an inert stand-in, so
+    // a screen with useVideoPlayer renders there; the browser makes its own player on hydration.
+    const video =
+      typeof document === 'undefined'
+        ? createServerVideo()
+        : document.createElement('video');
     video.playsInline = true;
 
     const media = new WebMediaProxy(video);
@@ -197,9 +199,10 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   get status(): VideoPlayerStatus {
     const video = this._media.video;
     if (this._media.error) return 'error';
-    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
-      return 'readyToPlay';
-    if (video.readyState > HTMLMediaElement.HAVE_NOTHING) return 'loading';
+    // HTMLMediaElement.HAVE_FUTURE_DATA and HAVE_NOTHING, as numbers: a server has no
+    // HTMLMediaElement.
+    if (video.readyState >= 3) return 'readyToPlay';
+    if (video.readyState > 0) return 'loading';
     if (video.src) return 'loading';
     return 'idle';
   }
