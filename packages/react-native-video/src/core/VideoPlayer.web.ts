@@ -374,16 +374,25 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
       return;
     }
 
-    this._source = source as NativeVideoConfig;
-    this._media.loadSource(source.uri);
+    // A source object (`player.source` of another player) keeps its settings in `config`, as
+    // the native source does; the top level has only the uri.
+    const config: NativeVideoConfig =
+      'config' in source &&
+      typeof source.config === 'object' &&
+      source.config !== null
+        ? { ...source.config, uri: source.uri }
+        : (source as NativeVideoConfig);
 
-    const startPosition = source.startPosition;
+    this._source = config;
+    this._media.loadSource(config.uri);
+
+    const startPosition = config.startPosition;
     if (startPosition !== undefined && startPosition > 0) {
       video.addEventListener(
         'loadedmetadata',
         () => {
           // Skip if the source was replaced before this one loaded
-          if (this._source === source) {
+          if (this._source === config) {
             video.currentTime = startPosition / 1000;
           }
         },
@@ -392,12 +401,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     }
 
     if (this.mediaSession?.enabled) {
-      this.mediaSession.updateMediaSession(source.metadata);
+      this.mediaSession.updateMediaSession(config.metadata);
     }
 
-    setExternalSubtitles(video, source.externalSubtitles);
+    setExternalSubtitles(video, config.externalSubtitles);
 
-    if (source.initializeOnCreation) await this.preload();
+    if (config.initializeOnCreation) await this.preload();
   }
 
   // --- Tracks ---
