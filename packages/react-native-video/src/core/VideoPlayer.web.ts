@@ -106,6 +106,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   private _showNotificationControls = false;
   // A released player stays silent: nothing loads, plays or takes the Media Session again.
   private _released = false;
+  // The stores of the mounted views, oldest first; the last one is used.
+  private _stores: VideoStore[] = [];
+  private _store: VideoStore | null = null;
   // Set by __holdPlay(): play() waits, and `wanted` is whether it was called.
   private _heldPlay: { wanted: boolean } | undefined;
 
@@ -137,6 +140,30 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   /** @internal */
   __setStore(store: VideoStore | null) {
     if (this._released) return;
+    this._stores = store
+      ? [...this._stores.filter((s) => s !== store), store]
+      : [];
+    this.useStore(store);
+  }
+
+  /**
+   * @internal
+   * A view that showed this player unmounts. With two views on one player (a list item and the
+   * screen it opens), the one that unmounts first must not take the player's store and Media
+   * Session from the one still on screen: the player goes back to the store of the newest view
+   * that is still mounted.
+   */
+  __removeStore(store: VideoStore) {
+    if (this._released) return;
+    this._stores = this._stores.filter((s) => s !== store && !s.destroyed);
+    const next = this._stores[this._stores.length - 1] ?? null;
+    if (next !== this._store) this.useStore(next);
+  }
+
+  private useStore(store: VideoStore | null) {
+    this._store = store;
+    this.mediaSession?.disable();
+    this.mediaSession = null;
     this._media.setStore(store);
     if (store) {
       this.mediaSession = new MediaSessionHandler(store);
@@ -146,9 +173,6 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
         this.mediaSession.enable();
         this.mediaSession.updateMediaSession(this._source?.metadata);
       }
-    } else {
-      this.mediaSession?.disable();
-      this.mediaSession = null;
     }
   }
 
