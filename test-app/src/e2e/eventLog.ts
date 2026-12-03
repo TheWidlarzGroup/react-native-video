@@ -77,6 +77,13 @@ export const MARKER_IDS = [
   // not muted) before the first: the event is meant for changes only. iOS sent it for writes
   // of the same value and when the item was set, Android twice for one mute.
   'evt-volume-change-repeated',
+  // onControlsVisibleChange (mp4-controls-visible, Android): the native controls were shown,
+  'evt-controls-shown',
+  'evt-controls-hidden', // ...hidden while the player played,
+  'evt-controls-shown-again', // ...shown after that,
+  'evt-controls-hidden-unmounted', // ...and reported as hidden once their view was gone.
+  // The same value twice in a row, or hidden before they were ever shown.
+  'evt-controls-visible-repeated',
   'evt-rate-2x',
   'evt-rate-0-5x',
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
@@ -290,6 +297,7 @@ export type PlayerEvent =
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
   | { type: 'onPlaybackRateChange'; rate: number }
+  | { type: 'onControlsVisibleChange'; visible: boolean }
   // usesExternalPlaybackWhileExternalScreenIsActive read back from the player (#5299).
   // value is String(read value): 'false' before it is set, 'undefined' without the property.
   | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
@@ -654,6 +662,8 @@ type State = {
   // mp4-two-views / mp4-view-remount: position when a view was unmounted (null before),
   // whether a pause came after it, and whether the next progress after a remount is due.
   unmountedAt: number | null;
+  // The last onControlsVisibleChange; hidden before the first one.
+  controlsVisible: boolean;
   pausedSinceUnmount: boolean;
   remountPending: boolean;
   // mp4-bg-*: the moment and position when the app went to the background.
@@ -729,6 +739,7 @@ const initialState = (): State => ({
   loadsOfSource: 0,
   loadedDuration: NaN,
   unmountedAt: null,
+  controlsVisible: false,
   pausedSinceUnmount: false,
   remountPending: false,
   background: null,
@@ -1278,6 +1289,27 @@ function apply(event: PlayerEvent) {
         mark('evt-volume-low');
       }
       append(`onVolumeChange muted=${event.muted} volume=${event.volume}`);
+      return;
+
+    case 'onControlsVisibleChange':
+      if (event.visible === state.controlsVisible) {
+        mark('evt-controls-visible-repeated');
+      }
+      state.controlsVisible = event.visible;
+      if (event.visible) {
+        mark(
+          state.markers.has('evt-controls-hidden')
+            ? 'evt-controls-shown-again'
+            : 'evt-controls-shown'
+        );
+      } else {
+        mark(
+          state.unmountedAt === null
+            ? 'evt-controls-hidden'
+            : 'evt-controls-hidden-unmounted'
+        );
+      }
+      append(`onControlsVisibleChange ${event.visible}`);
       return;
 
     case 'onPlaybackRateChange':

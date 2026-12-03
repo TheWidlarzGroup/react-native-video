@@ -335,6 +335,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
   }
 
+  // What the last onControlsVisibleChange carried; a new player has no controls.
+  private var reportedControlsVisible = false
+
+  /** Called by the view that draws this player, and with false when it stops drawing it. */
+  @MainThread
+  internal fun emitControlsVisibleIfChanged(visible: Boolean) {
+    if (isReleaseStarted || visible == reportedControlsVisible) return
+    reportedControlsVisible = visible
+    eventEmitter.onControlsVisibleChange(visible)
+  }
+
   override var volume: Double
     get() = if (isMainThread()) player.volume.toDouble() else state.playerVolume.toDouble()
     set(value) {
@@ -812,6 +823,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val previousView = currentPlayerView?.get()?.takeIf { it.player === player }
       PlayerView.switchTargetView(player, previousView, videoView.playerView)
       currentPlayerView = WeakReference(videoView.playerView)
+      videoView.reportControlsVisible()
     }
   }
 
