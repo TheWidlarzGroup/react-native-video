@@ -80,12 +80,12 @@ namespace margelo::nitro::video {
     void enterPictureInPicture() override;
     void exitPictureInPicture() override;
     bool canEnterPictureInPicture() override;
-    ListenerSubscription addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) override;
-    ListenerSubscription addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) override;
-    ListenerSubscription addWillEnterFullscreenListener(const std::function<void()>& listener) override;
-    ListenerSubscription addWillExitFullscreenListener(const std::function<void()>& listener) override;
-    ListenerSubscription addWillEnterPictureInPictureListener(const std::function<void()>& listener) override;
-    ListenerSubscription addWillExitPictureInPictureListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) override;
+    VideoListenerSubscription addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) override;
+    VideoListenerSubscription addWillEnterFullscreenListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addWillExitFullscreenListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addWillEnterPictureInPictureListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addWillExitPictureInPictureListener(const std::function<void()>& listener) override;
     void clearAllListeners() override;
 
   private:

@@ -154,6 +154,10 @@ This is example code for a custom `getLicense` implementation. it may differ fro
 :::
 
 ```tsx
+// React Native has no global `Buffer`: this uses the `buffer` package from npm.
+import { Buffer } from 'buffer';
+import { useVideoPlayer } from 'react-native-video';
+
 useVideoPlayer({
   uri: 'https://example.com/fairplay.m3u8',
   drm: {
