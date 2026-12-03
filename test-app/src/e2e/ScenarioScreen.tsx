@@ -2036,14 +2036,30 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
     logPlayerEvents(player, scenario);
     eventLog.log(`selectTextTrack ${track ? track.id : 'no track'} (${load})`);
     if (off) {
-      setTimeout(() => {
+      // Taken back SUBTITLE_OFF_MS after the choice is applied. iOS applies it at once; Android
+      // with the next track selection, so selectedTrack is still empty right after
+      // selectTextTrack() and reading it on a plain timer was flaky. Without an onTrackChange for
+      // it, at SUBTITLE_OFF_FALLBACK_MS.
+      let takenBack = false;
+      const takeBack = () => {
+        if (takenBack) return;
+        takenBack = true;
         chosen = false;
         eventLog.handle({
           type: 'textTrackBeforeOff',
           label: player.selectedTrack?.label ?? null,
         });
         player.selectTextTrack(null);
-      }, SUBTITLE_OFF_MS);
+      };
+      const whenApplied = () => setTimeout(takeBack, SUBTITLE_OFF_MS);
+      if (track && player.selectedTrack?.id === track.id) {
+        whenApplied();
+      } else {
+        player.addEventListener('onTrackChange', (changed) => {
+          if (track && changed?.id === track.id) whenApplied();
+        });
+      }
+      setTimeout(takeBack, SUBTITLE_OFF_FALLBACK_MS);
     }
     setTimeout(
       () =>
@@ -2172,8 +2188,10 @@ const SUBTITLE_LOADS = 6;
 const SUBTITLE_LOAD_MS = 1000;
 // ...and where every second load seeks to.
 const SUBTITLE_SEEK_S = 3;
-// hls-external-subtitles-off: when the choice made at onLoad is taken back.
+// hls-external-subtitles-off: when the choice made at onLoad is taken back, after it is applied,
+// and the latest it is taken back when no onTrackChange reports it (before TEXT_TRACK_CHECK_MS).
 const SUBTITLE_OFF_MS = 200;
+const SUBTITLE_OFF_FALLBACK_MS = 2000;
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
 
