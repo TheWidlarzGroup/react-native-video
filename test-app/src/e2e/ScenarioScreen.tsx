@@ -679,7 +679,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   const start = () =>
     scenario === 'mp4-preload'
       ? player.preload()
-      : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
+      : defaultSubtitleExpected ||
+          scenario === 'hls-subtitles-text' ||
+          // Reads the position the seek left: on Android initialize() resolves after onLoad,
+          // and a play() then would undo the pause there and move it on.
+          scenario === 'mp4-seek-newer-before-ready'
         ? player.initialize()
         : player.initialize().then(() => player.play());
 
@@ -1140,7 +1144,7 @@ function runNewerSeekBeforeReady(player: VideoPlayer) {
   player.addEventListener('onLoad', () => {
     if (checked) return;
     checked = true;
-    // Stopped at once, so the position read later is where the seek left it
+    // Not started (see start()): the position read later is where the seek left it
     player.pause();
     setTimeout(() => {
       eventLog.handle({
