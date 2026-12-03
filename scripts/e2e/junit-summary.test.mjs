@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isCompleteReport, main, parseJUnit, renderSummary } from './junit-summary.mjs';
+import { flowTimes, isCompleteReport, main, parseJUnit, renderSummary } from './junit-summary.mjs';
 import { fakeIo, useTmpDirs } from './test-helpers.mjs';
 
 const tmpDir = useTmpDirs();
@@ -208,4 +208,9 @@ describe('main', () => {
     expect(main({ argv: ['node', 'junit-summary.mjs'], ...io })).toBe(1);
     expect(stderr()).toContain('usage:');
   });
+});
+
+test('flowTimes gives the start and the duration of each flow', () => {
+  const xml = oneCase('', 'name="smoke-seek" time="35.376" timestamp="2026-11-28T01:05:54"');
+  expect(flowTimes(xml).get('smoke-seek')).toEqual({ timestamp: '2026-11-28T01:05:54', seconds: 35.376 });
 });

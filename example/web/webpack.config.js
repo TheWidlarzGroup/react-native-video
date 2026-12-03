@@ -16,6 +16,9 @@ const babelLoaderConfiguration = {
     loader: 'babel-loader',
     options: {
       cacheDirectory: true,
+      // Only the presets below: babel.config.js is for Metro, and its preset leaves calls to a
+      // global regeneratorRuntime, which a browser does not have.
+      configFile: false,
       presets: [
         '@babel/preset-env',
         ['@babel/preset-react', { runtime: 'automatic' }],

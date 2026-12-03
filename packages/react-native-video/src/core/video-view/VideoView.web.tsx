@@ -49,7 +49,7 @@ function PlayerBridge({ player }: { player: VideoPlayer }) {
     player.__setStore(store);
 
     return () => {
-      player.__setStore(null);
+      player.__removeStore(store);
       try {
         detach?.();
       } catch {
