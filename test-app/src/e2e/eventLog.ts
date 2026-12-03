@@ -1706,6 +1706,7 @@ function apply(event: PlayerEvent) {
           state.background.played
         );
         const left = state.background.at;
+        const leftAt = state.background.currentTime;
         const stopped =
           state.stops.reduce((sum, { from, to }) => {
             const overlap =
@@ -1719,11 +1720,15 @@ function apply(event: PlayerEvent) {
         if (!held && !stillStopped && away > 0 && played >= away / 2) {
           mark('evt-bg-kept-playing');
         }
-        // It may play again once back, so isPlaying is only logged. A step back without an
-        // onEnd is not a wrap here: the player was stopped.
+        // It may play again once back, so isPlaying is only logged. A step back by more than
+        // half the clip is a loop pass after the resume (Android sends no onEnd for one).
         const resumedAt = state.stops[state.stops.length - 1]?.to ?? event.at;
         const sinceResume = Math.max(0, event.at - resumedAt) / 1000;
-        const moved = advanced + ends * FIXTURE_DURATION_SECONDS;
+        const passes = Math.max(
+          ends,
+          advanced < -BG_LOOP_STEP_BACK_SECONDS ? 1 : 0
+        );
+        const moved = advanced + passes * FIXTURE_DURATION_SECONDS;
         if (
           held &&
           moved <= sinceResume + BG_HELD_MAX_SECONDS &&
@@ -1732,7 +1737,7 @@ function apply(event: PlayerEvent) {
           mark('evt-bg-paused');
         }
         append(
-          `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s`
+          `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s from ${leftAt.toFixed(2)} s, resumed ${sinceResume.toFixed(2)} s before, loop passes ${passes}`
         );
         state.background = null;
       }

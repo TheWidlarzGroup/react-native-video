@@ -2397,6 +2397,37 @@ describe('background and back', () => {
     expect(markers()).not.toContain('evt-bg-kept-playing');
   });
 
+  test('a loop pass right after the resume is not a move, even without onEnd', () => {
+    const returned = (currentTime: number): PlayerEvent[] => [
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 7.9,
+        isPlaying: false,
+      },
+      { type: 'backgroundPlayback', isPlaying: false, at: 5 },
+      { type: 'backgroundPlayback', isPlaying: true, at: 6100 },
+      {
+        type: 'appState',
+        state: 'active',
+        at: 6400,
+        currentTime,
+        isPlaying: true,
+      },
+    ];
+    feed(...returned(0.2));
+    expect(markers()).toContain('evt-bg-paused');
+    // What a red run needs in its log (scripts/e2e/failed-flow-log.mjs prints the panel).
+    expect(lines()).toContain(
+      'away 6.4 s, stopped 6.1 s, moved 0.30 s from 7.90 s, resumed 0.30 s before, loop passes 1'
+    );
+    eventLog.reset();
+    // Further than 0.3 s of playback and the tolerance: it did not hold its position.
+    feed(...returned(1.5));
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
   test('a stop reported before the app state is counted from the leave', () => {
     feed(
       { type: 'backgroundPlayback', isPlaying: false, at: 9860 },

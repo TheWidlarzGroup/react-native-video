@@ -1,6 +1,6 @@
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -23,6 +23,7 @@ let proc;
 const fakeDir = mkdtempSync(join(tmpdir(), 'rnv-open-link-'));
 const fakeXcrun = join(fakeDir, 'xcrun');
 const fakeCalls = join(fakeDir, 'calls');
+const requestLog = join(fakeDir, 'requests.log');
 writeFileSync(
   fakeXcrun,
   `#!/bin/sh\necho "$@" >> "${fakeCalls}"\n[ "$(wc -l < "${fakeCalls}")" -gt 1 ] || exit 60\n`
@@ -32,7 +33,7 @@ chmodSync(fakeXcrun, 0o755);
 beforeAll(async () => {
   proc = spawn('node', ['e2e/fixtures/serve.mjs', 'e2e/fixtures/media', String(PORT)], {
     stdio: 'ignore',
-    env: { ...process.env, E2E_XCRUN: fakeXcrun, E2E_OPEN_LINK_PAUSE_MS: '10', E2E_SIM_UDID: 'SIM-1' },
+    env: { ...process.env, E2E_XCRUN: fakeXcrun, E2E_OPEN_LINK_PAUSE_MS: '10', E2E_SIM_UDID: 'SIM-1', E2E_FIXTURE_LOG: requestLog },
   });
   for (let i = 0; i < 50; i++) {
     try {
@@ -309,4 +310,26 @@ test('/__open-link targets the simulator the flow names, and refuses a non-UDID'
 
 test('/__open-link is POST only', async () => {
   expect((await fetch(openLinkUrl('rnvtest://scenario/mp4'))).status).toBe(405);
+});
+
+test('E2E_FIXTURE_LOG gets one line per request, without the query', async () => {
+  const before = existsSync(requestLog) ? readFileSync(requestLog, 'utf8').length : 0;
+  const lines = async (count) => {
+    for (let i = 0; i < 50; i++) {
+      const all = readFileSync(requestLog, 'utf8').slice(before).trimEnd().split('\n');
+      if (all.length >= count) return all;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error('the request log did not grow');
+  };
+  await (await fetch(`${BASE}/subs-en.vtt?token=secret`, { headers: { Range: 'bytes=0-5' } })).arrayBuffer();
+  await (await fetch(`${BASE}/missing.mp4`)).arrayBuffer();
+  await fetch(`${BASE}/__go-offline?token=log-test`);
+  await fetch(`${BASE}/subs-en.vtt?token=log-test`).catch(() => {});
+
+  const [range, missing, offline, dropped] = await lines(4);
+  expect(range).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3} GET \/subs-en\.vtt bytes=0-5 206 \d+ms$/);
+  expect(missing).toMatch(/ GET \/missing\.mp4 404 \d+ms$/);
+  expect(offline).toMatch(/ GET \/__go-offline 200 \d+ms$/);
+  expect(dropped).toMatch(/ GET \/subs-en\.vtt no answer \d+ms$/);
 });
