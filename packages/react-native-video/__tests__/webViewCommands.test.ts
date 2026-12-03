@@ -8,6 +8,7 @@ const {
   exitFullscreen,
   enterPictureInPicture,
   exitPictureInPicture,
+  canEnterPictureInPicture,
 } = await import(viewCommands);
 
 // `document` has one fullscreen element and one picture in picture element. A view's ref used to
@@ -97,4 +98,113 @@ test('web: a refused request is not an unhandled rejection', async () => {
   }
   expect(rejected).toHaveLength(2);
   expect(unhandled).toBe(0);
+});
+
+// Safari. On an iPhone only the <video> can go fullscreen (webkitEnterFullscreen), and
+// document.fullscreenEnabled is false although elements have requestFullscreen. Picture in
+// picture goes through webkitSetPresentationMode where the video supports it.
+
+const webkitVideo = (state: Record<string, unknown> = {}) => {
+  const calls: string[] = [];
+  const video: Record<string, unknown> = {
+    webkitEnterFullscreen: () => calls.push('webkitEnterFullscreen'),
+    webkitExitFullscreen: () => calls.push('webkitExitFullscreen'),
+    webkitSupportsPresentationMode: (mode: string) =>
+      mode === 'picture-in-picture',
+    webkitSetPresentationMode: (mode: string) =>
+      calls.push(`webkitSetPresentationMode ${mode}`),
+    requestPictureInPicture: () => {
+      calls.push('requestPictureInPicture');
+      return Promise.resolve();
+    },
+    ...state,
+  };
+  return { calls, video };
+};
+
+const fullscreenContainer = (calls: string[]) => ({
+  requestFullscreen: () => {
+    calls.push('container.requestFullscreen');
+    return Promise.resolve();
+  },
+});
+
+test('web (iPhone Safari): enterFullscreen falls back to the video', () => {
+  const { calls, video } = webkitVideo();
+  enterFullscreen(fullscreenContainer(calls), video, {
+    fullscreenEnabled: false,
+  });
+  expect(calls).toEqual(['webkitEnterFullscreen']);
+});
+
+test('web: where elements can go fullscreen, the container does', () => {
+  const { calls, video } = webkitVideo();
+  enterFullscreen(fullscreenContainer(calls), video, {
+    fullscreenEnabled: true,
+  });
+  expect(calls).toEqual(['container.requestFullscreen']);
+});
+
+test('web (older desktop Safari): the prefixed element API is used', () => {
+  const calls: string[] = [];
+  const container = {
+    webkitRequestFullscreen: () => calls.push('webkitRequestFullscreen'),
+  };
+  enterFullscreen(container, null, { webkitFullscreenEnabled: true });
+  expect(calls).toEqual(['webkitRequestFullscreen']);
+});
+
+test("web (iPhone Safari): exitFullscreen leaves the video's own fullscreen", () => {
+  const { calls, video } = webkitVideo({ webkitDisplayingFullscreen: true });
+  exitFullscreen(element(), { fullscreenElement: null }, video);
+  expect(calls).toEqual(['webkitExitFullscreen']);
+});
+
+test('web (older desktop Safari): exitFullscreen uses the prefixed document API', () => {
+  const calls: string[] = [];
+  const container = element();
+  exitFullscreen(container, {
+    webkitFullscreenElement: container,
+    webkitExitFullscreen: () => calls.push('webkitExitFullscreen'),
+  });
+  expect(calls).toEqual(['webkitExitFullscreen']);
+});
+
+test('web (Safari): picture in picture goes through the presentation mode', () => {
+  const { calls, video } = webkitVideo();
+  enterPictureInPicture(video);
+  exitPictureInPicture(video, {}); // not in picture in picture: nothing
+  video.webkitPresentationMode = 'picture-in-picture';
+  exitPictureInPicture(video, {});
+  expect(calls).toEqual([
+    'webkitSetPresentationMode picture-in-picture',
+    'webkitSetPresentationMode inline',
+  ]);
+});
+
+test('web: without the presentation mode, picture in picture uses the standard API', () => {
+  const { calls, video } = webkitVideo({
+    webkitSupportsPresentationMode: () => false,
+  });
+  enterPictureInPicture(video);
+  expect(calls).toEqual(['requestPictureInPicture']);
+});
+
+test('web: canEnterPictureInPicture says yes for the presentation mode or the standard API', () => {
+  expect(canEnterPictureInPicture(webkitVideo().video, {})).toBe(true);
+  expect(canEnterPictureInPicture({}, { pictureInPictureEnabled: true })).toBe(
+    true
+  );
+  expect(canEnterPictureInPicture({}, {})).toBe(false);
+});
+
+test('web: a webkit call that throws (no user gesture) changes nothing', () => {
+  const video = {
+    webkitEnterFullscreen: () => {
+      throw new Error('not allowed');
+    },
+  };
+  expect(() =>
+    enterFullscreen(null, video, { fullscreenEnabled: false })
+  ).not.toThrow();
 });
