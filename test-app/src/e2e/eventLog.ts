@@ -312,7 +312,7 @@ export type PlayerEvent =
   | { type: 'keepAwake'; views: 1 | 2; awake: boolean | null }
   | {
       type: 'keepAwakeMixed';
-      step: 'both' | 'off-view-left';
+      step: 'both' | 'on-view-left';
       awake: boolean | null;
     }
   | { type: 'lateViewMounted' }

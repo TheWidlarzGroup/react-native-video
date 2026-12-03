@@ -153,7 +153,6 @@ class VideoManager {
     }
   }
   
-  /// Whether a view other than `view` that is in the hierarchy shows `player`. Main thread only.
   /// Whether a view other than `view` that is in the hierarchy shows `player` and asks for the
   /// screen to stay on. A view that shows it with `keepScreenAwake` off does not count. Main
   /// thread only.

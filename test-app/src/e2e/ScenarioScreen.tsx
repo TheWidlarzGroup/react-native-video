@@ -1323,7 +1323,7 @@ function KeepAwakeMixedViews({ player }: { player: VideoPlayer }) {
         () =>
           eventLog.handle({
             type: 'keepAwakeMixed',
-            step: 'off-view-left',
+            step: 'on-view-left',
             awake: readKeepAwake(),
           }),
       ];
