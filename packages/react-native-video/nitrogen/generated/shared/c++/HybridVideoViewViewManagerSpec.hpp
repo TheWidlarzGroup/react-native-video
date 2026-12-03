@@ -25,8 +25,8 @@ namespace margelo::nitro::video { struct NativeControlsStyles; }
 namespace margelo::nitro::video { enum class FullscreenOrientation; }
 // Forward declaration of `SubtitleStyle` to properly resolve imports.
 namespace margelo::nitro::video { struct SubtitleStyle; }
-// Forward declaration of `ListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct ListenerSubscription; }
+// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoListenerSubscription; }
 
 #include <memory>
 #include "HybridVideoPlayerSpec.hpp"
@@ -36,7 +36,7 @@ namespace margelo::nitro::video { struct ListenerSubscription; }
 #include "NativeControlsStyles.hpp"
 #include "FullscreenOrientation.hpp"
 #include "SubtitleStyle.hpp"
-#include "ListenerSubscription.hpp"
+#include "VideoListenerSubscription.hpp"
 #include <functional>
 
 namespace margelo::nitro::video {
@@ -96,12 +96,12 @@ namespace margelo::nitro::video {
       virtual void enterPictureInPicture() = 0;
       virtual void exitPictureInPicture() = 0;
       virtual bool canEnterPictureInPicture() = 0;
-      virtual ListenerSubscription addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) = 0;
-      virtual ListenerSubscription addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) = 0;
-      virtual ListenerSubscription addWillEnterFullscreenListener(const std::function<void()>& listener) = 0;
-      virtual ListenerSubscription addWillExitFullscreenListener(const std::function<void()>& listener) = 0;
-      virtual ListenerSubscription addWillEnterPictureInPictureListener(const std::function<void()>& listener) = 0;
-      virtual ListenerSubscription addWillExitPictureInPictureListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) = 0;
+      virtual VideoListenerSubscription addWillEnterFullscreenListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addWillExitFullscreenListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addWillEnterPictureInPictureListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addWillExitPictureInPictureListener(const std::function<void()>& listener) = 0;
       virtual void clearAllListeners() = 0;
 
     protected:
