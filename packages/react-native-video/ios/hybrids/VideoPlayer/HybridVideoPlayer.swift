@@ -404,7 +404,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private struct PublishedPlayback {
     /// AVPlayer's rate as JS sees it: 0 while paused.
     var rate: Float = 0
-    /// What `rate` was last set to. play() starts at it on iOS 16 and later (`defaultRate`).
+    /// The last rate other than 0. play() starts at it on iOS 16 and later (`defaultRate`).
     var requestedRate: Float = 1
     /// Writes sent to the main thread and not applied yet. While there are any, `rate` is what
     /// the last of them will leave, not what AVPlayer reports now.
