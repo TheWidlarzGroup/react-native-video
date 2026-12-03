@@ -219,7 +219,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | `onAudioTracks` | `onAudioTrackChange` | `{ audioTracks }` is now `{ availableTracks, selectedTrackId }`. It also fires when the selected track changes. |
 | `onVideoTracks` | `onVideoTrackChange` | `{ videoTracks }` is now `{ availableTracks, selectedTrackId, activeTrackId }`. It also fires when the selected track changes, and on iOS too, where v6 did not have the event. |
 | `onTextTracks` | None | Read the list with `player.getAvailableTextTracks()`. The new `onTrackChange` event reports the selected text track. |
-| `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Not emitted yet. |
+| `onAudioBecomingNoisy` | `onAudioBecomingNoisy` | Android. Not emitted up to `7.0.0-rc.0`. |
 | `onAudioFocusChanged` | `onAudioFocusChange` | `{ hasAudioFocus }` is now a `boolean`. Up to `7.0.0-beta.15` it never fires; from `7.0.0-rc.0`, on Android when the focus is lost and comes back, and also on iOS, for an audio session interruption. |
 | `onExternalPlaybackChange` | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` is now a `boolean`. iOS. |
 
@@ -343,7 +343,6 @@ If your app needs ads or TV platforms, stay on v6 for now.
 | Seeking | the `tolerance` argument of `seek`, `seekableDuration` in `onProgress`, `isSeeking` in `onPlaybackStateChanged` | Read `player.duration` instead of `seekableDuration`. |
 | Stream types | RTSP and SmoothStreaming on Android | |
 | Controls | `onControlsVisibilityChange` | `onControlsVisibleChange` is in the types but is not emitted yet. |
-| Audio | `onAudioBecomingNoisy` | In the types, but not emitted yet. |
 | Decoder info | `VideoDecoderProperties.getWidevineLevel`, `isCodecSupported`, `isHEVCSupported` | |
 | Saving and local encryption | `save()`, `currentPlaybackTime`, `localSourceEncryptionKeyScheme`, `drm.base64Certificate` | |
 

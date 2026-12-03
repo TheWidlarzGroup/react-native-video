@@ -343,7 +343,7 @@ The last column is the v6 payload → the v7 payload.
 | `onAudioTracks` | player event | `onAudioTrackChange` | `{ audioTracks }` → `{ availableTracks, selectedTrackId }`. Track: `{ index, title, language, selected }` → `{ id, label, language, selected, channels }`. |
 | `onVideoTracks` | player event | `onVideoTrackChange` | `{ videoTracks }` → `{ availableTracks, selectedTrackId, activeTrackId }`. Track: `{ index, trackId, codecs, width, height, bitrate, selected }` → `{ id, label, width, height, bitrate, selected }`. Also on iOS in v7. |
 | `onTextTracks` | player | `getAvailableTextTracks()` | `{ textTracks }` → no event with the list: read it in `onLoad`. `onTrackChange` reports the selected track. |
-| `onAudioBecomingNoisy` | player event | `onAudioBecomingNoisy` | No payload. In the types, but not emitted yet: put it in the report. |
+| `onAudioBecomingNoisy` | player event | `onAudioBecomingNoisy` | No payload. Android only. |
 | `onAudioFocusChanged` | player event | `onAudioFocusChange` | `{ hasAudioFocus }` → `boolean`. After `7.0.0-beta.15` also on iOS; in it the event never fires. |
 | `onExternalPlaybackChange` | player event | `onExternalPlaybackChange` | `{ isExternalPlaybackActive }` → `boolean`. iOS. |
 | `onFullscreenPlayerWillPresent` | view event | `willEnterFullscreen` | No payload. |
