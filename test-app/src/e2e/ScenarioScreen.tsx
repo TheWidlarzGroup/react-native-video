@@ -1114,17 +1114,26 @@ function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
  * mp4-seek-newer-before-ready: the file is held, so seekTo(100) comes before the player has
  * an item and waits for it. seekTo(2) follows once the item exists (status loading), before
  * it is ready. The newer seek must win: position and last onSeek 2, not the clip's end.
+ * On Android onStatusChange('loading') can come before the timer of seekTo(100): it is then
+ * sent first there, so the order is always 100, then 2.
  */
 function runNewerSeekBeforeReady(player: VideoPlayer) {
   let lastSeek: number | null = null;
   player.addEventListener('onSeek', (time) => {
     lastSeek = time;
   });
-  setTimeout(() => player.seekTo(100), 0);
+  let olderSent = false;
+  const sendOlder = () => {
+    if (olderSent) return;
+    olderSent = true;
+    player.seekTo(100);
+  };
+  setTimeout(sendOlder, 0);
   let newerSent = false;
   player.addEventListener('onStatusChange', (status) => {
     if (status !== 'loading' || newerSent) return;
     newerSent = true;
+    sendOlder();
     player.seekTo(2);
   });
   let checked = false;
