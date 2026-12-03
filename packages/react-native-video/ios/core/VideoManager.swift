@@ -626,12 +626,23 @@ class VideoManager {
         player.wasAutoPaused = true
         try? player.pause()
       }
+
+      for view in self.videoView.allObjects {
+        guard let player = view.player as? HybridVideoPlayer, player.wasPlayingInBackground else {
+          continue
+        }
+        view.detachPlayerForBackground()
+      }
     }
   }
 
   @objc func applicationWillEnterForeground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.reattachPlayerAfterBackground()
+      }
+
       // Resume all players when the app enters foreground
       for player in self.players.allObjects {
         if player.wasAutoPaused {
