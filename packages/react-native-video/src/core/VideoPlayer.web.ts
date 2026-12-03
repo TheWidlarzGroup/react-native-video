@@ -388,16 +388,22 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
     const startPosition = config.startPosition;
     if (startPosition !== undefined && startPosition > 0) {
-      video.addEventListener(
-        'loadedmetadata',
-        () => {
-          // Skip if the source was replaced before this one loaded
-          if (this._source === config) {
-            video.currentTime = startPosition / 1000;
-          }
-        },
-        { once: true }
-      );
+      // Applied when the metadata is there, before the event emitter reports onLoad, so onLoad
+      // gives the start position, as on iOS and Android, instead of 0. The emitter reports it on
+      // `durationchange` or `loadedmetadata`, whichever comes first with the metadata; these
+      // listeners capture, and capturing listeners on the element itself run first.
+      const applyStart = (event: Event) => {
+        // `durationchange` can come before the metadata (HAVE_METADATA is 1).
+        if (event.type === 'durationchange' && video.readyState < 1) return;
+        video.removeEventListener('durationchange', applyStart, true);
+        video.removeEventListener('loadedmetadata', applyStart, true);
+        // Skip if the source was replaced before this one loaded
+        if (this._source === config) {
+          video.currentTime = startPosition / 1000;
+        }
+      };
+      video.addEventListener('durationchange', applyStart, true);
+      video.addEventListener('loadedmetadata', applyStart, true);
     }
 
     if (this.mediaSession?.enabled) {
