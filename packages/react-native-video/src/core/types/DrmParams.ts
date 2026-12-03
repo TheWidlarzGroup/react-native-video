@@ -25,7 +25,7 @@ export interface DrmParams {
   type?: DRMType;
   /**
    * The headers to send with the DRM license request.
-   * On iOS and visionOS the license request is sent with the `headers` of the source instead.
+   * On iOS the license request is sent with the `headers` of the source instead.
    * @platform Android
    */
   licenseHeaders?: Record<string, string>;
