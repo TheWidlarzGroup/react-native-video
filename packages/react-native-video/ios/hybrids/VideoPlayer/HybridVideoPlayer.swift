@@ -1120,10 +1120,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
         let name = option.trackName
 
-        let isExternal =
-          source.config.externalSubtitles?.contains { subtitle in
-            name.contains(subtitle.label)
-          } ?? false
+        let isExternal = isExternalSubtitle(named: name)
 
         let trackId =
           isExternal
@@ -1142,6 +1139,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     return tracks
+  }
+
+  /// Whether a stream text track is one of the source's external subtitles. HLSSubtitleInjector
+  /// writes each label into the playlist as the rendition's NAME, so the name is the label exactly.
+  /// Not `contains`: a label "English" would also take a stream track "English (SDH)", and an empty
+  /// label every track.
+  private func isExternalSubtitle(named name: String) -> Bool {
+    source.config.externalSubtitles?.contains { subtitle in
+      !subtitle.label.isEmpty && name == subtitle.label
+    } ?? false
   }
 
   /// The index tells apart two tracks in the same language, as in `audioTrackId`.
@@ -1283,10 +1290,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     // Same rule as getAvailableTextTracks(), so the id matches the one in the list
     let name = selectedOption.trackName
 
-    let isExternal =
-      source.config.externalSubtitles?.contains { subtitle in
-        name.contains(subtitle.label)
-      } ?? false
+    let isExternal = isExternalSubtitle(named: name)
 
     let trackId =
       isExternal
