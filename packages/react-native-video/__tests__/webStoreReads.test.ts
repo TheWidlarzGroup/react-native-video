@@ -73,3 +73,31 @@ test('web: with a store attached, setting the volume keeps the player muted', ()
   expect(media.muted).toBe(true);
   expect(store.calls).toEqual([]);
 });
+
+test('web: the player reports a live duration as NaN, as on iOS', async () => {
+  const playerPath: string = '../src/core/VideoPlayer.web';
+  const { VideoPlayer } = await import(playerPath);
+  const g = globalThis as any;
+  const saved = { window: g.window, document: g.document };
+  const video = Object.assign(new EventTarget(), {
+    ...element(),
+    readyState: 0,
+    src: '',
+    textTracks: Object.assign(new EventTarget(), { length: 0 }),
+    removeAttribute() {},
+    querySelectorAll: () => [],
+    pause() {},
+    load() {},
+  });
+  g.window = {};
+  g.document = { createElement: () => video };
+  try {
+    const player = new VideoPlayer('https://x/live.m3u8');
+    expect(Number.isNaN(player.duration)).toBe(true);
+    video.duration = 12;
+    expect(player.duration).toBe(12);
+  } finally {
+    g.window = saved.window;
+    g.document = saved.document;
+  }
+});

@@ -205,7 +205,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
 
   get duration(): number {
-    return this._media.duration || NaN;
+    // A live stream is `Infinity` on the element: NaN, as on iOS (and as the store's 0 gave).
+    const duration = this._media.duration;
+    return Number.isFinite(duration) && duration > 0 ? duration : NaN;
   }
   get currentTime(): number {
     return this._media.currentTime;
