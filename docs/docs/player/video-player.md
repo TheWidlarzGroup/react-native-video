@@ -343,7 +343,7 @@ By default, the player initializes automatically after construction. If you need
 -   `replaceSourceAsync(null)` releases the native player too (iOS and Android). It differs from `release()` only in that the JS object keeps answering (`status` reads `idle`) instead of throwing. There is no way to "park" a player without a source and load into it later: create a new one when it is needed again.
 
 :::danger
-After calling `release()`, the player instance becomes unusable. On iOS and Android calls to its methods and property access throw `player/released` once the native player is gone, up to 5 seconds later; until then they may still be accepted. On web they do not throw.
+After calling `release()`, the player instance becomes unusable. On iOS and Android calls to its methods and property access throw `player/released` once the native player is gone, up to 5 seconds later; until then they may still be accepted. On web they do not throw: the video stops and unloads, and later calls do nothing.
 :::
 
 ### Error Handling
