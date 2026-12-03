@@ -1,7 +1,9 @@
 ---
-title: Plugin Registry  
+title: Plugin Registry
+sidebar_label: Registry
 description: Overview of the React Native Video plugin registry and how to use it
 sidebar_position: 1
+keywords: [plugin registry, available plugins, plugin list, react native video]
 ---
 
 # Plugin Registry
@@ -27,7 +29,7 @@ PluginsRegistry.shared.unregister(plugin: plugin)
 ```
 
 :::tip Plugin Ordering
-Plugins are processed in registration order. Later plugins can override earlier ones.
+On Android plugins are processed in registration order; on iOS the order is not defined. A source goes through `overrideSource` of every plugin, so a later plugin gets what an earlier one returned. For DRM managers and the Android factories the first plugin that returns a value wins.
 :::
 
 ## Registration Methods
@@ -52,7 +54,6 @@ class MyPlugin: ReactNativeVideoPlugin {
     init() {
         super.init(name: "MyPlugin")
     }
-    // Auto-unregistered in deinit
 }
 let plugin = MyPlugin() // Auto-registered
 ```
@@ -118,7 +119,7 @@ internal fun overrideSource(source: NativeVideoPlayerSource): NativeVideoPlayerS
 internal func overrideSource(source: NativeVideoPlayerSource) async -> NativeVideoPlayerSource {
     var overriddenSource = source
     for plugin in plugins.values {
-        overriddenSource = await plugin.overrideSource(source: source)
+        overriddenSource = await plugin.overrideSource(source: overriddenSource)
     }
     return overriddenSource
 }
@@ -129,7 +130,7 @@ internal func overrideSource(source: NativeVideoPlayerSource) async -> NativeVid
 Finds the first plugin that can provide a DRM manager:
 
 ```kotlin title="Android"
-internal fun getDRMManager(source: NativeVideoPlayerSource): Any {
+internal fun getDRMManager(source: NativeVideoPlayerSource): DRMManagerSpec {
     for (plugin in plugins.values) {
         val manager = plugin.getDRMManager(source)
         if (manager != null) return manager
@@ -139,9 +140,9 @@ internal fun getDRMManager(source: NativeVideoPlayerSource): Any {
 ```
 
 ```swift title="iOS"
-internal func getDrmManager(source: NativeVideoPlayerSource) async throws -> Any? {
+internal func getDrmManager(source: NativeVideoPlayerSource) throws -> DRMManagerSpec? {
     for plugin in plugins.values {
-        if let drmManager = await plugin.getDRMManager(source: source) {
+        if let drmManager = plugin.getDRMManager(source: source) {
             return drmManager
         }
     }
@@ -185,4 +186,8 @@ internal fun shouldDisableCache(source: NativeVideoPlayerSource): Boolean
 -  **Memory management**: Registry holds strong references to plugins; plugins get weak references to players/views.
 -  **Unregister plugins**: Use unregistration to prevent memory leaks.
 -  **Performance**: Minimize work in notification handlers. Cache expensive operations. Be mindful of plugin order.
+
+:::tip Need a Custom Plugin?
+If you need functionality that the library doesn't currently offer, we can build it for you. Check out [Ask for Plugin](./ask-for-plugin.md) to request a custom plugin built by our team.
+:::
 

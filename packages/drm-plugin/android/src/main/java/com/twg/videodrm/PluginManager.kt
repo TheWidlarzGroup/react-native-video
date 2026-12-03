@@ -49,5 +49,7 @@ class PluginManager : HybridPluginManagerSpec() {
         destroyPlugin()
       } catch (_: Exception) { }
     }
+    // Nitro (>= 0.35.7) frees the C++ part here; required by @CallSuper.
+    super.dispose()
   }
 }

@@ -9,27 +9,34 @@ import AVFoundation
 import Foundation
 
 extension AVPlayerItem {
-  static func withExternalSubtitles(for asset: AVURLAsset, config: NativeVideoConfig) async throws
+  static func withExternalSubtitles(for asset: AVAsset, config: NativeVideoConfig) async throws
     -> AVPlayerItem
   {
     if config.externalSubtitles?.isEmpty != false {
       return AVPlayerItem(asset: asset)
     }
 
-    if asset.url.pathExtension == "m3u8" {
-      let supportedExternalSubtitles = config.externalSubtitles?.filter { subtitle in
-        ExternalSubtitlesUtils.isSubtitleTypeSupported(subtitle: subtitle)
-      }
+    let supportedExternalSubtitles = config.externalSubtitles?.filter { subtitle in
+      ExternalSubtitlesUtils.isSubtitleTypeSupported(subtitle: subtitle)
+    }
 
-      if supportedExternalSubtitles?.isEmpty == true {
-        return AVPlayerItem(asset: asset)
-      } else {
-        return try await ExternalSubtitlesUtils.modifyStreamManifestWithExternalSubtitles(
-          for: asset, config: config)
-      }
+    if supportedExternalSubtitles?.isEmpty == true {
+      return AVPlayerItem(asset: asset)
+    }
+
+    if let urlAsset = asset as? AVURLAsset, isHLS(urlAsset.url, declaredType: config.type) {
+      return try await ExternalSubtitlesUtils.modifyStreamManifestWithExternalSubtitles(
+        for: urlAsset, config: config)
     }
 
     return try await ExternalSubtitlesUtils.createCompositionWithExternalSubtitles(
       for: asset, config: config)
+  }
+
+  /// `declaredType` is the stream type the app gave for a uri that does not show it; it wins
+  /// over the uri's extension, as for the cache (VideoCache.canCache).
+  private static func isHLS(_ url: URL, declaredType: String?) -> Bool {
+    let declared = declaredType?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? ""
+    return (declared.isEmpty ? url.pathExtension : declared).lowercased() == "m3u8"
   }
 }

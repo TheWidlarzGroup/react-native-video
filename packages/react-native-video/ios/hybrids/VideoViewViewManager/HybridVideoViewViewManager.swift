@@ -9,7 +9,7 @@ import Foundation
 import AVKit
 import NitroModules
 
-struct ViewListenerPair {
+private struct ViewListenerPair {
   let id: UUID
   let eventName: String
   let callback: Any
@@ -17,7 +17,7 @@ struct ViewListenerPair {
 
 class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   weak var view: VideoComponentView?
-  var listeners: [ViewListenerPair] = []
+  private let listeners = ListenerStore<ViewListenerPair>()
   
   let DEALOCATED_WARNING = "ReactNativeVideo: VideoComponentView is no longer available. It is likely that the view was deallocated."
   
@@ -33,16 +33,16 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   
   // MARK: - Private helpers
   
-  private func addListener<T>(eventName: String, listener: T) -> ListenerSubscription {
+  private func addListener<T>(eventName: String, listener: T) -> VideoListenerSubscription {
     let id = UUID()
     listeners.append(ViewListenerPair(id: id, eventName: eventName, callback: listener))
-    return ListenerSubscription(remove: { [weak self] in
+    return VideoListenerSubscription(remove: { [weak self] in
       self?.listeners.removeAll { $0.id == id }
     })
   }
   
   private func emitEvent<T>(eventName: String, invoke: (T) throws -> Void) {
-    for pair in listeners where pair.eventName == eventName {
+    for pair in listeners.snapshot() where pair.eventName == eventName {
       if let callback = pair.callback as? T {
         do {
           try invoke(callback)
@@ -131,7 +131,45 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
     }
   }
   
-  var resizeMode: ResizeMode {
+  var fullscreenOrientation: FullscreenOrientation {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return .all
+      }
+
+      return view.fullscreenOrientation
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.fullscreenOrientation = newValue
+    }
+  }
+
+  var fullscreenAutorotate: Bool {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return true
+      }
+
+      return view.fullscreenAutorotate
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.fullscreenAutorotate = newValue
+    }
+  }
+
+  var resizeMode: VideoResizeMode {
     get {
       guard let view else {
         print(DEALOCATED_WARNING)
@@ -171,6 +209,43 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   
   // Android only - no-op on iOS
   var surfaceType: SurfaceType = .surface
+
+  // Android only: AVPlayerViewController has no API to hide single controls
+  var controlsStyles: NativeControlsStyles = NativeControlsStyles(
+    hideSeekBar: false,
+    hideDuration: false,
+    hidePosition: false,
+    hidePlayPause: false,
+    hideForward: false,
+    hideRewind: false,
+    hideNext: false,
+    hidePrevious: false,
+    hideFullscreen: false,
+    hideSettingButton: false,
+    hideNavigationBarOnFullScreenMode: true,
+    hideNotificationBarOnFullScreenMode: true
+  )
+
+  var subtitleStyle: SubtitleStyle {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return SubtitleStyle(
+          fontScale: nil, foregroundColor: nil, backgroundColor: nil, windowColor: nil, edgeType: nil, edgeColor: nil, bottomPadding: nil
+        )
+      }
+
+      return view.subtitleStyle
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.subtitleStyle = newValue
+    }
+  }
   
   func enterFullscreen() throws {
     guard let view else {
@@ -210,27 +285,27 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   
   // MARK: - Listener registration methods
   
-  func addOnPictureInPictureChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnPictureInPictureChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onPictureInPictureChange", listener: listener)
   }
   
-  func addOnFullscreenChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnFullscreenChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onFullscreenChange", listener: listener)
   }
   
-  func addWillEnterFullscreenListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillEnterFullscreenListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willEnterFullscreen", listener: listener)
   }
   
-  func addWillExitFullscreenListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillExitFullscreenListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willExitFullscreen", listener: listener)
   }
   
-  func addWillEnterPictureInPictureListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillEnterPictureInPictureListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willEnterPictureInPicture", listener: listener)
   }
   
-  func addWillExitPictureInPictureListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillExitPictureInPictureListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willExitPictureInPicture", listener: listener)
   }
   

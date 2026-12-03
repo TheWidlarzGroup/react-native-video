@@ -7,17 +7,41 @@ import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
 import com.twg.video.core.VideoManager
 import com.twg.video.view.VideoView
 import java.util.UUID
 
 @OptIn(UnstableApi::class)
-class PictureInPictureHelperFragment(private val videoView: VideoView) : Fragment() {
+class PictureInPictureHelperFragment() : Fragment() {
+  private var videoView: VideoView? = null
   val id: String = UUID.randomUUID().toString()
+
+  constructor(videoView: VideoView) : this() {
+    this.videoView = videoView
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    if (videoView == null) {
+      // The original view is gone after restoration. React Native will add a new helper
+      // when it remounts the VideoView, so remove this orphaned fragment.
+      Handler(Looper.getMainLooper()).post {
+        if (isAdded) {
+          parentFragmentManager.beginTransaction()
+            .remove(this)
+            .commitAllowingStateLoss()
+        }
+      }
+    }
+  }
 
   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+
+    val videoView = videoView ?: return
 
     if (isInPictureInPictureMode) {
       var currentPipVideo = VideoManager.getCurrentPictureInPictureVideo()
@@ -79,6 +103,13 @@ class PictureInPictureHelperFragment(private val videoView: VideoView) : Fragmen
     } else {
       if (videoView.isInPictureInPicture) {
         videoView.exitPictureInPicture()
+      }
+
+      // Expanding back to the app leaves the fragment STARTED/RESUMED; closing (X) stops and
+      // finishes it (CREATED → DESTROYED). Pause whenever it is no longer started — the user
+      // dismissed the window rather than expanding it.
+      if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        videoView.hybridPlayer?.pause()
       }
     }
   }

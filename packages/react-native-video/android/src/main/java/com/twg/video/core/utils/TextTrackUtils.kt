@@ -1,6 +1,7 @@
 package com.twg.video.core.utils
 
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -9,6 +10,20 @@ import com.margelo.nitro.video.TextTrack
 
 @UnstableApi
 object TextTrackUtils {
+    /**
+     * The start of the id `MediaItemUtils` gives each external subtitle (`external-subtitle-<uri>`).
+     * Media3 copies a subtitle configuration's id into its track's `Format.id`.
+     */
+    const val EXTERNAL_SUBTITLE_ID_PREFIX = "external-subtitle-"
+
+    /**
+     * Whether a text track is one of the source's external subtitles. Told by the id it was
+     * given, not by its label: a label such as "English" is also part of a stream's own
+     * "English (SDH)", and an empty label is part of every label.
+     */
+    private fun isExternal(format: Format): Boolean =
+        format.id?.contains(EXTERNAL_SUBTITLE_ID_PREFIX) == true
+
     fun getAvailableTextTracks(player: ExoPlayer, source: HybridVideoPlayerSourceSpec): Array<TextTrack> {
         return Threading.runOnMainThreadSync {
             val tracks = mutableListOf<TextTrack>()
@@ -25,12 +40,8 @@ object TextTrackUtils {
                         val language = format.language
                         val isSelected = trackGroup.isTrackSelected(trackIndex)
 
-                        // Determine if this is an external track by checking if it matches external subtitle labels
-                        val isExternal = source.config.externalSubtitles?.any { subtitle ->
-                            label.contains(subtitle.label, ignoreCase = true)
-                        } == true
-
-                        val finalTrackId = if (isExternal) "external-$globalTrackIndex" else trackId
+                        val finalTrackId =
+                            if (isExternal(format)) "external-$globalTrackIndex" else trackId
 
                         tracks.add(
                             TextTrack(
@@ -54,7 +65,6 @@ object TextTrackUtils {
         player: ExoPlayer,
         textTrack: TextTrack?,
         source: HybridVideoPlayerSourceSpec,
-        onTrackChange: (TextTrack?) -> Unit,
     ): Int? {
         return Threading.runOnMainThreadSync {
             val trackSelector = player.trackSelectionParameters.buildUpon()
@@ -63,7 +73,6 @@ object TextTrackUtils {
             if (textTrack == null) {
                 trackSelector.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 player.trackSelectionParameters = trackSelector.build()
-                onTrackChange(null)
                 return@runOnMainThreadSync null
             }
 
@@ -71,7 +80,6 @@ object TextTrackUtils {
                 // Disable all text tracks
                 trackSelector.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 player.trackSelectionParameters = trackSelector.build()
-                onTrackChange(null)
                 return@runOnMainThreadSync null
             }
 
@@ -86,13 +94,8 @@ object TextTrackUtils {
                     for (trackIndex in 0 until trackGroup.length) {
                         val format = trackGroup.getTrackFormat(trackIndex)
                         val currentTrackId = format.id ?: "text-$globalTrackIndex"
-                        val label = format.label ?: "Unknown ${globalTrackIndex + 1}"
 
-                        // Check if this matches our target track (either by original ID or by external ID)
-                        val isExternal = source.config.externalSubtitles?.any { subtitle ->
-                            label.contains(subtitle.label, ignoreCase = true)
-                        } == true
-
+                        val isExternal = isExternal(format)
                         val finalTrackId =
                             if (isExternal) "external-$globalTrackIndex" else currentTrackId
 
@@ -113,7 +116,6 @@ object TextTrackUtils {
                                 null
                             }
 
-                            onTrackChange(textTrack)
                             trackFound = true
                             break
                         }
@@ -147,12 +149,8 @@ object TextTrackUtils {
                             val label = format.label ?: "Unknown ${globalTrackIndex + 1}"
                             val language = format.language
 
-                            // Determine if this is an external track by checking if it matches external subtitle labels
-                            val isExternal = source.config.externalSubtitles?.any { subtitle ->
-                                label.contains(subtitle.label, ignoreCase = true)
-                            } == true
-
-                            val finalTrackId = if (isExternal) "external-$globalTrackIndex" else trackId
+                            val finalTrackId =
+                                if (isExternal(format)) "external-$globalTrackIndex" else trackId
 
                             return@runOnMainThreadSync TextTrack(
                                 id = finalTrackId,

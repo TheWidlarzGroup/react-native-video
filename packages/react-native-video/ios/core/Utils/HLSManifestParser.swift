@@ -4,9 +4,13 @@ import NitroModules
 
 class HLSManifestParser {
 
-  /// Downloads manifest content from the given URL
-  static func downloadManifest(from url: URL) async throws -> String {
-    let (data, response) = try await URLSession.shared.data(from: url)
+  /// Downloads a manifest. `url` in the result is where it came from, after redirects: the
+  /// addresses in it are relative to that one.
+  static func downloadManifest(from url: URL, headers: [String: String] = [:]) async throws
+    -> (content: String, url: URL)
+  {
+    let (data, response) = try await URLSession.shared.data(
+      for: URLRequest(url: url, headers: headers))
 
     guard let httpResponse = response as? HTTPURLResponse,
       200...299 ~= httpResponse.statusCode
@@ -18,10 +22,27 @@ class HLSManifestParser {
       throw SourceError.invalidUri(uri: url.absoluteString).error()
     }
 
-    return manifestContent
+    return (manifestContent, httpResponse.url ?? url)
   }
 
-  /// Converts relative URLs in a manifest line to absolute URLs
+  /// `uri` from a manifest as an absolute URL. `baseURL` is the URL of the manifest itself, after
+  /// redirects, with its file name and query: the query of `uri` is kept, the one of the manifest
+  /// is not, and `/path` starts at the host. A `uri` with its own scheme (`skd:` of a key) stays
+  /// as it is.
+  private static func absoluteURL(_ uri: String, baseURL: URL) -> String {
+    if uri.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil {
+      return uri
+    }
+    // Before iOS 17 `URL(string:)` gives nil for a character that should have been encoded.
+    let url =
+      URL(string: uri, relativeTo: baseURL)
+      ?? uri.addingPercentEncoding(
+        withAllowedCharacters: .urlFragmentAllowed.union(CharacterSet(charactersIn: "%#"))
+      ).flatMap { URL(string: $0, relativeTo: baseURL) }
+    return url?.absoluteString ?? uri
+  }
+
+  /// Converts relative URLs in a manifest line to absolute URLs. `baseURL` is the manifest's URL.
   static func convertRelativeURLsToAbsolute(line: String, baseURL: URL) -> String {
     let trimmedLine = line.trimmingCharacters(in: .whitespaces)
 
@@ -37,8 +58,7 @@ class HLSManifestParser {
     }
 
     if !trimmedLine.hasPrefix("http://") && !trimmedLine.hasPrefix("https://") {
-      let absoluteURL = baseURL.appendingPathComponent(trimmedLine)
-      return absoluteURL.absoluteString
+      return absoluteURL(trimmedLine, baseURL: baseURL)
     }
 
     return line
@@ -67,9 +87,8 @@ class HLSManifestParser {
         let uri = nsLine.substring(with: uriRange)
 
         if !uri.hasPrefix("http://") && !uri.hasPrefix("https://") {
-          let absoluteURL = baseURL.appendingPathComponent(uri)
           let fullRange = match.range(at: 0)
-          let replacement = "URI=\"\(absoluteURL.absoluteString)\""
+          let replacement = "URI=\"\(absoluteURL(uri, baseURL: baseURL))\""
           modifiedLine = (modifiedLine as NSString).replacingCharacters(
             in: fullRange,
             with: replacement
@@ -82,9 +101,19 @@ class HLSManifestParser {
   }
 
   /// Parses M3U8 manifest content and returns parsed information
-  static func parseM3U8Manifest(_ content: String) throws -> HLSManifestInfo {
+  ///
+  /// `baseURL` is the URL the manifest itself was fetched from; when given, each
+  /// variant's URI (the line that follows its `#EXT-X-STREAM-INF`) is resolved
+  /// against it so callers get absolute rendition URLs. Passing `nil` keeps the
+  /// URI exactly as the manifest spelled it.
+  static func parseM3U8Manifest(_ content: String, baseURL: URL? = nil) throws -> HLSManifestInfo {
     let lines = content.components(separatedBy: .newlines)
     var info = HLSManifestInfo()
+
+    // Set while walking the lines: an `#EXT-X-STREAM-INF` tag declares a variant
+    // whose URI is the *next* non-blank, non-comment line, so the parsed
+    // attributes have to be held until that line is reached.
+    var pendingStreamIndex: Int?
 
     for line in lines {
       let trimmedLine = line.trimmingCharacters(in: .whitespaces)
@@ -103,7 +132,23 @@ class HLSManifestParser {
       if trimmedLine.hasPrefix("#EXT-X-STREAM-INF:") {
         let streamInfo = parseStreamInf(trimmedLine)
         info.streams.append(streamInfo)
+        pendingStreamIndex = info.streams.count - 1
+        continue
       }
+
+      guard let index = pendingStreamIndex else { continue }
+
+      // Blank lines and any other tag between the STREAM-INF and its URI are
+      // skipped rather than mistaken for the URI.
+      if trimmedLine.isEmpty || trimmedLine.hasPrefix("#") { continue }
+
+      if let baseURL {
+        info.streams[index].uri = URL(string: trimmedLine, relativeTo: baseURL)?.absoluteURL
+          ?? URL(string: trimmedLine)
+      } else {
+        info.streams[index].uri = URL(string: trimmedLine)
+      }
+      pendingStreamIndex = nil
     }
 
     if !info.isValid {
@@ -113,41 +158,63 @@ class HLSManifestParser {
     return info
   }
 
+  /// Splits an HLS attribute list on commas that are not inside a quoted string.
+  ///
+  /// Needed because attribute *values* legally contain commas
+  /// (`CODECS="avc1.4d4020,mp4a.40.2"`), and because a naive substring search for
+  /// `BANDWIDTH=` also matches inside `AVERAGE-BANDWIDTH=`.
+  static func splitAttributeList(_ attributes: Substring) -> [Substring] {
+    var parts: [Substring] = []
+    var insideQuotes = false
+    var startIndex = attributes.startIndex
+
+    var index = attributes.startIndex
+    while index < attributes.endIndex {
+      let character = attributes[index]
+      if character == "\"" {
+        insideQuotes.toggle()
+      } else if character == "," && !insideQuotes {
+        parts.append(attributes[startIndex..<index])
+        startIndex = attributes.index(after: index)
+      }
+      index = attributes.index(after: index)
+    }
+    parts.append(attributes[startIndex...])
+
+    return parts
+  }
+
   /// Parses EXT-X-STREAM-INF line to extract stream information
   private static func parseStreamInf(_ line: String) -> HLSStreamInfo {
     var streamInfo = HLSStreamInfo()
 
-    // Parse RESOLUTION
-    if let resolutionRange = line.range(of: "RESOLUTION=") {
-      let afterResolution = line[resolutionRange.upperBound...]
-      if let commaRange = afterResolution.range(of: ",") {
-        let resolutionValue = String(afterResolution[..<commaRange.lowerBound])
-        let components = resolutionValue.components(separatedBy: "x")
-        if components.count == 2 {
-          streamInfo.width = Int(components[0])
-          streamInfo.height = Int(components[1])
-        }
-      } else {
-        // Resolution is at the end of the line
-        let resolutionValue = String(afterResolution)
-        let components = resolutionValue.components(separatedBy: "x")
-        if components.count == 2 {
-          streamInfo.width = Int(components[0])
-          streamInfo.height = Int(components[1])
-        }
-      }
-    }
+    guard let colonIndex = line.firstIndex(of: ":") else { return streamInfo }
+    let attributes = line[line.index(after: colonIndex)...]
 
-    // Parse BANDWIDTH
-    if let bandwidthRange = line.range(of: "BANDWIDTH=") {
-      let afterBandwidth = line[bandwidthRange.upperBound...]
-      if let commaRange = afterBandwidth.range(of: ",") {
-        let bandwidthValue = String(afterBandwidth[..<commaRange.lowerBound])
-        streamInfo.bandwidth = Int(bandwidthValue)
-      } else {
-        // Bandwidth is at the end of the line
-        let bandwidthValue = String(afterBandwidth)
-        streamInfo.bandwidth = Int(bandwidthValue)
+    for attribute in splitAttributeList(attributes) {
+      guard let equalsIndex = attribute.firstIndex(of: "=") else { continue }
+      let key = attribute[..<equalsIndex].trimmingCharacters(in: .whitespaces)
+      var value = attribute[attribute.index(after: equalsIndex)...]
+        .trimmingCharacters(in: .whitespaces)
+      if value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2 {
+        value = String(value.dropFirst().dropLast())
+      }
+
+      // Exact key matches only - `BANDWIDTH` and `AVERAGE-BANDWIDTH` are
+      // different attributes and either may come first in the list.
+      switch key {
+      case "RESOLUTION":
+        let components = value.components(separatedBy: "x")
+        if components.count == 2 {
+          streamInfo.width = Int(components[0])
+          streamInfo.height = Int(components[1])
+        }
+      case "BANDWIDTH":
+        streamInfo.bandwidth = Int(value)
+      case "AVERAGE-BANDWIDTH":
+        streamInfo.averageBandwidth = Int(value)
+      default:
+        break
       }
     }
 
@@ -167,4 +234,15 @@ struct HLSStreamInfo {
   var width: Int?
   var height: Int?
   var bandwidth: Int?
+  var averageBandwidth: Int?
+  /// The variant playlist this `#EXT-X-STREAM-INF` points at, resolved against
+  /// the master playlist's URL when `parseM3U8Manifest` was given one.
+  var uri: URL?
+}
+
+extension URLRequest {
+  init(url: URL, headers: [String: String]) {
+    self.init(url: url)
+    headers.forEach { setValue($0.value, forHTTPHeaderField: $0.key) }
+  }
 }

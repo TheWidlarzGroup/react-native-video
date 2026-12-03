@@ -48,6 +48,7 @@ example/ios/Pods
 
 # Ruby
 example/vendor/
+example/Gemfile.lock
 
 # node.js
 #
@@ -84,4 +85,4 @@ android/keystores/debug.keystore
 lib/
 
 # TypeScript
-tsconfig.tsbuildinfo
+*.tsbuildinfo

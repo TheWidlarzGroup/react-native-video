@@ -1,18 +1,23 @@
 import type { HybridObject } from 'react-native-nitro-modules';
-import type { ResizeMode } from '../../core/types/ResizeMode';
+import type { NativeControlsStyles } from '../../core/types/ControlsStyles';
+import type { FullscreenOrientation } from '../../core/types/FullscreenOrientation';
+import type { VideoResizeMode } from '../../core/types/ResizeMode';
+import type { SubtitleStyle } from '../../core/types/SubtitleStyle';
 import type { VideoPlayer } from './VideoPlayer.nitro';
-import type { ListenerSubscription } from './VideoPlayerEventEmitter.nitro';
+import type { VideoListenerSubscription } from './VideoPlayerEventEmitter.nitro';
 
-export type SurfaceType = 'surface' | 'texture';
+export type SurfaceType = 'surface' | 'texture' | 'secureSurface';
 
 // @internal
-export interface VideoViewViewManager
-  extends HybridObject<{ ios: 'swift'; android: 'kotlin' }> {
+export interface VideoViewViewManager extends HybridObject<{
+  ios: 'swift';
+  android: 'kotlin';
+}> {
   player?: VideoPlayer;
   controls: boolean;
   pictureInPicture: boolean;
   autoEnterPictureInPicture: boolean;
-  resizeMode: ResizeMode;
+  resizeMode: VideoResizeMode;
   enterFullscreen(): void;
   exitFullscreen(): void;
   enterPictureInPicture(): void;
@@ -20,6 +25,12 @@ export interface VideoViewViewManager
   canEnterPictureInPicture(): boolean;
   keepScreenAwake: boolean;
   surfaceType: SurfaceType;
+  controlsStyles: NativeControlsStyles;
+
+  fullscreenOrientation: FullscreenOrientation;
+  fullscreenAutorotate: boolean;
+
+  subtitleStyle: SubtitleStyle;
 
   // Event listeners
 
@@ -31,7 +42,7 @@ export interface VideoViewViewManager
    */
   addOnPictureInPictureChangeListener(
     listener: (isInPictureInPicture: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onFullscreenChange` event.
@@ -41,7 +52,7 @@ export interface VideoViewViewManager
    */
   addOnFullscreenChangeListener(
     listener: (fullscreen: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willEnterFullscreen` event.
@@ -49,7 +60,9 @@ export interface VideoViewViewManager
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addWillEnterFullscreenListener(listener: () => void): ListenerSubscription;
+  addWillEnterFullscreenListener(
+    listener: () => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willExitFullscreen` event.
@@ -57,7 +70,9 @@ export interface VideoViewViewManager
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addWillExitFullscreenListener(listener: () => void): ListenerSubscription;
+  addWillExitFullscreenListener(
+    listener: () => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willEnterPictureInPicture` event.
@@ -67,7 +82,7 @@ export interface VideoViewViewManager
    */
   addWillEnterPictureInPictureListener(
     listener: () => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willExitPictureInPicture` event.
@@ -77,7 +92,7 @@ export interface VideoViewViewManager
    */
   addWillExitPictureInPictureListener(
     listener: () => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Clears all listeners from the event emitter.
@@ -86,7 +101,9 @@ export interface VideoViewViewManager
 }
 
 // @internal
-export interface VideoViewViewManagerFactory
-  extends HybridObject<{ ios: 'swift'; android: 'kotlin' }> {
+export interface VideoViewViewManagerFactory extends HybridObject<{
+  ios: 'swift';
+  android: 'kotlin';
+}> {
   createViewManager(nitroId: number): VideoViewViewManager;
 }

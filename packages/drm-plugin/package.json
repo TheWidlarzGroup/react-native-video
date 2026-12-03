@@ -1,6 +1,6 @@
 {
   "name": "@react-native-video/drm",
-  "version": "7.0.0-beta.2",
+  "version": "7.0.0-rc.0",
   "description": "DRM plugin for react-native-video",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -41,7 +41,7 @@
     "prepare": "bun run build",
     "build": "bob build",
     "specs": "nitrogen",
-    "release": "release-it --preRelease beta --npm.tag=beta"
+    "release": "release-it --preRelease rc --npm.tag=next"
   },
   "keywords": [
     "react-native",
@@ -66,27 +66,25 @@
   },
   "devDependencies": {
     "@react-native/babel-preset": "0.79.2",
-    "@release-it/conventional-changelog": "^9.0.2",
-    "@types/react": "^18.3.0",
+    "@types/react": "^19.2.0",
     "del-cli": "^5.1.0",
     "eslint": "^8.51.0",
     "eslint-config-prettier": "9.0.0",
     "eslint-plugin-prettier": "^5.0.1",
-    "nitrogen": "^0.31.0",
+    "nitrogen": "0.37.2",
     "prettier": "^3.0.3",
-    "react": "18.3.1",
-    "react-native": "^0.77.0",
+    "react": "19.2.3",
+    "react-native": "^0.84.0",
     "react-native-builder-bob": "^0.40.13",
-    "react-native-nitro-modules": "^0.31.0",
-    "release-it": "^17.10.0",
+    "react-native-nitro-modules": "0.37.2",
     "typescript": "^5.8.3",
     "react-native-video": "*"
   },
   "peerDependencies": {
     "react": "*",
-    "react-native": "*",
+    "react-native": ">=0.84.0",
     "react-native-video": ">=7.0.0-alpha.3",
-    "react-native-nitro-modules": ">=0.27.2"
+    "react-native-nitro-modules": ">=0.37.2"
   },
   "jest": {
     "preset": "react-native",
@@ -96,7 +94,12 @@
     ]
   },
   "release-it": {
-    "git": false,
+    "git": {
+      "commit": false,
+      "tag": false,
+      "push": false,
+      "requireUpstream": false
+    },
     "npm": {
       "publish": true,
       "publishArgs": "--access public"

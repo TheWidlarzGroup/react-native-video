@@ -2,6 +2,49 @@ import AVFoundation
 import ObjectiveC
 
 private var HLSSubtitleInjectorAssociatedKey: UInt8 = 0
+private var SideloadedTextTracksAssociatedKey: UInt8 = 0
+
+/// External subtitles added to a composition (non-HLS sources). A composition has no legible
+/// media selection group, so these are listed and switched through the item's tracks.
+final class SideloadedTextTracks {
+  struct Track {
+    let trackID: CMPersistentTrackID
+    let label: String
+    let language: String
+  }
+
+  let tracks: [Track]
+  var selectedIndex: Int?
+
+  init(tracks: [Track]) {
+    self.tracks = tracks
+    self.selectedIndex = tracks.isEmpty ? nil : 0
+  }
+
+  func apply(to item: AVPlayerItem) {
+    for (index, track) in tracks.enumerated() {
+      item.tracks.first { $0.assetTrack?.trackID == track.trackID }?.isEnabled =
+        index == selectedIndex
+    }
+  }
+}
+
+extension AVPlayerItem {
+  // An associated object, not AVPlayerItem state: set where the item is built, off the main actor
+  nonisolated var sideloadedTextTracks: SideloadedTextTracks? {
+    get {
+      objc_getAssociatedObject(self, &SideloadedTextTracksAssociatedKey) as? SideloadedTextTracks
+    }
+    set {
+      objc_setAssociatedObject(
+        self,
+        &SideloadedTextTracksAssociatedKey,
+        newValue,
+        .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+      )
+    }
+  }
+}
 
 enum ExternalSubtitlesUtils {
   static func isSubtitleTypeSupported(subtitle: NativeExternalSubtitle) -> Bool {
@@ -13,73 +56,105 @@ enum ExternalSubtitlesUtils {
       return true
     }
 
+    print("[ReactNativeVideo] Unsupported external subtitle. Expected VTT. uri: \(subtitle.uri)")
     return false
   }
 
   static func createCompositionWithExternalSubtitles(
-    for asset: AVURLAsset,
+    for asset: AVAsset,
     config: NativeVideoConfig
   ) async throws -> AVPlayerItem {
-    let subtitlesAssets = try config.externalSubtitles?.map { subtitle in
+    let supportedSubtitles = (config.externalSubtitles ?? []).filter { subtitle in
+      isSubtitleTypeSupported(subtitle: subtitle)
+    }
+
+    // The source's headers (e.g. auth cookies) also for its subtitles
+    let assetOptions = ["AVURLAssetHTTPHeaderFieldsKey": config.headers ?? [:]]
+    let subtitles: [(NativeExternalSubtitle, AVURLAsset)] = try supportedSubtitles.map { subtitle in
       guard let url = URL(string: subtitle.uri) else {
         throw PlayerError.invalidTrackUrl(url: subtitle.uri).error()
       }
-
-      return AVURLAsset(url: url)
+      return (subtitle, AVURLAsset(url: url, options: assetOptions))
     }
 
-    do {
-      let mainVideoTracks = asset.tracks(withMediaType: .video)
-      let mainAudioTracks = asset.tracks(withMediaType: .audio)
-      let textTracks =
-        subtitlesAssets?.flatMap { $0.tracks(withMediaType: .text) } ?? []
+    let mainDuration = try await asset.load(.duration)
 
-      let composition = AVMutableComposition()
+    let composition = AVMutableComposition()
 
-      if let videoTrack = mainVideoTracks.first(where: { $0.mediaType == .video }){
-        if let compositionVideoTrack = composition.addMutableTrack(
-          withMediaType: .video,
-          preferredTrackID: kCMPersistentTrackID_Invalid
-        ) {
-          try compositionVideoTrack.insertTimeRange(
-            CMTimeRange(start: .zero, duration: videoTrack.timeRange.duration),
-            of: videoTrack,
-            at: .zero
-          )
-        }
+    let tracks = try await asset.load(.tracks)
+    for track in tracks {
+      guard let compTrack = composition.addMutableTrack(
+        withMediaType: track.mediaType,
+        preferredTrackID: kCMPersistentTrackID_Invalid
+      ) else { continue }
+
+      do {
+        try compTrack.insertTimeRange(
+          CMTimeRange(start: .zero, duration: mainDuration),
+          of: track,
+          at: .zero
+        )
+      } catch {
+        print("[ReactNativeVideo] Error inserting main track \(track.mediaType.rawValue): \(error.localizedDescription)")
       }
-
-      if let audioTrack = mainAudioTracks.first(where: { $0.mediaType == .audio }) {
-        if let compositionAudioTrack = composition.addMutableTrack(
-          withMediaType: .audio,
-          preferredTrackID: kCMPersistentTrackID_Invalid
-        ) {
-          try compositionAudioTrack.insertTimeRange(
-            CMTimeRange(start: .zero, duration: audioTrack.timeRange.duration),
-            of: audioTrack,
-            at: .zero
-          )
-        }
-      }
-
-      for textTrack in textTracks {
-        if let compositionTextTrack = composition.addMutableTrack(
-          withMediaType: .text,
-          preferredTrackID: kCMPersistentTrackID_Invalid
-        ) {
-          try compositionTextTrack.insertTimeRange(
-            CMTimeRange(start: .zero, duration: textTrack.timeRange.duration),
-            of: textTrack,
-            at: .zero
-          )
-
-          compositionTextTrack.languageCode = textTrack.languageCode
-          compositionTextTrack.isEnabled = true
-        }
-      }
-
-      return await AVPlayerItem(asset: composition)
     }
+
+    var sideloaded: [SideloadedTextTracks.Track] = []
+
+    for (subtitle, subtitleAsset) in subtitles {
+      // A subtitle file that can't be loaded (404, server down, not WebVTT) doesn't block
+      // the video: it plays without that track, which is then missing from
+      // getAvailableTextTracks().
+      let track: AVAssetTrack?
+      do {
+        try Task.checkCancellation()
+        track = try await subtitleAsset.loadTracks(withMediaType: .text).first
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        print("[ReactNativeVideo] Skipping external subtitle \(subtitle.uri): \(error.localizedDescription)")
+        continue
+      }
+
+      guard let track else {
+        print("[ReactNativeVideo] Skipping external subtitle \(subtitle.uri): no text track in the file")
+        continue
+      }
+
+      guard let compSubtitleTrack = composition.addMutableTrack(
+        withMediaType: track.mediaType,
+        preferredTrackID: kCMPersistentTrackID_Invalid
+      ) else { continue }
+
+      do {
+        let trackRange = try await track.load(.timeRange)
+        let effectiveDuration = CMTimeMinimum(trackRange.duration, mainDuration)
+        try compSubtitleTrack.insertTimeRange(
+          CMTimeRange(start: .zero, duration: effectiveDuration),
+          of: track,
+          at: .zero
+        )
+
+        compSubtitleTrack.languageCode = subtitle.language
+        compSubtitleTrack.isEnabled = true
+        sideloaded.append(
+          .init(
+            trackID: compSubtitleTrack.trackID,
+            label: subtitle.label,
+            language: subtitle.language
+          )
+        )
+      } catch {
+        print("[ReactNativeVideo] Error inserting subtitle track: \(error.localizedDescription)")
+        continue
+      }
+    }
+
+    let playerItem = await AVPlayerItem(asset: composition)
+    if !sideloaded.isEmpty {
+      playerItem.sideloadedTextTracks = SideloadedTextTracks(tracks: sideloaded)
+    }
+    return playerItem
   }
 
   static func modifyStreamManifestWithExternalSubtitles(
@@ -102,7 +177,8 @@ enum ExternalSubtitlesUtils {
 
     let subtitleInjector = HLSSubtitleInjector(
       manifestUrl: asset.url,
-      externalSubtitles: supportedSubtitles
+      externalSubtitles: supportedSubtitles,
+      headers: config.headers ?? [:]
     )
     let modifiedAsset = subtitleInjector.createModifiedAsset()
     let playerItem = AVPlayerItem(asset: modifiedAsset)

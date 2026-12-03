@@ -5,24 +5,43 @@ import NitroModules
 class HLSSubtitleInjector: NSObject {
   private let originalManifestUrl: URL
   private let externalSubtitles: [NativeExternalSubtitle]
+  // The source's headers, for every request made for it (e.g. auth cookies)
+  private let headers: [String: String]
   private var modifiedManifestContent: String?
+  // `url` is the one after redirects
+  private var originalManifest: (content: String, url: URL)?
+  // Where the stream's own timeline starts, read once from its first segment (see HLSStartTime).
+  // `nil` inside means it could not be read; then the subtitles keep their own times.
+  // Started when a subtitle track is first loaded, so a source whose subtitles are not shown
+  // makes no extra request while it starts.
+  private var streamStartTask: Task<Double?, Never>?
+  private let stateLock = NSLock()
   private static let customScheme = "rnv-hls"
   private static let subtitleScheme = "rnv-hls-subtitles"
   private static let subtitleGroupID = "rnv-subs"
+  // A week: longer than any stream whose subtitles come in one file
+  private static let maxSubtitleDuration = 604_800.0
+  // BANDWIDTH is required on a variant; the real bitrate of a bare media playlist is unknown.
+  private static let wrappedVariantBandwidth = 1_000_000
   private static let resourceLoaderQueue = DispatchQueue(
     label: "com.nitro.HLSSubtitleInjector.resourceLoaderQueue",
     qos: .userInitiated
   )
 
-  init(manifestUrl: URL, externalSubtitles: [NativeExternalSubtitle]) {
+  init(manifestUrl: URL, externalSubtitles: [NativeExternalSubtitle], headers: [String: String]) {
     self.originalManifestUrl = manifestUrl
     self.externalSubtitles = externalSubtitles
+    self.headers = headers
     super.init()
+  }
+
+  deinit {
+    streamStartTask?.cancel()
   }
 
   func createModifiedAsset() -> AVURLAsset {
     let customURL = createCustomURL(from: originalManifestUrl)
-    let asset = AVURLAsset(url: customURL)
+    let asset = AVURLAsset(url: customURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     asset.resourceLoader.setDelegate(
       self,
       queue: Self.resourceLoaderQueue
@@ -36,6 +55,11 @@ class HLSSubtitleInjector: NSObject {
       resolvingAgainstBaseURL: false
     )!
     components.scheme = Self.customScheme
+    // AVFoundation plays a playlist from the resource loader only under a playlist's name. The
+    // name is free to change: every address in the modified playlist is absolute.
+    if originalURL.pathExtension.lowercased() != "m3u8" {
+      components.percentEncodedPath += "/index.m3u8"
+    }
     return components.url!
   }
 
@@ -44,25 +68,69 @@ class HLSSubtitleInjector: NSObject {
       return cached
     }
 
-    let originalContent = try await HLSManifestParser.downloadManifest(from: originalManifestUrl)
+    let manifest = try await HLSManifestParser.downloadManifest(
+      from: originalManifestUrl, headers: headers)
+    stateLock.withLock { originalManifest = manifest }
     let modifiedContent = try modifyM3U8Content(
-      originalContent,
+      manifest.content,
+      baseURL: manifest.url,
       with: externalSubtitles
     )
     modifiedManifestContent = modifiedContent
     return modifiedContent
   }
 
+  private func streamStart() -> Task<Double?, Never>? {
+    stateLock.withLock {
+      if streamStartTask == nil, let manifest = originalManifest {
+        let streamHeaders = headers(forStreamAt: manifest.url)
+        streamStartTask = Task {
+          await HLSStartTime.firstPresentationTime(
+            manifestURL: manifest.url, manifestContent: manifest.content, headers: streamHeaders)
+        }
+      }
+      return streamStartTask
+    }
+  }
+
+  /// The source's headers for a stream that may have been redirected. `Authorization` is for the
+  /// source's server: URLSession drops it from a redirected request, so a request made for an
+  /// address from the redirected manifest does not carry it to another server either.
+  private func headers(forStreamAt url: URL) -> [String: String] {
+    // URLSession gives the final URL with its scheme and host in lower case
+    let source = originalManifestUrl
+    if url.scheme?.lowercased() == source.scheme?.lowercased(),
+      url.host?.lowercased() == source.host?.lowercased(), url.port == source.port
+    {
+      return headers
+    }
+    return headers.filter { $0.key.lowercased() != "authorization" }
+  }
+
   private func modifyM3U8Content(
     _ originalContent: String,
+    baseURL: URL,
     with externalSubtitles: [NativeExternalSubtitle]
   ) throws -> String {
+    // A media playlist (segments, no variants) cannot carry subtitle renditions, so serve a
+    // one-variant master playlist that points at it.
+    if !originalContent.contains("#EXT-X-STREAM-INF") && originalContent.contains("#EXTINF") {
+      var masterLines = ["#EXTM3U"]
+      for (index, subtitle) in externalSubtitles.enumerated() {
+        masterLines.append(createSubtitleTrackEntry(for: subtitle, index: index))
+      }
+      masterLines.append(
+        "#EXT-X-STREAM-INF:BANDWIDTH=\(Self.wrappedVariantBandwidth),SUBTITLES=\"\(Self.subtitleGroupID)\""
+      )
+      masterLines.append(originalManifestUrl.absoluteString)
+      return masterLines.joined(separator: "\n")
+    }
+
     let lines = originalContent.components(separatedBy: .newlines)
     var modifiedLines: [String] = []
     var foundExtM3U = false
     var isAfterVersionOrM3U = false
     var hasSubtitleGroup = false
-    let baseURL = originalManifestUrl.deletingLastPathComponent()
 
     for line in lines {
       let trimmedLine = line.trimmingCharacters(in: .whitespaces)
@@ -226,7 +294,8 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
   }
 
   private func handleMainManifest(url: URL, loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-    guard url.path.hasSuffix(".m3u8") else {
+    // The only URL with this scheme
+    guard url.path == createCustomURL(from: originalManifestUrl).path else {
       return false
     }
 
@@ -293,7 +362,11 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
           throw SourceError.invalidUri(uri: "Invalid subtitle URI: \(subtitle.uri)").error()
         }
 
-        let (vttData, response) = try await URLSession.shared.data(from: subtitleURL)
+        // Read while the subtitle file downloads
+        let streamStartTask = streamStart()
+
+        let (vttData, response) = try await URLSession.shared.data(
+          for: URLRequest(url: subtitleURL, headers: headers))
 
         guard let httpResponse = response as? HTTPURLResponse,
           200...299 ~= httpResponse.statusCode
@@ -308,6 +381,18 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
 
         let duration = extractDurationFromVTT(vttString)
 
+        // HLS places a WebVTT segment without X-TIMESTAMP-MAP at MPEG-TS time 0, but AVPlayer
+        // shows the stream from its first timestamp, so the cues would come that much too early.
+        // The file goes in with a map to the stream's start, as a data URL: AVFoundation does not
+        // take a subtitle segment from the resource loader. A file with its own map, a stream that
+        // starts at 0 and one whose start could not be read keep the app's URL.
+        var segmentURI = subtitle.uri
+        if !vttString.contains("X-TIMESTAMP-MAP"), let start = await streamStartTask?.value,
+          let mapped = HLSStartTime.webVTT(vttString, startingAt: start)
+        {
+          segmentURI = "data:text/vtt;base64," + Data(mapped.utf8).base64EncodedString()
+        }
+
         let m3u8Wrapper = """
           #EXTM3U
           #EXT-X-VERSION:3
@@ -316,7 +401,7 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
           #EXT-X-ALLOW-CACHE:NO
           #EXT-X-TARGETDURATION:\(Int(duration))
           #EXTINF:\(String(format: "%.3f", duration)), no desc
-          \(subtitle.uri)
+          \(segmentURI)
           #EXT-X-ENDLIST
           """
 
@@ -343,11 +428,12 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
     return true
   }
 
+  /// The end of the last cue, for the duration of the one segment that holds the file.
   private func extractDurationFromVTT(_ vttString: String) -> Double {
-    // Extract duration from VTT timestamps (similar to the PR approach)
-    let timestampPattern = #"(?:(\d+):)?(\d+):([\d\.]+)"#
+    // Only the time after "-->" ends a cue; the text of a cue can hold times as well
+    let cueEndPattern = #"-->[ \t]*(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)"#
 
-    guard let regex = try? NSRegularExpression(pattern: timestampPattern, options: []) else {
+    guard let regex = try? NSRegularExpression(pattern: cueEndPattern, options: []) else {
       return 60.0  // Default fallback
     }
 
@@ -356,21 +442,19 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
       options: [],
       range: NSRange(location: 0, length: vttString.utf16.count)
     )
+    let ends = matches.map { match in
+      (1...3).reduce(0.0) { seconds, group in
+        let range = Range(match.range(at: group), in: vttString)
+        return seconds * 60 + (range.flatMap { Double(vttString[$0]) } ?? 0)
+      }
+    }
 
-    guard let lastMatch = matches.last,
-      let range = Range(lastMatch.range, in: vttString)
-    else {
+    guard let lastEnd = ends.max() else {
       return 60.0  // Default fallback
     }
 
-    let lastTimestampString = String(vttString[range])
-    let components = lastTimestampString.components(separatedBy: ":").reversed()
-      .compactMap { Double($0) }
-      .enumerated()
-      .map { pow(60.0, Double($0.offset)) * $0.element }
-      .reduce(0, +)
-
-    return max(components, 1.0)  // Ensure at least 1 second
+    // Any number of hours is valid WebVTT, but the duration has to fit an Int
+    return min(max(lastEnd, 1.0), Self.maxSubtitleDuration)
   }
 
   func resourceLoader(

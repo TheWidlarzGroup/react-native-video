@@ -50,11 +50,22 @@ def reactNativeArchitectures() {
 }
 
 def isNewArchitectureEnabled() {
-  return rootProject.hasProperty("newArchEnabled") && rootProject.getProperty("newArchEnabled") == "true"
+  // React Native 0.82 and newer ignore newArchEnabled in gradle.properties and set it to "true" on
+  // every subproject, so read it here, not from the root project, where an app may not have it.
+  return project.hasProperty("newArchEnabled") && project.property("newArchEnabled").toString() == "true"
 }
 
 apply plugin: "com.android.library"
-apply plugin: "kotlin-android"
+// AGP 9 ships built-in Kotlin support and registers the `kotlin` extension
+// itself. Applying the Kotlin plugin on top of it fails configuration with
+// "Cannot add extension with name 'kotlin'". Asking for the extension covers
+// every way built-in Kotlin can be turned on -- the global default, the
+// android.builtInKotlin property, and the per-module com.android.built-in-kotlin
+// plugin -- without reading an AGP version number.
+if (project.extensions.findByName('kotlin') == null) {
+  apply plugin: "kotlin-android"
+}
+
 apply from: '../nitrogen/generated/android/ReactNativeVideo+autolinking.gradle'
 apply from: './fix-prefab.gradle'
 

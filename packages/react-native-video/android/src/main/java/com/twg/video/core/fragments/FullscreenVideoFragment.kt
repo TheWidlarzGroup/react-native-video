@@ -5,9 +5,12 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -18,19 +21,37 @@ import androidx.annotation.OptIn
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.media3.common.util.UnstableApi
+import com.twg.video.core.utils.ControlsStylesUtils
+import com.twg.video.core.utils.FullscreenOrientationLock
 import com.twg.video.core.utils.PictureInPictureUtils.createPictureInPictureParams
 import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.view.VideoView
 import java.util.UUID
 
 @OptIn(UnstableApi::class)
-class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
+class FullscreenVideoFragment() : Fragment() {
+  // Null in a fragment that FragmentManager restored after the activity was recreated: the view
+  // it belonged to is gone, and fullscreen ended with it. That fragment removes itself.
+  private var boundVideoView: VideoView? = null
+  private val videoView: VideoView
+    get() = checkNotNull(boundVideoView) { "FullscreenVideoFragment has no VideoView" }
+
   val id: String = UUID.randomUUID().toString()
+
+  // FragmentManager restores fragments with the no-argument constructor
+  constructor(videoView: VideoView) : this() {
+    boundVideoView = videoView
+  }
 
   private var container: FrameLayout? = null
   private var originalPlayerParent: ViewGroup? = null
   private var originalPlayerLayoutParams: ViewGroup.LayoutParams? = null
   private var rootContentViews: List<View> = listOf()
+
+  // The window's system bars before fullscreen, restored on exit (saved once, onResume hides again)
+  private var barsBeforeFullscreen: SystemBarsState? = null
+
+  private var orientationLock: FullscreenOrientationLock? = null
 
   // Back press callback to handle back navigation
   private val backPressCallback = object : OnBackPressedCallback(true) {
@@ -39,11 +60,37 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
     }
   }
 
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    if (boundVideoView == null) {
+      // The activity keeps the orientation fullscreen asked for when it is recreated, and the lock
+      // that would give it back is gone: give back the one saved below.
+      if (savedInstanceState != null && savedInstanceState.containsKey(ORIENTATION_BEFORE_KEY)) {
+        requireActivity().requestedOrientation = savedInstanceState.getInt(ORIENTATION_BEFORE_KEY)
+      }
+      Handler(Looper.getMainLooper()).post {
+        if (isAdded) {
+          parentFragmentManager.beginTransaction()
+            .remove(this)
+            .commitAllowingStateLoss()
+        }
+      }
+    }
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    orientationLock?.orientationBefore?.let { outState.putInt(ORIENTATION_BEFORE_KEY, it) }
+  }
+
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
     savedInstanceState: Bundle?
   ): View? {
+    if (boundVideoView == null) return null
+
     // Create a fullscreen container
     this.container = FrameLayout(requireContext()).apply {
       layoutParams = ViewGroup.LayoutParams(
@@ -58,6 +105,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
   override fun onResume() {
     super.onResume()
+    if (boundVideoView == null) return
 
     // System UI is re-enabled when user have exited app and go back
     // We need to hide it again
@@ -85,6 +133,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    if (boundVideoView == null) return
 
     if (isInPictureInPictureMode) {
       videoView.playerView.useController = false
@@ -97,6 +146,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    if (boundVideoView == null) return
 
     val isInPictureInPictureMode = requireActivity().isInPictureInPictureMode
 
@@ -119,6 +169,10 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
     // Hide all root content views
     val currentActivity = requireActivity()
+
+    orientationLock = FullscreenOrientationLock(currentActivity).also {
+      it.apply(videoView.fullscreenOrientation, videoView.fullscreenAutorotate)
+    }
     val rootContent = currentActivity.window.decorView.findViewById<ViewGroup>(android.R.id.content)
     rootContentViews = (0 until rootContent.childCount)
       .map { rootContent.getChildAt(it) }
@@ -154,6 +208,7 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
 
     setupFullscreenButton()
     videoView.playerView.setShowSubtitleButton(true)
+    ControlsStylesUtils.apply(videoView.playerView, videoView.controlsStyles)
     
     // Apply optimizations based on video player size in fullscreen mode
     SmallVideoPlayerOptimizer.applyOptimizations(videoView.playerView, requireContext(), isFullscreen = true)
@@ -174,38 +229,67 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
   private fun hideSystemUI() {
     val currentActivity = requireActivity()
     container?.let { container ->
+      if (barsBeforeFullscreen == null) {
+        barsBeforeFullscreen = currentSystemBars(currentActivity.window)
+      }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         container.fitsSystemWindows = false
-        container.windowInsetsController?.let { controller ->
-          controller.hide(WindowInsets.Type.systemBars())
-          controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val barsToHide = ControlsStylesUtils.fullscreenHiddenBars(videoView.controlsStyles)
+        if (barsToHide != 0) {
+          container.windowInsetsController?.let { controller ->
+            controller.hide(barsToHide)
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+          }
         }
       } else {
-        currentActivity.window.decorView.systemUiVisibility = (
-          View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-          or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-          or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-          or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-          or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-          or View.SYSTEM_UI_FLAG_FULLSCREEN
-        )
+        // Keep the app's own flags (e.g. light status bar)
+        val decorView = currentActivity.window.decorView
+        decorView.systemUiVisibility =
+          decorView.systemUiVisibility or ControlsStylesUtils.fullscreenLegacyFlags(videoView.controlsStyles)
       }
     }
   }
 
   @Suppress("DEPRECATION")
   private fun restoreSystemUI() {
-    val currentActivity = requireActivity()
+    val before = barsBeforeFullscreen ?: return
+    barsBeforeFullscreen = null
+    val window = requireActivity().window
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      container?.windowInsetsController?.show(WindowInsets.Type.systemBars())
+      window.insetsController?.let { controller ->
+        // Bars the app had hidden stay hidden
+        controller.show(WindowInsets.Type.systemBars() and before.hiddenBars.inv())
+        before.behavior?.let { controller.systemBarsBehavior = it }
+      }
     } else {
-      currentActivity.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+      val decorView = window.decorView
+      decorView.systemUiVisibility =
+        (decorView.systemUiVisibility and LEGACY_FULLSCREEN_FLAGS.inv()) or before.legacyFlags
+      // Without it the app stays laid out as in fullscreen (black strip at the bottom on Android 10)
+      decorView.requestApplyInsets()
     }
   }
+
+  @Suppress("DEPRECATION")
+  private fun currentSystemBars(window: Window): SystemBarsState =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val insets = window.decorView.rootWindowInsets
+      SystemBarsState(
+        hiddenBars = listOf(WindowInsets.Type.statusBars(), WindowInsets.Type.navigationBars())
+          .filter { insets?.isVisible(it) == false }
+          .fold(0, Int::or),
+        behavior = window.insetsController?.systemBarsBehavior,
+      )
+    } else {
+      SystemBarsState(legacyFlags = window.decorView.systemUiVisibility and LEGACY_FULLSCREEN_FLAGS)
+    }
 
   fun exitFullscreen() {
     // Remove back press callback since we're exiting
     backPressCallback.remove()
+
+    orientationLock?.release()
+    orientationLock = null
 
     restoreSystemUI()
 
@@ -258,8 +342,30 @@ class FullscreenVideoFragment(private val videoView: VideoView) : Fragment() {
     super.onDestroy()
 
     // Ensure we clean up properly if fragment is destroyed
-    if (videoView.isInFullscreen) {
+    if (boundVideoView?.isInFullscreen == true) {
       exitFullscreen()
     }
+  }
+
+  private class SystemBarsState(
+    // Android 11+
+    val hiddenBars: Int = 0,
+    val behavior: Int? = null,
+    // Before Android 11: values of LEGACY_FULLSCREEN_FLAGS
+    val legacyFlags: Int = 0,
+  )
+
+  private companion object {
+    const val ORIENTATION_BEFORE_KEY = "rnv_fullscreen_orientation_before"
+
+    // Set by fullscreen before Android 11
+    @Suppress("DEPRECATION")
+    const val LEGACY_FULLSCREEN_FLAGS =
+      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+        View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+        View.SYSTEM_UI_FLAG_FULLSCREEN
   }
 }

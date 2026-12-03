@@ -1,8 +1,12 @@
+import type { Int64 } from 'react-native-nitro-modules';
 import type { VideoOrientation } from './VideoOrientation';
 
 export interface VideoInformation {
   /**
-   * The bitrate of the video in kbps.
+   * The bitrate in bits per second, or `NaN` if not available.
+   *
+   * On iOS it is that of the video track, or for HLS the `BANDWIDTH` of the first variant.
+   * On Android it is that of the whole file, and on web it is `NaN`.
    */
   bitrate: number;
 
@@ -17,14 +21,14 @@ export interface VideoInformation {
   height: number;
 
   /**
-   * The duration of the video in seconds.
+   * The duration of the video in seconds, or `-1` if not available.
    */
-  duration: bigint;
+  duration: number;
 
   /**
-   * The file size of the video in bytes.
+   * The file size of the video in bytes, or `-1` if not available.
    */
-  fileSize: bigint;
+  fileSize: Int64;
 
   /**
    * Whether the video is HDR.

@@ -1,24 +1,55 @@
 export type LibraryError =
   | 'library/deallocated'
-  | 'library/application-context-not-found';
+  | 'library/application-context-not-found'
+  /** A source with `drm` was loaded, but no DRM plugin (such as `@react-native-video/drm`) is enabled. */
+  | 'library/drm-plugin-not-found';
 
+/**
+ * Errors reported by the player.
+ *
+ * `player/playback-failed`: the native player failed after loading started (e.g. HTTP 404,
+ * network loss, decoder failure). `message` holds the platform code and description:
+ * ExoPlayer `errorCodeName` on Android; `NSError` domain, code and description on iOS.
+ * Delivered through `onError`.
+ */
 export type PlayerError =
   | 'player/released'
   | 'player/not-initialized'
   | 'player/asset-not-initialized'
-  | 'player/invalid-source';
+  | 'player/invalid-source'
+  /** iOS: the `uri` of an entry in `externalSubtitles` is not a valid URL. */
+  | 'player/invalid-track-url'
+  /** Android: two durations in `bufferConfig` contradict each other (e.g. `minBufferMs` over `maxBufferMs`). */
+  | 'player/invalid-buffer-config'
+  | 'player/playback-failed'
+  /**
+   * The load did not run to completion: a newer `initialize()`/`preload()`/
+   * `replaceSourceAsync()` superseded it, or the native player had been released (for
+   * example by `replaceSourceAsync(null)`). The promise rejects either way; a load
+   * superseded from JS is not reported to `onError`, a released player is.
+   */
+  | 'player/cancelled';
 
 export type SourceError =
   | 'source/invalid-uri'
+  | 'source/photo-library-asset-not-found'
   | 'source/missing-read-file-permission'
   | 'source/file-does-not-exist'
   | 'source/failed-to-initialize-asset'
-  | 'source/unsupported-content-type';
+  | 'source/unsupported-content-type'
+  /** The source load was cancelled (a newer load, or the source was released). */
+  | 'source/cancelled';
 
 export type VideoViewError =
   | 'view/not-found'
   | 'view/deallocated'
   | 'view/picture-in-picture-not-supported';
+
+export type WebError =
+  | 'web/aborted'
+  | 'web/network'
+  | 'web/decode'
+  | 'web/unsupported-source';
 
 export type UnknownError = 'unknown/unknown';
 
@@ -27,6 +58,7 @@ export type VideoErrorCode =
   | PlayerError
   | SourceError
   | VideoViewError
+  | WebError
   | UnknownError;
 
 export class VideoError<TCode extends VideoErrorCode> extends Error {
@@ -52,7 +84,14 @@ export class VideoError<TCode extends VideoErrorCode> extends Error {
     super(`[${code}]: ${message}`);
     super.name = `[ReactNativeVideo] ${code}`;
     super.message = message;
-    super.stack = stack;
+    try {
+      super.stack = stack;
+    } catch {
+      // V8 (Chrome, Node) gives every Error its own `stack` that this assignment cannot
+      // redefine ("Cannot redefine property: stack"). Without the catch the constructor
+      // threw, so no VideoError could be created on the web in Chrome. The engine's own
+      // stack stays.
+    }
     this._code = code;
     this._message = message;
     this._stack = stack;
@@ -66,9 +105,15 @@ export class VideoError<TCode extends VideoErrorCode> extends Error {
 
 export class VideoComponentError extends VideoError<VideoViewError> {}
 
+// `web/*` codes are runtime errors too: the web player's `onError` sends them (docs/errors.md).
 export class VideoRuntimeError extends VideoError<
-  LibraryError | PlayerError | SourceError | UnknownError
+  LibraryError | PlayerError | SourceError | WebError | UnknownError
 > {}
+
+// (...){%@(match[1])::(match[2])@%}(...)
+// The message runs up to the first `@%}`, so it may contain `@` itself (e.g. a URL with
+// credentials in a native error description).
+const ENCODED_ERROR_REGEX = /\{%@([^:]+)::([\s\S]+?)@%\}/;
 
 /**
  * Check if the message contains code and message
@@ -76,9 +121,7 @@ export class VideoRuntimeError extends VideoError<
 const getCodeAndMessage = (
   message: string
 ): { code: string; message: string } | null => {
-  // (...){%@(match[1])::(match[2]);@%}(...)
-  const regex = /\{%@([^:]+)::([^@]+)@%\}/;
-  const match = message.match(regex);
+  const match = message.match(ENCODED_ERROR_REGEX);
 
   if (
     match &&
@@ -102,10 +145,7 @@ const getCodeAndMessage = (
 const maybeFixErrorStack = (error: object) => {
   if ('stack' in error && typeof error.stack === 'string') {
     const stack = error.stack;
-
-    // (...){%@(match[1])::(match[2]);@%}(...)
-    const regex = /\{%@([^:]+)::([^@]+)@%\}/;
-    const match = stack.match(regex);
+    const match = stack.match(ENCODED_ERROR_REGEX);
 
     if (
       match &&
@@ -113,7 +153,12 @@ const maybeFixErrorStack = (error: object) => {
       typeof match[1] === 'string' &&
       typeof match[2] === 'string'
     ) {
-      error.stack = error.stack.replace(regex, `[${match[1]}]: ${match[2]}`);
+      // A replacer function, because a `$1` or `$&` in the message (an Android
+      // `Player$1` class name) is special in a replacement string.
+      error.stack = error.stack.replace(
+        ENCODED_ERROR_REGEX,
+        () => `[${match[1]}]: ${match[2]}`
+      );
     }
   }
 };

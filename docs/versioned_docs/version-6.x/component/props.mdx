@@ -178,7 +178,7 @@ See [Useful Side Projects](../projects.md).
 
 <PlatformsList types={["Android"]} />
 
-Adjust the control styles. This prop is needed only if `controls={true}` and is an object. See the supported properties below.
+Adjust the control styles using an object with the properties below. These properties apply when `controls={true}`, except for `hideLiveBadge`, which also applies when `controls={false}`.
 
 | Property                            | Type    | Description                                                         |
 | ----------------------------------- | ------- | ------------------------------------------------------------------- |
@@ -196,6 +196,8 @@ Adjust the control styles. This prop is needed only if `controls={true}` and is 
 | hideSettingButton                   | boolean | Hides the settings button. Default is `true`.                       |
 | seekIncrementMS                     | number  | Defines the seek increment in milliseconds. Default is `10000`.     |
 | liveLabel                           | string  | Sets a label for live video.                                        |
+| hideLiveBadge                       | boolean | Hides the LIVE badge drawn over live streams. Default is `false`.   |
+
 
 **Example with default values:**
 
@@ -214,7 +216,8 @@ controlsStyles={{
   hideNotificationBarOnFullScreenMode: true,
   hideSettingButton: true,
   seekIncrementMS: 10000,
-  liveLabel: "LIVE"
+  liveLabel: "LIVE",
+  hideLiveBadge: false
 }}
 ```
 
@@ -979,12 +982,17 @@ Sets the ad configuration.
 
 **Example:**
 
-```javascript
-ad: {
-  adTagUrl =
-    "https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/vmap_ad_samples&sz=640x480&cust_params=sample_ar%3Dpremidpostoptimizedpodbumper&ciu_szs=300x250&gdfp_req=1&ad_rule=1&output=vmap&unviewed_position_start=1&env=vp&impl=s&cmsid=496&vid=short_onecue&correlator=";
-  adLanguage = "fr";
-}
+```jsx
+<Video
+  source={{
+    uri: contentUrl,
+    ad: {
+      type: 'csai',
+      adTagUrl: 'https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/vmap_ad_samples&sz=640x480&cust_params=sample_ar%3Dpremidpostoptimizedpodbumper&ciu_szs=300x250&gdfp_req=1&ad_rule=1&output=vmap&unviewed_position_start=1&env=vp&impl=s&cmsid=496&vid=short_onecue&correlator=',
+      adLanguage: 'fr',
+    },
+  }}
+/>
 ```
 
 See: [ads](./ads.md) for more information.
@@ -1259,8 +1267,8 @@ SurfaceView is more efficient and provides better performance but has two limita
 
 useTextureView can only be set at the same time you're setting the source.
 
-- **true (default)** - Use a TextureView
-- **false** - Use a SurfaceView
+- **true** - Use a TextureView
+- **false (default)** - Use a SurfaceView
 
 ### `viewType`
 
@@ -1268,12 +1276,18 @@ useTextureView can only be set at the same time you're setting the source.
 
 Allows explicitly specifying the view type.
 This flag replaces `useSecureView` and `useTextureView` fields.
-There are 3 available values:
+Pass one of the values of the `ViewType` enum exported from `react-native-video`:
 
-- 'textureView': The video is rendered in a texture view. It allows mapping the view on a texture (useful for 3D).
-  DRM playback is not supported on textureView. If the DRM prop is provided, the surface will be transformed into a SurfaceView.
-- 'surfaceView' (default): The video is rendered in a surface, taking fewer resources to render.
-- 'secureView': The video is rendered in a surface that prevents screenshots from being taken.
+- `ViewType.TEXTURE`: The video is rendered in a texture view. It allows mapping the view on a texture (useful for 3D).
+  DRM playback is not supported on a TextureView. If the DRM prop is provided, a SurfaceView is used instead.
+- `ViewType.SURFACE` (default): The video is rendered in a surface, taking fewer resources to render.
+- `ViewType.SURFACE_SECURE`: The video is rendered in a surface that prevents screenshots from being taken.
+
+```jsx
+import Video, {ViewType} from 'react-native-video';
+
+<Video viewType={ViewType.TEXTURE} />;
+```
 
 ### `volume`
 

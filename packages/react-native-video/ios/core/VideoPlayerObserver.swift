@@ -13,8 +13,9 @@ protocol VideoPlayerObserverDelegate: AnyObject {
   func onPlayerItemChange(player: AVPlayer, playerItem: AVPlayerItem?)
   func onPlayerItemWillChange(hasNewPlayerItem: Bool)
   func onTextTrackDataChanged(texts: [NSAttributedString])
+  func onMediaSelectionChanged()
   func onTimedMetadataChanged(timedMetadata: [AVMetadataItem])
-  func onRateChanged(rate: Float)
+  func onRateChanged(rate: Float, reason: AVPlayer.RateDidChangeReason?)
   func onPlaybackBufferEmpty()
   func onPlaybackLikelyToKeepUp()
   func onVolumeChanged(volume: Float)
@@ -31,8 +32,9 @@ extension VideoPlayerObserverDelegate {
   func onPlayerItemChange(player: AVPlayer, playerItem: AVPlayerItem?) {}
   func onPlayerItemWillChange(hasNewPlayerItem: Bool) {}
   func onTextTrackDataChanged(texts: [NSAttributedString]) {}
+  func onMediaSelectionChanged() {}
   func onTimedMetadataChanged(timedMetadata: [AVMetadataItem]) {}
-  func onRateChanged(rate: Float) {}
+  func onRateChanged(rate: Float, reason: AVPlayer.RateDidChangeReason?) {}
   func onPlaybackBufferEmpty() {}
   func onPlaybackLikelyToKeepUp() {}
   func onVolumeChanged(volume: Float) {}
@@ -52,14 +54,27 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   
   // Player observers
   var playerCurrentItemObserver: NSKeyValueObservation?
-  var playerRateObserver: NSKeyValueObservation?
+  var playerRateObserver: NSObjectProtocol?
   var playerTimeControlStatusObserver: NSKeyValueObservation?
   var playerExternalPlaybackActiveObserver: NSKeyValueObservation?
   var playerVolumeObserver: NSKeyValueObservation?
+  var playerMutedObserver: NSKeyValueObservation?
   var playerTimedMetadataObserver: NSKeyValueObservation?
   var playerStatusObserver: NSKeyValueObservation?
   var playerProgressPeriodicObserver: Any?
-  
+
+  /// The v7 default on iOS. Android uses 250 ms.
+  static let defaultProgressUpdateInterval: Double = 500
+
+  /// Time between two onProgress events, in milliseconds.
+  var progressUpdateInterval: Double = VideoPlayerObserver.defaultProgressUpdateInterval {
+    didSet {
+      guard progressUpdateInterval != oldValue, playerProgressPeriodicObserver != nil, let player else { return }
+      removeProgressObserver()
+      addProgressObserver(player: player)
+    }
+  }
+
   // Player item observers
   var playbackEndedObserver: NSObjectProtocol?
   var playbackBufferEmptyObserver: NSKeyValueObservation?
@@ -67,9 +82,13 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   var playbackBufferFullObserver: NSKeyValueObservation?
   var playerItemStatusObserver: NSKeyValueObservation?
   var playerItemAccessLogObserver: NSObjectProtocol?
+  var playerItemMediaSelectionObserver: NSObjectProtocol?
   
   var metadataOutput: AVPlayerItemMetadataOutput?
   var legibleOutput: AVPlayerItemLegibleOutput?
+  // The item the outputs were added to. By the time the observers are invalidated for an
+  // item change, `player.currentItem` is already the new item.
+  private weak var outputsItem: AVPlayerItem?
   
   init(delegate: HybridVideoPlayer) {
     self.delegate = delegate
@@ -96,14 +115,21 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
       self?.onPlayerCurrentItemChanged(player: player, change: change)
     }
     
-    playerRateObserver = player.observe(\.rate, options: [.new]) { [weak self] _, change in
-      guard let rate = change.newValue else { return }
-      self?.delegate?.onRateChanged(rate: rate)
+    // Rate-change notification (not KVO of \.rate) carries the reason (.setRateCalled vs
+    // .appBackgrounded), used for background-resume decisions.
+    playerRateObserver = NotificationCenter.default.addObserver(
+      forName: AVPlayer.rateDidChangeNotification,
+      object: player,
+      queue: nil
+    ) { [weak self] notification in
+      guard let self, let player = self.player else { return }
+      let reason = notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
+      self.delegate?.onRateChanged(rate: player.rate, reason: reason)
     }
-    
-    playerTimeControlStatusObserver = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, change in
-      guard let status = change.newValue else { return }
-      self?.delegate?.onTimeControlStatusChanged(status: status)
+
+    // change.newValue is always nil for enum key paths, so read the player (#5140)
+    playerTimeControlStatusObserver = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+      self?.delegate?.onTimeControlStatusChanged(status: player.timeControlStatus)
     }
     
     playerExternalPlaybackActiveObserver = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, change in
@@ -115,19 +141,37 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
       guard let volume = change.newValue else { return }
       self?.delegate?.onVolumeChanged(volume: volume)
     }
-    
-    playerStatusObserver = player.observe(\.status, options: [.new]) { [weak self] _, change in
-      guard let status = change.newValue else { return }
-      self?.delegate?.onPlayerStatusChanged(status: status)
+
+    // The native controls mute the player without the library's `muted` setter.
+    playerMutedObserver = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+      self?.delegate?.onVolumeChanged(volume: player.volume)
     }
     
-    // 500ms interval TODO: Make this configurable
-    let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+    playerStatusObserver = player.observe(\.status, options: [.new]) { [weak self] player, _ in
+      self?.delegate?.onPlayerStatusChanged(status: player.status)
+    }
+    
+    addProgressObserver(player: player)
+  }
+
+  private func addProgressObserver(player: AVPlayer) {
+    // AVPlayer throws on an interval of 0, which is what less than one tick of the time scale
+    // becomes, and on one that does not fit a CMTime: hence the microseconds and the limits.
+    let milliseconds = min(max(progressUpdateInterval, 1), 1e12)
+    let interval = CMTime(seconds: milliseconds / 1000, preferredTimescale: 1_000_000)
     playerProgressPeriodicObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
       guard let self, let player = self.player, let delegate = self.delegate else { return }
       
       delegate.onProgressUpdate(currentTime: player.currentTime().seconds, bufferDuration: player.currentItem?.getbufferDuration() ?? 0)
     }
+  }
+
+  private func removeProgressObserver() {
+    // A time observer has to be removed from the player that created it
+    if let player = player, let periodicObserver = playerProgressPeriodicObserver {
+      player.removeTimeObserver(periodicObserver)
+    }
+    playerProgressPeriodicObserver = nil
   }
   
   private func initializePlayerItemObservers(player: AVPlayer, playerItem: AVPlayerItem) {
@@ -146,7 +190,19 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     ) { [weak self] notification in
       self?.onPlayerAccessLog(playerItem: playerItem)
     }
-    
+
+    // `selectMediaOptionAutomatically` is applied asynchronously by AVFoundation, so
+    // `currentMediaSelection` can still be stale right after the call returns. This is
+    // the signal that a media selection group actually changed its option.
+    // Also posted for a selection made in the native controls.
+    playerItemMediaSelectionObserver = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.mediaSelectionDidChangeNotification,
+      object: playerItem,
+      queue: .main
+    ) { [weak self] _ in
+      self?.delegate?.onMediaSelectionChanged()
+    }
+
     setupBufferObservers(for: playerItem)
     
     playerItemStatusObserver = playerItem.observe(\.status, options: [.new]) { [weak self] _, change in
@@ -156,13 +212,19 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     let metadataOutput = AVPlayerItemMetadataOutput()
     playerItem.add(metadataOutput)
     metadataOutput.setDelegate(self, queue: .global(qos: .userInteractive))
-    
+    self.metadataOutput = metadataOutput
+
+    // Reports the subtitle text on screen (`onTextTrackDataChanged`). It does not take over
+    // rendering: the player keeps drawing the subtitles itself.
     let legibleOutput = AVPlayerItemLegibleOutput()
     playerItem.add(legibleOutput)
-    metadataOutput.setDelegate(self, queue: .global(qos: .userInteractive))
+    legibleOutput.setDelegate(self, queue: .main)
+    self.legibleOutput = legibleOutput
+
+    outputsItem = playerItem
   }
   
-  private func invalidatePlayerItemObservers() {
+  func invalidatePlayerItemObservers() {
     // Remove NotificationCenter observers
     if let playbackEndedObserver = playbackEndedObserver {
       NotificationCenter.default.removeObserver(playbackEndedObserver)
@@ -172,36 +234,47 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
       NotificationCenter.default.removeObserver(playerItemAccessLogObserver)
       self.playerItemAccessLogObserver = nil
     }
+    if let playerItemMediaSelectionObserver = playerItemMediaSelectionObserver {
+      NotificationCenter.default.removeObserver(playerItemMediaSelectionObserver)
+      self.playerItemMediaSelectionObserver = nil
+    }
     // Invalidate KVO observers
     clearBufferObservers()
     playerItemStatusObserver?.invalidate()
     playerItemStatusObserver = nil
-    // Remove outputs if needed
-    // (Assumes outputs are not shared between items)
-    if let playerItem = player?.currentItem {
-      if let metadataOutput = metadataOutput {
+    // Remove the outputs from the item they were added to, so a replaced source does not keep
+    // reporting through them.
+    metadataOutput?.setDelegate(nil, queue: nil)
+    legibleOutput?.setDelegate(nil, queue: nil)
+    if let playerItem = outputsItem {
+      if let metadataOutput, playerItem.outputs.contains(metadataOutput) {
         playerItem.remove(metadataOutput)
       }
-      if let legibleOutput = legibleOutput {
+      if let legibleOutput, playerItem.outputs.contains(legibleOutput) {
         playerItem.remove(legibleOutput)
       }
     }
     metadataOutput = nil
     legibleOutput = nil
+    outputsItem = nil
   }
   
   func invalidatePlayerObservers() {
     // Invalidate KVO observers
     playerCurrentItemObserver?.invalidate()
     playerCurrentItemObserver = nil
-    playerRateObserver?.invalidate()
-    playerRateObserver = nil
+    if let playerRateObserver {
+      NotificationCenter.default.removeObserver(playerRateObserver)
+      self.playerRateObserver = nil
+    }
     playerTimeControlStatusObserver?.invalidate()
     playerTimeControlStatusObserver = nil
     playerExternalPlaybackActiveObserver?.invalidate()
     playerExternalPlaybackActiveObserver = nil
     playerVolumeObserver?.invalidate()
     playerVolumeObserver = nil
+    playerMutedObserver?.invalidate()
+    playerMutedObserver = nil
     playerStatusObserver?.invalidate()
     playerStatusObserver = nil
     // Remove periodic time observer from player

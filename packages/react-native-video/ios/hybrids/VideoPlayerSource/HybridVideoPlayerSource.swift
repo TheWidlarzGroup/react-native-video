@@ -10,18 +10,44 @@ import Foundation
 import NitroModules
 
 class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSourceSpec {
-  var asset: AVURLAsset?
   var uri: String
   var config: NativeVideoConfig
 
-  var drmManager: DRMManagerSpec?
-
   let url: URL
   private let sourceLoader = SourceLoader()
+  private let photoLibraryAssetLoader: any PhotoLibraryAssetLoading
+  private var storedAsset: AVAsset?
+  private var storedDrmManager: DRMManagerSpec?
 
-  init(config: NativeVideoConfig) throws {
-    self.uri = config.uri
+  private struct PreparedAsset {
+    let asset: AVAsset
+    let drmManager: DRMManagerSpec?
+  }
+
+  var asset: AVAsset? {
+    get { sourceLoader.withState { storedAsset } }
+    set {
+      let releasedAsset = sourceLoader.cancel {
+        let releasedAsset = storedAsset
+        storedAsset = newValue
+        return releasedAsset
+      }
+      withExtendedLifetime(releasedAsset) {}
+    }
+  }
+
+  var drmManager: DRMManagerSpec? {
+    get { sourceLoader.withState { storedDrmManager } }
+    set { sourceLoader.withState { storedDrmManager = newValue } }
+  }
+
+  init(
+    config: NativeVideoConfig,
+    photoLibraryAssetLoader: any PhotoLibraryAssetLoading = PhotoLibraryAssetLoader()
+  ) throws {
+    uri = config.uri
     self.config = config
+    self.photoLibraryAssetLoader = photoLibraryAssetLoader
 
     guard let url = URL(string: uri) else {
       throw SourceError.invalidUri(uri: uri).error()
@@ -32,8 +58,7 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     super.init()
 
     if config.drm != nil {
-      // Try to get the DRM manager
-      // If no DRM manager is found, it will throw an error
+      // Try to get the DRM manager. If none is registered, the plugin registry throws.
       _ = try PluginsRegistry.shared.getDrmManager(source: self)
     }
   }
@@ -53,21 +78,15 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
       }
 
       do {
-        let videoInformation = try await self.sourceLoader.load(priority: .utility) {
-          if self.url.isFileURL {
-            try VideoFileHelper.validateReadPermission(for: self.url)
-          }
-
-          try await self.initializeAsset()
-
-          guard let asset = self.asset else {
-            throw PlayerError.assetNotInitialized.error()
-          }
-
-          return try await asset.getAssetInformation()
+        if self.url.isFileURL {
+          try VideoFileHelper.validateReadPermission(for: self.url)
         }
 
-        promise.resolve(withResult: videoInformation)
+        let asset = try await self.assetForReading()
+        _ = try? await asset.load(.duration, .preferredTransform, .isPlayable) as Any
+        let information = try await asset.getAssetInformation(
+          headers: self.config.headers ?? [:])
+        promise.resolve(withResult: information)
       } catch {
         if error is CancellationError {
           promise.reject(withError: SourceError.cancelled.error())
@@ -81,45 +100,55 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
   }
 
   func initializeAsset() async throws {
-    guard asset == nil else {
-      return
+    _ = try await getAsset()
+  }
+
+  func getAsset() async throws -> AVAsset {
+    try await getAsset(isCurrent: { true })
+  }
+
+  func getAsset(isCurrent: @escaping () -> Bool) async throws -> AVAsset {
+    guard isCurrent() else { throw CancellationError() }
+
+    var existingAsset: AVAsset?
+    let token = try sourceLoader.begin(if: {
+      existingAsset = storedAsset
+      return existingAsset == nil
+    })
+
+    if let existingAsset {
+      guard isCurrent() else { throw CancellationError() }
+      if config.drm != nil, !(existingAsset is AVURLAsset) {
+        throw SourceError.unsupportedContentType(uri: uri).error()
+      }
+      return existingAsset
     }
 
-    if let headers = config.headers {
-      let options = [
-        "AVURLAssetHTTPHeaderFieldsKey": headers
-      ]
-      asset = AVURLAsset(url: url, options: options)
-    } else {
-      asset = AVURLAsset(url: url)
-    }
-
-    guard let asset else {
-      throw SourceError.failedToInitializeAsset.error()
-    }
+    guard let token else { throw CancellationError() }
 
     do {
-      if let drmParams = config.drm {
-        drmManager = try PluginsRegistry.shared.getDrmManager(source: self)
-
-        guard let drmManager else {
-          throw LibraryError.DRMPluginNotFound.error()
-        }
-
-        do {
-          try drmManager.createContentKeyRequest(for: asset, drmParams: drmParams)
-        } catch {
-          print("[ReactNativeVideo] Failed to create content key request for DRM: \(drmParams)")
-        }
+      let prepared = try await sourceLoader.load(
+        token: token,
+        isCurrent: isCurrent
+      ) {
+        try await self.prepareAsset(
+          token: token,
+          isCurrent: isCurrent
+        )
       }
 
-      // Code browned from expo-video https://github.com/expo/expo/blob/ea17c9b1ce5111e1454b089ba381f3feb93f33cc/packages/expo-video/ios/VideoPlayerItem.swift#L40C30-L40C73
-      // If we don't load those properties, they will be loaded on main thread causing lags
-      _ = try? await asset.load(.duration, .preferredTransform, .isPlayable) as Any
-
-      try Task.checkCancellation()
+      return try sourceLoader.commit(token) {
+        storedAsset = prepared.asset
+        storedDrmManager = prepared.drmManager
+        return prepared.asset
+      }
     } catch {
-      self.asset = nil
+      let releasedAsset = sourceLoader.cancel(token) {
+        let releasedAsset = storedAsset
+        storedAsset = nil
+        return releasedAsset
+      }
+      withExtendedLifetime(releasedAsset) {}
       if error is CancellationError {
         throw SourceError.cancelled.error()
       }
@@ -127,40 +156,78 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     }
   }
 
-  func getAsset() async throws -> AVURLAsset {
-    if let asset {
-      return asset
+  /// An asset to read information from: the loaded one, or a separate one while there is none.
+  /// Not `getAsset()`: that starts a load of its own, which cancels a load in flight, so a player
+  /// still loading this source would lose its load.
+  private func assetForReading() async throws -> AVAsset {
+    if let asset { return asset }
+    return try await makeAsset()
+  }
+
+  private func makeAsset() async throws -> AVAsset {
+    if url.scheme?.lowercased() == "ph" {
+      return try await photoLibraryAssetLoader.loadAsset(for: uri)
+    }
+    if VideoCache.canCache(url: url, config: config, declaredType: config.type) {
+      return VideoCache.shared.asset(for: url, headers: config.headers)
+    }
+    if let headers = config.headers {
+      return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+    }
+    return AVURLAsset(url: url)
+  }
+
+  private func prepareAsset(
+    token: SourceLoader.Token,
+    isCurrent: () -> Bool
+  ) async throws -> PreparedAsset {
+    guard sourceLoader.isCurrent(token), isCurrent() else {
+      throw CancellationError()
     }
 
-    do {
-      try await sourceLoader.load {
-        try await self.initializeAsset()
+    let asset = try await makeAsset()
+
+    let drmManager: DRMManagerSpec?
+    if let drmParams = config.drm {
+      guard let urlAsset = asset as? AVURLAsset else {
+        throw SourceError.unsupportedContentType(uri: uri).error()
       }
 
-      guard let asset else {
-        throw SourceError.failedToInitializeAsset.error()
+      let manager = try PluginsRegistry.shared.getDrmManager(source: self)
+      guard let manager else {
+        throw LibraryError.DRMPluginNotFound.error()
       }
 
-      return asset
-    } catch {
-      if error is CancellationError {
-        self.asset = nil
-        throw SourceError.cancelled.error()
+      do {
+        try manager.createContentKeyRequest(for: urlAsset, drmParams: drmParams)
+      } catch {
+        print("[ReactNativeVideo] Failed to create content key request for DRM: \(drmParams)")
       }
-      throw error
+      drmManager = manager
+    } else {
+      drmManager = nil
     }
+
+    _ = try? await asset.load(.duration, .preferredTransform, .isPlayable) as Any
+    try Task.checkCancellation()
+    guard sourceLoader.isCurrent(token), isCurrent() else {
+      throw CancellationError()
+    }
+
+    return PreparedAsset(asset: asset, drmManager: drmManager)
   }
 
   func releaseAsset() {
-    sourceLoader.cancelSync()
-    asset = nil
+    let releasedAsset = sourceLoader.cancel {
+      let releasedAsset = storedAsset
+      storedAsset = nil
+      return releasedAsset
+    }
+    withExtendedLifetime(releasedAsset) {}
   }
 
   var memorySize: Int {
-    var size = 0
-
-    size += asset?.estimatedMemoryUsage ?? 0
-
-    return size
+    let asset = sourceLoader.withState { storedAsset }
+    return asset?.estimatedMemoryUsage ?? 0
   }
 }

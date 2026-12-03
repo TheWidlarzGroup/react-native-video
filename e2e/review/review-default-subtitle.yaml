@@ -1,0 +1,24 @@
+# #5302 review (not for the suite: it lives outside e2e/flows/, so CI never runs it, and it needs
+# `-e SCENARIO=<name>`): play() at the first readyToPlay in scenario ${SCENARIO} (one of
+# the hls-subtitles variants), then selectedTrack read 3 s later must still be the manifest's
+# default (evt-default-text-track-kept) and not none or another track (-dropped).
+appId: ${APP_ID}
+tags: [review]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: ${SCENARIO}
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "evt-default-text-track-(kept|dropped)"
+    timeout: 50000
+- assertVisible:
+    id: "evt-default-text-track-kept"
+- assertNotVisible:
+    id: "evt-onError"

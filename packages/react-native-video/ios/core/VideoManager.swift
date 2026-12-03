@@ -12,14 +12,49 @@ class VideoManager {
   // MARK: - Singleton
   static let shared = VideoManager()
   
-  private var players = NSHashTable<HybridVideoPlayer>.weakObjects()
-  private var videoView = NSHashTable<VideoComponentView>.weakObjects()
+  private let players = NSHashTable<HybridVideoPlayer>.weakObjects()
+  // Players told onAudioFocusChange(false) for the interruption going on (see emitAudioFocusChange).
+  private let playersToldInterrupted = NSHashTable<HybridVideoPlayer>.weakObjects()
+  private let videoView = NSHashTable<VideoComponentView>.weakObjects()
   
   private var isAudioSessionActive = false
+  private var isInterrupted = false
+  // A background app can only resume with a mixable session; cleared when it is in front again (#4825)
+  private var mixUntilForeground = false
   private var remoteControlEventsActive = false
-  
-  // TODO: Create Global Config, and expose it there
-  private var isAudioSessionManagementDisabled: Bool = false
+  private var pendingPauseUpdate: DispatchWorkItem?
+  private static let userPauseSettleDelay: TimeInterval = 1
+
+  /// Global flag to force disable audio session management
+  private var isAudioSessionManagementForcedDisabled: Bool = false
+
+  /// Returns true if audio session management is disabled either globally or by any player
+  private var isAudioSessionManagementDisabled: Bool {
+    if isAudioSessionManagementForcedDisabled {
+      return true
+    }
+
+    // Check if any player has audio session management disabled
+    return players.allObjects.contains { player in
+      player.disableAudioSessionManagement
+    }
+  }
+
+  func setAudioSessionManagementDisabled(_ disabled: Bool) {
+    runOnMainThreadSync { [weak self] in
+      guard let self else { return }
+      self.isAudioSessionManagementForcedDisabled = disabled
+
+      if disabled {
+        // Deactivate audio session when disabling management
+        // so other libraries can take control
+        self.deactivateAudioSession()
+      } else {
+        // Re-enable audio session management
+        self.updateAudioSessionConfiguration()
+      }
+    }
+  }
   
   private init() {
     // Subscribe to audio interruption notifications
@@ -74,43 +109,142 @@ class VideoManager {
   // MARK: - public
   
   func register(player: HybridVideoPlayer) {
-    players.add(player)
-    PluginsRegistry.shared.notifyPlayerCreated(player: player)
+    runOnMainThread { [player] in
+      self.players.add(player)
+      PluginsRegistry.shared.notifyPlayerCreated(player: player)
+      // AVPlayer activates the session on play(), so the category has to be set before (#5140)
+      self.updateAudioSessionConfiguration()
+    }
   }
   
   func unregister(player: HybridVideoPlayer) {
+    guard !Thread.isMainThread else {
+      // Weak table membership is already cleared during deinit, after release is claimed.
+      guard players.contains(player) || player.isReleased else { return }
+      unregisterOnMainThread(player: player)
+      return
+    }
+
+    deferUnregisterToMainThread(player: player)
+  }
+
+  private func deferUnregisterToMainThread(player: HybridVideoPlayer) {
+    runOnMainThread { [weak player] in
+      guard let player, self.players.contains(player) else { return }
+      self.unregisterOnMainThread(player: player)
+    }
+  }
+
+  private func unregisterOnMainThread(player: HybridVideoPlayer) {
     players.remove(player)
-    PluginsRegistry.shared.notifyPlayerDestroyed(player: player)
+    withExtendedLifetime(player) {
+      PluginsRegistry.shared.notifyPlayerDestroyed(player: player)
+    }
   }
   
   func register(view: VideoComponentView) {
-    videoView.add(view)
+    runOnMainThread { [weak view] in
+      guard let view else { return }
+      self.videoView.add(view)
+    }
   }
   
   func unregister(view: VideoComponentView) {
-    videoView.remove(view)
+    runOnMainThreadSync {
+      videoView.remove(view)
+    }
   }
   
   func requestAudioSessionUpdate() {
-    updateAudioSessionConfiguration()
+    runOnMainThread { [weak self] in
+      self?.updateAudioSessionConfiguration()
+    }
   }
-  
-  // MARK: - Remote Control Events
-  func setRemoteControlEventsActive(_ active: Bool) {
-    if isAudioSessionManagementDisabled || remoteControlEventsActive == active {
+
+  /// A user pause leaves the session active and exclusive, so other apps can never take over
+  /// or resume. Release it once the pause has settled; a seek or scrub that plays again within
+  /// the delay keeps it.
+  func requestAudioSessionUpdateAfterUserPause() {
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      self.pendingPauseUpdate?.cancel()
+      let update = DispatchWorkItem { [weak self] in
+        self?.updateAudioSessionIfPausedByUser()
+      }
+      self.pendingPauseUpdate = update
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.userPauseSettleDelay, execute: update)
+    }
+  }
+
+  private func updateAudioSessionIfPausedByUser() {
+    pendingPauseUpdate = nil
+
+    // In the background the session is what lets the app start playing again
+    guard UIApplication.shared.applicationState == .active else { return }
+
+    // Lock screen controls and PiP need the session while paused
+    if remoteControlEventsActive || videoView.allObjects.contains(where: { $0.isPictureInPictureActive }) {
       return
     }
-    
-    remoteControlEventsActive = active
-    requestAudioSessionUpdate()
+
+    let keepsSession = players.allObjects.contains { player in
+      player.player.rate != 0
+        || player.wasAutoPaused
+        || player.wasPlayingInBackground
+        || player.showNotificationControls
+    }
+    if keepsSession {
+      return
+    }
+
+    // Skips itself during an interruption, so the system's own resume still works (#4825)
+    updateAudioSessionConfiguration()
+  }
+
+  /// Clears the resume intent for the player backing `avPlayer` — for remote
+  /// (lock screen / Control Center / headset) pauses, which bypass `pause()`.
+  func clearBackgroundResumeIntent(for avPlayer: AVPlayer) {
+    runOnMainThread { [weak self, weak avPlayer] in
+      guard let self, let avPlayer else { return }
+      for player in self.players.allObjects where player.player === avPlayer {
+        player.wasPlayingInBackground = false
+      }
+    }
+  }
+
+  // Leaving the app pauses a player without playInBackground; in PiP it has to keep playing
+  func pictureInPictureWillStart(view: VideoComponentView?) {
+    runOnMainThread { [weak self, weak view] in
+      guard let self, let viewPlayer = view?.player as AnyObject? else { return }
+      for player in self.players.allObjects where player === viewPlayer && player.wasAutoPaused {
+        player.wasAutoPaused = false
+        try? player.play()
+      }
+    }
+  }
+
+  private func isInPictureInPicture(_ player: HybridVideoPlayer) -> Bool {
+    videoView.allObjects.contains { view in
+      view.isPictureInPictureActive && (view.player as AnyObject?) === player
+    }
+  }
+
+  // MARK: - Remote Control Events
+  func setRemoteControlEventsActive(_ active: Bool) {
+    runOnMainThread { [weak self] in
+      guard let self,
+            !self.isAudioSessionManagementDisabled,
+            self.remoteControlEventsActive != active else { return }
+
+      self.remoteControlEventsActive = active
+      self.updateAudioSessionConfiguration()
+    }
   }
   
   // MARK: - Audio Session Management
   private func activateAudioSession() {
-    if isAudioSessionActive {
-      return
-    }
-    
+    // No early-return: there's no public `isActive` getter, so the cached flag goes stale
+    // when the system deactivates the session (e.g. while suspended). setActive(true) is idempotent.
     do {
       try AVAudioSession.sharedInstance().setActive(true)
       isAudioSessionActive = true
@@ -118,12 +252,12 @@ class VideoManager {
       print("Failed to activate audio session: \(error.localizedDescription)")
     }
   }
-  
+
   private func deactivateAudioSession() {
     if !isAudioSessionActive {
       return
     }
-    
+
     do {
       try AVAudioSession.sharedInstance().setActive(
         false, options: .notifyOthersOnDeactivation
@@ -133,8 +267,17 @@ class VideoManager {
       print("Failed to deactivate audio session: \(error.localizedDescription)")
     }
   }
-  
+
   private func updateAudioSessionConfiguration() {
+    if isAudioSessionManagementDisabled {
+      return
+    }
+
+    // Reconfiguring during an interruption makes the system's own resume fail (#4825)
+    if isInterrupted || players.allObjects.contains(where: { $0.wasInterruptedWhilePlaying }) {
+      return
+    }
+
     let isAnyPlayerPlaying = players.allObjects.contains { hybridPlayer in
       hybridPlayer.player.isMuted == false && hybridPlayer.player.rate != 0
     }
@@ -147,15 +290,15 @@ class VideoManager {
       player.showNotificationControls
     }
     
+    configureAudioSession()
+
     if isAnyPlayerPlaying || anyPlayerNeedsNotMixWithOthers || anyPlayerNeedsNotificationControls || remoteControlEventsActive {
       activateAudioSession()
     } else {
       deactivateAudioSession()
     }
-    
-    configureAudioSession()
   }
-  
+
   private func configureAudioSession() {
     let audioSession = AVAudioSession.sharedInstance()
     var audioSessionCategoryOptions: AVAudioSession.CategoryOptions = audioSession.categoryOptions
@@ -179,36 +322,50 @@ class VideoManager {
     let anyPlayerNeedsNotificationControls = players.allObjects.contains { player in
       player.showNotificationControls
     }
-    
-    if isAudioSessionManagementDisabled {
-      return
+
+    let anyPlayerNeedsEarpiece = players.allObjects.contains { player in
+      player.audioOutput == .earpiece
     }
     
     let category: AVAudioSession.Category = determineAudioCategory(
       silentSwitchObey: anyPlayerNeedsSilentSwitchObey,
       silentSwitchIgnore: anyPlayerNeedsSilentSwitchIgnore,
-      earpiece: false, // TODO: Pass actual value after we add prop
+      earpiece: anyPlayerNeedsEarpiece,
       pip: anyViewNeedsPictureInPicture,
       backgroundPlayback: anyPlayerNeedsBackgroundPlayback,
       notificationControls: anyPlayerNeedsNotificationControls
     )
     
     let audioMixingMode = determineAudioMixingMode()
-    
+
+  
+    audioSessionCategoryOptions.remove(.duckOthers)
+    audioSessionCategoryOptions.remove(.mixWithOthers)
+
     switch audioMixingMode {
     case .mixwithothers:
       audioSessionCategoryOptions.insert(.mixWithOthers)
-    case .donotmix:
-      audioSessionCategoryOptions.remove(.mixWithOthers)
     case .duckothers:
       audioSessionCategoryOptions.insert(.duckOthers)
-    case .auto:
-      audioSessionCategoryOptions.remove(.mixWithOthers)
-      audioSessionCategoryOptions.remove(.duckOthers)
+    case .auto, .donotmix:
+      // Do nothing as we already cleared the options
+      break
     }
     
+    // moviePlayback is only valid with the playback category. playAndRecord (earpiece) keeps the
+    // default mode, which routes to the receiver unless headphones are connected.
+    let mode: AVAudioSession.Mode = category == .playAndRecord ? .default : .moviePlayback
+
+    // setCategory is a relatively expensive IPC and this runs on every audio-session refresh —
+    // skip it when nothing changed (category/mode/options are readable, unlike the active state).
+    if audioSession.category == category
+      && audioSession.mode == mode
+      && audioSession.categoryOptions == audioSessionCategoryOptions {
+      return
+    }
+
     do {
-      try audioSession.setCategory(category, mode: .moviePlayback, options: audioSessionCategoryOptions)
+      try audioSession.setCategory(category, mode: mode, options: audioSessionCategoryOptions)
     } catch {
       print("ReactNativeVideo: Failed to set audio session category: \(error.localizedDescription)")
     }
@@ -278,16 +435,16 @@ class VideoManager {
   }
   
   func determineAudioMixingMode() -> MixAudioMode {
+    if mixUntilForeground {
+      return .mixwithothers
+    }
+
     let activePlayers = players.allObjects.filter { player in
       player.isPlaying && player.player.isMuted != true
     }
     
     if activePlayers.isEmpty {
       return .mixwithothers
-    }
-    
-    let anyPlayerNeedsMixWithOthers = activePlayers.contains { player in
-      player.mixAudioMode == .mixwithothers
     }
     
     let anyPlayerNeedsNotMixWithOthers = activePlayers.contains { player in
@@ -328,26 +485,73 @@ class VideoManager {
     else {
       return
     }
-    
-    switch type {
-    case .began:
-      // Audio session interrupted, nothing to do as players will pause automatically
-      break
-      
-    case .ended:
-      // Interruption ended, check if we should resume audio session
-      if let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt {
-        let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-        if options.contains(.shouldResume) {
-          updateAudioSessionConfiguration()
+
+    let options = (userInfo[AVAudioSessionInterruptionOptionKey] as? UInt).map {
+      AVAudioSession.InterruptionOptions(rawValue: $0)
+    }
+    // An interruption that only tells that the app was suspended in the background
+    // (AVAudioSession.InterruptionReason.appWasSuspended, raw value 1, deprecated in iOS 16)
+    // is no loss of audio now, and no .ended follows it, so it sends no onAudioFocusChange.
+    let wasSuspended = (userInfo[AVAudioSessionInterruptionReasonKey] as? UInt) == 1
+
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+
+      switch type {
+      case .began:
+        // The interruption deactivated our session — keep the cache honest.
+        self.isAudioSessionActive = false
+        self.isInterrupted = true
+        // Not a system background pause; don't auto-resume after an interruption.
+        for player in self.players.allObjects {
+          player.wasPlayingInBackground = false
         }
+        // The Android counterpart is a loss of audio focus: another app or a call took the audio.
+        if !wasSuspended {
+          self.emitAudioFocusChange(false)
+        }
+
+      case .ended:
+        // Interruption ended, check if we should resume audio session
+        self.isInterrupted = false
+        self.emitAudioFocusChange(true)
+        if options?.contains(.shouldResume) == true {
+          for player in self.players.allObjects {
+            player.wasInterruptedWhilePlaying = false
+          }
+          self.mixUntilForeground = UIApplication.shared.applicationState != .active
+          self.updateAudioSessionConfiguration()
+        } else {
+          for player in self.players.allObjects {
+            player.wasInterruptedWhilePlaying = false
+          }
+          self.updateAudioSessionConfiguration()
+        }
+
+      @unknown default:
+        break
       }
-      
-    @unknown default:
-      break
     }
   }
   
+  /// onAudioFocusChange, as on Android: false to every player when an interruption begins (a
+  /// call, another app's audio that does not mix), true when it ends, only to the players that
+  /// heard false. The audio session is shared by all players, so all of them hear about it, also
+  /// those with mixWithOthers: a call interrupts them too.
+  private func emitAudioFocusChange(_ hasAudioFocus: Bool) {
+    if hasAudioFocus {
+      for player in playersToldInterrupted.allObjects where players.contains(player) {
+        player._eventEmitter?.onAudioFocusChange(true)
+      }
+      playersToldInterrupted.removeAllObjects()
+    } else {
+      for player in players.allObjects where !playersToldInterrupted.contains(player) {
+        playersToldInterrupted.add(player)
+        player._eventEmitter?.onAudioFocusChange(false)
+      }
+    }
+  }
+
   @objc
   private func handleAudioRouteChange(notification: Notification) {
     guard let userInfo = notification.userInfo,
@@ -356,57 +560,99 @@ class VideoManager {
     else {
       return
     }
-    
-    switch reason {
-    case .categoryChange, .override, .wakeFromSleep, .newDeviceAvailable, .oldDeviceUnavailable:
-      // Reconfigure audio session when route changes
-      updateAudioSessionConfiguration()
-    default:
-      break
+
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+
+      switch reason {
+      case .oldDeviceUnavailable:
+        // Output device removed (e.g. headphones) — iOS pauses; don't resume onto the speaker.
+        for player in self.players.allObjects {
+          player.wasPlayingInBackground = false
+        }
+        self.updateAudioSessionConfiguration()
+      case .categoryChange, .override, .wakeFromSleep, .newDeviceAvailable:
+        // Reconfigure audio session when route changes
+        self.updateAudioSessionConfiguration()
+      default:
+        break
+      }
     }
   }
   
   @objc func applicationWillResignActive(notification: Notification) {
-    // Pause all players when the app is about to become inactive
-    for player in players.allObjects {
-      if player.playInBackground || player.playWhenInactive || !player.isPlaying || player.player.isExternalPlaybackActive == true {
-        continue
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      // Pause all players when the app is about to become inactive
+      for player in self.players.allObjects {
+        if player.playInBackground || player.playWhenInactive || !player.isPlaying || player.player.isExternalPlaybackActive == true
+          || self.isInPictureInPicture(player) {
+          continue
+        }
+
+        player.wasAutoPaused = true
+        try? player.pause()
       }
-      
-      try? player.pause()
-      player.wasAutoPaused = true
     }
   }
   
   @objc func applicationDidBecomeActive(notification: Notification) {
-    // Resume all players when the app becomes active
-    for player in players.allObjects {
-      if player.wasAutoPaused {
-        try? player.play()
-        player.wasAutoPaused = false
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      // Resume all players when the app becomes active
+      for player in self.players.allObjects {
+        if player.wasAutoPaused {
+          try? player.play()
+          player.wasAutoPaused = false
+        }
       }
     }
   }
   
   @objc func applicationDidEnterBackground(notification: Notification) {
-    // Pause all players when the app enters background
-    for player in players.allObjects {
-      if player.playInBackground || player.player.isExternalPlaybackActive == true || !player.isPlaying {
-        continue
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      // Pause all players when the app enters background
+      for player in self.players.allObjects {
+        if self.isInPictureInPicture(player) {
+          continue
+        }
+
+        if player.playInBackground || player.player.isExternalPlaybackActive == true || !player.isPlaying {
+          player.wasPlayingInBackground = player.playInBackground && player.isPlaying
+          continue
+        }
+
+        player.wasAutoPaused = true
+        try? player.pause()
       }
-      
-      try? player.pause()
-      player.wasAutoPaused = true
     }
   }
-  
+
   @objc func applicationWillEnterForeground(notification: Notification) {
-    // Resume all players when the app enters foreground
-    for player in players.allObjects {
-      if player.wasAutoPaused {
-        try? player.play()
-        player.wasAutoPaused = false
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      // Resume all players when the app enters foreground
+      for player in self.players.allObjects {
+        if player.wasAutoPaused {
+          try? player.play()
+          player.wasAutoPaused = false
+        } else if player.wasPlayingInBackground && !player.isPlaying {
+          // Was playing when backgrounded but the system paused it — resume.
+          try? player.play()
+        }
+
+        player.wasPlayingInBackground = false
       }
+
+      self.isInterrupted = false
+      self.mixUntilForeground = false
+      for player in self.players.allObjects {
+        player.wasInterruptedWhilePlaying = false
+      }
+
+      // Re-assert the session — it may have been deactivated by the system while backgrounded.
+      self.updateAudioSessionConfiguration()
     }
   }
 }

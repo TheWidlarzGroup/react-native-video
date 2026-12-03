@@ -1,0 +1,25 @@
+# #5302 review (not for the suite: it lives outside e2e/flows/, so CI never runs it, and it needs
+# `-e SCENARIO=<name>`): what onTrackChange last reported must be what is selected
+# 3 s after play() (evt-text-track-report-matches). Scenario ${SCENARIO}; with hls-subtitles-de
+# (a DEFAULT=YES subtitle in a language other than the device's) master reports the default
+# selected while AVFoundation has already dropped it, without an event (W121).
+appId: ${APP_ID}
+tags: [review]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: ${SCENARIO}
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "evt-text-track-report-(matches|mismatch)"
+    timeout: 50000
+- assertVisible:
+    id: "evt-text-track-report-matches"
+- assertNotVisible:
+    id: "evt-onError"
