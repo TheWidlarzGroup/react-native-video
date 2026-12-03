@@ -67,6 +67,7 @@ class VideoView @JvmOverloads constructor(
       val previous = hybridPlayer
       if (previous != null && previous !== value) {
         VideoManager.removeViewFromPlayer(this, previous)
+        reportControlsGone(previous)
       }
 
       hybridPlayerReference = value?.let { WeakReference(it) }
@@ -125,9 +126,12 @@ class VideoView @JvmOverloads constructor(
 
       runOnMainThread {
         removeView(playerView)
+        playerView.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
         playerView.player = null
+        controlsVisible = false
         playerView = createPlayerView()
         playerView.player = hybridPlayer?.player
+        reportControlsVisible()
         addView(playerView)
         setupFullscreenButton()
         applyControlsStyles()
@@ -163,6 +167,9 @@ class VideoView @JvmOverloads constructor(
     }
 
   var eventsEmitter: VideoViewEventsEmitter? = null
+
+  // The native controls of the current PlayerView, inline and in fullscreen.
+  private var controlsVisible = false
 
   var onNitroIdChange: ((Int?) -> Unit)? = null
   var playerView = createPlayerView()
@@ -205,6 +212,20 @@ class VideoView @JvmOverloads constructor(
     applyResizeMode()
   }
 
+  /** Only the view that draws the player reports: an event of a view that lost it says nothing. */
+  internal fun reportControlsVisible() {
+    val hybridPlayer = hybridPlayer ?: return
+    if (playerView.player !== hybridPlayer.player) return
+    hybridPlayer.emitControlsVisibleIfChanged(controlsVisible)
+  }
+
+  /** The view goes away or takes another player. A view that took [player] over has reported already. */
+  private fun reportControlsGone(player: HybridVideoPlayer) {
+    runOnMainThread {
+      if (playerView.player === player.player) player.emitControlsVisibleIfChanged(false)
+    }
+  }
+
   private fun applyResizeMode() {
     playerView.resizeMode = resizeMode.toAspectRatioFrameLayout()
   }
@@ -233,6 +254,11 @@ class VideoView @JvmOverloads constructor(
 
       // Apply optimizations based on video player size if needed
       configureForSmallPlayer()
+
+      setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+        controlsVisible = visibility == View.VISIBLE
+        reportControlsVisible()
+      })
     }
   }
 
@@ -635,6 +661,7 @@ class VideoView @JvmOverloads constructor(
     removePipHelper()
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
+    hybridPlayer?.let { reportControlsGone(it) }
     unregisteredOnDetach = true
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

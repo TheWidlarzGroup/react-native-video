@@ -463,6 +463,31 @@ describe('handle', () => {
     ]);
   });
 
+  test('the native controls shown, hidden, shown again and gone with their view', () => {
+    const visible = (value: boolean) =>
+      feed({ type: 'onControlsVisibleChange', visible: value });
+    visible(true);
+    expect(markers()).toEqual(['evt-controls-shown']);
+    visible(false);
+    visible(true);
+    expect(markers()).toEqual([
+      'evt-controls-hidden',
+      'evt-controls-shown',
+      'evt-controls-shown-again',
+    ]);
+    feed({ type: 'view', phase: 'unmounted', currentTime: 3 });
+    visible(false);
+    expect(markers()).toContain('evt-controls-hidden-unmounted');
+    expect(markers()).not.toContain('evt-controls-visible-repeated');
+    visible(false);
+    expect(markers()).toContain('evt-controls-visible-repeated');
+  });
+
+  test('controls hidden before they were shown are a repeated value', () => {
+    feed({ type: 'onControlsVisibleChange', visible: false });
+    expect(markers()).toContain('evt-controls-visible-repeated');
+  });
+
   describe('loop', () => {
     test('the third onEnd verifies loop (AVPlayer reports every pass)', () => {
       feed({ type: 'onEnd' }, { type: 'onEnd' });
