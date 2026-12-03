@@ -92,7 +92,7 @@ A few fields of the event data that are easy to miss:
 | Event | Field | Description |
 |-------|-------|-------------|
 | `onLoad` | `currentTime`, `duration` | Seconds. `duration` is `NaN` while unknown, for example for a live stream on iOS and Android; on web a live stream reports `Infinity`. |
-| `onLoad` | `width`, `height` | Size of the video in pixels. |
+| `onLoad` | `width`, `height` | Size of the video in pixels. On iOS it is the size as shown, after the rotation stored in the file; on Android it is the size of the frames before that rotation (a portrait phone video can read 1920×1080), so use `orientation` to tell. |
 | `onLoad` | `orientation` | `'portrait'`, `'landscape'`, `'portrait-upside-down'`, `'landscape-left'`, `'landscape-right'`, `'square'` or `'unknown'`. A video that is not rotated is `'landscape-right'` or `'portrait'`; `'landscape'` is for an unusual rotation, on iOS only. Always `'unknown'` on web. |
 | `onLoadStart` | `sourceType` | `'network'` for an `http(s)` source, `'local'` for a file or a bundled asset. Always `'network'` on web. |
 | `onLoadStart` | `source` | The `VideoPlayerSource` that started loading. |
