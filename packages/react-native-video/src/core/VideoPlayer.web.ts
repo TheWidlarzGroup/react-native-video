@@ -15,6 +15,7 @@ import type { VideoPlayerSourceBase } from './types/VideoPlayerSourceBase';
 import type { VideoPlayerStatus } from './types/VideoPlayerStatus';
 import { VideoPlayerEvents } from './events/VideoPlayerEvents';
 import { MediaSessionHandler } from './web/MediaSession';
+import { videoInformation } from './web/videoInformation';
 import { WebEventEmitter } from './web/WebEventEmitter';
 import { WebMediaProxy } from './web/WebMediaProxy';
 import {
@@ -184,23 +185,15 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return {
       uri: this._source?.uri ?? '',
       config: this._source ?? { uri: '' },
-      getAssetInformationAsync: async () => ({
-        bitrate: NaN,
-        width: this._media.video.videoWidth,
-        height: this._media.video.videoHeight,
-        duration: this._media.duration || NaN,
-        fileSize: -1n,
-        isHDR: false,
-        isLive: false,
-        orientation: 'landscape' as const,
-      }),
+      getAssetInformationAsync: async () => videoInformation(this._media.video),
     };
   }
 
   get status(): VideoPlayerStatus {
     const video = this._media.video;
     if (this._media.error) return 'error';
-    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+    // At the end there is no future data, so a browser may report less.
+    if (video.ended || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
       return 'readyToPlay';
     if (video.readyState > HTMLMediaElement.HAVE_NOTHING) return 'loading';
     if (video.src) return 'loading';

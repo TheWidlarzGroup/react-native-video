@@ -66,7 +66,7 @@ The `VideoPlayer` class offers a comprehensive set of methods and properties to 
 | Property | Access | Type | Description |
 |----------|--------|------|-------------|
 | `source` | Read-only | `VideoPlayerSource` | Gets the current `VideoPlayerSource` object. |
-| `status` | Read-only | `VideoPlayerStatus` | Gets the current status: `idle` (no source loaded), `loading`, `readyToPlay` or `error`. It stays `readyToPlay` after the video has played to the end, and `error` until a source is loaded again. On web `onStatusChange` reports `idle` when the video ends. Whether the video is playing is in `isPlaying` and the `onPlaybackStateChange` event. |
+| `status` | Read-only | `VideoPlayerStatus` | Gets the current status: `idle` (no source loaded), `loading`, `readyToPlay` or `error`. It stays `readyToPlay` after the video has played to the end, and `error` until a source is loaded again. Whether the video is playing is in `isPlaying` and the `onPlaybackStateChange` event. |
 | `duration` | Read-only | `number` | Gets the total duration of the video in seconds. Returns `NaN` until metadata is loaded. |
 | `volume` | Read/Write | `number` | Gets or sets the player volume (0.0 to 1.0). Values outside are clamped; `NaN` and `±Infinity` are ignored. |
 | `currentTime` | Read/Write | `number` | Gets or sets the current playback time in seconds. Setting it works like `seekTo()`. |

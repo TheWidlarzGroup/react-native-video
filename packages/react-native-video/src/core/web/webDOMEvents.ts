@@ -1,5 +1,6 @@
 import type { TextTrack } from '../types/TextTrack';
 import { type WebError, VideoError } from '../types/VideoError';
+import { videoInformation } from './videoInformation';
 import type { WebMediaProxy } from './WebMediaProxy';
 
 type Emit = (event: string, ...args: any[]) => void;
@@ -62,9 +63,10 @@ export function attachPlaybackListeners(
         bufferDuration: media.bufferAhead,
       });
     }),
+    // No status change at the end: the source is still loaded and `player.status` stays
+    // `readyToPlay`.
     on(video, 'ended', () => {
       emit('onEnd');
-      emit('onStatusChange', 'idle');
     }),
     // Read directly from video element — store may not have synced yet
     // when the DOM event fires, causing a stale (previous) value.
@@ -122,16 +124,7 @@ export function attachMediaInfoListeners(
             uri: video.currentSrc || video.src,
             externalSubtitles: [],
           },
-          getAssetInformationAsync: async () => ({
-            duration: media.duration || NaN,
-            width: video.videoWidth,
-            height: video.videoHeight,
-            orientation: 'unknown',
-            bitrate: NaN,
-            fileSize: -1n,
-            isHDR: false,
-            isLive: false,
-          }),
+          getAssetInformationAsync: async () => videoInformation(media.video),
         },
       });
     }),
