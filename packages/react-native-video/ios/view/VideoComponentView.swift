@@ -143,6 +143,20 @@ import UIKit
     }
   }
 
+  /// In the background iOS pauses an AVPlayer that is on an AVPlayerLayer (Technical Q&A QA1668),
+  /// which would stop `playInBackground` audio of a view suspended above: the layer lets go of the
+  /// player there and takes it back when the app returns.
+  func releaseInactiveLayerPlayerInBackground() {
+    inactivePlayerLayer?.player = nil
+  }
+
+  func reattachInactiveLayerPlayerInForeground() {
+    guard let layer = inactivePlayerLayer, layer.player == nil,
+      let player = playerDetachedWhileInactive
+    else { return }
+    layer.player = player
+  }
+
   private func removeInactiveLayer() {
     guard playerDetachedWhileInactive == nil else { return }
     inactiveLayerObservation = nil

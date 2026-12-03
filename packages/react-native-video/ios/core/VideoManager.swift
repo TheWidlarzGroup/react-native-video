@@ -578,6 +578,9 @@ class VideoManager {
   @objc func applicationDidEnterBackground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.releaseInactiveLayerPlayerInBackground()
+      }
       // Pause all players when the app enters background
       for player in self.players.allObjects {
         if self.isInPictureInPicture(player) {
@@ -598,6 +601,9 @@ class VideoManager {
   @objc func applicationWillEnterForeground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.reattachInactiveLayerPlayerInForeground()
+      }
       // Resume all players when the app enters foreground
       for player in self.players.allObjects {
         if player.wasAutoPaused {
