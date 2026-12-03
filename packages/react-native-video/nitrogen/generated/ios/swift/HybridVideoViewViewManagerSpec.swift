@@ -29,12 +29,12 @@ public protocol HybridVideoViewViewManagerSpec_protocol: HybridObject {
   func enterPictureInPicture() throws -> Void
   func exitPictureInPicture() throws -> Void
   func canEnterPictureInPicture() throws -> Bool
-  func addOnPictureInPictureChangeListener(listener: @escaping (_ isInPictureInPicture: Bool) -> Void) throws -> ListenerSubscription
-  func addOnFullscreenChangeListener(listener: @escaping (_ fullscreen: Bool) -> Void) throws -> ListenerSubscription
-  func addWillEnterFullscreenListener(listener: @escaping () -> Void) throws -> ListenerSubscription
-  func addWillExitFullscreenListener(listener: @escaping () -> Void) throws -> ListenerSubscription
-  func addWillEnterPictureInPictureListener(listener: @escaping () -> Void) throws -> ListenerSubscription
-  func addWillExitPictureInPictureListener(listener: @escaping () -> Void) throws -> ListenerSubscription
+  func addOnPictureInPictureChangeListener(listener: @escaping (_ isInPictureInPicture: Bool) -> Void) throws -> VideoListenerSubscription
+  func addOnFullscreenChangeListener(listener: @escaping (_ fullscreen: Bool) -> Void) throws -> VideoListenerSubscription
+  func addWillEnterFullscreenListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription
+  func addWillExitFullscreenListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription
+  func addWillEnterPictureInPictureListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription
+  func addWillExitPictureInPictureListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription
   func clearAllListeners() throws -> Void
 }
 

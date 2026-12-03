@@ -331,7 +331,7 @@ open class HybridVideoViewViewManagerSpec_cxx {
   }
   
   @inline(__always)
-  public final func addOnPictureInPictureChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnPictureInPictureChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnPictureInPictureChangeListener(listener: { () -> (Bool) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_bool(listener)
@@ -340,15 +340,15 @@ open class HybridVideoViewViewManagerSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addOnFullscreenChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_ListenerSubscription_ {
+  public final func addOnFullscreenChangeListener(listener: bridge.Func_void_bool) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addOnFullscreenChangeListener(listener: { () -> (Bool) -> Void in
         let __wrappedFunction = bridge.wrap_Func_void_bool(listener)
@@ -357,15 +357,15 @@ open class HybridVideoViewViewManagerSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addWillEnterFullscreenListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addWillEnterFullscreenListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addWillEnterFullscreenListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -374,15 +374,15 @@ open class HybridVideoViewViewManagerSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addWillExitFullscreenListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addWillExitFullscreenListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addWillExitFullscreenListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -391,15 +391,15 @@ open class HybridVideoViewViewManagerSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addWillEnterPictureInPictureListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addWillEnterPictureInPictureListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addWillEnterPictureInPictureListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -408,15 +408,15 @@ open class HybridVideoViewViewManagerSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   
   @inline(__always)
-  public final func addWillExitPictureInPictureListener(listener: bridge.Func_void) -> bridge.Result_ListenerSubscription_ {
+  public final func addWillExitPictureInPictureListener(listener: bridge.Func_void) -> bridge.Result_VideoListenerSubscription_ {
     do {
       let __result = try self.__implementation.addWillExitPictureInPictureListener(listener: { () -> () -> Void in
         let __wrappedFunction = bridge.wrap_Func_void(listener)
@@ -425,10 +425,10 @@ open class HybridVideoViewViewManagerSpec_cxx {
         }
       }())
       let __resultCpp = __result
-      return bridge.create_Result_ListenerSubscription_(__resultCpp)
+      return bridge.create_Result_VideoListenerSubscription_(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_ListenerSubscription_(__exceptionPtr)
+      return bridge.create_Result_VideoListenerSubscription_(__exceptionPtr)
     }
   }
   

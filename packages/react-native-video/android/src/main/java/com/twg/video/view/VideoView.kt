@@ -39,8 +39,6 @@ import com.twg.video.core.utils.PictureInPictureUtils.createPictureInPicturePara
 import com.twg.video.core.utils.PictureInPictureUtils.safeEnterPictureInPictureMode
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.extensions.toAspectRatioFrameLayout
-import com.twg.video.core.utils.PictureInPictureUtils
-import com.twg.video.core.utils.PictureInPictureUtils.createDisabledPictureInPictureParams
 import com.twg.video.core.utils.ControlsStylesUtils
 import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.core.utils.SubtitleStyleUtils
@@ -67,6 +65,7 @@ class VideoView @JvmOverloads constructor(
       val previous = hybridPlayer
       if (previous != null && previous !== value) {
         VideoManager.removeViewFromPlayer(this, previous)
+        reportControlsGone(previous)
       }
 
       hybridPlayerReference = value?.let { WeakReference(it) }
@@ -90,13 +89,9 @@ class VideoView @JvmOverloads constructor(
   var autoEnterPictureInPicture: Boolean = false
     set(value) {
       field = value
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        PictureInPictureUtils.safeSetPictureInPictureParams(
-          if (value) createPictureInPictureParams(this)
-          else createDisabledPictureInPictureParams()
-        )
-      }
+      // The activity has one set of PiP params, driven by the last played video: this view must
+      // not overwrite them for another view that is playing.
+      VideoManager.refreshPictureInPictureParams()
     }
 
   var useController: Boolean = false
@@ -125,9 +120,12 @@ class VideoView @JvmOverloads constructor(
 
       runOnMainThread {
         removeView(playerView)
+        playerView.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
         playerView.player = null
+        controlsVisible = false
         playerView = createPlayerView()
         playerView.player = hybridPlayer?.player
+        reportControlsVisible()
         addView(playerView)
         setupFullscreenButton()
         applyControlsStyles()
@@ -172,6 +170,9 @@ class VideoView @JvmOverloads constructor(
 
   var eventsEmitter: VideoViewEventsEmitter? = null
 
+  // The native controls of the current PlayerView, inline and in fullscreen.
+  private var controlsVisible = false
+
   var onNitroIdChange: ((Int?) -> Unit)? = null
   var playerView = createPlayerView()
   var isInFullscreen: Boolean = false
@@ -213,6 +214,20 @@ class VideoView @JvmOverloads constructor(
     applyResizeMode()
   }
 
+  /** Only the view that draws the player reports: an event of a view that lost it says nothing. */
+  internal fun reportControlsVisible() {
+    val hybridPlayer = hybridPlayer ?: return
+    if (playerView.player !== hybridPlayer.player) return
+    hybridPlayer.emitControlsVisibleIfChanged(controlsVisible)
+  }
+
+  /** The view goes away or takes another player. A view that took [player] over has reported already. */
+  private fun reportControlsGone(player: HybridVideoPlayer) {
+    runOnMainThread {
+      if (playerView.player === player.player) player.emitControlsVisibleIfChanged(false)
+    }
+  }
+
   private fun applyResizeMode() {
     playerView.resizeMode = resizeMode.toAspectRatioFrameLayout()
   }
@@ -241,6 +256,11 @@ class VideoView @JvmOverloads constructor(
 
       // Apply optimizations based on video player size if needed
       configureForSmallPlayer()
+
+      setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+        controlsVisible = visibility == View.VISIBLE
+        reportControlsVisible()
+      })
     }
   }
 
@@ -641,15 +661,19 @@ class VideoView @JvmOverloads constructor(
   // -------- View Lifecycle Methods --------
   override fun onDetachedFromWindow() {
     removePipHelper()
+    // Fullscreen ends with its fragment (FullscreenVideoFragment.onDestroy), which reports
+    // onFullscreenChange(false) but not what comes before it. Not exitFullscreen() here: it would put
+    // the PlayerView back into this view while the view is being detached.
+    if (isInFullscreen) {
+      eventsEmitter?.willExitFullscreen()
+    }
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
+    hybridPlayer?.let { reportControlsGone(it) }
     unregisteredOnDetach = true
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      PictureInPictureUtils.safeSetPictureInPictureParams(
-        createDisabledPictureInPictureParams()
-      )
-    }
+    // Disables auto-enter if this view drove it, and keeps it for another view that is playing.
+    VideoManager.refreshPictureInPictureParams()
 
     super.onDetachedFromWindow()
   }

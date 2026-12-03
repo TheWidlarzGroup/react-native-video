@@ -26,8 +26,8 @@ namespace margelo::nitro::video { enum class FullscreenOrientation; }
 namespace margelo::nitro::video { struct SubtitleStyle; }
 // Forward declaration of `SubtitleEdgeType` to properly resolve imports.
 namespace margelo::nitro::video { enum class SubtitleEdgeType; }
-// Forward declaration of `ListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct ListenerSubscription; }
+// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoListenerSubscription; }
 
 #include <memory>
 #include "HybridVideoPlayerSpec.hpp"
@@ -39,7 +39,7 @@ namespace margelo::nitro::video { struct ListenerSubscription; }
 #include "SubtitleStyle.hpp"
 #include <string>
 #include "SubtitleEdgeType.hpp"
-#include "ListenerSubscription.hpp"
+#include "VideoListenerSubscription.hpp"
 #include <functional>
 
 #include "ReactNativeVideo-Swift-Cxx-Umbrella.hpp"
@@ -199,7 +199,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) override {
+    inline VideoListenerSubscription addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) override {
       auto __result = _swiftPart.addOnPictureInPictureChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -207,7 +207,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) override {
+    inline VideoListenerSubscription addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) override {
       auto __result = _swiftPart.addOnFullscreenChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -215,7 +215,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addWillEnterFullscreenListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addWillEnterFullscreenListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addWillEnterFullscreenListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -223,7 +223,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addWillExitFullscreenListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addWillExitFullscreenListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addWillExitFullscreenListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -231,7 +231,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addWillEnterPictureInPictureListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addWillEnterPictureInPictureListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addWillEnterPictureInPictureListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -239,7 +239,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addWillExitPictureInPictureListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addWillExitPictureInPictureListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addWillExitPictureInPictureListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());

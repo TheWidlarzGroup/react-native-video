@@ -33,10 +33,10 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   
   // MARK: - Private helpers
   
-  private func addListener<T>(eventName: String, listener: T) -> ListenerSubscription {
+  private func addListener<T>(eventName: String, listener: T) -> VideoListenerSubscription {
     let id = UUID()
     listeners.append(ViewListenerPair(id: id, eventName: eventName, callback: listener))
-    return ListenerSubscription(remove: { [weak self] in
+    return VideoListenerSubscription(remove: { [weak self] in
       self?.listeners.removeAll { $0.id == id }
     })
   }
@@ -304,27 +304,27 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
   
   // MARK: - Listener registration methods
   
-  func addOnPictureInPictureChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnPictureInPictureChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onPictureInPictureChange", listener: listener)
   }
   
-  func addOnFullscreenChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnFullscreenChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onFullscreenChange", listener: listener)
   }
   
-  func addWillEnterFullscreenListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillEnterFullscreenListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willEnterFullscreen", listener: listener)
   }
   
-  func addWillExitFullscreenListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillExitFullscreenListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willExitFullscreen", listener: listener)
   }
   
-  func addWillEnterPictureInPictureListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillEnterPictureInPictureListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willEnterPictureInPicture", listener: listener)
   }
   
-  func addWillExitPictureInPictureListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addWillExitPictureInPictureListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "willExitPictureInPicture", listener: listener)
   }
   

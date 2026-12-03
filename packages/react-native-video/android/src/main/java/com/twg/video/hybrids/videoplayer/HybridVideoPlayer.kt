@@ -339,6 +339,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
   }
 
+  // What the last onControlsVisibleChange carried; a new player has no controls.
+  private var reportedControlsVisible = false
+
+  /** Called by the view that draws this player, and with false when it stops drawing it. */
+  @MainThread
+  internal fun emitControlsVisibleIfChanged(visible: Boolean) {
+    if (isReleaseStarted || visible == reportedControlsVisible) return
+    reportedControlsVisible = visible
+    eventEmitter.onControlsVisibleChange(visible)
+  }
+
   override var volume: Double
     get() = if (isMainThread()) player.volume.toDouble() else state.playerVolume.toDouble()
     set(value) {
@@ -621,23 +632,23 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
    * `TrackSelectionParameters`, which this file's sibling `TextTrackUtils`
    * already uses for text-track selection.
    *
-   * Called from `initializePlayer`, which every caller runs inside
-   * `runOnMainThreadSync` — `trackSelectionParameters` must be set on the
-   * player's application thread.
+   * The limits belong to the source: without one, what the source before it set is cleared.
+   *
+   * Called from `initializePlayer` and `replaceSourceAsync`, which run on the main thread:
+   * `trackSelectionParameters` must be set on the player's application thread.
    */
   private fun applyVideoQualityConstraints() {
-    val config = bufferConfig ?: return
-    val maxResolution = config.preferredMaximumResolution
-    val maxBitRate = config.preferredPeakBitRate
-
-    if (maxResolution == null && maxBitRate == null) return
+    // 0 is no limit, as for AVPlayer. NaN and negative values count as left out.
+    val maxResolution = bufferConfig?.preferredMaximumResolution?.takeIf { it.width > 0 && it.height > 0 }
+    val maxBitRate = bufferConfig?.preferredPeakBitRate?.takeIf { it > 0 }
 
     player.trackSelectionParameters = player.trackSelectionParameters
       .buildUpon()
-      .apply {
-        maxResolution?.let { setMaxVideoSize(it.width.toInt(), it.height.toInt()) }
-        maxBitRate?.let { setMaxVideoBitrate(it.toInt()) }
-      }
+      .setMaxVideoSize(
+        maxResolution?.width?.toInt() ?: Int.MAX_VALUE,
+        maxResolution?.height?.toInt() ?: Int.MAX_VALUE
+      )
+      .setMaxVideoBitrate(maxBitRate?.toInt() ?: Int.MAX_VALUE)
       .build()
   }
 
@@ -728,6 +739,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       audioSwitchPending = false
       audioSwitchFromId = null
       progressHandler.removeCallbacks(audioSwitchAckRunnable)
+      applyVideoQualityConstraints()
       setMediaSource(hybridSource)
       ensureNotReleased()
 
@@ -817,6 +829,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val previousView = currentPlayerView?.get()?.takeIf { it.player === player }
       PlayerView.switchTargetView(player, previousView, videoView.playerView)
       currentPlayerView = WeakReference(videoView.playerView)
+      videoView.reportControlsVisible()
     }
   }
 
@@ -1116,10 +1129,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
               value = entry.values.first()
             }
 
-            timedMetadataObjects.add(TimedMetadataObject(entry.id, value))
+            timedMetadataObjects.add(TimedMetadataObject(value = value, identifier = entry.id))
           }
           is EventMessage ->
-            timedMetadataObjects.add(TimedMetadataObject(entry.schemeIdUri, entry.value))
+            timedMetadataObjects.add(TimedMetadataObject(value = entry.value, identifier = entry.schemeIdUri))
           else -> Log.d(TAG, "Unknown metadata: $entry")
         }
       }
@@ -1170,7 +1183,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun getAvailableVideoTracks(): Array<VideoTrack> =
     VideoTrackUtils.getAvailableVideoTracks(player)
 
-  override fun selectVideoTrack(trackId: String?) {
+  // The selection state is read by onTracksChanged on the main thread, so it changes there too.
+  // From JS the state was written on the JS thread while that callback could read it.
+  override fun selectVideoTrack(trackId: String?) =
+    runOnMainThreadSync { selectVideoTrackOnMainThread(trackId) }
+
+  @MainThread
+  private fun selectVideoTrackOnMainThread(trackId: String?) {
     requestedVideoTrack = if (trackId == null) {
       VideoTrackUtils.selectVideoTrack(player, null)
       null
@@ -1236,7 +1255,12 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun getAvailableAudioTracks(): Array<AudioTrack> =
     AudioTrackUtils.getAvailableAudioTracks(player)
 
-  override fun selectAudioTrack(trackId: String?) {
+  // As selectVideoTrack: the switch state belongs to the main thread (onTracksChanged).
+  override fun selectAudioTrack(trackId: String?) =
+    runOnMainThreadSync { selectAudioTrackOnMainThread(trackId) }
+
+  @MainThread
+  private fun selectAudioTrackOnMainThread(trackId: String?) {
     val playingId = AudioTrackUtils.getSelectedAudioTrack(player)?.id
     val hadPick = requestedAudioTrack != null
     progressHandler.removeCallbacks(audioSwitchAckRunnable)

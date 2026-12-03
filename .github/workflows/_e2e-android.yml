@@ -138,13 +138,16 @@ jobs:
           # Maven Central answers a burst of requests with 429 and keeps doing so for
           # longer than half a minute: on bf43ee15 two attempts 30 s apart both failed on
           # the same gson POM, before Gradle compiled anything. Three attempts, waiting
-          # 60 s and then 180 s, only when the log shows a transport status.
+          # 60 s and then 180 s, only when the log shows a transport status or a settings
+          # plugin that was not found (836231a8, the foojay plugin, with an empty Gradle
+          # cache). Gradle prints no status for that one, also for a 429 or a 503, so a
+          # plugin that really does not exist is retried too.
           WAITS=(60 180)
           for attempt in 1 2 3; do
             if ./gradlew assembleDebug --build-cache --no-daemon -PreactNativeArchitectures=x86_64 2>&1 | tee "gradle-attempt-${attempt}.log"; then
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -qE 'Received status code (403|429|5[0-9]{2}) from server' "gradle-attempt-${attempt}.log"; then
+            if [ "$attempt" -eq 3 ] || ! grep -qE 'Received status code (403|429|5[0-9]{2}) from server|could not resolve plugin artifact' "gradle-attempt-${attempt}.log"; then
               exit 1
             fi
             WAIT=${WAITS[$((attempt - 1))]}
