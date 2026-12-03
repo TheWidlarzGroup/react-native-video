@@ -4,6 +4,8 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.facebook.react.bridge.LifecycleEventListener
@@ -321,19 +323,34 @@ object VideoManager : LifecycleEventListener {
     }
   }
 
+  // Expanding the PiP window brings the activity back (STARTED or more); closing it with X leaves
+  // it stopped. Unknown counts as started, as before.
+  private fun isActivityStarted(): Boolean {
+    val activity = try { NitroModules.applicationContext?.currentActivity } catch (_: Exception) { null }
+    val owner = activity as? LifecycleOwner ?: return true
+    return owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+  }
+
   private fun resumePlayersPausedForPip() {
     // Not toList(), see playersSnapshot().
     val paused = playersPausedForPip.map { it }
     playersPausedForPip.clear()
+    val started = isActivityStarted()
 
     paused.forEach { player ->
       // Ensure the player is attached to the latest visible VideoView before resuming
       maybePassPlayerToView(player)
 
-      if (!player.isPlaying) {
+      if (player.isPlaying) return@forEach
+      val ids = players[player]?.toList()
+      if (started || player.playInBackground) {
         player.play()
-        val ids = players[player]?.toList()
         Log.v(TAG, "Resumed player after PiP exit, nitroIds: $ids")
+      } else {
+        // The PiP window was closed and the app stays in the background, where onHostPause would
+        // have paused this player too: play it when the app comes back, not now without a screen.
+        player.wasAutoPaused = true
+        Log.v(TAG, "Player paused for PiP resumes on return to the app, nitroIds: $ids")
       }
     }
   }
