@@ -30,6 +30,8 @@ import {
   type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
+  RATE_ZERO_BEFORE,
+  RATE_ZERO_STEP_MS,
   SETTINGS_FOR_REPLACE,
   STATUS_SETTLE_MS,
   PROPS_BEFORE_INIT,
@@ -113,6 +115,7 @@ const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
     hideDuration: true,
   },
   'mp4-controls-no-play-pause': { hidePlayPause: true },
+  'mp4-controls-visible': {},
 };
 
 const STATUS_AFTER_RELEASE_TIMEOUT_MS = 2000;
@@ -190,6 +193,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = 1000;
   }
 
+  // play() before a load that fails without an item: on iOS AVPlayer waits for the item and
+  // reports buffering, which must end with the failure.
+  if (scenario === 'mp4-subs-main-404' && Platform.OS === 'ios') player.play();
   if (scenario === 'mp4-buffer-config') {
     eventLog.handle({
       type: 'bufferConfigs',
@@ -444,6 +450,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
   if (scenario === 'mp4-non-finite') runNonFiniteWrites(player);
   if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
+  if (scenario === 'mp4-rate-zero') runRateZero(player);
   if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
   if (
     scenario === 'mp4-seek-before-load' ||
@@ -546,6 +553,28 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'mp4-replace-fails') {
+    // The replacement fails before its player item exists (iOS). play() right after the
+    // failure must not move the status either; the good source follows once the status was
+    // read (reportStatusSettled).
+    let step: 'playing' | 'failing' | 'recovering' = 'playing';
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (step !== 'playing' || currentTime <= PROGRESS_MARKER_SECONDS) return;
+      step = 'failing';
+      player
+        .replaceSourceAsync(SCENARIO_SOURCES['mp4-subs-main-404'])
+        .catch(() => {
+          // Surfaced by the onError listener.
+        });
+    });
+    player.addEventListener('onError', () => {
+      if (step !== 'failing') return;
+      step = 'recovering';
+      player.play();
+      setTimeout(() => replaceSource(player, 'mp4'), 2 * STATUS_SETTLE_MS);
+    });
+  }
+
   if (scenario === 'mp4-required') {
     player.addEventListener('onLoad', () => {
       player.source.getAssetInformationAsync().then(
@@ -560,6 +589,22 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         (error) => eventLog.log(`info failed: ${String(error)}`)
       );
     });
+  }
+
+  if (scenario === 'mp4-info-while-loading') {
+    // The setup callback runs when the load starts, so this is asked for in the middle of it.
+    player.source.getAssetInformationAsync().then(
+      ({ width, height, duration, fileSize }) =>
+        eventLog.handle({
+          type: 'assetInformation',
+          width,
+          height,
+          duration,
+          fileSize,
+        }),
+      (error) => eventLog.log(`info failed: ${String(error)}`)
+    );
+    return;
   }
 
   if (scenario === 'mp4-background-loading') {
@@ -1013,6 +1058,42 @@ function runNonFiniteWrites(player: VideoPlayer) {
     );
   });
 }
+
+/**
+ * mp4-rate-zero: once the clip has played past PROGRESS_MARKER_SECONDS at RATE_ZERO_BEFORE,
+ * rate 0 must pause it and play() must start it again at that rate. The position is read
+ * after the pause, RATE_ZERO_STEP_MS later (it stands) and RATE_ZERO_STEP_MS after play().
+ */
+function runRateZero(player: VideoPlayer) {
+  let started = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (started || currentTime <= PROGRESS_MARKER_SECONDS) return;
+    started = true;
+    player.rate = RATE_ZERO_BEFORE;
+    const steps: number[] = [];
+    const read = () => steps.push(player.currentTime);
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    (async () => {
+      await wait(500);
+      player.rate = 0;
+      await wait(500);
+      read();
+      await wait(RATE_ZERO_STEP_MS);
+      read();
+      player.play();
+      await wait(RATE_ZERO_STEP_MS);
+      read();
+      eventLog.handle({
+        type: 'rateZeroCheck',
+        paused: steps[0]!,
+        held: steps[1]!,
+        resumed: steps[2]!,
+        rate: player.rate,
+      });
+    })();
+  });
+}
 const SEEK_READ_AFTER_MS = 700;
 // A seek made before onLoad reports once it is done, which a slow machine can take longer
 // than SEEK_READ_AFTER_MS after onLoad. A missing onSeek still fails, after this long.
@@ -1429,6 +1510,49 @@ function useReleaseAndReuse(enabled: boolean, first: VideoPlayer): VideoPlayer {
 }
 
 const REMOUNT_AFTER_MS = 1500;
+const CONTROLS_STEP_MS = 1000;
+
+/**
+ * mp4-controls-visible (Android): Media3 shows its controls while the player is paused and
+ * hides them some seconds after it plays. Paused, played until they are gone, paused again,
+ * and then the view goes away with the controls shown. All from JS: a tap would race the
+ * timeout. The clip loops, so its end never shows the controls.
+ */
+function stepControls(player: VideoPlayer, unmountView: () => void) {
+  let step: 'start' | 'paused' | 'playing' | 'paused-again' | 'done' = 'start';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  player.loop = true;
+  const progress = player.addEventListener('onProgress', ({ currentTime }) => {
+    if (step !== 'start' || currentTime <= PROGRESS_MARKER_SECONDS) return;
+    step = 'paused';
+    player.pause();
+    timer = setTimeout(() => {
+      step = 'playing';
+      player.play();
+    }, CONTROLS_STEP_MS);
+  });
+  const controls = player.addEventListener(
+    'onControlsVisibleChange',
+    (visible) => {
+      if (step === 'playing' && !visible) {
+        step = 'paused-again';
+        player.pause();
+      } else if (step === 'paused-again' && visible) {
+        step = 'done';
+        timer = setTimeout(() => {
+          const { currentTime } = player;
+          eventLog.handle({ type: 'view', phase: 'unmounted', currentTime });
+          unmountView();
+        }, CONTROLS_STEP_MS);
+      }
+    }
+  );
+  return () => {
+    progress.remove();
+    controls.remove();
+    if (timer) clearTimeout(timer);
+  };
+}
 
 /**
  * mp4-two-views and mp4-view-remount: a VideoView taken off the screen while its player
@@ -1443,6 +1567,9 @@ function useViewSteps(scenario: ScenarioName, player: VideoPlayer) {
     scenario === 'mp4-two-views'
   );
   useEffect(() => {
+    if (scenario === 'mp4-controls-visible') {
+      return stepControls(player, () => setMainMounted(false));
+    }
     if (scenario !== 'mp4-two-views' && scenario !== 'mp4-view-remount') return;
     let done = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1715,6 +1842,67 @@ function LoaderProbe() {
   );
 }
 
+// hls-external-subtitles-select and -off: play() before the load, and the external subtitle
+// chosen at onLoad, as an app does to restore a setting. On iOS AVFoundation turned it off a few
+// milliseconds later, as playback started, but only when the choice came before that: 10 ms later
+// it stayed. Each event the log handles takes about that long, so the log starts with the last
+// load, and -select loads the source SUBTITLE_LOADS times, because one start did not always hit it.
+// Every second load also seeks at onLoad (an app that restores the position as well).
+function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
+  const off = scenario === 'hls-external-subtitles-off';
+  const loads = off ? 1 : SUBTITLE_LOADS;
+  let load = 0;
+  let chosen = false;
+  player.addEventListener('onTrackChange', (track) => {
+    if (chosen && !track) eventLog.handle({ type: 'textTrackLost' });
+  });
+  player.addEventListener('onLoad', () => {
+    if (chosen || load === loads) return;
+    // By its label: on Android the stream's own CEA-608 track can be listed as well.
+    const track = player
+      .getAvailableTextTracks()
+      .find((candidate) => candidate.label === 'English');
+    if (track) player.selectTextTrack(track);
+    chosen = true;
+    load += 1;
+    if (!off && load % 2 === 0) player.seekTo(SUBTITLE_SEEK_S);
+    if (load < loads) {
+      setTimeout(() => {
+        chosen = false;
+        player
+          .replaceSourceAsync(scenarioSource(scenario))
+          .catch(() => eventLog.log('replaceSourceAsync() failed'));
+        player.play();
+      }, SUBTITLE_LOAD_MS);
+      return;
+    }
+    logPlayerEvents(player, scenario);
+    eventLog.log(`selectTextTrack ${track ? track.id : 'no track'} (${load})`);
+    if (off) {
+      setTimeout(() => {
+        chosen = false;
+        eventLog.handle({
+          type: 'textTrackBeforeOff',
+          label: player.selectedTrack?.label ?? null,
+        });
+        player.selectTextTrack(null);
+      }, SUBTITLE_OFF_MS);
+    }
+    setTimeout(
+      () =>
+        eventLog.handle({
+          type: 'textTrackAfterPlay',
+          language: player.selectedTrack?.language ?? null,
+          expected: off ? 'none' : SUBTITLE_LANGUAGE,
+          label: player.selectedTrack?.label ?? null,
+        }),
+      TEXT_TRACK_CHECK_MS
+    );
+  });
+  player.play();
+  player.initialize().catch(() => eventLog.log('initialize() failed'));
+}
+
 // Marker derivation lives in eventLog.handle(); this only maps payloads.
 function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   // Bound to this scenario: events of a player whose screen is gone are dropped.
@@ -1784,6 +1972,9 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener('onPlaybackRateChange', (rate) =>
     handle({ type: 'onPlaybackRateChange', rate })
   );
+  player.addEventListener('onControlsVisibleChange', (visible) =>
+    handle({ type: 'onControlsVisibleChange', visible })
+  );
   player.addEventListener(
     'onVideoTrackChange',
     ({ availableTracks, selectedTrackId, activeTrackId }) =>
@@ -1815,6 +2006,13 @@ const DEFAULT_SUBTITLE_SCENARIOS: Partial<Record<ScenarioName, string>> = {
   // External subtitles start off: nothing may be selected after play().
   'hls-external-subtitles-only': 'none',
 };
+// hls-external-subtitles-select: how many times it loads the source, and for how long each.
+const SUBTITLE_LOADS = 6;
+const SUBTITLE_LOAD_MS = 1000;
+// ...and where every second load seeks to.
+const SUBTITLE_SEEK_S = 3;
+// hls-external-subtitles-off: when the choice made at onLoad is taken back.
+const SUBTITLE_OFF_MS = 200;
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
 
@@ -1859,6 +2057,13 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const player = useVideoPlayer(source, (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
+    if (
+      scenario === 'hls-external-subtitles-select' ||
+      scenario === 'hls-external-subtitles-off'
+    ) {
+      startExternalSubtitle(scenario, p);
+      return;
+    }
     logPlayerEvents(p, scenario);
     if (lateView) {
       p.addEventListener('onError', () => {

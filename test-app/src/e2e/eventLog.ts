@@ -77,6 +77,13 @@ export const MARKER_IDS = [
   // not muted) before the first: the event is meant for changes only. iOS sent it for writes
   // of the same value and when the item was set, Android twice for one mute.
   'evt-volume-change-repeated',
+  // onControlsVisibleChange (mp4-controls-visible, Android): the native controls were shown,
+  'evt-controls-shown',
+  'evt-controls-hidden', // ...hidden while the player played,
+  'evt-controls-shown-again', // ...shown after that,
+  'evt-controls-hidden-unmounted', // ...and reported as hidden once their view was gone.
+  // The same value twice in a row, or hidden before they were ever shown.
+  'evt-controls-visible-repeated',
   'evt-rate-2x',
   'evt-rate-0-5x',
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
@@ -132,6 +139,9 @@ export const MARKER_IDS = [
   // a few milliseconds after both, iOS keeps readyToPlay and error.
   'evt-ready-after-end', // status after the end of the clip is readyToPlay
   'evt-error-status-held', // status after a failed load is error
+  // From that same moment until a replacement is requested: nothing plays, nothing buffers.
+  'evt-played-after-error', // isPlaying, or an onProgress
+  'evt-buffering-after-error', // the last onBuffer was true
   // VideoView ref calls made from JS (smoke-fullscreen-rotate): onFullscreenChange(true/false).
   'evt-fullscreen-entered',
   'evt-fullscreen-exited',
@@ -160,6 +170,10 @@ export const MARKER_IDS = [
   // the clip played on from where it was, at the same rate and volume.
   'evt-non-finite-ignored',
   'evt-non-finite-applied',
+  // rate 0 while the clip plays, then play() (mp4-rate-zero)
+  'evt-rate-zero-paused', // the position stood after rate 0
+  'evt-rate-zero-resumed', // ...and moved on after play(), at the rate from before
+  'evt-rate-zero-failed',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -239,6 +253,8 @@ export const MARKER_IDS = [
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
   'evt-default-text-track-dropped', // ...or no longer the default's language then
   'evt-text-track-report-matches', // ...and the last onTrackChange said the same
+  'evt-text-track-lost', // onTrackChange none after hls-external-subtitles-select chose the track
+  'evt-text-track-on-before-off', // hls-external-subtitles-off: selected when it was taken back
   'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
@@ -298,6 +314,7 @@ export type PlayerEvent =
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
   | { type: 'onPlaybackRateChange'; rate: number }
+  | { type: 'onControlsVisibleChange'; visible: boolean }
   // usesExternalPlaybackWhileExternalScreenIsActive read back from the player (#5299).
   // value is String(read value): 'false' before it is set, 'undefined' without the property.
   | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
@@ -364,6 +381,14 @@ export type PlayerEvent =
       after: number;
       rate: number;
       volume: number;
+    }
+  // mp4-rate-zero: the position after rate 0, a step later, and a step after play().
+  | {
+      type: 'rateZeroCheck';
+      paused: number;
+      held: number;
+      resumed: number;
+      rate: number;
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
@@ -488,6 +513,10 @@ export type PlayerEvent =
   | { type: 'textTrackOff' }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
   | { type: 'subtitleSelectionLost' }
+  // hls-external-subtitles-select, -off: the chosen track went off though the scenario did not ask.
+  | { type: 'textTrackLost' }
+  // hls-external-subtitles-off: the selected track right before selectTextTrack(null).
+  | { type: 'textTrackBeforeOff'; label: string | null }
   | { type: 'loadInBackground' }
   | { type: 'progressInBackground'; currentTime: number }
   | { type: 'bufferConfigs'; failures: readonly string[] }
@@ -613,6 +642,12 @@ export const BG_HELD_MAX_BACK_SECONDS = 2;
 export const BG_LOOP_STEP_BACK_SECONDS = FIXTURE_DURATION_SECONDS / 2;
 // mp4-seek-events: how far an onSeek value or a position may be from the expected time.
 export const SEEK_CHECK_TOLERANCE_SECONDS = 0.3;
+// mp4-rate-zero: the rate before rate 0 (not 1, which AVPlayer would start at anyway), the
+// time between two readings, how far a paused player may move, and how far play() must.
+export const RATE_ZERO_BEFORE = 1.25;
+export const RATE_ZERO_STEP_MS = 1500;
+export const RATE_ZERO_HELD_SECONDS = 0.1;
+export const RATE_ZERO_MOVED_SECONDS = 0.5;
 
 const MAX_ENTRIES = 50;
 
@@ -658,6 +693,8 @@ type State = {
   lastBuffering: boolean | null;
   // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
   lastPlaybackState: string | null;
+  // player.status was read after onError (statusSettled) and no replacement was requested yet.
+  errorSettled: boolean;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
@@ -675,6 +712,8 @@ type State = {
   // mp4-two-views / mp4-view-remount: position when a view was unmounted (null before),
   // whether a pause came after it, and whether the next progress after a remount is due.
   unmountedAt: number | null;
+  // The last onControlsVisibleChange; hidden before the first one.
+  controlsVisible: boolean;
   pausedSinceUnmount: boolean;
   remountPending: boolean;
   // mp4-bg-*: the moment and position when the app went to the background.
@@ -745,6 +784,7 @@ const initialState = (): State => ({
   reloadPending: false,
   lastBuffering: null,
   lastPlaybackState: null,
+  errorSettled: false,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
   restartWatch: false,
@@ -752,6 +792,7 @@ const initialState = (): State => ({
   loadsOfSource: 0,
   loadedDuration: NaN,
   unmountedAt: null,
+  controlsVisible: false,
   pausedSinceUnmount: false,
   remountPending: false,
   background: null,
@@ -903,6 +944,7 @@ function apply(event: PlayerEvent) {
 
     case 'onProgress': {
       mark('evt-onProgress');
+      if (state.errorSettled) mark('evt-played-after-error');
       const t = event.currentTime;
       followBackground(t);
       // derived markers: assert text, not numbers
@@ -1235,6 +1277,7 @@ function apply(event: PlayerEvent) {
       // something once we've actually seen it playing — same for "resumed" vs. evt-paused.
       if (event.isPlaying) {
         mark('evt-playing');
+        if (state.errorSettled) mark('evt-played-after-error');
         if (state.markers.has('evt-paused')) mark('evt-resumed');
       } else if (state.markers.has('evt-playing')) {
         mark('evt-paused');
@@ -1263,6 +1306,7 @@ function apply(event: PlayerEvent) {
     case 'onBuffer':
       if (event.buffering) {
         mark('evt-onBuffer');
+        if (state.errorSettled) mark('evt-buffering-after-error');
         if (state.lastBuffering === true) mark('evt-onBuffer-true-repeated');
       } else if (state.lastBuffering === false) {
         mark('evt-onBuffer-false-repeated');
@@ -1304,6 +1348,27 @@ function apply(event: PlayerEvent) {
       append(`onVolumeChange muted=${event.muted} volume=${event.volume}`);
       return;
 
+    case 'onControlsVisibleChange':
+      if (event.visible === state.controlsVisible) {
+        mark('evt-controls-visible-repeated');
+      }
+      state.controlsVisible = event.visible;
+      if (event.visible) {
+        mark(
+          state.markers.has('evt-controls-hidden')
+            ? 'evt-controls-shown-again'
+            : 'evt-controls-shown'
+        );
+      } else {
+        mark(
+          state.unmountedAt === null
+            ? 'evt-controls-hidden'
+            : 'evt-controls-hidden-unmounted'
+        );
+      }
+      append(`onControlsVisibleChange ${event.visible}`);
+      return;
+
     case 'onPlaybackRateChange':
       if (event.rate === 2) mark('evt-rate-2x');
       if (event.rate === 0.5) mark('evt-rate-0-5x');
@@ -1332,6 +1397,21 @@ function apply(event: PlayerEvent) {
       mark(ignored ? 'evt-non-finite-ignored' : 'evt-non-finite-applied');
       append(
         `non-finite: position ${event.before.toFixed(2)} -> ${event.after.toFixed(2)}, rate ${event.rate}, volume ${event.volume}`
+      );
+      return;
+    }
+
+    case 'rateZeroCheck': {
+      const paused =
+        Math.abs(event.held - event.paused) <= RATE_ZERO_HELD_SECONDS;
+      const resumed =
+        event.resumed - event.held >= RATE_ZERO_MOVED_SECONDS &&
+        Math.abs(event.rate - RATE_ZERO_BEFORE) < 0.01;
+      if (paused) mark('evt-rate-zero-paused');
+      if (paused && resumed) mark('evt-rate-zero-resumed');
+      else mark('evt-rate-zero-failed');
+      append(
+        `rate zero: ${event.paused.toFixed(2)} -> ${event.held.toFixed(2)} -> ${event.resumed.toFixed(2)}, rate ${event.rate}`
       );
       return;
     }
@@ -1393,6 +1473,7 @@ function apply(event: PlayerEvent) {
       if (event.phase === 'requested' && event.source !== 'null') {
         state.readyToDisplayOfSource = 0;
         state.replaceRequested = true;
+        state.errorSettled = false;
         state.loadsOfSource = 0;
       }
       if (event.phase === 'resolved') mark('evt-replace-resolved');
@@ -1482,6 +1563,13 @@ function apply(event: PlayerEvent) {
       }
       if (event.after === 'error' && event.status === 'error') {
         mark('evt-error-status-held');
+      }
+      if (event.after === 'error' && !state.replaceRequested) {
+        state.errorSettled = true;
+        if (state.lastPlaybackState?.startsWith('true/')) {
+          mark('evt-played-after-error');
+        }
+        if (state.lastBuffering === true) mark('evt-buffering-after-error');
       }
       append(`status after ${event.after}:${event.status}`);
       return;
@@ -1734,6 +1822,7 @@ function apply(event: PlayerEvent) {
           state.background.played
         );
         const left = state.background.at;
+        const leftAt = state.background.currentTime;
         const stopped =
           state.stops.reduce((sum, { from, to }) => {
             const overlap =
@@ -1747,11 +1836,15 @@ function apply(event: PlayerEvent) {
         if (!held && !stillStopped && away > 0 && played >= away / 2) {
           mark('evt-bg-kept-playing');
         }
-        // It may play again once back, so isPlaying is only logged. A step back without an
-        // onEnd is not a wrap here: the player was stopped.
+        // It may play again once back, so isPlaying is only logged. A step back by more than
+        // half the clip is a loop pass after the resume (Android sends no onEnd for one).
         const resumedAt = state.stops[state.stops.length - 1]?.to ?? event.at;
         const sinceResume = Math.max(0, event.at - resumedAt) / 1000;
-        const moved = advanced + ends * FIXTURE_DURATION_SECONDS;
+        const passes = Math.max(
+          ends,
+          advanced < -BG_LOOP_STEP_BACK_SECONDS ? 1 : 0
+        );
+        const moved = advanced + passes * FIXTURE_DURATION_SECONDS;
         if (
           held &&
           moved <= sinceResume + BG_HELD_MAX_SECONDS &&
@@ -1760,7 +1853,7 @@ function apply(event: PlayerEvent) {
           mark('evt-bg-paused');
         }
         append(
-          `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s`
+          `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s from ${leftAt.toFixed(2)} s, resumed ${sinceResume.toFixed(2)} s before, loop passes ${passes}`
         );
         state.background = null;
       }
@@ -1858,6 +1951,16 @@ function apply(event: PlayerEvent) {
     case 'subtitleSelectionLost':
       mark('evt-subs-selection-lost');
       append('subtitle selection lost');
+      return;
+
+    case 'textTrackLost':
+      mark('evt-text-track-lost');
+      append('text track lost');
+      return;
+
+    case 'textTrackBeforeOff':
+      if (event.label !== null) mark('evt-text-track-on-before-off');
+      append(`text track before off: ${event.label ?? 'none'}`);
       return;
 
     case 'loadInBackground':

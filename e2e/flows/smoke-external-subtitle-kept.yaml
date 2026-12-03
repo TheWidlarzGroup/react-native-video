@@ -1,0 +1,25 @@
+# An external WebVTT track on HLS, selected at onLoad with play() called before the load, stays
+# selected: it never goes off on its own (evt-text-track-lost), it is selected 3 s later
+# (evt-default-text-track-kept) and its text was shown (evt-text-track-data). On iOS AVFoundation
+# turned it off a few milliseconds after it was chosen, as playback started; not at every start,
+# so the scenario loads the source six times, every second time with a seek at onLoad.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-external-subtitles-select
+- extendedWaitUntil:
+    visible:
+      id: "evt-default-text-track-(kept|dropped)"
+    timeout: 60000            # cold start of the emulator's software decoder, six loads, 3 s
+- assertNotVisible:
+    id: "evt-text-track-lost"
+- assertVisible:
+    id: "evt-default-text-track-kept"
+- assertVisible:
+    id: "evt-text-track-data"
+- assertNotVisible:
+    id: "evt-onError"
