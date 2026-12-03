@@ -27,7 +27,9 @@ export type FakePlayer = {
   source: unknown;
   eventEmitter: FakeEmitter;
   released: number;
+  plays: number;
   play: () => void;
+  pause: () => void;
   initialize: () => Promise<void>;
   replaceSourceAsync: (source: unknown) => Promise<void>;
   release: () => void;
@@ -182,9 +184,12 @@ mock.module('react-native-nitro-modules', () => ({
               source,
               eventEmitter: fakeEmitter(),
               released: 0,
+              plays: 0,
               play: () => {
                 if (player.playThrows) throw player.playThrows;
+                fake.plays++;
               },
+              pause: () => {},
               initialize: () => {
                 if (player.initializeImpl) return player.initializeImpl();
                 return player.initializeRejects
