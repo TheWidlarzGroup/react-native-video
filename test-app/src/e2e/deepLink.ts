@@ -84,6 +84,7 @@ export const SCENARIO_NAMES = [
   // Players that change views (SharedViewsScreen.tsx):
   'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
   'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
+  'mp4-player-while-clipped', // short.mp4; the view gets another player while it is off the window, then comes back
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

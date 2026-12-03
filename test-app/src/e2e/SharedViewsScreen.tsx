@@ -13,13 +13,15 @@ import { scenarioSource } from './fixtures';
 
 export type SharedViewsScenario = Extract<
   ScenarioName,
-  'mp4-swap-players' | 'mp4-view-reattach'
+  'mp4-swap-players' | 'mp4-view-reattach' | 'mp4-player-while-clipped'
 >;
 
 export const isSharedViewsScenario = (
   scenario: ScenarioName
 ): scenario is SharedViewsScenario =>
-  scenario === 'mp4-swap-players' || scenario === 'mp4-view-reattach';
+  scenario === 'mp4-swap-players' ||
+  scenario === 'mp4-view-reattach' ||
+  scenario === 'mp4-player-while-clipped';
 
 type PlayerName = 'first' | 'second';
 
@@ -41,6 +43,13 @@ const REATTACH_STEPS = [
   'second view gone',
 ] as const;
 
+/**
+ * mp4-player-while-clipped, the same clipping parent: the view leaves the window, gets the
+ * second player while it is outside (a list that reuses players for its rows), and comes back.
+ * The second player is then loaded again and must draw its first frame in that view.
+ */
+const CLIPPED_STEPS = ['shown', 'outside', 'swapped', 'back'] as const;
+
 /** One screen per scenario, like ScenarioScreen. Nothing here is tapped. */
 export function SharedViewsScreen({
   scenario,
@@ -48,7 +57,11 @@ export function SharedViewsScreen({
   scenario: SharedViewsScenario;
 }) {
   const swapScenario = scenario === 'mp4-swap-players';
-  const lastStep = swapScenario ? 1 : REATTACH_STEPS.length - 1;
+  const clippedScenario = scenario === 'mp4-player-while-clipped';
+  const steps: readonly string[] = clippedScenario
+    ? CLIPPED_STEPS
+    : REATTACH_STEPS;
+  const lastStep = swapScenario ? 1 : steps.length - 1;
   const [step, setStep] = useState(0);
   const moved = useRef(false);
   const shown = useRef(new Set<PlayerName>());
@@ -59,6 +72,8 @@ export function SharedViewsScreen({
       eventLog.handle({ type: 'frameAfterMove', player: name });
       return;
     }
+    // In mp4-player-while-clipped only the first player has a view to start with.
+    if (clippedScenario && name !== 'first') return;
     shown.current.add(name);
     if (shown.current.size === (swapScenario ? 2 : 1)) {
       setStep((current) => Math.max(current, 1));
@@ -83,14 +98,12 @@ export function SharedViewsScreen({
     start(player, 'first');
   });
   const second = useVideoPlayer(scenarioSource(scenario), (player) => {
-    if (swapScenario) start(player, 'second');
+    if (swapScenario || clippedScenario) start(player, 'second');
   });
 
   useEffect(() => {
     if (step === 0) return;
-    eventLog.log(
-      swapScenario ? 'players swapped' : `view: ${REATTACH_STEPS[step]}`
-    );
+    eventLog.log(swapScenario ? 'players swapped' : `view: ${steps[step]}`);
     const timer = setTimeout(() => {
       if (step < lastStep) {
         setStep(step + 1);
@@ -100,7 +113,12 @@ export function SharedViewsScreen({
       // frame to draw.
       moved.current = true;
       eventLog.handle({ type: 'viewsMoved' });
-      for (const player of swapScenario ? [first, second] : [first]) {
+      const reloaded = swapScenario
+        ? [first, second]
+        : clippedScenario
+          ? [second]
+          : [first];
+      for (const player of reloaded) {
         player
           .replaceSourceAsync(scenarioSource(scenario))
           .then(() => player.play())
@@ -108,11 +126,26 @@ export function SharedViewsScreen({
       }
     }, STEP_MS);
     return () => clearTimeout(timer);
-  }, [step, lastStep, swapScenario, scenario, first, second]);
+  }, [
+    step,
+    lastStep,
+    swapScenario,
+    clippedScenario,
+    steps,
+    scenario,
+    first,
+    second,
+  ]);
 
   const swapped = swapScenario && step > 0;
-  const outside = !swapScenario && REATTACH_STEPS[step] === 'outside';
-  const secondView = !swapScenario && REATTACH_STEPS[step] === 'second view';
+  const outside =
+    !swapScenario && (steps[step] === 'outside' || steps[step] === 'swapped');
+  const secondView = !swapScenario && steps[step] === 'second view';
+  // The view keeps the second player from the moment it got it outside the window.
+  const clippedPlayer =
+    clippedScenario && step >= CLIPPED_STEPS.indexOf('swapped')
+      ? second
+      : first;
 
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
@@ -129,7 +162,7 @@ export function SharedViewsScreen({
               collapsable={false}
               style={[styles.slot, outside && styles.outside]}
             >
-              <VideoView player={first} style={styles.fill} />
+              <VideoView player={clippedPlayer} style={styles.fill} />
             </View>
           </View>
           {secondView ? <VideoView player={first} style={styles.half} /> : null}

@@ -1,0 +1,30 @@
+# A VideoView that gets another player while it is off the window (scenario
+# mp4-player-while-clipped): its parent clips it (`removeClippedSubviews`, as a list that reuses
+# players for its rows), the view gets the second player while it is outside, and comes back.
+# On iOS the view lost its old player view controller and had no parent to add the new one to,
+# so it stayed empty, with sound, until a later render set the player again.
+#
+# Maestro does not see the picture, so the scenario loads the second player's source again at the
+# end: it draws the first frame of it, and reports onReadyToDisplay, only if it has a view.
+# - evt-views-moved: the view is back and the source is being loaded again;
+# - evt-frame-after-move-second: the second player drew a frame in that view.
+#
+# No taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-player-while-clipped
+- extendedWaitUntil:
+    visible:
+      id: "evt-views-moved"
+    timeout: 30000            # decoder cold start, then three steps of 0.8 s
+- extendedWaitUntil:
+    visible:
+      id: "evt-frame-after-move-second"
+    timeout: 45000
+- assertNotVisible:
+    id: "evt-onError"
