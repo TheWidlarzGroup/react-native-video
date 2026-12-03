@@ -301,7 +301,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onBandwidthUpdate(bitrate: Double, playerItem: AVPlayerItem) {
-    let size = videoSize(indicatedBitrate: bitrate, playerItem: playerItem)
+    let size = videoSize(indicatedBitrate: bitrate)
     _eventEmitter?.onBandwidthUpdate(
       .init(
         bitrate: bitrate,
