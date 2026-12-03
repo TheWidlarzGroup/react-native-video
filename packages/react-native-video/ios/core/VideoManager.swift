@@ -98,6 +98,14 @@ class VideoManager {
       name: UIApplication.willEnterForegroundNotification,
       object: nil
     )
+
+    // The media server restarted: every audio session setting and every player item is gone (#4916)
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleMediaServicesWereReset),
+      name: AVAudioSession.mediaServicesWereResetNotification,
+      object: nil
+    )
   }
   
   deinit {
@@ -611,6 +619,34 @@ class VideoManager {
 
       // Re-assert the session — it may have been deactivated by the system while backgrounded.
       self.updateAudioSessionConfiguration()
+
+      // The media server may have restarted while the app was in the background, which leaves
+      // the items it served failed: AVPlayerViewController then shows its broken-playback icon
+      // over a video that would still play (#4916). A source that failed for another reason
+      // (a 404) is not loaded again.
+      for player in self.players.allObjects where player.failedWithMediaServicesReset {
+        player.reloadCurrentSource()
+      }
+    }
+  }
+
+  /// After a media services reset the audio session is new, with none of its settings, and the
+  /// items of every player are dead. As Apple asks: set the session up again, then rebuild what
+  /// plays. Each player loads its source again where it was (#4916).
+  @objc private func handleMediaServicesWereReset(notification: Notification) {
+    runOnMainThread { [weak self] in
+      guard let self else { return }
+      // Nothing is active or interrupted in the new session
+      self.isAudioSessionActive = false
+      self.isInterrupted = false
+      for player in self.players.allObjects {
+        player.wasInterruptedWhilePlaying = false
+      }
+      self.updateAudioSessionConfiguration()
+
+      for player in self.players.allObjects {
+        player.reloadCurrentSource()
+      }
     }
   }
 }
