@@ -65,10 +65,16 @@ export class WebEventEmitter {
     // As on iOS and Android, onStatusChange goes out only when the status changes: the element
     // fires `canplay` again after every seek and `waiting` on every stall.
     let lastStatus: unknown;
+    // onBuffer too, as on iOS: a load, a seek and a stall can each start buffering.
+    let lastBuffering: unknown;
     const emit = (event: string, ...args: any[]) => {
       if (event === 'onStatusChange') {
         if (args[0] === lastStatus) return;
         lastStatus = args[0];
+      }
+      if (event === 'onBuffer') {
+        if (args[0] === lastBuffering) return;
+        lastBuffering = args[0];
       }
       this._emit(event, ...args);
     };
