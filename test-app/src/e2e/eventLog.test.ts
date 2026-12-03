@@ -3382,3 +3382,26 @@ describe('rate 0, then play()', () => {
     expect(markers()).toEqual(['evt-rate-zero-failed']);
   });
 });
+
+describe('the app pauses the player on leaving (W318)', () => {
+  const check = (isPlaying: boolean, moved: number): PlayerEvent => ({
+    type: 'appPauseCheck',
+    isPlaying,
+    moved,
+  });
+
+  test('still paused where it was', () => {
+    feed(check(false, 0.02));
+    expect(markers()).toEqual(['evt-bg-app-pause-held']);
+  });
+
+  test('playing again after the return', () => {
+    feed(check(true, 1.8));
+    expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
+  });
+
+  test('paused, but it played on for a while', () => {
+    feed(check(false, 1.6));
+    expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
+  });
+});

@@ -260,6 +260,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-cmcd': cmcdSource('query', true),
   'mp4-bg-play': fixture('short.mp4'),
   'mp4-bg-pause': fixture('short.mp4'),
+  'mp4-bg-app-pause': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
   'mp4-non-finite': fixture('short.mp4'),
   'mp4-seek-edges': fixture('short.mp4'),
