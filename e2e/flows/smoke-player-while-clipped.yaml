@@ -1,6 +1,7 @@
 # A VideoView that gets another player while it is off the window (scenario
-# mp4-player-while-clipped): its parent clips it (`removeClippedSubviews`, as a list that reuses
-# players for its rows), the view gets the second player while it is outside, and comes back.
+# mp4-player-while-clipped): it is a row of a ScrollView with `removeClippedSubviews`, scrolled
+# out of sight; it gets the second player while it is outside (a feed that reuses players for its
+# rows), and the list scrolls back.
 # On iOS the view lost its old player view controller and had no parent to add the new one to,
 # so it stayed empty, with sound, until a later render set the player again.
 #
@@ -26,5 +27,8 @@ tags: [smoke]
     visible:
       id: "evt-frame-after-move-second"
     timeout: 45000
+# For a look at the picture (onReadyToDisplay can come for a view that shows nothing): the
+# screenshot goes to the debug output; nothing compares it here.
+- takeScreenshot: player-while-clipped
 - assertNotVisible:
     id: "evt-onError"

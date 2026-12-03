@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 // v7 API only, as in ScenarioScreen (see e2e/CONTEXT.md)
 import {
   useVideoPlayer,
@@ -44,11 +44,15 @@ const REATTACH_STEPS = [
 ] as const;
 
 /**
- * mp4-player-while-clipped, the same clipping parent: the view leaves the window, gets the
- * second player while it is outside (a list that reuses players for its rows), and comes back.
- * The second player is then loaded again and must draw its first frame in that view.
+ * mp4-player-while-clipped: the view is a row of a ScrollView with removeClippedSubviews (as a
+ * feed), scrolled out of sight. While it is cut out of the window it gets the second player (a
+ * feed that reuses players for its rows), then the list scrolls back. The second player is then
+ * loaded again and must draw its first frame in that view. Scrolling a ScrollView is how the
+ * bug was first seen (a feed); the plain View of mp4-view-reattach did not show it.
  */
 const CLIPPED_STEPS = ['shown', 'outside', 'swapped', 'back'] as const;
+// How far the list scrolls to take the row out of sight.
+const CLIPPED_SCROLL = 1200;
 
 /** One screen per scenario, like ScenarioScreen. Nothing here is tapped. */
 export function SharedViewsScreen({
@@ -57,6 +61,7 @@ export function SharedViewsScreen({
   scenario: SharedViewsScenario;
 }) {
   const swapScenario = scenario === 'mp4-swap-players';
+  const scrollRef = useRef<ScrollView>(null);
   const clippedScenario = scenario === 'mp4-player-while-clipped';
   const steps: readonly string[] = clippedScenario
     ? CLIPPED_STEPS
@@ -137,6 +142,16 @@ export function SharedViewsScreen({
     second,
   ]);
 
+  // mp4-player-while-clipped: the row goes out of sight for 'outside' and 'swapped'.
+  useEffect(() => {
+    if (scenario !== 'mp4-player-while-clipped') return;
+    const away = step === 1 || step === 2;
+    scrollRef.current?.scrollTo({
+      y: away ? CLIPPED_SCROLL : 0,
+      animated: false,
+    });
+  }, [scenario, step]);
+
   const swapped = swapScenario && step > 0;
   const outside =
     !swapScenario && (steps[step] === 'outside' || steps[step] === 'swapped');
@@ -154,6 +169,20 @@ export function SharedViewsScreen({
         <View style={styles.row}>
           <VideoView player={swapped ? second : first} style={styles.half} />
           <VideoView player={swapped ? first : second} style={styles.half} />
+        </View>
+      ) : clippedScenario ? (
+        <View style={styles.row}>
+          <ScrollView
+            ref={scrollRef}
+            style={styles.window}
+            scrollEnabled={false}
+            removeClippedSubviews
+          >
+            <View collapsable={false} style={styles.listRow}>
+              <VideoView player={clippedPlayer} style={styles.fill} />
+            </View>
+            <View style={styles.listSpacer} />
+          </ScrollView>
         </View>
       ) : (
         <View style={styles.row}>
@@ -181,4 +210,6 @@ const styles = StyleSheet.create({
   slot: { position: 'absolute', left: 0, right: 0, top: 0, height: 120 },
   outside: { top: 600 },
   fill: { flex: 1 },
+  listRow: { height: 120 },
+  listSpacer: { height: CLIPPED_SCROLL + 600 },
 });
