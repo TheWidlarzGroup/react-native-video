@@ -7,6 +7,7 @@ import type {
   VideoViewViewManagerFactory,
 } from '../../spec/nitro/VideoViewViewManager.nitro';
 import { resolveControlsStyles } from '../types/ControlsStyles';
+import { resolveSubtitleStyle } from './subtitleStyle';
 import { type VideoViewEvents } from '../types/Events';
 import {
   tryParseNativeVideoError,
@@ -55,7 +56,7 @@ const updateProps = (manager: VideoViewViewManager, props: VideoViewProps) => {
   manager.controlsStyles = resolveControlsStyles(props.controlsStyles);
   manager.fullscreenOrientation = props.fullscreenOrientation ?? 'all';
   manager.fullscreenAutorotate = props.fullscreenAutorotate ?? true;
-  manager.subtitleStyle = props.subtitleStyle ?? {};
+  manager.subtitleStyle = resolveSubtitleStyle(props.subtitleStyle);
 };
 
 // Android reports "ready to display" once per source, whichever view draws the first
@@ -244,53 +245,77 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       };
     }, []);
 
-    // Register prop-based event callbacks as listeners
+    // Register prop-based event callbacks as listeners. The native listeners stay while a callback
+    // only changes: an event that native sends between taking one off and putting the next one
+    // on would be lost.
+    const viewEvents: Partial<VideoViewEvents> = {
+      onPictureInPictureChange,
+      onFullscreenChange,
+      willEnterFullscreen,
+      willExitFullscreen,
+      willEnterPictureInPicture,
+      willExitPictureInPicture,
+    };
+    const latestViewEvents = React.useRef(viewEvents);
+    React.useLayoutEffect(() => {
+      latestViewEvents.current = viewEvents;
+    });
+
+    const hasPictureInPictureChange = onPictureInPictureChange != null;
+    const hasFullscreenChange = onFullscreenChange != null;
+    const hasWillEnterFullscreen = willEnterFullscreen != null;
+    const hasWillExitFullscreen = willExitFullscreen != null;
+    const hasWillEnterPictureInPicture = willEnterPictureInPicture != null;
+    const hasWillExitPictureInPicture = willExitPictureInPicture != null;
+
     React.useEffect(() => {
       if (!nitroViewManager.current) {
         return;
       }
 
+      const manager = nitroViewManager.current;
+      const latest = latestViewEvents;
       const subscriptions: ListenerSubscription[] = [];
 
-      if (onPictureInPictureChange) {
+      if (hasPictureInPictureChange) {
         subscriptions.push(
-          nitroViewManager.current.addOnPictureInPictureChangeListener(
-            onPictureInPictureChange
+          manager.addOnPictureInPictureChangeListener((value) =>
+            latest.current.onPictureInPictureChange?.(value)
           )
         );
       }
-      if (onFullscreenChange) {
+      if (hasFullscreenChange) {
         subscriptions.push(
-          nitroViewManager.current.addOnFullscreenChangeListener(
-            onFullscreenChange
+          manager.addOnFullscreenChangeListener((value) =>
+            latest.current.onFullscreenChange?.(value)
           )
         );
       }
-      if (willEnterFullscreen) {
+      if (hasWillEnterFullscreen) {
         subscriptions.push(
-          nitroViewManager.current.addWillEnterFullscreenListener(
-            willEnterFullscreen
+          manager.addWillEnterFullscreenListener(() =>
+            latest.current.willEnterFullscreen?.()
           )
         );
       }
-      if (willExitFullscreen) {
+      if (hasWillExitFullscreen) {
         subscriptions.push(
-          nitroViewManager.current.addWillExitFullscreenListener(
-            willExitFullscreen
+          manager.addWillExitFullscreenListener(() =>
+            latest.current.willExitFullscreen?.()
           )
         );
       }
-      if (willEnterPictureInPicture) {
+      if (hasWillEnterPictureInPicture) {
         subscriptions.push(
-          nitroViewManager.current.addWillEnterPictureInPictureListener(
-            willEnterPictureInPicture
+          manager.addWillEnterPictureInPictureListener(() =>
+            latest.current.willEnterPictureInPicture?.()
           )
         );
       }
-      if (willExitPictureInPicture) {
+      if (hasWillExitPictureInPicture) {
         subscriptions.push(
-          nitroViewManager.current.addWillExitPictureInPictureListener(
-            willExitPictureInPicture
+          manager.addWillExitPictureInPictureListener(() =>
+            latest.current.willExitPictureInPicture?.()
           )
         );
       }
@@ -299,12 +324,12 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
         subscriptions.forEach((sub) => sub.remove());
       };
     }, [
-      onPictureInPictureChange,
-      onFullscreenChange,
-      willEnterFullscreen,
-      willExitFullscreen,
-      willEnterPictureInPicture,
-      willExitPictureInPicture,
+      hasPictureInPictureChange,
+      hasFullscreenChange,
+      hasWillEnterFullscreen,
+      hasWillExitFullscreen,
+      hasWillEnterPictureInPicture,
+      hasWillExitPictureInPicture,
       managerGeneration,
     ]);
 

@@ -1,6 +1,6 @@
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -23,6 +23,7 @@ let proc;
 const fakeDir = mkdtempSync(join(tmpdir(), 'rnv-open-link-'));
 const fakeXcrun = join(fakeDir, 'xcrun');
 const fakeCalls = join(fakeDir, 'calls');
+const requestLog = join(fakeDir, 'requests.log');
 writeFileSync(
   fakeXcrun,
   `#!/bin/sh\necho "$@" >> "${fakeCalls}"\n[ "$(wc -l < "${fakeCalls}")" -gt 1 ] || exit 60\n`
@@ -32,7 +33,7 @@ chmodSync(fakeXcrun, 0o755);
 beforeAll(async () => {
   proc = spawn('node', ['e2e/fixtures/serve.mjs', 'e2e/fixtures/media', String(PORT)], {
     stdio: 'ignore',
-    env: { ...process.env, E2E_XCRUN: fakeXcrun, E2E_OPEN_LINK_PAUSE_MS: '10', E2E_SIM_UDID: 'SIM-1' },
+    env: { ...process.env, E2E_XCRUN: fakeXcrun, E2E_OPEN_LINK_PAUSE_MS: '10', E2E_SIM_UDID: 'SIM-1', E2E_FIXTURE_LOG: requestLog },
   });
   for (let i = 0; i < 50; i++) {
     try {
@@ -108,6 +109,31 @@ test('counts the requests of a token', async () => {
   await fetch(`${BASE}/short.mp4?token=c2`);
   expect(await (await fetch(`${BASE}/__requests?token=c1`)).json()).toEqual({ count: 2 });
   expect((await fetch(`${BASE}/__requests`)).status).toBe(400);
+});
+
+test('redirects with /__redirect, from localhost to another host name', async () => {
+  const url = '/__redirect?to=hls-noext/master';
+  const location = async (base, path = url) => {
+    const res = await fetch(base + path, { redirect: 'manual' });
+    return [res.status, res.headers.get('location')];
+  };
+  expect(await location(BASE)).toEqual([302, '/hls-noext/master']);
+  expect(await location(`http://localhost:${PORT}`)).toEqual([302, `${BASE}/hls-noext/master`]);
+  expect((await fetch(BASE + url)).headers.get('content-type')).toBe(
+    'application/vnd.apple.mpegurl'
+  );
+  for (const bad of ['', '?to=', '?to=//evil.example', '?to=http://evil.example', '?to=/a']) {
+    expect((await location(BASE, `/__redirect${bad}`))[0]).toBe(400);
+  }
+});
+
+test("refuses the hls-query master's own query on any other file", async () => {
+  const status = async (path) => (await fetch(BASE + path)).status;
+  expect(await status('/hls-query/index.m3u8?master=1')).toBe(200);
+  expect(await status('/hls/index.m3u8?variant=1')).toBe(200);
+  expect(await status('/hls/index.m3u8?master=1')).toBe(403);
+  expect(await status('/hls/index.m3u8?variant=1&master=1')).toBe(403);
+  expect(await status('/hls/seg_000.ts?master=1')).toBe(403);
 });
 
 test('answers 503 under /__unavailable/', async () => {
@@ -297,6 +323,19 @@ test('/__cmcd tells where the segments of a header value had their CMCD', async 
   expect((await fetch(`${BASE}/__cmcd`)).status).toBe(400);
 });
 
+test('/__paths counts the requests of a header value per path', async () => {
+  const headers = { 'X-RNV-Test': `t-paths-${Date.now()}` };
+  const paths = async () => (await fetch(`${BASE}/__paths?token=${headers['X-RNV-Test']}`)).json();
+  expect(await paths()).toEqual({});
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers });
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers });
+  await fetch(`${BASE}/hls/seg_001.ts?x=1`, { headers });
+  await fetch(`${BASE}/hls/seg_000.ts`); // no header
+  await fetch(`${BASE}/hls/seg_000.ts`, { headers: { 'X-RNV-Test': 'another' } });
+  expect(await paths()).toEqual({ '/hls/seg_000.ts': 2, '/hls/seg_001.ts': 1 });
+  expect((await fetch(`${BASE}/__paths`)).status).toBe(400);
+});
+
 test('/__open-link opens a scenario link on the simulator, retrying a failed attempt', async () => {
   const res = await fetch(openLinkUrl('rnvtest://scenario/mp4'), { method: 'POST' });
   expect(res.status).toBe(200);
@@ -327,4 +366,26 @@ test('/__open-link targets the simulator the flow names, and refuses a non-UDID'
 
 test('/__open-link is POST only', async () => {
   expect((await fetch(openLinkUrl('rnvtest://scenario/mp4'))).status).toBe(405);
+});
+
+test('E2E_FIXTURE_LOG gets one line per request, without the query', async () => {
+  const before = existsSync(requestLog) ? readFileSync(requestLog, 'utf8').length : 0;
+  const lines = async (count) => {
+    for (let i = 0; i < 50; i++) {
+      const all = readFileSync(requestLog, 'utf8').slice(before).trimEnd().split('\n');
+      if (all.length >= count) return all;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error('the request log did not grow');
+  };
+  await (await fetch(`${BASE}/subs-en.vtt?token=secret`, { headers: { Range: 'bytes=0-5' } })).arrayBuffer();
+  await (await fetch(`${BASE}/missing.mp4`)).arrayBuffer();
+  await fetch(`${BASE}/__go-offline?token=log-test`);
+  await fetch(`${BASE}/subs-en.vtt?token=log-test`).catch(() => {});
+
+  const [range, missing, offline, dropped] = await lines(4);
+  expect(range).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3} GET \/subs-en\.vtt bytes=0-5 206 \d+ms$/);
+  expect(missing).toMatch(/ GET \/missing\.mp4 404 \d+ms$/);
+  expect(offline).toMatch(/ GET \/__go-offline 200 \d+ms$/);
+  expect(dropped).toMatch(/ GET \/subs-en\.vtt no answer \d+ms$/);
 });
