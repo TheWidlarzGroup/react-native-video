@@ -76,3 +76,37 @@ test('web: loading comes right after onLoadStart, as on iOS and Android', () => 
   video.dispatchEvent(new Event('loadstart'));
   expect(order).toEqual(['onLoadStart', 'loading']);
 });
+
+test('web: unloading the source (replaceSourceAsync(null)) reports idle, as iOS and Android do', () => {
+  const video = new EventTarget() as any;
+  Object.assign(video, {
+    paused: true,
+    readyState: 4,
+    src: 'https://x/a.mp4',
+    currentSrc: 'https://x/a.mp4',
+    buffered: { length: 0, end: () => 0 },
+    textTracks: Object.assign(new EventTarget(), { length: 0 }),
+  });
+  const emitter = new WebEventEmitter(new WebMediaProxy(video));
+  const statuses: string[] = [];
+  emitter.addListener('onStatusChange', (s: string) => statuses.push(s));
+  const fire = (e: string) => video.dispatchEvent(new Event(e));
+  fire('loadstart');
+  fire('canplay');
+  // A new source: the element empties with the new src already set, then loads it.
+  video.src = 'https://x/b.mp4';
+  fire('emptied');
+  fire('loadstart');
+  fire('canplay');
+  // Unloading: no src, emptied, no loadstart.
+  video.src = '';
+  fire('emptied');
+  fire('emptied');
+  expect(statuses).toEqual([
+    'loading',
+    'readyToPlay',
+    'loading',
+    'readyToPlay',
+    'idle',
+  ]);
+});
