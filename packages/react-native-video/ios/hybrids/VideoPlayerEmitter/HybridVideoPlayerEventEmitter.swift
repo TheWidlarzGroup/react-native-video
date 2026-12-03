@@ -27,10 +27,10 @@ class HybridVideoPlayerEventEmitter: HybridVideoPlayerEventEmitterSpec {
 
   // MARK: - Private helpers
 
-  private func addListener<T>(eventName: String, listener: T) -> ListenerSubscription {
+  private func addListener<T>(eventName: String, listener: T) -> VideoListenerSubscription {
     let id = UUID()
     listeners.append(ListenerPair(id: id, eventName: eventName, callback: listener))
-    return ListenerSubscription(remove: { [weak self] in
+    return VideoListenerSubscription(remove: { [weak self] in
       self?.listeners.removeAll { $0.id == id }
     })
   }
@@ -51,43 +51,43 @@ class HybridVideoPlayerEventEmitter: HybridVideoPlayerEventEmitterSpec {
 
   // MARK: - Listener registration methods
 
-  func addOnAudioBecomingNoisyListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addOnAudioBecomingNoisyListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onAudioBecomingNoisy", listener: listener)
   }
 
-  func addOnAudioFocusChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnAudioFocusChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onAudioFocusChange", listener: listener)
   }
 
-  func addOnBandwidthUpdateListener(listener: @escaping (BandwidthData) -> Void) throws -> ListenerSubscription {
+  func addOnBandwidthUpdateListener(listener: @escaping (BandwidthData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onBandwidthUpdate", listener: listener)
   }
 
-  func addOnBufferListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnBufferListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onBuffer", listener: listener)
   }
 
-  func addOnControlsVisibleChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnControlsVisibleChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onControlsVisibleChange", listener: listener)
   }
 
-  func addOnEndListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addOnEndListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onEnd", listener: listener)
   }
 
-  func addOnErrorListener(listener: @escaping (PlayerErrorEvent) -> Void) throws -> ListenerSubscription {
+  func addOnErrorListener(listener: @escaping (PlayerErrorEvent) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onError", listener: listener)
   }
 
-  func addOnExternalPlaybackChangeListener(listener: @escaping (Bool) -> Void) throws -> ListenerSubscription {
+  func addOnExternalPlaybackChangeListener(listener: @escaping (Bool) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onExternalPlaybackChange", listener: listener)
   }
 
-  func addOnLoadListener(listener: @escaping (onLoadData) -> Void) throws -> ListenerSubscription {
+  func addOnLoadListener(listener: @escaping (onLoadData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onLoad", listener: listener)
   }
 
-  func addOnLoadStartListener(listener: @escaping (onLoadStartData) -> Void) throws -> ListenerSubscription {
+  func addOnLoadStartListener(listener: @escaping (onLoadStartData) -> Void) throws -> VideoListenerSubscription {
     loadStartLock.lock()
     let subscription = addListener(eventName: "onLoadStart", listener: listener)
     let runningLoad = loadInProgress
@@ -99,51 +99,51 @@ class HybridVideoPlayerEventEmitter: HybridVideoPlayerEventEmitterSpec {
     return subscription
   }
 
-  func addOnPlaybackStateChangeListener(listener: @escaping (onPlaybackStateChangeData) -> Void) throws -> ListenerSubscription {
+  func addOnPlaybackStateChangeListener(listener: @escaping (onPlaybackStateChangeData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onPlaybackStateChange", listener: listener)
   }
 
-  func addOnPlaybackRateChangeListener(listener: @escaping (Double) -> Void) throws -> ListenerSubscription {
+  func addOnPlaybackRateChangeListener(listener: @escaping (Double) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onPlaybackRateChange", listener: listener)
   }
 
-  func addOnProgressListener(listener: @escaping (onProgressData) -> Void) throws -> ListenerSubscription {
+  func addOnProgressListener(listener: @escaping (onProgressData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onProgress", listener: listener)
   }
 
-  func addOnReadyToDisplayListener(listener: @escaping () -> Void) throws -> ListenerSubscription {
+  func addOnReadyToDisplayListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onReadyToDisplay", listener: listener)
   }
 
-  func addOnSeekListener(listener: @escaping (Double) -> Void) throws -> ListenerSubscription {
+  func addOnSeekListener(listener: @escaping (Double) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onSeek", listener: listener)
   }
 
-  func addOnStatusChangeListener(listener: @escaping (VideoPlayerStatus) -> Void) throws -> ListenerSubscription {
+  func addOnStatusChangeListener(listener: @escaping (VideoPlayerStatus) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onStatusChange", listener: listener)
   }
 
-  func addOnTimedMetadataListener(listener: @escaping (TimedMetadata) -> Void) throws -> ListenerSubscription {
+  func addOnTimedMetadataListener(listener: @escaping (TimedMetadata) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onTimedMetadata", listener: listener)
   }
 
-  func addOnTextTrackDataChangedListener(listener: @escaping ([String]) -> Void) throws -> ListenerSubscription {
+  func addOnTextTrackDataChangedListener(listener: @escaping ([String]) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onTextTrackDataChanged", listener: listener)
   }
 
-  func addOnTrackChangeListener(listener: @escaping (Variant_NullType_TextTrack?) -> Void) throws -> ListenerSubscription {
+  func addOnTrackChangeListener(listener: @escaping (Variant_NullType_TextTrack?) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onTrackChange", listener: listener)
   }
 
-  func addOnVideoTrackChangeListener(listener: @escaping (VideoTrackChangeData) -> Void) throws -> ListenerSubscription {
+  func addOnVideoTrackChangeListener(listener: @escaping (VideoTrackChangeData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onVideoTrackChange", listener: listener)
   }
 
-  func addOnAudioTrackChangeListener(listener: @escaping (AudioTrackChangeData) -> Void) throws -> ListenerSubscription {
+  func addOnAudioTrackChangeListener(listener: @escaping (AudioTrackChangeData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onAudioTrackChange", listener: listener)
   }
 
-  func addOnVolumeChangeListener(listener: @escaping (onVolumeChangeData) -> Void) throws -> ListenerSubscription {
+  func addOnVolumeChangeListener(listener: @escaping (onVolumeChangeData) -> Void) throws -> VideoListenerSubscription {
     addListener(eventName: "onVolumeChange", listener: listener)
   }
 

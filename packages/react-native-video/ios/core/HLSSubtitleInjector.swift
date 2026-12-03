@@ -8,7 +8,8 @@ class HLSSubtitleInjector: NSObject {
   // The source's headers, for every request made for it (e.g. auth cookies)
   private let headers: [String: String]
   private var modifiedManifestContent: String?
-  private var originalManifestContent: String?
+  // `url` is the one after redirects
+  private var originalManifest: (content: String, url: URL)?
   // Where the stream's own timeline starts, read once from its first segment (see HLSStartTime).
   // `nil` inside means it could not be read; then the subtitles keep their own times.
   // Started when a subtitle track is first loaded, so a source whose subtitles are not shown
@@ -67,11 +68,12 @@ class HLSSubtitleInjector: NSObject {
       return cached
     }
 
-    let originalContent = try await HLSManifestParser.downloadManifest(
+    let manifest = try await HLSManifestParser.downloadManifest(
       from: originalManifestUrl, headers: headers)
-    stateLock.withLock { originalManifestContent = originalContent }
+    stateLock.withLock { originalManifest = manifest }
     let modifiedContent = try modifyM3U8Content(
-      originalContent,
+      manifest.content,
+      baseURL: manifest.url,
       with: externalSubtitles
     )
     modifiedManifestContent = modifiedContent
@@ -80,20 +82,34 @@ class HLSSubtitleInjector: NSObject {
 
   private func streamStart() -> Task<Double?, Never>? {
     stateLock.withLock {
-      if streamStartTask == nil, let content = originalManifestContent {
-        let url = originalManifestUrl
-        let headers = headers
+      if streamStartTask == nil, let manifest = originalManifest {
+        let streamHeaders = headers(forStreamAt: manifest.url)
         streamStartTask = Task {
           await HLSStartTime.firstPresentationTime(
-            manifestURL: url, manifestContent: content, headers: headers)
+            manifestURL: manifest.url, manifestContent: manifest.content, headers: streamHeaders)
         }
       }
       return streamStartTask
     }
   }
 
+  /// The source's headers for a stream that may have been redirected. `Authorization` is for the
+  /// source's server: URLSession drops it from a redirected request, so a request made for an
+  /// address from the redirected manifest does not carry it to another server either.
+  private func headers(forStreamAt url: URL) -> [String: String] {
+    // URLSession gives the final URL with its scheme and host in lower case
+    let source = originalManifestUrl
+    if url.scheme?.lowercased() == source.scheme?.lowercased(),
+      url.host?.lowercased() == source.host?.lowercased(), url.port == source.port
+    {
+      return headers
+    }
+    return headers.filter { $0.key.lowercased() != "authorization" }
+  }
+
   private func modifyM3U8Content(
     _ originalContent: String,
+    baseURL: URL,
     with externalSubtitles: [NativeExternalSubtitle]
   ) throws -> String {
     // A media playlist (segments, no variants) cannot carry subtitle renditions, so serve a
@@ -115,7 +131,6 @@ class HLSSubtitleInjector: NSObject {
     var foundExtM3U = false
     var isAfterVersionOrM3U = false
     var hasSubtitleGroup = false
-    let baseURL = originalManifestUrl.deletingLastPathComponent()
 
     for line in lines {
       let trimmedLine = line.trimmingCharacters(in: .whitespaces)
@@ -279,7 +294,8 @@ extension HLSSubtitleInjector: AVAssetResourceLoaderDelegate {
   }
 
   private func handleMainManifest(url: URL, loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-    guard url.path.hasSuffix(".m3u8") else {
+    // The only URL with this scheme
+    guard url.path == createCustomURL(from: originalManifestUrl).path else {
       return false
     }
 

@@ -126,12 +126,13 @@ export type VideoConfig = {
   /**
    * The stream type, as a file extension, for a uri that does not show it: `'m3u8'` (HLS),
    * `'mpd'` (DASH) or `'ism'` (SmoothStreaming). Any other value means a single media file.
-   * Without it the type is read from the uri.
+   * Without it the type is read from the uri. iOS recognizes a stream by itself and uses the type
+   * only for `externalSubtitles` and `shouldCache`.
    * @example
    * ```ts
    * { uri: 'https://example.com/live/stream?id=42', type: 'm3u8' }
    * ```
-   * @platform android
+   * @platform android, ios
    */
   type?: string;
   /**
