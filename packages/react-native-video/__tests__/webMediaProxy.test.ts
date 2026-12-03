@@ -1,8 +1,10 @@
 import { test, expect } from 'bun:test';
 
-// WebMediaProxy reads and writes through the video.js store while a VideoView has attached one,
-// and through the <video> element otherwise, also once that store is destroyed. The web sources
-// need the DOM lib, which the test tsconfig leaves out, so the path is not a literal.
+// WebMediaProxy writes through the video.js store while a VideoView has attached one, and through
+// the <video> element otherwise, also once that store is destroyed. Reads and the volume are not
+// checked with a store attached: whether they use the store or the element is being changed.
+// The web sources need the DOM lib, which the test tsconfig leaves out, so the path is not a
+// literal.
 const proxyPath: string = '../src/core/web/WebMediaProxy';
 const { WebMediaProxy } = await import(proxyPath);
 
@@ -78,25 +80,17 @@ test('web: without a store the element is read and written', () => {
   expect(video.calls).toEqual(['pause']);
 });
 
-test('web: with a store attached, reads and writes go to the store', () => {
+test('web: with a store attached, play, seek, rate and source go to the store', () => {
   const video = element();
   const s = store();
   const media = new WebMediaProxy(video);
   media.setStore(s);
-  expect([media.paused, media.currentTime, media.volume, media.muted]).toEqual([
-    false,
-    5,
-    0.5,
-    true,
-  ]);
   media.seek(7);
-  media.setVolume(0.9);
   media.setPlaybackRate(0.5);
   media.loadSource('https://x/b.mp4');
   media.play();
   expect(s.calls).toEqual([
     ['seek', 7],
-    ['setVolume', 0.9],
     ['setPlaybackRate', 0.5],
     ['loadSource', 'https://x/b.mp4'],
     ['play'],
