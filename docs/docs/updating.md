@@ -325,6 +325,7 @@ Options of the Expo config plugin:
 | `androidExtensions.useExoplayerDash`, `androidExtensions.useExoplayerHls` | Same |
 | `androidExtensions.useExoplayerRtsp`, `androidExtensions.useExoplayerSmoothStreaming` | Not available |
 | `enableADSExtension`, `enableCacheExtension` | Not available |
+| `reactNativeTestApp` | Not available. Remove it. |
 
 See [With Expo](./fundamentals/configuration/with-expo.md).
 
