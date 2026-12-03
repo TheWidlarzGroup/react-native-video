@@ -30,200 +30,200 @@ abstract class HybridVideoPlayerEventEmitterSpec: HybridObject() {
   
 
   // Methods
-  abstract fun addOnAudioBecomingNoisyListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addOnAudioBecomingNoisyListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnAudioBecomingNoisyListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addOnAudioBecomingNoisyListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addOnAudioBecomingNoisyListener(listener)
     return __result
   }
   
-  abstract fun addOnAudioFocusChangeListener(listener: (hasAudioFocus: Boolean) -> Unit): ListenerSubscription
+  abstract fun addOnAudioFocusChangeListener(listener: (hasAudioFocus: Boolean) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnAudioFocusChangeListener_cxx(listener: Func_void_bool): ListenerSubscription {
+  private fun addOnAudioFocusChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
     val __result = addOnAudioFocusChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnBandwidthUpdateListener(listener: (data: BandwidthData) -> Unit): ListenerSubscription
+  abstract fun addOnBandwidthUpdateListener(listener: (data: BandwidthData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnBandwidthUpdateListener_cxx(listener: Func_void_BandwidthData): ListenerSubscription {
+  private fun addOnBandwidthUpdateListener_cxx(listener: Func_void_BandwidthData): VideoListenerSubscription {
     val __result = addOnBandwidthUpdateListener(listener)
     return __result
   }
   
-  abstract fun addOnBufferListener(listener: (buffering: Boolean) -> Unit): ListenerSubscription
+  abstract fun addOnBufferListener(listener: (buffering: Boolean) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnBufferListener_cxx(listener: Func_void_bool): ListenerSubscription {
+  private fun addOnBufferListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
     val __result = addOnBufferListener(listener)
     return __result
   }
   
-  abstract fun addOnControlsVisibleChangeListener(listener: (visible: Boolean) -> Unit): ListenerSubscription
+  abstract fun addOnControlsVisibleChangeListener(listener: (visible: Boolean) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnControlsVisibleChangeListener_cxx(listener: Func_void_bool): ListenerSubscription {
+  private fun addOnControlsVisibleChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
     val __result = addOnControlsVisibleChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnEndListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addOnEndListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnEndListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addOnEndListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addOnEndListener(listener)
     return __result
   }
   
-  abstract fun addOnErrorListener(listener: (error: PlayerErrorEvent) -> Unit): ListenerSubscription
+  abstract fun addOnErrorListener(listener: (error: PlayerErrorEvent) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnErrorListener_cxx(listener: Func_void_PlayerErrorEvent): ListenerSubscription {
+  private fun addOnErrorListener_cxx(listener: Func_void_PlayerErrorEvent): VideoListenerSubscription {
     val __result = addOnErrorListener(listener)
     return __result
   }
   
-  abstract fun addOnExternalPlaybackChangeListener(listener: (externalPlaybackActive: Boolean) -> Unit): ListenerSubscription
+  abstract fun addOnExternalPlaybackChangeListener(listener: (externalPlaybackActive: Boolean) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnExternalPlaybackChangeListener_cxx(listener: Func_void_bool): ListenerSubscription {
+  private fun addOnExternalPlaybackChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
     val __result = addOnExternalPlaybackChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnLoadListener(listener: (data: onLoadData) -> Unit): ListenerSubscription
+  abstract fun addOnLoadListener(listener: (data: onLoadData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnLoadListener_cxx(listener: Func_void_onLoadData): ListenerSubscription {
+  private fun addOnLoadListener_cxx(listener: Func_void_onLoadData): VideoListenerSubscription {
     val __result = addOnLoadListener(listener)
     return __result
   }
   
-  abstract fun addOnLoadStartListener(listener: (data: onLoadStartData) -> Unit): ListenerSubscription
+  abstract fun addOnLoadStartListener(listener: (data: onLoadStartData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnLoadStartListener_cxx(listener: Func_void_onLoadStartData): ListenerSubscription {
+  private fun addOnLoadStartListener_cxx(listener: Func_void_onLoadStartData): VideoListenerSubscription {
     val __result = addOnLoadStartListener(listener)
     return __result
   }
   
-  abstract fun addOnPlaybackStateChangeListener(listener: (data: onPlaybackStateChangeData) -> Unit): ListenerSubscription
+  abstract fun addOnPlaybackStateChangeListener(listener: (data: onPlaybackStateChangeData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnPlaybackStateChangeListener_cxx(listener: Func_void_onPlaybackStateChangeData): ListenerSubscription {
+  private fun addOnPlaybackStateChangeListener_cxx(listener: Func_void_onPlaybackStateChangeData): VideoListenerSubscription {
     val __result = addOnPlaybackStateChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnPlaybackRateChangeListener(listener: (rate: Double) -> Unit): ListenerSubscription
+  abstract fun addOnPlaybackRateChangeListener(listener: (rate: Double) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnPlaybackRateChangeListener_cxx(listener: Func_void_double): ListenerSubscription {
+  private fun addOnPlaybackRateChangeListener_cxx(listener: Func_void_double): VideoListenerSubscription {
     val __result = addOnPlaybackRateChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnProgressListener(listener: (data: onProgressData) -> Unit): ListenerSubscription
+  abstract fun addOnProgressListener(listener: (data: onProgressData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnProgressListener_cxx(listener: Func_void_onProgressData): ListenerSubscription {
+  private fun addOnProgressListener_cxx(listener: Func_void_onProgressData): VideoListenerSubscription {
     val __result = addOnProgressListener(listener)
     return __result
   }
   
-  abstract fun addOnReadyToDisplayListener(listener: () -> Unit): ListenerSubscription
+  abstract fun addOnReadyToDisplayListener(listener: () -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnReadyToDisplayListener_cxx(listener: Func_void): ListenerSubscription {
+  private fun addOnReadyToDisplayListener_cxx(listener: Func_void): VideoListenerSubscription {
     val __result = addOnReadyToDisplayListener(listener)
     return __result
   }
   
-  abstract fun addOnSeekListener(listener: (position: Double) -> Unit): ListenerSubscription
+  abstract fun addOnSeekListener(listener: (position: Double) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnSeekListener_cxx(listener: Func_void_double): ListenerSubscription {
+  private fun addOnSeekListener_cxx(listener: Func_void_double): VideoListenerSubscription {
     val __result = addOnSeekListener(listener)
     return __result
   }
   
-  abstract fun addOnStatusChangeListener(listener: (status: VideoPlayerStatus) -> Unit): ListenerSubscription
+  abstract fun addOnStatusChangeListener(listener: (status: VideoPlayerStatus) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnStatusChangeListener_cxx(listener: Func_void_VideoPlayerStatus): ListenerSubscription {
+  private fun addOnStatusChangeListener_cxx(listener: Func_void_VideoPlayerStatus): VideoListenerSubscription {
     val __result = addOnStatusChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnTimedMetadataListener(listener: (data: TimedMetadata) -> Unit): ListenerSubscription
+  abstract fun addOnTimedMetadataListener(listener: (data: TimedMetadata) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnTimedMetadataListener_cxx(listener: Func_void_TimedMetadata): ListenerSubscription {
+  private fun addOnTimedMetadataListener_cxx(listener: Func_void_TimedMetadata): VideoListenerSubscription {
     val __result = addOnTimedMetadataListener(listener)
     return __result
   }
   
-  abstract fun addOnTextTrackDataChangedListener(listener: (data: Array<String>) -> Unit): ListenerSubscription
+  abstract fun addOnTextTrackDataChangedListener(listener: (data: Array<String>) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnTextTrackDataChangedListener_cxx(listener: Func_void_std__vector_std__string_): ListenerSubscription {
+  private fun addOnTextTrackDataChangedListener_cxx(listener: Func_void_std__vector_std__string_): VideoListenerSubscription {
     val __result = addOnTextTrackDataChangedListener(listener)
     return __result
   }
   
-  abstract fun addOnTrackChangeListener(listener: (track: Variant_NullType_TextTrack?) -> Unit): ListenerSubscription
+  abstract fun addOnTrackChangeListener(listener: (track: Variant_NullType_TextTrack?) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnTrackChangeListener_cxx(listener: Func_void_std__optional_std__variant_nitro__NullType__TextTrack__): ListenerSubscription {
+  private fun addOnTrackChangeListener_cxx(listener: Func_void_std__optional_std__variant_nitro__NullType__TextTrack__): VideoListenerSubscription {
     val __result = addOnTrackChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnVideoTrackChangeListener(listener: (data: VideoTrackChangeData) -> Unit): ListenerSubscription
+  abstract fun addOnVideoTrackChangeListener(listener: (data: VideoTrackChangeData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnVideoTrackChangeListener_cxx(listener: Func_void_VideoTrackChangeData): ListenerSubscription {
+  private fun addOnVideoTrackChangeListener_cxx(listener: Func_void_VideoTrackChangeData): VideoListenerSubscription {
     val __result = addOnVideoTrackChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnAudioTrackChangeListener(listener: (data: AudioTrackChangeData) -> Unit): ListenerSubscription
+  abstract fun addOnAudioTrackChangeListener(listener: (data: AudioTrackChangeData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnAudioTrackChangeListener_cxx(listener: Func_void_AudioTrackChangeData): ListenerSubscription {
+  private fun addOnAudioTrackChangeListener_cxx(listener: Func_void_AudioTrackChangeData): VideoListenerSubscription {
     val __result = addOnAudioTrackChangeListener(listener)
     return __result
   }
   
-  abstract fun addOnVolumeChangeListener(listener: (data: onVolumeChangeData) -> Unit): ListenerSubscription
+  abstract fun addOnVolumeChangeListener(listener: (data: onVolumeChangeData) -> Unit): VideoListenerSubscription
   
   @DoNotStrip
   @Keep
-  private fun addOnVolumeChangeListener_cxx(listener: Func_void_onVolumeChangeData): ListenerSubscription {
+  private fun addOnVolumeChangeListener_cxx(listener: Func_void_onVolumeChangeData): VideoListenerSubscription {
     val __result = addOnVolumeChangeListener(listener)
     return __result
   }
