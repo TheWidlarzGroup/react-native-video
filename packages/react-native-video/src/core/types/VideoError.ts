@@ -105,8 +105,9 @@ export class VideoError<TCode extends VideoErrorCode> extends Error {
 
 export class VideoComponentError extends VideoError<VideoViewError> {}
 
+// `web/*` codes are runtime errors too: the web player's `onError` sends them (docs/errors.md).
 export class VideoRuntimeError extends VideoError<
-  LibraryError | PlayerError | SourceError | UnknownError
+  LibraryError | PlayerError | SourceError | WebError | UnknownError
 > {}
 
 // (...){%@(match[1])::(match[2])@%}(...)
