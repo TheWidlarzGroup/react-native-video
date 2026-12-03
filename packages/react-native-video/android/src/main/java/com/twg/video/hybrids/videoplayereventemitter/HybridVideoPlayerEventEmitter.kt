@@ -17,12 +17,12 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
   private var loadInProgress: onLoadStartData? = null
 
   // MARK: - Private helpers
-  private fun <T : Any> addListener(eventName: String, listener: T): ListenerSubscription {
+  private fun <T : Any> addListener(eventName: String, listener: T): VideoListenerSubscription {
     val id = UUID.randomUUID()
     synchronized(lock) {
       listeners.add(ListenerPair(id, eventName, listener))
     }
-    return ListenerSubscription {
+    return VideoListenerSubscription {
       synchronized(lock) {
         listeners.removeAll { it.id == id }
       }
@@ -78,7 +78,7 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
   override fun addOnLoadListener(listener: (onLoadData) -> Unit) =
     addListener("onLoad", listener)
 
-  override fun addOnLoadStartListener(listener: (onLoadStartData) -> Unit): ListenerSubscription {
+  override fun addOnLoadStartListener(listener: (onLoadStartData) -> Unit): VideoListenerSubscription {
     val id = UUID.randomUUID()
     // One lock for "add" and "read the running load": a listener gets a load either from
     // onLoadStart() or from here, never from both.
@@ -93,7 +93,7 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
         Log.d(TAG, "Error calling onLoadStart listener", t)
       }
     }
-    return ListenerSubscription {
+    return VideoListenerSubscription {
       synchronized(lock) {
         listeners.removeAll { it.id == id }
       }

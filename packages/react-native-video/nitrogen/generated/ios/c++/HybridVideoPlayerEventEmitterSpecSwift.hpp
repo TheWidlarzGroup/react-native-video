@@ -12,8 +12,8 @@
 // Forward declaration of `HybridVideoPlayerEventEmitterSpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoPlayerEventEmitterSpec_cxx; }
 
-// Forward declaration of `ListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct ListenerSubscription; }
+// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoListenerSubscription; }
 // Forward declaration of `BandwidthData` to properly resolve imports.
 namespace margelo::nitro::video { struct BandwidthData; }
 // Forward declaration of `PlayerErrorEvent` to properly resolve imports.
@@ -51,7 +51,7 @@ namespace margelo::nitro::video { struct AudioTrack; }
 // Forward declaration of `onVolumeChangeData` to properly resolve imports.
 namespace margelo::nitro::video { struct onVolumeChangeData; }
 
-#include "ListenerSubscription.hpp"
+#include "VideoListenerSubscription.hpp"
 #include <functional>
 #include "BandwidthData.hpp"
 #include <optional>
@@ -128,7 +128,7 @@ namespace margelo::nitro::video {
 
   public:
     // Methods
-    inline ListenerSubscription addOnAudioBecomingNoisyListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addOnAudioBecomingNoisyListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addOnAudioBecomingNoisyListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -136,7 +136,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) override {
+    inline VideoListenerSubscription addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) override {
       auto __result = _swiftPart.addOnAudioFocusChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -144,7 +144,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnBandwidthUpdateListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -152,7 +152,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) override {
+    inline VideoListenerSubscription addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) override {
       auto __result = _swiftPart.addOnBufferListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -160,7 +160,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) override {
+    inline VideoListenerSubscription addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) override {
       auto __result = _swiftPart.addOnControlsVisibleChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -168,7 +168,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnEndListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addOnEndListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addOnEndListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -176,7 +176,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) override {
+    inline VideoListenerSubscription addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) override {
       auto __result = _swiftPart.addOnErrorListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -184,7 +184,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) override {
+    inline VideoListenerSubscription addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) override {
       auto __result = _swiftPart.addOnExternalPlaybackChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -192,7 +192,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnLoadListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -200,7 +200,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnLoadStartListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -208,7 +208,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnPlaybackStateChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -216,7 +216,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) override {
+    inline VideoListenerSubscription addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) override {
       auto __result = _swiftPart.addOnPlaybackRateChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -224,7 +224,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnProgressListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -232,7 +232,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnReadyToDisplayListener(const std::function<void()>& listener) override {
+    inline VideoListenerSubscription addOnReadyToDisplayListener(const std::function<void()>& listener) override {
       auto __result = _swiftPart.addOnReadyToDisplayListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -240,7 +240,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnSeekListener(const std::function<void(double /* position */)>& listener) override {
+    inline VideoListenerSubscription addOnSeekListener(const std::function<void(double /* position */)>& listener) override {
       auto __result = _swiftPart.addOnSeekListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -248,7 +248,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) override {
+    inline VideoListenerSubscription addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) override {
       auto __result = _swiftPart.addOnStatusChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -256,7 +256,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnTimedMetadataListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -264,7 +264,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnTextTrackDataChangedListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -272,7 +272,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) override {
+    inline VideoListenerSubscription addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) override {
       auto __result = _swiftPart.addOnTrackChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -280,7 +280,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnVideoTrackChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -288,7 +288,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnAudioTrackChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
@@ -296,7 +296,7 @@ namespace margelo::nitro::video {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline ListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) override {
+    inline VideoListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) override {
       auto __result = _swiftPart.addOnVolumeChangeListener(listener);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { NitroModules } from 'react-native-nitro-modules';
-import type { ListenerSubscription } from '../../spec/nitro/VideoPlayerEventEmitter.nitro';
+import type { VideoListenerSubscription } from '../../spec/nitro/VideoPlayerEventEmitter.nitro';
 import type {
   VideoViewViewManager,
   VideoViewViewManagerFactory,
@@ -194,7 +194,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
         addEventListener: <Event extends keyof VideoViewEvents>(
           event: Event,
           callback: VideoViewEvents[Event]
-        ): ListenerSubscription => {
+        ): VideoListenerSubscription => {
           return wrapNativeViewManagerFunction(
             nitroViewManager.current,
             (manager) => {
@@ -275,7 +275,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
 
       const manager = nitroViewManager.current;
       const latest = latestViewEvents;
-      const subscriptions: ListenerSubscription[] = [];
+      const subscriptions: VideoListenerSubscription[] = [];
 
       if (hasPictureInPictureChange) {
         subscriptions.push(
