@@ -11,6 +11,7 @@ import { type VideoViewEvents } from '../types/Events';
 import {
   tryParseNativeVideoError,
   VideoComponentError,
+  VideoError,
 } from '../types/VideoError';
 import type { VideoPlayer } from '../VideoPlayer';
 import { NativeVideoView } from './NativeVideoView';
@@ -114,7 +115,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
 
           // Should never happen
           if (!nitroViewManager.current) {
-            throw new VideoComponentError(
+            throw new VideoError(
               'view/not-found',
               'Failed to create View Manager'
             );
