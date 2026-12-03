@@ -84,6 +84,9 @@ export const MARKER_IDS = [
   'evt-video-track-auto', // ...then reports no pinned selection again (automatic)
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
+  // player.selectedAudioTrackId read after onAudioTrackChange: the id the event reports selected
+  'evt-audio-getter-matched',
+  'evt-audio-getter-mismatch',
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
   'evt-external-screen-default', // usesExternalPlaybackWhileExternalScreenIsActive reads false before it is set (#5299)
   'evt-external-screen-on', // ...then reads back true once set
@@ -102,10 +105,16 @@ export const MARKER_IDS = [
   // Player properties set before initialize() (mp4-props-before-init):
   'evt-props-kept-after-init',
   'evt-props-lost-after-init',
+  // Audio and external playback options set before initialize() (mp4-options-before-init):
+  'evt-options-kept-after-init',
+  'evt-options-lost-after-init',
   'evt-restarted-after-end', // progress back near the start after the end (loop did its job)
   // Player lifecycle (smoke-mp4-happy-path, smoke-preload, smoke-replace-source,
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
+  // onLoadStart's sourceType: 'network' for the fixture server, 'local' for a require()d clip
+  'evt-source-network',
+  'evt-source-local',
   'evt-ready-after-loading', // the FIRST readyToPlay came after a loading status
   // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
@@ -267,7 +276,7 @@ export type MarkerId = (typeof MARKER_IDS)[number];
 export type LogEntry = { readonly id: number; readonly text: string };
 
 export type PlayerEvent =
-  | { type: 'onLoadStart' }
+  | { type: 'onLoadStart'; sourceType?: 'local' | 'network' }
   | { type: 'onLoad'; duration: number }
   | {
       type: 'assetInformation';
@@ -359,6 +368,22 @@ export type PlayerEvent =
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
+  // Options read by mp4-options-before-init after initialize(); null where the scenario
+  // does not set it on this platform.
+  | {
+      type: 'optionsRead';
+      mixAudioMode: string;
+      playWhenInactive: boolean;
+      ignoreSilentSwitchMode: string | null;
+      allowsExternalPlayback: boolean | null;
+    }
+  // player.selectedAudioTrackId read shortly after an onAudioTrackChange (audio-tracks), with
+  // the id that event reported selected.
+  | {
+      type: 'audioTrackGetter';
+      eventSelectedId: string | undefined;
+      getterId: string | undefined;
+    }
   // Player properties read by mp4-props-before-init after initialize().
   | {
       type: 'propsRead';
@@ -508,6 +533,14 @@ export const LOOP_WRAP_TO_SECONDS = 0.75;
 // mp4-props-before-init: set before initialize(), expected after it. Values that a 32-bit
 // float holds exactly, so they can be compared as they are.
 export const PROPS_BEFORE_INIT = { volume: 0.5, rate: 1.5 } as const;
+// mp4-options-before-init: set before initialize(), expected after it. Not the defaults
+// ('auto', false, 'auto', true), so a value that is not kept reads differently.
+export const OPTIONS_BEFORE_INIT = {
+  mixAudioMode: 'mixWithOthers',
+  playWhenInactive: true,
+  ignoreSilentSwitchMode: 'ignore', // iOS only
+  allowsExternalPlayback: false, // iOS only
+} as const;
 // mp4-props-before-init: progress at most this far into the clip after an onEnd.
 export const RESTART_AFTER_END_SECONDS = 2;
 // Both fixture clips (short.mp4, hls/index.m3u8) are 8 s; HLS reports the sum of its
@@ -808,6 +841,8 @@ const baseLanguage = (language: string | undefined): string =>
 function apply(event: PlayerEvent) {
   switch (event.type) {
     case 'onLoadStart':
+      if (event.sourceType === 'network') mark('evt-source-network');
+      if (event.sourceType === 'local') mark('evt-source-local');
       if (state.replaceRequested) {
         mark('evt-replacement-load-started');
         state.replacementLoadStarts += 1;
@@ -816,7 +851,9 @@ function apply(event: PlayerEvent) {
           mark('evt-replacement-load-start-repeated');
         }
       }
-      append('onLoadStart');
+      append(
+        event.sourceType ? `onLoadStart ${event.sourceType}` : 'onLoadStart'
+      );
       return;
     case 'onLoad':
       mark('evt-onLoad');
@@ -1349,6 +1386,38 @@ function apply(event: PlayerEvent) {
       if (event.status === 'idle') mark('evt-initial-idle');
       append(`initialStatus:${event.status}`);
       return;
+
+    case 'optionsRead': {
+      const want = OPTIONS_BEFORE_INIT;
+      const kept =
+        event.mixAudioMode === want.mixAudioMode &&
+        event.playWhenInactive === want.playWhenInactive &&
+        (event.ignoreSilentSwitchMode === null ||
+          event.ignoreSilentSwitchMode === want.ignoreSilentSwitchMode) &&
+        (event.allowsExternalPlayback === null ||
+          event.allowsExternalPlayback === want.allowsExternalPlayback);
+      mark(
+        kept ? 'evt-options-kept-after-init' : 'evt-options-lost-after-init'
+      );
+      append(
+        `options after init: mixAudioMode=${event.mixAudioMode} playWhenInactive=${event.playWhenInactive} ignoreSilentSwitchMode=${event.ignoreSilentSwitchMode} allowsExternalPlayback=${event.allowsExternalPlayback}`
+      );
+      return;
+    }
+
+    case 'audioTrackGetter': {
+      // Only a selection says something: with no track selected there is nothing to compare.
+      if (event.eventSelectedId === undefined) return;
+      mark(
+        event.getterId === event.eventSelectedId
+          ? 'evt-audio-getter-matched'
+          : 'evt-audio-getter-mismatch'
+      );
+      append(
+        `selectedAudioTrackId=${event.getterId ?? 'none'} event selected=${event.eventSelectedId}`
+      );
+      return;
+    }
 
     case 'propsRead': {
       state.restartWatch = true;

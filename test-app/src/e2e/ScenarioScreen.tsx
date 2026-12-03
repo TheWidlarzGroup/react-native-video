@@ -32,6 +32,7 @@ import {
   PROGRESS_MARKER_SECONDS,
   SETTINGS_FOR_REPLACE,
   STATUS_SETTLE_MS,
+  OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
@@ -214,6 +215,36 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
             rate: Platform.OS === 'android' ? player.rate : null,
             playInBackground: player.playInBackground,
             showNotificationControls: player.showNotificationControls,
+          }),
+        300
+      );
+    });
+  }
+
+  // Set before initialize() and read once the source has loaded. The iOS-only ones only on
+  // iOS: elsewhere their setters log a dev warning, which LogBox shows over the controls.
+  if (scenario === 'mp4-options-before-init') {
+    const ios = Platform.OS === 'ios';
+    player.mixAudioMode = OPTIONS_BEFORE_INIT.mixAudioMode;
+    player.playWhenInactive = OPTIONS_BEFORE_INIT.playWhenInactive;
+    if (ios) {
+      player.ignoreSilentSwitchMode =
+        OPTIONS_BEFORE_INIT.ignoreSilentSwitchMode;
+      player.allowsExternalPlayback =
+        OPTIONS_BEFORE_INIT.allowsExternalPlayback;
+    }
+    let read = false;
+    player.addEventListener('onLoad', () => {
+      if (read) return;
+      read = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'optionsRead',
+            mixAudioMode: player.mixAudioMode,
+            playWhenInactive: player.playWhenInactive,
+            ignoreSilentSwitchMode: ios ? player.ignoreSilentSwitchMode : null,
+            allowsExternalPlayback: ios ? player.allowsExternalPlayback : null,
           }),
         300
       );
@@ -1636,7 +1667,9 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   const handle = eventLog.forSession();
   const expectedLanguages = SCENARIO_TEXT_LANGUAGES[scenario];
   let textTracksReported = false;
-  player.addEventListener('onLoadStart', () => handle({ type: 'onLoadStart' }));
+  player.addEventListener('onLoadStart', ({ sourceType }) =>
+    handle({ type: 'onLoadStart', sourceType })
+  );
   player.addEventListener('onLoad', ({ duration }) => {
     handle({ type: 'onLoad', duration });
     // Once per scenario: Android repeats onLoad after a re-buffer or a replay.
@@ -1711,9 +1744,21 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener('onAudioFocusChange', (hasAudioFocus) =>
     handle({ type: 'onAudioFocusChange', hasAudioFocus })
   );
-  player.addEventListener('onAudioTrackChange', ({ availableTracks }) =>
-    handle({ type: 'onAudioTrackChange', tracks: availableTracks })
-  );
+  player.addEventListener('onAudioTrackChange', ({ availableTracks }) => {
+    handle({ type: 'onAudioTrackChange', tracks: availableTracks });
+    if (scenario !== 'audio-tracks') return;
+    // The getter, read a moment later, names the track the event reported selected.
+    const eventSelectedId = availableTracks.find((track) => track.selected)?.id;
+    setTimeout(
+      () =>
+        handle({
+          type: 'audioTrackGetter',
+          eventSelectedId,
+          getterId: player.selectedAudioTrackId,
+        }),
+      300
+    );
+  });
 }
 
 // #5302 review: scenarios that play() at the first readyToPlay and read selectedTrack

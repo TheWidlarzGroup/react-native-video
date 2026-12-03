@@ -9,6 +9,7 @@ import {
   PROGRESS_MARKER_SECONDS,
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
+  OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
@@ -2979,5 +2980,80 @@ describe('non-finite writes', () => {
       feed({ type: 'nonFiniteCheck', ...bad });
       expect(markers()).toEqual(['evt-non-finite-applied']);
     }
+  });
+});
+
+describe('options set before initialize()', () => {
+  const kept = {
+    type: 'optionsRead',
+    mixAudioMode: OPTIONS_BEFORE_INIT.mixAudioMode,
+    playWhenInactive: OPTIONS_BEFORE_INIT.playWhenInactive,
+    ignoreSilentSwitchMode: OPTIONS_BEFORE_INIT.ignoreSilentSwitchMode,
+    allowsExternalPlayback: OPTIONS_BEFORE_INIT.allowsExternalPlayback,
+  } as const;
+
+  test('all kept (iOS), and the iOS-only ones not checked where they were not set', () => {
+    feed(kept);
+    expect(markers()).toEqual(['evt-options-kept-after-init']);
+    eventLog.reset();
+    feed({
+      ...kept,
+      ignoreSilentSwitchMode: null,
+      allowsExternalPlayback: null,
+    });
+    expect(markers()).toEqual(['evt-options-kept-after-init']);
+  });
+
+  test('any one back at its default is lost', () => {
+    for (const changed of [
+      { mixAudioMode: 'auto' },
+      { playWhenInactive: false },
+      { ignoreSilentSwitchMode: 'auto' },
+      { allowsExternalPlayback: true },
+    ]) {
+      eventLog.reset();
+      feed({ ...kept, ...changed });
+      expect(markers()).toEqual(['evt-options-lost-after-init']);
+    }
+  });
+});
+
+describe('onLoadStart sourceType', () => {
+  test('network and local each mark their own marker; no sourceType marks neither', () => {
+    feed({ type: 'onLoadStart', sourceType: 'network' });
+    expect(markers()).toEqual(['evt-source-network']);
+    eventLog.reset();
+    feed({ type: 'onLoadStart', sourceType: 'local' });
+    expect(markers()).toEqual(['evt-source-local']);
+    expect(lines()).toEqual(['onLoadStart local']);
+    eventLog.reset();
+    feed({ type: 'onLoadStart' });
+    expect(markers()).toEqual([]);
+  });
+});
+
+describe('selectedAudioTrackId after onAudioTrackChange', () => {
+  test('the same id matches, another id or none does not', () => {
+    feed({ type: 'audioTrackGetter', eventSelectedId: 'a1', getterId: 'a1' });
+    expect(markers()).toEqual(['evt-audio-getter-matched']);
+    eventLog.reset();
+    feed({ type: 'audioTrackGetter', eventSelectedId: 'a1', getterId: 'a0' });
+    expect(markers()).toEqual(['evt-audio-getter-mismatch']);
+    eventLog.reset();
+    feed({
+      type: 'audioTrackGetter',
+      eventSelectedId: 'a1',
+      getterId: undefined,
+    });
+    expect(markers()).toEqual(['evt-audio-getter-mismatch']);
+  });
+
+  test('an event with no selected track compares nothing', () => {
+    feed({
+      type: 'audioTrackGetter',
+      eventSelectedId: undefined,
+      getterId: 'a1',
+    });
+    expect(markers()).toEqual([]);
   });
 });
