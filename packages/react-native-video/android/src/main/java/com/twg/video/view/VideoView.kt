@@ -633,6 +633,12 @@ class VideoView @JvmOverloads constructor(
   // -------- View Lifecycle Methods --------
   override fun onDetachedFromWindow() {
     removePipHelper()
+    // Fullscreen ends with its fragment (FullscreenVideoFragment.onDestroy), which reports
+    // onFullscreenChange(false) but not what comes before it. Not exitFullscreen() here: it would put
+    // the PlayerView back into this view while the view is being detached.
+    if (isInFullscreen) {
+      eventsEmitter?.willExitFullscreen()
+    }
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
     unregisteredOnDetach = true
