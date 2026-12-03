@@ -325,7 +325,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
       // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
       // rate was set before play() or once the clock was running. Not worked around here.
-      if #available(iOS 16.0, tvOS 16.0, *) {
+      // A rate of 0 only pauses: `play()` starts at `defaultRate`, so 0 there would keep the
+      // player paused. It starts again at the last rate, as on Android.
+      if #available(iOS 16.0, tvOS 16.0, *), Float(newValue) != 0 {
         player.defaultRate = Float(newValue)
       }
 

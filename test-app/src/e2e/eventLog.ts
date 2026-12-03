@@ -152,6 +152,10 @@ export const MARKER_IDS = [
   // the clip played on from where it was, at the same rate and volume.
   'evt-non-finite-ignored',
   'evt-non-finite-applied',
+  // rate 0 while the clip plays, then play() (mp4-rate-zero)
+  'evt-rate-zero-paused', // the position stood after rate 0
+  'evt-rate-zero-resumed', // ...and moved on after play(), at the rate from before
+  'evt-rate-zero-failed',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -356,6 +360,14 @@ export type PlayerEvent =
       after: number;
       rate: number;
       volume: number;
+    }
+  // mp4-rate-zero: the position after rate 0, a step later, and a step after play().
+  | {
+      type: 'rateZeroCheck';
+      paused: number;
+      held: number;
+      resumed: number;
+      rate: number;
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
@@ -592,6 +604,12 @@ export const BG_HELD_MAX_BACK_SECONDS = 2;
 export const BG_LOOP_STEP_BACK_SECONDS = FIXTURE_DURATION_SECONDS / 2;
 // mp4-seek-events: how far an onSeek value or a position may be from the expected time.
 export const SEEK_CHECK_TOLERANCE_SECONDS = 0.3;
+// mp4-rate-zero: the rate before rate 0 (not 1, which AVPlayer would start at anyway), the
+// time between two readings, how far a paused player may move, and how far play() must.
+export const RATE_ZERO_BEFORE = 1.25;
+export const RATE_ZERO_STEP_MS = 1500;
+export const RATE_ZERO_HELD_SECONDS = 0.1;
+export const RATE_ZERO_MOVED_SECONDS = 0.5;
 
 const MAX_ENTRIES = 50;
 
@@ -1308,6 +1326,21 @@ function apply(event: PlayerEvent) {
       mark(ignored ? 'evt-non-finite-ignored' : 'evt-non-finite-applied');
       append(
         `non-finite: position ${event.before.toFixed(2)} -> ${event.after.toFixed(2)}, rate ${event.rate}, volume ${event.volume}`
+      );
+      return;
+    }
+
+    case 'rateZeroCheck': {
+      const paused =
+        Math.abs(event.held - event.paused) <= RATE_ZERO_HELD_SECONDS;
+      const resumed =
+        event.resumed - event.held >= RATE_ZERO_MOVED_SECONDS &&
+        Math.abs(event.rate - RATE_ZERO_BEFORE) < 0.01;
+      if (paused) mark('evt-rate-zero-paused');
+      if (paused && resumed) mark('evt-rate-zero-resumed');
+      else mark('evt-rate-zero-failed');
+      append(
+        `rate zero: ${event.paused.toFixed(2)} -> ${event.held.toFixed(2)} -> ${event.resumed.toFixed(2)}, rate ${event.rate}`
       );
       return;
     }

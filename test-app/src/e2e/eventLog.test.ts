@@ -10,6 +10,7 @@ import {
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
   PROPS_BEFORE_INIT,
+  RATE_ZERO_BEFORE,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
   SEEK_CHECK_TOLERANCE_SECONDS,
@@ -2979,5 +2980,38 @@ describe('non-finite writes', () => {
       feed({ type: 'nonFiniteCheck', ...bad });
       expect(markers()).toEqual(['evt-non-finite-applied']);
     }
+  });
+});
+
+describe('rate 0, then play()', () => {
+  const check = (
+    paused: number,
+    held: number,
+    resumed: number,
+    rate = RATE_ZERO_BEFORE
+  ): PlayerEvent => ({ type: 'rateZeroCheck', paused, held, resumed, rate });
+
+  test('paused and played on at the rate from before', () => {
+    feed(check(3, 3.02, 4.6));
+    expect(markers()).toEqual([
+      'evt-rate-zero-paused',
+      'evt-rate-zero-resumed',
+    ]);
+  });
+
+  test('play() that does nothing fails', () => {
+    feed(check(3, 3, 3, 0));
+    expect(markers()).toEqual(['evt-rate-zero-failed', 'evt-rate-zero-paused']);
+  });
+
+  test('playing on at another rate fails', () => {
+    feed(check(3, 3, 4.5, 1));
+    expect(markers()).toContain('evt-rate-zero-failed');
+    expect(markers()).not.toContain('evt-rate-zero-resumed');
+  });
+
+  test('a player that rate 0 did not pause fails', () => {
+    feed(check(3, 4.5, 6));
+    expect(markers()).toEqual(['evt-rate-zero-failed']);
   });
 });
