@@ -44,6 +44,10 @@ function setExternalSubtitles(
   }
 }
 
+// HTMLMediaElement.HAVE_NOTHING and NETWORK_LOADING (the globals are not there outside a browser)
+const HAVE_NOTHING = 0;
+const NETWORK_LOADING = 2;
+
 type TrackType = 'textTracks' | 'audioTracks' | 'videoTracks';
 
 /**
@@ -313,8 +317,16 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
   async preload(): Promise<void> {
     if (this._released) return;
-    this._media.video.preload = 'auto';
-    this._media.video.load();
+    const video = this._media.video;
+    video.preload = 'auto';
+    // load() restarts the element: back to 0 and stopped. Only a source that has not started
+    // loading needs it; one that is loading or loaded keeps playing, as on iOS and Android.
+    if (
+      video.readyState === HAVE_NOTHING &&
+      video.networkState !== NETWORK_LOADING
+    ) {
+      video.load();
+    }
   }
 
   release(): void {
