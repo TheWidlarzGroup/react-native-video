@@ -114,6 +114,8 @@ export function attachMediaInfoListeners(
     on(video, 'loadedmetadata', reportLoad),
     on(video, 'loadstart', () => {
       isLoadReported = false;
+      // A new load starts, as native reports it (and as `player.status` reads now).
+      emit('onStatusChange', 'loading');
       emit('onLoadStart', {
         sourceType: 'network',
         source: {
