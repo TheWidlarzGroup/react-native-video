@@ -153,9 +153,11 @@ const maybeFixErrorStack = (error: object) => {
       typeof match[1] === 'string' &&
       typeof match[2] === 'string'
     ) {
+      // A replacer function, because a `$1` or `$&` in the message (an Android
+      // `Player$1` class name) is special in a replacement string.
       error.stack = error.stack.replace(
         ENCODED_ERROR_REGEX,
-        `[${match[1]}]: ${match[2]}`
+        () => `[${match[1]}]: ${match[2]}`
       );
     }
   }
