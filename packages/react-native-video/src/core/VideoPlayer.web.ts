@@ -24,6 +24,7 @@ import {
   clampVolume,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
+import { trackIds } from './web/trackIds';
 
 function setExternalSubtitles(
   video: HTMLVideoElement,
@@ -55,6 +56,7 @@ function getTracks(
 ): Array<{ id: string; label: string; language?: string; selected: boolean }> {
   const tracks = (video as any)[prop];
   if (!tracks) return [];
+  const ids = trackIds(tracks);
   const result = [];
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i]!;
@@ -65,7 +67,7 @@ function getTracks(
           ? t.enabled
           : t.selected;
     result.push({
-      id: t.id || t.label,
+      id: ids[i]!,
       label: t.label,
       language: t.language,
       selected,
@@ -81,8 +83,9 @@ function selectTrack(
 ): void {
   const tracks = (video as any)[prop];
   if (!tracks) return;
+  const ids = trackIds(tracks);
   for (let i = 0; i < tracks.length; i++) {
-    const id = tracks[i]!.id || tracks[i]!.label;
+    const id = ids[i];
     if (prop === 'textTracks') {
       tracks[i]!.mode = id === trackId ? 'showing' : 'disabled';
     } else if (prop === 'audioTracks') {
