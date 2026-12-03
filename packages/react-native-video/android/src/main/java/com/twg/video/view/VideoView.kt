@@ -328,6 +328,15 @@ class VideoView @JvmOverloads constructor(
     try {
       eventsEmitter?.willEnterFullscreen()
 
+      // With two views of one player the last one mounted shows it, and this view's PlayerView may
+      // be empty: fullscreen would be black with sound. Take the player first, as PiP does. It stays
+      // here after the exit.
+      hybridPlayer?.let { player ->
+        if (playerView.player !== player.player) {
+          player.movePlayerToVideoView(this)
+        }
+      }
+
       val fragment = FullscreenVideoFragment(this)
       fullscreenFragmentTag = fragment.id
 
