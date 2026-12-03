@@ -13,8 +13,8 @@
 #error NitroModules cannot be found! Are you sure you installed NitroModules properly?
 #endif
 
-// Forward declaration of `ListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct ListenerSubscription; }
+// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoListenerSubscription; }
 // Forward declaration of `BandwidthData` to properly resolve imports.
 namespace margelo::nitro::video { struct BandwidthData; }
 // Forward declaration of `PlayerErrorEvent` to properly resolve imports.
@@ -40,7 +40,7 @@ namespace margelo::nitro::video { struct AudioTrackChangeData; }
 // Forward declaration of `onVolumeChangeData` to properly resolve imports.
 namespace margelo::nitro::video { struct onVolumeChangeData; }
 
-#include "ListenerSubscription.hpp"
+#include "VideoListenerSubscription.hpp"
 #include <functional>
 #include "BandwidthData.hpp"
 #include "PlayerErrorEvent.hpp"
@@ -91,28 +91,28 @@ namespace margelo::nitro::video {
 
     public:
       // Methods
-      virtual ListenerSubscription addOnAudioBecomingNoisyListener(const std::function<void()>& listener) = 0;
-      virtual ListenerSubscription addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) = 0;
-      virtual ListenerSubscription addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) = 0;
-      virtual ListenerSubscription addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) = 0;
-      virtual ListenerSubscription addOnEndListener(const std::function<void()>& listener) = 0;
-      virtual ListenerSubscription addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) = 0;
-      virtual ListenerSubscription addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) = 0;
-      virtual ListenerSubscription addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) = 0;
-      virtual ListenerSubscription addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnReadyToDisplayListener(const std::function<void()>& listener) = 0;
-      virtual ListenerSubscription addOnSeekListener(const std::function<void(double /* position */)>& listener) = 0;
-      virtual ListenerSubscription addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) = 0;
-      virtual ListenerSubscription addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) = 0;
-      virtual ListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) = 0;
-      virtual ListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnAudioBecomingNoisyListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnEndListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnReadyToDisplayListener(const std::function<void()>& listener) = 0;
+      virtual VideoListenerSubscription addOnSeekListener(const std::function<void(double /* position */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) = 0;
+      virtual VideoListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) = 0;
       virtual void clearAllListeners() = 0;
 
     protected:

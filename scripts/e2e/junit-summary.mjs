@@ -60,6 +60,16 @@ export function parseJUnit(xml) {
   };
 }
 
+// When each flow ran: Maestro's local start time, without a zone, and its duration.
+export function flowTimes(xml) {
+  return new Map(
+    [...xml.matchAll(CASE_RE)].map(([, attrs]) => [
+      attribute(attrs, 'name'),
+      { timestamp: attribute(attrs, 'timestamp'), seconds: Number.parseFloat(attribute(attrs, 'time')) },
+    ])
+  );
+}
+
 // A report cut off mid-write (the job's timeout killed Maestro) has no closing root element.
 export function isCompleteReport(xml) {
   return xml.includes('</testsuites>');
