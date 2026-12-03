@@ -38,7 +38,10 @@ import {
   SUBTITLE_TOLERANCE_SECONDS,
   cueInterval,
   SUBTITLE_PROBE_SECONDS,
+  METADATA_EARLY_SECONDS,
+  METADATA_LATE_SECONDS,
   type MarkerId,
+  type MetadataPart,
   type PlayerEvent,
 } from './eventLog';
 
@@ -1042,6 +1045,36 @@ describe('progress interval', () => {
       { type: 'onProgress', currentTime: 5.25 }
     );
     expect(markers()).not.toContain('evt-progress-sparse');
+  });
+});
+
+describe('poster', () => {
+  test('drawn, hidden after the first frame, and the same for the next source', () => {
+    feed({ type: 'poster', step: 'drawn' });
+    expect(markers()).toContain('evt-poster-drawn');
+    feed({ type: 'onReadyToDisplay' }, { type: 'poster', step: 'gone' });
+    expect(markers()).toContain('evt-poster-hidden');
+    expect(markers()).not.toContain('evt-poster-back');
+    feed(
+      { type: 'replaceSource', phase: 'requested', source: 'poster' },
+      { type: 'poster', step: 'drawn' }
+    );
+    expect(markers()).toContain('evt-poster-back');
+    expect(markers()).not.toContain('evt-poster-back-hidden');
+    feed({ type: 'onReadyToDisplay' }, { type: 'poster', step: 'gone' });
+    expect(markers()).toContain('evt-poster-back-hidden');
+    expect(markers()).not.toContain('evt-poster-dropped-early');
+  });
+
+  test('gone before the first frame is dropped early, not hidden', () => {
+    feed({ type: 'poster', step: 'drawn' }, { type: 'poster', step: 'gone' });
+    expect(markers()).toContain('evt-poster-dropped-early');
+    expect(markers()).not.toContain('evt-poster-hidden');
+  });
+
+  test('a poster drawn over the first frame does not count', () => {
+    feed({ type: 'onReadyToDisplay' }, { type: 'poster', step: 'drawn' });
+    expect(markers()).not.toContain('evt-poster-drawn');
   });
 });
 
@@ -3093,6 +3126,117 @@ describe('non-finite writes', () => {
       feed({ type: 'nonFiniteCheck', ...bad });
       expect(markers()).toEqual(['evt-non-finite-applied']);
     }
+  });
+});
+
+describe('CMCD', () => {
+  const cmcd = (
+    phase: 'query' | 'header' | 'none',
+    counts: [segments: number, query: number, header: number],
+    said: Record<string, string> = {}
+  ) => {
+    eventLog.reset();
+    const [segments, query, header] = counts;
+    feed({ type: 'cmcd', phase, segments, query, header, said });
+    return markers();
+  };
+  const inQuery = { query: 'bl=100,sid="y"' };
+  const inHeaders = {
+    session: 'com.example-tenant="acme",com.example-tier=2,sid="y"',
+    request: 'bl=100,com.example-note="say \\"hi\\""',
+  };
+
+  test('is right where the source asked for it', () => {
+    expect(cmcd('query', [4, 4, 0], inQuery)).toEqual(['evt-cmcd-query']);
+    expect(cmcd('header', [4, 0, 4], inHeaders)).toEqual(['evt-cmcd-header']);
+    expect(cmcd('none', [4, 0, 0])).toEqual(['evt-cmcd-none']);
+  });
+
+  test('is wrong when a segment lacks it, has it elsewhere, or there is none', () => {
+    const wrong = ['evt-cmcd-wrong'];
+    expect(cmcd('query', [4, 0, 0])).toEqual(wrong);
+    expect(cmcd('query', [4, 3, 0], inQuery)).toEqual(wrong);
+    expect(cmcd('query', [4, 4, 1], inQuery)).toEqual(wrong);
+    expect(cmcd('query', [0, 0, 0])).toEqual(wrong);
+    expect(cmcd('query', [4, 4, 0], { query: 'bl=100' })).toEqual(wrong);
+    expect(cmcd('header', [4, 4, 0], inQuery)).toEqual(wrong);
+    expect(cmcd('none', [4, 1, 0], inQuery)).toEqual(wrong);
+    expect(cmcd('none', [0, 0, 0])).toEqual(wrong);
+  });
+
+  test('needs the custom keys', () => {
+    const { session, request } = inHeaders;
+    expect(cmcd('header', [4, 0, 4], { session: 'sid="y"', request })).toEqual([
+      'evt-cmcd-wrong',
+    ]);
+    expect(cmcd('header', [4, 0, 4], { session, request: 'bl=100' })).toEqual([
+      'evt-cmcd-wrong',
+    ]);
+  });
+});
+
+describe('timed metadata', () => {
+  const txxx = (value: string) => ({ identifier: 'TXXX', value });
+  const tag = (position: number, ...metadata: ReturnType<typeof txxx>[]) => ({
+    type: 'timedMetadata' as const,
+    position,
+    metadata,
+  });
+  const part = (name: MetadataPart | null) => ({
+    type: 'timedMetadataPart' as const,
+    part: name,
+  });
+  const all = [
+    tag(1.1, txxx('tag-1')),
+    tag(3.05, { identifier: 'TIT2', value: 'title-3' }, txxx('tag-3')),
+    tag(5.2, txxx('tag-5')),
+  ];
+
+  test('every tag once, in order and near its time, in each part', () => {
+    feed(part('first-pass'), ...all, part('loop'), ...all, part('seek'));
+    expect(markers()).toEqual(['evt-metadata-first-pass', 'evt-metadata-loop']);
+    feed(tag(5.1, txxx('tag-5')), part(null), ...all);
+    feed(part('none-after-replace'), part(null));
+    expect(markers()).not.toContain('evt-metadata-wrong');
+    expect(markers()).toContain('evt-metadata-seek');
+    expect(markers()).toContain('evt-metadata-none-after-replace');
+  });
+
+  test('iOS puts id3/ before the frame', () => {
+    feed(
+      part('seek'),
+      tag(5, { identifier: 'id3/TXXX', value: 'tag-5' }),
+      part(null)
+    );
+    expect(markers()).toEqual(['evt-metadata-seek']);
+  });
+
+  test('a missing, repeated, late, early, empty or different tag is wrong', () => {
+    const [first, second, third] = all as [
+      (typeof all)[0],
+      (typeof all)[0],
+      (typeof all)[0],
+    ];
+    for (const events of [
+      [],
+      [first, third],
+      [first, first, second, third],
+      [second, first, third],
+      [tag(1 + METADATA_LATE_SECONDS + 0.1, txxx('tag-1')), second, third],
+      [tag(1 - METADATA_EARLY_SECONDS - 0.1, txxx('tag-1')), second, third],
+      [first, tag(1.2), second, third],
+      [first, tag(3, txxx('tag-3')), second, third],
+      [tag(1, txxx('')), second, third],
+    ]) {
+      eventLog.reset();
+      feed(part('first-pass'), ...events, part(null));
+      expect(markers()).toEqual(['evt-metadata-wrong']);
+    }
+  });
+
+  test('a tag of the replaced source is wrong', () => {
+    feed(part('none-after-replace'), all[0]!, part(null));
+    expect(markers()).toEqual(['evt-metadata-wrong']);
   });
 });
 

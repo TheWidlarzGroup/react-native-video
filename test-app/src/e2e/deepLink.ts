@@ -11,6 +11,7 @@ export const SCENARIO_NAMES = [
   'mp4-buffer-config', // same clip, bufferConfig with minBufferMs only; more partial configs on other players
   'mp4-info-while-loading', // held clip that loads on creation; getAssetInformationAsync() meanwhile
   'mp4-loader', // same clip; VideoView with renderLoader (covers the video until it is shown)
+  'mp4-poster', // same clip, held until the poster of VideoView is drawn; then the same for another source
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off
@@ -35,6 +36,7 @@ export const SCENARIO_NAMES = [
   'broken-manifest',
   'error-mid-playback',
   'video-tracks',
+  'timed-metadata', // the hls clip with a timed ID3 track: tags at 1, 3 and 5 s (onTimedMetadata)
   // The same renditions with a limit in bufferConfig; the fixture server counts who was asked for:
   'hls-max-resolution', // preferredMaximumResolution 320x180
   'hls-peak-bitrate', // preferredPeakBitRate between the two lowest renditions
@@ -70,6 +72,7 @@ export const SCENARIO_NAMES = [
   'mp4-settings-replace', // same clip; rate, muted, volume, loop set, then replaceSourceAsync(hls)
   'mp4-headers', // same clip with a request header; the fixture server counts who sent it
   'hls-headers', // the HLS VOD with the same header, for the playlist and every segment
+  'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:

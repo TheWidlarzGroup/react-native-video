@@ -21,6 +21,7 @@ import {
   type ResizeMode,
   type VideoConfig,
   type VideoPlayer,
+  type VideoPoster,
   type VideoTrack,
   type VideoViewRef,
 } from 'react-native-video';
@@ -38,10 +39,16 @@ import {
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
+  METADATA_SEEK_TO_SECONDS,
+  type MetadataPart,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
 import {
+  CMCD_HEADER_SOURCE,
+  CMCD_NONE_SOURCE,
+  CMCD_TOKENS,
+  type CmcdPhase,
   AUDIO_REPLACEMENT_SOURCE,
   BACKGROUND_HOLD_ID,
   CACHE_FREE_SOURCE,
@@ -54,6 +61,8 @@ import {
   LIMIT_TOKENS,
   type LimitPhase,
   HELD_REPLACEMENT_SOURCE,
+  POSTER_HOLD_IDS,
+  POSTER_NEXT_SOURCE,
   RETRY_TOKEN,
   SCENARIO_SOURCES,
   SCENARIO_TEXT_LANGUAGES,
@@ -70,7 +79,7 @@ import {
  */
 function replaceSource(
   player: VideoPlayer,
-  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held'
+  target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held' | 'poster'
 ) {
   const report = (phase: 'requested' | 'resolved' | 'rejected') =>
     eventLog.handle({ type: 'replaceSource', phase, source: target });
@@ -85,7 +94,9 @@ function replaceSource(
             ? SCENARIO_SOURCES['mp4-cache']
             : target === 'held'
               ? HELD_REPLACEMENT_SOURCE
-              : scenarioSource(target)
+              : target === 'poster'
+                ? POSTER_NEXT_SOURCE
+                : scenarioSource(target)
     )
     .then(
       () => {
@@ -274,6 +285,17 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
           (error) => eventLog.log(`retry rejected: ${String(error)}`)
         );
       }, 1000);
+    });
+  }
+
+  // The poster went away for the first source: load the second one.
+  if (scenario === 'mp4-poster') {
+    let replaced = false;
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (!replaced && currentTime > PROGRESS_MARKER_SECONDS) {
+        replaced = true;
+        replaceSource(player, 'poster');
+      }
     });
   }
 
@@ -696,6 +718,8 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
+  if (scenario === 'hls-cmcd') runCmcd(player);
+  if (scenario === 'timed-metadata') runTimedMetadata(player);
 
   const limitHeight = LIMIT_HEIGHTS[scenario];
   if (limitHeight !== undefined) runQualityLimit(scenario, limitHeight, player);
@@ -726,6 +750,78 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   start().catch(() => {
     // Surfaced by the onError listener.
+  });
+}
+
+/** hls-cmcd: 1.5 s into each source, what the fixture server saw of it, then the next one. */
+function runCmcd(player: VideoPlayer) {
+  let phase: CmcdPhase | 'done' = 'query';
+  let busy = false;
+  const next = {
+    query: { phase: 'header', source: CMCD_HEADER_SOURCE },
+    header: { phase: 'none', source: CMCD_NONE_SOURCE },
+    none: null,
+  } as const;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (busy || phase === 'done' || currentTime < 1.5) return;
+    busy = true;
+    const current = phase;
+    const step = next[current];
+    fetch(`${FIXTURE_BASE}/__cmcd?token=${CMCD_TOKENS[current]}`)
+      .then((res) => res.json())
+      .then((seen) => {
+        eventLog.handle({ type: 'cmcd', phase: current, ...seen });
+        phase = step?.phase ?? 'done';
+        return step ? player.replaceSourceAsync(step.source) : undefined;
+      })
+      .then(() => {
+        busy = false;
+        player.play();
+      })
+      .catch((error) => eventLog.log(`cmcd failed: ${String(error)}`));
+  });
+}
+
+/**
+ * timed-metadata: the clip plays twice (loop), is sought over the first two tags, and is then
+ * replaced by a clip without metadata, which plays past the times of all tags. Each part ends
+ * with a check of the onTimedMetadata events it had.
+ */
+const METADATA_CHECK_SECONDS = 6.5;
+function runTimedMetadata(player: VideoPlayer) {
+  const handle = eventLog.forSession();
+  let part: MetadataPart | null = 'first-pass';
+  let last = 0;
+  const next = (to: MetadataPart | null) => {
+    part = to;
+    handle({ type: 'timedMetadataPart', part: to });
+  };
+  next(part);
+  player.loop = true;
+  player.addEventListener('onTimedMetadata', ({ metadata }) =>
+    handle({ type: 'timedMetadata', position: player.currentTime, metadata })
+  );
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    const wrapped = currentTime < last - METADATA_SEEK_TO_SECONDS;
+    last = currentTime;
+    if (part === 'first-pass' && wrapped) next('loop');
+    else if (part === 'loop' && wrapped) {
+      next('seek');
+      player.seekTo(METADATA_SEEK_TO_SECONDS);
+    } else if (currentTime > METADATA_CHECK_SECONDS && part === 'seek') {
+      next(null);
+      const sub = player.addEventListener('onLoad', () => {
+        sub.remove();
+        next('none-after-replace');
+      });
+      last = 0;
+      replaceSource(player, 'mp4');
+    } else if (
+      currentTime > METADATA_CHECK_SECONDS &&
+      part === 'none-after-replace'
+    ) {
+      next(null);
+    }
   });
 }
 
@@ -1842,6 +1938,37 @@ function LoaderProbe() {
   );
 }
 
+// A 2x2 picture, so the poster needs no file and no network.
+const POSTER_URI =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQaDgARAwQCgAkDgWBfAdHdAAAAABJRU5ErkJggg==';
+
+/**
+ * The poster of mp4-poster. Drawing it lets the held load go on; its ref tells when VideoView
+ * takes it off. Made once per screen: a new ref on every render would look like a new image.
+ */
+function makePoster(): VideoPoster {
+  const handle = eventLog.forSession();
+  let shows = 0;
+  const poster = {
+    source: { uri: POSTER_URI },
+    testID: 'video-poster',
+    onLoad: () => {
+      handle({ type: 'poster', step: 'drawn' });
+      const id = POSTER_HOLD_IDS[shows];
+      if (id === undefined) return;
+      fetch(`${FIXTURE_BASE}/__release?holdId=${id}`).catch(() =>
+        eventLog.log('release failed')
+      );
+    },
+    ref: (image: unknown) => {
+      if (image !== null) return;
+      shows += 1;
+      handle({ type: 'poster', step: 'gone' });
+    },
+  };
+  return poster;
+}
+
 // hls-external-subtitles-select and -off: play() before the load, and the external subtitle
 // chosen at onLoad, as an app does to restore a setting. On iOS AVFoundation turned it off a few
 // milliseconds later, as playback started, but only when the choice came before that: 10 ms later
@@ -2077,6 +2204,8 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
   }, [lateView, viewMounted]);
 
+  const [poster] = useState(scenario === 'mp4-poster' ? makePoster : undefined);
+
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
@@ -2142,6 +2271,8 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
               <LoaderProbe />
             ) : undefined
           }
+          poster={poster}
+          shutterColor={poster ? '#202020' : undefined}
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
           pictureInPicture={scenario === 'hls-subtitles-example'}

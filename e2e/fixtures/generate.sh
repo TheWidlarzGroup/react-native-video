@@ -241,6 +241,9 @@ ffmpeg -y \
   -hls_segment_filename "media/hls-quality/v%v_%03d.ts" \
   "media/hls-quality/v%v.m3u8"
 
+# media/hls/ with a timed ID3 track (onTimedMetadata).
+node id3.mjs
+
 echo "Fixtures written to $(pwd)/media"
 ls -laR media
 
