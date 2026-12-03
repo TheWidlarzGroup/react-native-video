@@ -141,3 +141,29 @@ test('web: nothing is reported after destroy()', () => {
   video.fire('volumechange');
   expect(events).toEqual([]);
 });
+
+test('web: onLoadStart carries the element source, and onReadyToDisplay comes with each first frame', () => {
+  const { video, emitter, events } = setup();
+  let ready = 0;
+  emitter.addListener('onReadyToDisplay', () => ready++);
+  video.src = 'https://x/a.mp4';
+  video.currentSrc = 'https://x/a.mp4';
+  video.fire('loadstart');
+  const start = events.find(([n]) => n === 'onLoadStart')![1] as any;
+  expect(start.sourceType).toBe('network');
+  expect(start.source.uri).toBe('https://x/a.mp4');
+  video.fire('loadeddata');
+  video.fire('loadstart'); // a new source
+  video.fire('loadeddata');
+  expect(ready).toBe(2);
+});
+
+test('web: a live stream (infinite duration) still reports onLoad', () => {
+  const { video, events } = setup();
+  video.fire('loadstart');
+  video.readyState = 1;
+  video.duration = Infinity;
+  video.fire('loadedmetadata');
+  const load = events.find(([n]) => n === 'onLoad')?.[1] as any;
+  expect(load?.duration).toBe(Infinity);
+});

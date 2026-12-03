@@ -120,6 +120,28 @@ test('web: the startPosition of a source replaced before it loaded is not applie
   expect(video.currentTime).toBe(0);
 });
 
+test('web: rapid A → B → C keeps only C: its source, its tracks, no earlier startPosition', async () => {
+  const player = new VideoPlayer({
+    uri: 'https://x/a.mp4',
+    startPosition: 4000,
+    externalSubtitles: subtitles('English'),
+  });
+  player.replaceSourceAsync({
+    uri: 'https://x/b.mp4',
+    startPosition: 2000,
+    externalSubtitles: subtitles('Spanish'),
+  });
+  await player.replaceSourceAsync({
+    uri: 'https://x/c.mp4',
+    externalSubtitles: subtitles('German'),
+  });
+  video.dispatchEvent(new Event('loadedmetadata'));
+  expect(video.src).toBe('https://x/c.mp4');
+  expect(video.tracks.map((t) => t.label)).toEqual(['German']);
+  expect(video.currentTime).toBe(0);
+  expect(player.source.uri).toBe('https://x/c.mp4');
+});
+
 test('web: a number source (a require() asset) is refused and the current source stays', async () => {
   const player = new VideoPlayer('https://x/a.mp4');
   const error = console.error;
