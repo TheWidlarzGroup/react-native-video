@@ -108,6 +108,6 @@ Prefer the player's own API for playback state: changes made on the element bypa
 - These fields of the source are ignored on web: `headers`, `bufferConfig`, `cropStart`, `cropEnd`, `shouldCache` and the [loading options](../player/video-player.md#loading-options)
 - `initializeOnCreation: false` does not delay loading on web
 - These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`
-- `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
+- `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onControlsVisibleChange`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
 - Video sources must be URLs (strings) - `require('./video.mp4')` is not supported on web
 - DRM and Ads are not yet supported
