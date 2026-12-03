@@ -36,7 +36,7 @@ test('leaving fullscreen gives the controls back to the prop before the view cou
 test('a PlayerView made for another surface type takes controls and keepScreenAwake', () => {
   const create = view.slice(view.indexOf('private fun createPlayerView()'));
   expect(create).toContain(
-    'useController = this@VideoView.useController && !isInPictureInPicture'
+    'useController = (this@VideoView.useController || isInFullscreen) && !isInPictureInPicture'
   );
   expect(create).toContain('keepScreenOn = this@VideoView.keepScreenAwake');
 });

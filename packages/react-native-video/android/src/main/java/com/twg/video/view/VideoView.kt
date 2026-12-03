@@ -227,8 +227,10 @@ class VideoView @JvmOverloads constructor(
       layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
       setShutterBackgroundColor(Color.TRANSPARENT)
       setShowSubtitleButton(true)
-      // A view made for another surface type keeps what the one before it was told.
-      useController = this@VideoView.useController && !isInPictureInPicture
+      // A view made for another surface type keeps what the one before it was told. In fullscreen
+      // (a surface type change applied there, e.g. secureSurface) it keeps the controls too, as the
+      // controls setter does: without them fullscreen has no exit button.
+      useController = (this@VideoView.useController || isInFullscreen) && !isInPictureInPicture
       keepScreenOn = this@VideoView.keepScreenAwake
 
       resizeMode = this@VideoView.resizeMode.toAspectRatioFrameLayout()
