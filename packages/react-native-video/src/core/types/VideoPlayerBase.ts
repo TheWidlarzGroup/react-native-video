@@ -57,6 +57,10 @@ export interface VideoPlayerSpecBase {
 
   /**
    * How far behind the live edge playback is, in seconds (1.0 = 1 sec).
+   * When the stream gives a program date (`EXT-X-PROGRAM-DATE-TIME`, DASH availability start time),
+   * this is the wall-clock latency: the device clock minus `currentLiveTimestamp`.
+   * Without one, iOS and web return the distance to the end of the seekable range, and Android
+   * returns NaN.
    * Returns NaN when the source is not live or the offset is not known yet.
    * @note The target offset is set with `bufferConfig.livePlayback.targetOffsetMs`.
    */

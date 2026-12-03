@@ -210,7 +210,14 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   }
   get currentOffsetFromLive(): number {
     const v = this._media.video;
-    if (v.duration !== Infinity || v.seekable.length === 0) return NaN;
+    if (v.duration !== Infinity) return NaN;
+    // The same rule as iOS: wall-clock latency when the stream gives a program date (Safari),
+    // otherwise the distance to the end of the seekable range.
+    const timestamp = this.currentLiveTimestamp;
+    if (Number.isFinite(timestamp)) {
+      return Math.max(0, (Date.now() - timestamp) / 1000);
+    }
+    if (v.seekable.length === 0) return NaN;
     return Math.max(0, v.seekable.end(v.seekable.length - 1) - v.currentTime);
   }
   get currentLiveTimestamp(): number {
