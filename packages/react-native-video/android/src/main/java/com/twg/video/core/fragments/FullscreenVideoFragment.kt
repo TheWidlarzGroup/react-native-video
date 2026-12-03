@@ -64,6 +64,11 @@ class FullscreenVideoFragment() : Fragment() {
     super.onCreate(savedInstanceState)
 
     if (boundVideoView == null) {
+      // The activity keeps the orientation fullscreen asked for when it is recreated, and the lock
+      // that would give it back is gone: give back the one saved below.
+      if (savedInstanceState != null && savedInstanceState.containsKey(ORIENTATION_BEFORE_KEY)) {
+        requireActivity().requestedOrientation = savedInstanceState.getInt(ORIENTATION_BEFORE_KEY)
+      }
       Handler(Looper.getMainLooper()).post {
         if (isAdded) {
           parentFragmentManager.beginTransaction()
@@ -72,6 +77,11 @@ class FullscreenVideoFragment() : Fragment() {
         }
       }
     }
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    orientationLock?.orientationBefore?.let { outState.putInt(ORIENTATION_BEFORE_KEY, it) }
   }
 
   override fun onCreateView(
@@ -346,6 +356,8 @@ class FullscreenVideoFragment() : Fragment() {
   )
 
   private companion object {
+    const val ORIENTATION_BEFORE_KEY = "rnv_fullscreen_orientation_before"
+
     // Set by fullscreen before Android 11
     @Suppress("DEPRECATION")
     const val LEGACY_FULLSCREEN_FLAGS =

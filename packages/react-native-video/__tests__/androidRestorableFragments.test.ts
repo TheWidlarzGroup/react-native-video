@@ -40,3 +40,26 @@ for (const name of [
     expect(onCreate).toContain('.remove(this)');
   });
 }
+
+// The activity keeps its requested orientation when it is recreated, but the lock that would give
+// the app's own one back lives in memory: the fullscreen fragment saves it, and the restored one
+// gives it back.
+test('a restored FullscreenVideoFragment gives the orientation back', () => {
+  const source = readFileSync(
+    join(FRAGMENTS, 'FullscreenVideoFragment.kt'),
+    'utf8'
+  );
+  const save = source.slice(
+    source.indexOf('override fun onSaveInstanceState('),
+    source.indexOf('override fun onCreateView(')
+  );
+  expect(save).toContain('orientationBefore');
+  expect(save).toContain('putInt(ORIENTATION_BEFORE_KEY');
+  const create = source.slice(
+    source.indexOf('override fun onCreate('),
+    source.indexOf('override fun onSaveInstanceState(')
+  );
+  expect(create).toContain(
+    'requestedOrientation = savedInstanceState.getInt(ORIENTATION_BEFORE_KEY)'
+  );
+});
