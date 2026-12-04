@@ -347,8 +347,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var currentOffsetFromLive: Double {
     guard Thread.isMainThread else {
       return livePositionCopy { copy, elapsed in
+        // Not live (VOD) is NaN, and Swift's max(0, NaN) is 0: keep it NaN, as on the main thread.
+        guard !copy.offsetFromLive.isNaN else { return Double.nan }
         // The edge moves on with the clock, the position with playback.
-        max(0, copy.offsetFromLive + elapsed - elapsed * copy.rate)
+        return max(0, copy.offsetFromLive + elapsed - elapsed * copy.rate)
       }
     }
     return offsetFromLiveOnMain
