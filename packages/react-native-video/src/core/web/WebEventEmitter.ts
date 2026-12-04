@@ -62,7 +62,16 @@ export class WebEventEmitter {
   private _bindDOMEvents() {
     const video = this._media.video;
     const media = this._media;
-    const emit = this._emit.bind(this);
+    // As on iOS and Android, onStatusChange goes out only when the status changes: the element
+    // fires `canplay` again after every seek and `waiting` on every stall.
+    let lastStatus: unknown;
+    const emit = (event: string, ...args: any[]) => {
+      if (event === 'onStatusChange') {
+        if (args[0] === lastStatus) return;
+        lastStatus = args[0];
+      }
+      this._emit(event, ...args);
+    };
 
     const cleanups = [
       ...attachPlaybackListeners(video, media, emit),

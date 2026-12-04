@@ -77,6 +77,12 @@ export function attachPlaybackListeners(
     on(video, 'ended', () => {
       emit('onEnd');
     }),
+    // replaceSourceAsync(null) removes the source: the element fires `emptied` and no `loadstart`.
+    // iOS and Android go `idle` there. A new source also empties the element first, but it has a
+    // `src` by then, and its `loadstart` follows.
+    on(video, 'emptied', () => {
+      if (!video.src) emit('onStatusChange', 'idle');
+    }),
     // Read directly from video element — store may not have synced yet
     // when the DOM event fires, causing a stale (previous) value.
     on(video, 'ratechange', () => {
@@ -136,6 +142,9 @@ export function attachMediaInfoListeners(
           getAssetInformationAsync: async () => videoInformation(media.video),
         },
       });
+      // A new load starts, as native reports it (and as `player.status` reads now). After
+      // onLoadStart, as on iOS and Android.
+      emit('onStatusChange', 'loading');
     }),
     on(video, 'loadeddata', () => {
       emit('onReadyToDisplay');
