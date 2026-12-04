@@ -6,6 +6,7 @@ export const SCENARIO_NAMES = [
   'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load, after values iOS used to crash on
   'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
   'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
+  'mp4-options-before-init', // same clip; mixAudioMode, playWhenInactive (+ iOS: ignoreSilentSwitchMode, allowsExternalPlayback) set before initialize()
   'mp4-rotated', // the same clip, shown turned by 90 degrees and then by 180 (getAssetInformationAsync)
   'mp4-required', // the same clip as a require()d asset in a VideoConfig, from the app itself
   'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app

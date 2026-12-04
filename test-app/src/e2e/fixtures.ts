@@ -168,6 +168,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
+  'mp4-options-before-init': fixture('short.mp4'),
   'mp4-rotated': fixture('rotated-90.mp4'),
   'mp4-required': fixture('short.mp4'), // replaced in ScenarioScreen: unit tests load this file
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
