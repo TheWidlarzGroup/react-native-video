@@ -757,7 +757,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   const start = () =>
     scenario === 'mp4-preload'
       ? player.preload()
-      : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
+      : defaultSubtitleExpected ||
+          scenario === 'hls-subtitles-text' ||
+          // Reads the position the seek left: on Android initialize() resolves after onLoad,
+          // and a play() then would undo the pause there and move it on.
+          scenario === 'mp4-seek-newer-before-ready'
         ? player.initialize()
         : player.initialize().then(() => player.play());
 
@@ -825,6 +829,12 @@ function runTimedMetadata(player: VideoPlayer) {
   const next = (to: MetadataPart | null) => {
     part = to;
     handle({ type: 'timedMetadataPart', part: to });
+    // A wrong part ends the scenario: its line, with what came, stays the last one on screen,
+    // where the failed-flow log reads it.
+    if (eventLog.getMarkers().has('evt-metadata-wrong')) {
+      part = null;
+      player.pause();
+    }
   };
   next(part);
   player.loop = true;
@@ -1342,24 +1352,33 @@ function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
  * mp4-seek-newer-before-ready: the file is held, so seekTo(100) comes before the player has
  * an item and waits for it. seekTo(2) follows once the item exists (status loading), before
  * it is ready. The newer seek must win: position and last onSeek 2, not the clip's end.
+ * On Android onStatusChange('loading') can come before the timer of seekTo(100): it is then
+ * sent first there, so the order is always 100, then 2.
  */
 function runNewerSeekBeforeReady(player: VideoPlayer) {
   let lastSeek: number | null = null;
   player.addEventListener('onSeek', (time) => {
     lastSeek = time;
   });
-  setTimeout(() => player.seekTo(100), 0);
+  let olderSent = false;
+  const sendOlder = () => {
+    if (olderSent) return;
+    olderSent = true;
+    player.seekTo(100);
+  };
+  setTimeout(sendOlder, 0);
   let newerSent = false;
   player.addEventListener('onStatusChange', (status) => {
     if (status !== 'loading' || newerSent) return;
     newerSent = true;
+    sendOlder();
     player.seekTo(2);
   });
   let checked = false;
   player.addEventListener('onLoad', () => {
     if (checked) return;
     checked = true;
-    // Stopped at once, so the position read later is where the seek left it
+    // Not started (see start()): the position read later is where the seek left it
     player.pause();
     setTimeout(() => {
       eventLog.handle({
@@ -1474,6 +1493,9 @@ function useFullscreenLandscape(
  * with the first onLoad. No taps: the screen is covered while fullscreen is shown, and iOS
  * would hold a tap back until playback stops. On iOS 18 the first exit was never
  * reported and the second entry was dropped; before that it showed a black screen.
+ * A third round calls both back to back, like an effect that enters on mount and exits in
+ * its cleanup. On Android the exit missed the fragment the entry had not added yet, and
+ * fullscreen opened afterwards and stayed over the app.
  */
 const FULLSCREEN_CYCLE_STEP_MS = 3000;
 function useFullscreenCycle(
@@ -1490,24 +1512,33 @@ function useFullscreenCycle(
       'enterFullscreen',
       'exitFullscreen',
     ] as const;
+    const call = (name: (typeof calls)[number]) => {
+      eventLog.log(`call ${name}`);
+      try {
+        view.current?.[name]();
+      } catch (e) {
+        eventLog.handle({
+          type: 'fullscreenCallFailed',
+          call: name,
+          message: e instanceof Error ? e.message : String(e),
+        });
+      }
+    };
     const sub = player.addEventListener('onLoad', () => {
       if (timers.length > 0) return;
       player.loop = true;
       timers = calls.map((name, index) =>
+        setTimeout(() => call(name), (index + 1) * FULLSCREEN_CYCLE_STEP_MS)
+      );
+      const quick = (calls.length + 1) * FULLSCREEN_CYCLE_STEP_MS;
+      timers.push(
+        setTimeout(() => {
+          call('enterFullscreen');
+          call('exitFullscreen');
+        }, quick),
         setTimeout(
-          () => {
-            eventLog.log(`call ${name}`);
-            try {
-              view.current?.[name]();
-            } catch (e) {
-              eventLog.handle({
-                type: 'fullscreenCallFailed',
-                call: name,
-                message: e instanceof Error ? e.message : String(e),
-              });
-            }
-          },
-          (index + 1) * FULLSCREEN_CYCLE_STEP_MS
+          () => eventLog.handle({ type: 'fullscreenQuickPairSettled' }),
+          quick + FULLSCREEN_CYCLE_STEP_MS
         )
       );
     });
@@ -2036,14 +2067,30 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
     logPlayerEvents(player, scenario);
     eventLog.log(`selectTextTrack ${track ? track.id : 'no track'} (${load})`);
     if (off) {
-      setTimeout(() => {
+      // Taken back SUBTITLE_OFF_MS after the choice is applied. iOS applies it at once; Android
+      // with the next track selection, so selectedTrack is still empty right after
+      // selectTextTrack() and reading it on a plain timer was flaky. Without an onTrackChange for
+      // it, at SUBTITLE_OFF_FALLBACK_MS.
+      let takenBack = false;
+      const takeBack = () => {
+        if (takenBack) return;
+        takenBack = true;
         chosen = false;
         eventLog.handle({
           type: 'textTrackBeforeOff',
           label: player.selectedTrack?.label ?? null,
         });
         player.selectTextTrack(null);
-      }, SUBTITLE_OFF_MS);
+      };
+      const whenApplied = () => setTimeout(takeBack, SUBTITLE_OFF_MS);
+      if (track && player.selectedTrack?.id === track.id) {
+        whenApplied();
+      } else {
+        player.addEventListener('onTrackChange', (changed) => {
+          if (track && changed?.id === track.id) whenApplied();
+        });
+      }
+      setTimeout(takeBack, SUBTITLE_OFF_FALLBACK_MS);
     }
     setTimeout(
       () =>
@@ -2172,8 +2219,10 @@ const SUBTITLE_LOADS = 6;
 const SUBTITLE_LOAD_MS = 1000;
 // ...and where every second load seeks to.
 const SUBTITLE_SEEK_S = 3;
-// hls-external-subtitles-off: when the choice made at onLoad is taken back.
+// hls-external-subtitles-off: when the choice made at onLoad is taken back, after it is applied,
+// and the latest it is taken back when no onTrackChange reports it (before TEXT_TRACK_CHECK_MS).
 const SUBTITLE_OFF_MS = 200;
+const SUBTITLE_OFF_FALLBACK_MS = 2000;
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
 

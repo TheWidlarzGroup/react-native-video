@@ -999,6 +999,11 @@ describe('fullscreen', () => {
     expect(markers()).not.toContain('evt-fullscreen-exited-again');
   });
 
+  test('the settle after a back-to-back enter and exit marks only its own marker', () => {
+    feed({ type: 'fullscreenQuickPairSettled' });
+    expect(markers()).toEqual(['evt-fullscreen-quick-pair-settled']);
+  });
+
   test('a ref call that threw marks evt-fullscreen-call-failed and logs the message', () => {
     feed({
       type: 'fullscreenCallFailed',
@@ -3252,6 +3257,12 @@ describe('timed metadata', () => {
     expect(markers()).not.toContain('evt-metadata-wrong');
     expect(markers()).toContain('evt-metadata-seek');
     expect(markers()).toContain('evt-metadata-none-after-replace');
+  });
+
+  test('the end tag is not checked, whether it comes or not', () => {
+    const end = tag(7.02, { identifier: 'id3/TXXX', value: 'end' });
+    feed(part('first-pass'), ...all, end, part('loop'), ...all, part(null));
+    expect(markers()).toEqual(['evt-metadata-first-pass', 'evt-metadata-loop']);
   });
 
   test('iOS puts id3/ before the frame', () => {

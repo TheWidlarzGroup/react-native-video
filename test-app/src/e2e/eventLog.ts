@@ -172,6 +172,9 @@ export const MARKER_IDS = [
   'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
   'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
   'evt-fullscreen-call-failed', // enterFullscreen()/exitFullscreen() threw (#5152)
+  // mp4-fullscreen-cycle: logged FULLSCREEN_CYCLE_STEP_MS after enterFullscreen() and
+  // exitFullscreen() were called back to back; visible only if fullscreen did not stay open.
+  'evt-fullscreen-quick-pair-settled',
   // fullscreenOrientation="landscape" with fullscreenAutorotate={false} (#5286), from the
   // window size while fullscreen is shown and after it closed:
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
@@ -372,6 +375,8 @@ export type PlayerEvent =
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
   // the flow can assert on it instead of on a red screen.
+  // mp4-fullscreen-cycle: some time after an enter and an exit called back to back.
+  | { type: 'fullscreenQuickPairSettled' }
   | {
       type: 'fullscreenCallFailed';
       call: 'enterFullscreen' | 'exitFullscreen';
@@ -604,6 +609,9 @@ export const METADATA_TAGS: readonly { at: number; frames: string }[] = [
   { at: 3, frames: 'TIT2=title-3 TXXX=tag-3' },
   { at: 5, frames: 'TXXX=tag-5' },
 ];
+// The fixture's last tag (7 s), there only so tag-5 is not the last sample: it is logged, not
+// checked.
+export const METADATA_END_FRAMES = 'TXXX=end';
 export type MetadataPart =
   | 'first-pass'
   | 'loop'
@@ -1326,6 +1334,10 @@ function apply(event: PlayerEvent) {
       );
       return;
 
+    case 'fullscreenQuickPairSettled':
+      mark('evt-fullscreen-quick-pair-settled');
+      return;
+
     case 'fullscreenCallFailed':
       mark('evt-fullscreen-call-failed');
       append(`${event.call}() threw: ${event.message}`);
@@ -1668,7 +1680,7 @@ function apply(event: PlayerEvent) {
             `${identifier.replace(/^id3\//, '')}=${value}`
         )
         .join(' ');
-      if (state.metadataPart !== null) {
+      if (state.metadataPart !== null && frames !== METADATA_END_FRAMES) {
         state.metadataEvents.push({ position: event.position, frames });
       }
       append(
@@ -1694,7 +1706,15 @@ function apply(event: PlayerEvent) {
             );
           });
         mark(right ? `evt-metadata-${part}` : 'evt-metadata-wrong');
-        append(`metadata ${part}: ${right ? 'as expected' : 'WRONG'}`);
+        const got = state.metadataEvents
+          .map(({ position, frames }) => `${position.toFixed(2)} ${frames}`)
+          .join('; ');
+        const wanted = expected
+          .map(({ at, frames }) => `${at} ${frames}`)
+          .join('; ');
+        append(
+          `metadata ${part}: ${right ? 'as expected' : `WRONG, got [${got || 'none'}], expected [${wanted || 'none'}]`}`
+        );
       }
       state.metadataPart = event.part;
       state.metadataEvents = [];
