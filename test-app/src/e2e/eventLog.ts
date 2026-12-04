@@ -110,6 +110,9 @@ export const MARKER_IDS = [
   'evt-limit-not-lifted', // ...it did not
   'evt-audio-alt-selected', // onAudioTrackChange reports the Spanish track selected (2 tracks listed)
   'evt-audio-default-restored', // ...then the English (default) track selected again
+  // player.selectedAudioTrackId read after onAudioTrackChange: the id the event reports selected
+  'evt-audio-getter-matched',
+  'evt-audio-getter-mismatch',
   'evt-audio-tracks-after-replace', // onAudioTrackChange lists both tracks after replaceSourceAsync() was requested (#5291)
   'evt-external-screen-default', // usesExternalPlaybackWhileExternalScreenIsActive reads false before it is set (#5299)
   'evt-external-screen-on', // ...then reads back true once set
@@ -135,10 +138,16 @@ export const MARKER_IDS = [
   // Player properties set before initialize() (mp4-props-before-init):
   'evt-props-kept-after-init',
   'evt-props-lost-after-init',
+  // Audio and external playback options set before initialize() (mp4-options-before-init):
+  'evt-options-kept-after-init',
+  'evt-options-lost-after-init',
   'evt-restarted-after-end', // progress back near the start after the end (loop did its job)
   // Player lifecycle (smoke-mp4-happy-path, smoke-preload, smoke-replace-source,
   // smoke-release-source; cases ported from #4743):
   'evt-initial-idle', // player.status read as 'idle' right after creation
+  // onLoadStart's sourceType: 'network' for the fixture server, 'local' for a require()d clip
+  'evt-source-network',
+  'evt-source-local',
   'evt-ready-after-loading', // the FIRST readyToPlay came after a loading status
   // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
@@ -172,6 +181,9 @@ export const MARKER_IDS = [
   'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
   'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
   'evt-fullscreen-call-failed', // enterFullscreen()/exitFullscreen() threw (#5152)
+  // mp4-fullscreen-cycle: logged FULLSCREEN_CYCLE_STEP_MS after enterFullscreen() and
+  // exitFullscreen() were called back to back; visible only if fullscreen did not stay open.
+  'evt-fullscreen-quick-pair-settled',
   // fullscreenOrientation="landscape" with fullscreenAutorotate={false} (#5286), from the
   // window size while fullscreen is shown and after it closed:
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
@@ -320,7 +332,7 @@ export type MarkerId = (typeof MARKER_IDS)[number];
 export type LogEntry = { readonly id: number; readonly text: string };
 
 export type PlayerEvent =
-  | { type: 'onLoadStart' }
+  | { type: 'onLoadStart'; sourceType?: 'local' | 'network' }
   | { type: 'onLoad'; duration: number }
   | {
       type: 'assetInformation';
@@ -372,6 +384,8 @@ export type PlayerEvent =
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
   // the flow can assert on it instead of on a red screen.
+  // mp4-fullscreen-cycle: some time after an enter and an exit called back to back.
+  | { type: 'fullscreenQuickPairSettled' }
   | {
       type: 'fullscreenCallFailed';
       call: 'enterFullscreen' | 'exitFullscreen';
@@ -445,6 +459,22 @@ export type PlayerEvent =
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
+  // Options read by mp4-options-before-init after initialize(); null where the scenario
+  // does not set it on this platform.
+  | {
+      type: 'optionsRead';
+      mixAudioMode: string;
+      playWhenInactive: boolean;
+      ignoreSilentSwitchMode: string | null;
+      allowsExternalPlayback: boolean | null;
+    }
+  // player.selectedAudioTrackId read shortly after an onAudioTrackChange (audio-tracks), with
+  // the id that event reported selected.
+  | {
+      type: 'audioTrackGetter';
+      eventSelectedId: string | undefined;
+      getterId: string | undefined;
+    }
   // Player properties read by mp4-props-before-init after initialize().
   | {
       type: 'propsRead';
@@ -604,6 +634,9 @@ export const METADATA_TAGS: readonly { at: number; frames: string }[] = [
   { at: 3, frames: 'TIT2=title-3 TXXX=tag-3' },
   { at: 5, frames: 'TXXX=tag-5' },
 ];
+// The fixture's last tag (7 s), there only so tag-5 is not the last sample: it is logged, not
+// checked.
+export const METADATA_END_FRAMES = 'TXXX=end';
 export type MetadataPart =
   | 'first-pass'
   | 'loop'
@@ -646,6 +679,14 @@ export const LOOP_WRAP_TO_SECONDS = 0.75;
 // mp4-props-before-init: set before initialize(), expected after it. Values that a 32-bit
 // float holds exactly, so they can be compared as they are.
 export const PROPS_BEFORE_INIT = { volume: 0.5, rate: 1.5 } as const;
+// mp4-options-before-init: set before initialize(), expected after it. Not the defaults
+// ('auto', false, 'auto', true), so a value that is not kept reads differently.
+export const OPTIONS_BEFORE_INIT = {
+  mixAudioMode: 'mixWithOthers',
+  playWhenInactive: true,
+  ignoreSilentSwitchMode: 'ignore', // iOS only
+  allowsExternalPlayback: false, // iOS only
+} as const;
 // mp4-props-before-init: progress at most this far into the clip after an onEnd.
 export const RESTART_AFTER_END_SECONDS = 2;
 // Both fixture clips (short.mp4, hls/index.m3u8) are 8 s; HLS reports the sum of its
@@ -966,6 +1007,8 @@ const baseLanguage = (language: string | undefined): string =>
 function apply(event: PlayerEvent) {
   switch (event.type) {
     case 'onLoadStart':
+      if (event.sourceType === 'network') mark('evt-source-network');
+      if (event.sourceType === 'local') mark('evt-source-local');
       if (state.replaceRequested) {
         mark('evt-replacement-load-started');
         state.replacementLoadStarts += 1;
@@ -974,7 +1017,9 @@ function apply(event: PlayerEvent) {
           mark('evt-replacement-load-start-repeated');
         }
       }
-      append('onLoadStart');
+      append(
+        event.sourceType ? `onLoadStart ${event.sourceType}` : 'onLoadStart'
+      );
       return;
     case 'onLoad':
       mark('evt-onLoad');
@@ -1326,6 +1371,10 @@ function apply(event: PlayerEvent) {
       );
       return;
 
+    case 'fullscreenQuickPairSettled':
+      mark('evt-fullscreen-quick-pair-settled');
+      return;
+
     case 'fullscreenCallFailed':
       mark('evt-fullscreen-call-failed');
       append(`${event.call}() threw: ${event.message}`);
@@ -1591,6 +1640,38 @@ function apply(event: PlayerEvent) {
       append(`initialStatus:${event.status}`);
       return;
 
+    case 'optionsRead': {
+      const want = OPTIONS_BEFORE_INIT;
+      const kept =
+        event.mixAudioMode === want.mixAudioMode &&
+        event.playWhenInactive === want.playWhenInactive &&
+        (event.ignoreSilentSwitchMode === null ||
+          event.ignoreSilentSwitchMode === want.ignoreSilentSwitchMode) &&
+        (event.allowsExternalPlayback === null ||
+          event.allowsExternalPlayback === want.allowsExternalPlayback);
+      mark(
+        kept ? 'evt-options-kept-after-init' : 'evt-options-lost-after-init'
+      );
+      append(
+        `options after init: mixAudioMode=${event.mixAudioMode} playWhenInactive=${event.playWhenInactive} ignoreSilentSwitchMode=${event.ignoreSilentSwitchMode} allowsExternalPlayback=${event.allowsExternalPlayback}`
+      );
+      return;
+    }
+
+    case 'audioTrackGetter': {
+      // Only a selection says something: with no track selected there is nothing to compare.
+      if (event.eventSelectedId === undefined) return;
+      mark(
+        event.getterId === event.eventSelectedId
+          ? 'evt-audio-getter-matched'
+          : 'evt-audio-getter-mismatch'
+      );
+      append(
+        `selectedAudioTrackId=${event.getterId ?? 'none'} event selected=${event.eventSelectedId}`
+      );
+      return;
+    }
+
     case 'propsRead': {
       state.restartWatch = true;
       const kept =
@@ -1668,7 +1749,7 @@ function apply(event: PlayerEvent) {
             `${identifier.replace(/^id3\//, '')}=${value}`
         )
         .join(' ');
-      if (state.metadataPart !== null) {
+      if (state.metadataPart !== null && frames !== METADATA_END_FRAMES) {
         state.metadataEvents.push({ position: event.position, frames });
       }
       append(
@@ -1694,7 +1775,15 @@ function apply(event: PlayerEvent) {
             );
           });
         mark(right ? `evt-metadata-${part}` : 'evt-metadata-wrong');
-        append(`metadata ${part}: ${right ? 'as expected' : 'WRONG'}`);
+        const got = state.metadataEvents
+          .map(({ position, frames }) => `${position.toFixed(2)} ${frames}`)
+          .join('; ');
+        const wanted = expected
+          .map(({ at, frames }) => `${at} ${frames}`)
+          .join('; ');
+        append(
+          `metadata ${part}: ${right ? 'as expected' : `WRONG, got [${got || 'none'}], expected [${wanted || 'none'}]`}`
+        );
       }
       state.metadataPart = event.part;
       state.metadataEvents = [];
