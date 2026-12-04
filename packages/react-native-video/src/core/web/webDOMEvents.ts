@@ -2,6 +2,7 @@ import type { TextTrack } from '../types/TextTrack';
 import { type WebError, VideoRuntimeError } from '../types/VideoError';
 import { videoInformation } from './videoInformation';
 import type { WebMediaProxy } from './WebMediaProxy';
+import { trackIds } from './trackIds';
 
 type Emit = (event: string, ...args: any[]) => void;
 type Cleanup = () => void;
@@ -208,11 +209,12 @@ export function attachTrackListeners(
       if (!visible) emitTextTrackData([]);
     }
     let selected: TextTrack | null = null;
+    const ids = trackIds(textTracks);
     for (let i = 0; i < textTracks.length; i++) {
       const t = textTracks[i]!;
       if (t.mode === 'showing') {
         selected = {
-          id: t.id || t.label,
+          id: ids[i]!,
           label: t.label,
           language: t.language,
           selected: true,

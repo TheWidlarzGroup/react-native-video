@@ -27,6 +27,6 @@ const player = useVideoPlayer(source) as unknown as WebVideoPlayer;
 player.nativeHtmlVideoElement.setAttribute('crossorigin', 'anonymous');
 ```
 
-Audio and video **track selection** is the same API as on native (`getAvailableAudioTracks()`, `selectAudioTrack(id)` and the video pair) and needs no cast. On web it works in Safari only and is experimental elsewhere, where the lists are empty.
+Audio and video **track selection** is the same API as on native (`getAvailableAudioTracks()`, `selectAudioTrack(id)` and the video pair) and needs no cast. On web it works in Safari only and is experimental elsewhere, where the lists are empty. A web track's id is its own id, else its label; when two tracks share a label (two external subtitles both called "English"), the later ones get `English#1`, `English#2`, … — always take ids from the `getAvailable*Tracks()` list.
 
 > Web support evolves — for the **current** matrix of what is and isn't supported on web yet, check the official web-support docs: https://docs.thewidlarzgroup.com/react-native-video/docs/v7/fundamentals/web-support
