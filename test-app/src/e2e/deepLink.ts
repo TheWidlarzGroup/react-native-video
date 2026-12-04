@@ -6,6 +6,7 @@ export const SCENARIO_NAMES = [
   'mp4-progress-1s', // same clip; progressUpdateInterval = 1000 before the load, after values iOS used to crash on
   'mp4-external-screen', // same clip; iOS: usesExternalPlaybackWhileExternalScreenIsActive = true before the load (#5299)
   'mp4-props-before-init', // same clip; loop, volume, rate (Android), playInBackground, showNotificationControls set before initialize()
+  'mp4-options-before-init', // same clip; mixAudioMode, playWhenInactive (+ iOS: ignoreSilentSwitchMode, allowsExternalPlayback) set before initialize()
   'mp4-rotated', // the same clip, shown turned by 90 degrees and then by 180 (getAssetInformationAsync)
   'mp4-required', // the same clip as a require()d asset in a VideoConfig, from the app itself
   'mp4-background-loading', // same clip, held by the server; play() at once, then the flow leaves the app
@@ -24,7 +25,7 @@ export const SCENARIO_NAMES = [
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
   'mp4-controls-visible', // same clip, looping; native controls shown and hidden by pause and play, then the view unmounts
-  'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart
+  'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart, then enter+exit at once
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a redirect without an extension, with type: 'm3u8' and an external track
@@ -88,7 +89,7 @@ export const SCENARIO_NAMES = [
   'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
   'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
   'hls-external-subtitles-select', // the same, play() before the load, selected at onLoad: must stay selected
-  'hls-external-subtitles-off', // the same, and selectTextTrack(null) SUBTITLE_OFF_MS later: must stay off
+  'hls-external-subtitles-off', // the same, and selectTextTrack(null) SUBTITLE_OFF_MS after it is applied: must stay off
   'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)
   // External WebVTT subtitles on HLS (cues every 2 s, each naming its own interval). The hls
   // fixture's segments start at 1.4 s (ffmpeg's default), hls-zero's at 0: the cues must follow
@@ -100,6 +101,7 @@ export const SCENARIO_NAMES = [
   // Players that change views (SharedViewsScreen.tsx):
   'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
   'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
+  'mp4-player-while-clipped', // short.mp4; the view gets another player while it is off the window, then comes back
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];

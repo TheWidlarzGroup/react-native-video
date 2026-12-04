@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import androidx.annotation.RequiresApi
 import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -39,8 +40,6 @@ import com.twg.video.core.utils.PictureInPictureUtils.createPictureInPicturePara
 import com.twg.video.core.utils.PictureInPictureUtils.safeEnterPictureInPictureMode
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.extensions.toAspectRatioFrameLayout
-import com.twg.video.core.utils.PictureInPictureUtils
-import com.twg.video.core.utils.PictureInPictureUtils.createDisabledPictureInPictureParams
 import com.twg.video.core.utils.ControlsStylesUtils
 import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.core.utils.SubtitleStyleUtils
@@ -91,13 +90,9 @@ class VideoView @JvmOverloads constructor(
   var autoEnterPictureInPicture: Boolean = false
     set(value) {
       field = value
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        PictureInPictureUtils.safeSetPictureInPictureParams(
-          if (value) createPictureInPictureParams(this)
-          else createDisabledPictureInPictureParams()
-        )
-      }
+      // The activity has one set of PiP params, driven by the last played video: this view must
+      // not overwrite them for another view that is playing.
+      VideoManager.refreshPictureInPictureParams()
     }
 
   var useController: Boolean = false
@@ -359,7 +354,7 @@ class VideoView @JvmOverloads constructor(
     val currentActivity = applicationContent.currentActivity
     fullscreenFragmentTag?.let { tag ->
       (currentActivity as? FragmentActivity)?.let { activity ->
-        activity.supportFragmentManager.findFragmentByTag(tag)?.let { fragment ->
+        findFullscreenFragment(activity, tag)?.let { fragment ->
           // The fragment will handle its own removal in exitFullscreen()
           if (fragment is FullscreenVideoFragment) {
             runOnMainThread {
@@ -406,11 +401,26 @@ class VideoView @JvmOverloads constructor(
     }
   }
 
+  // enterFullscreen() commits the fragment asynchronously, and findFragmentByTag() does not see an
+  // add that is still pending. An exit right after the enter (an effect that enters on mount and
+  // exits in its cleanup, a quick double tap) missed it: the fragment showed afterwards over the app,
+  // with the view already out of fullscreen, so neither Back nor the button could close it.
+  private fun findFullscreenFragment(activity: FragmentActivity, tag: String): Fragment? {
+    val manager = activity.supportFragmentManager
+    try {
+      manager.executePendingTransactions()
+    } catch (err: IllegalStateException) {
+      // Called from a fragment callback while the manager runs its own transactions.
+      Log.w("ReactNativeVideo", "Could not run pending fragment transactions for nitroId: $nitroId", err)
+    }
+    return manager.findFragmentByTag(tag)
+  }
+
   private fun removeFullscreenFragment() {
     val currentActivity = applicationContent.currentActivity
     fullscreenFragmentTag?.let { tag ->
       (currentActivity as? FragmentActivity)?.let { activity ->
-        activity.supportFragmentManager.findFragmentByTag(tag)?.let { fragment ->
+        findFullscreenFragment(activity, tag)?.let { fragment ->
           activity.supportFragmentManager.beginTransaction()
             .remove(fragment)
             .commitAllowingStateLoss()
@@ -670,11 +680,8 @@ class VideoView @JvmOverloads constructor(
     hybridPlayer?.let { reportControlsGone(it) }
     unregisteredOnDetach = true
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      PictureInPictureUtils.safeSetPictureInPictureParams(
-        createDisabledPictureInPictureParams()
-      )
-    }
+    // Disables auto-enter if this view drove it, and keeps it for another view that is playing.
+    VideoManager.refreshPictureInPictureParams()
 
     super.onDetachedFromWindow()
   }

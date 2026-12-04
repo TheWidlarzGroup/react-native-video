@@ -69,7 +69,23 @@ export const viewManagers = {
   createReturnsNull: false,
 };
 
+// The DRM plugin's PluginManager, as the native ones behave: enabled means registered, and the
+// state lives on the instance. Not enabled at the start, as on Android.
+export const drmPluginManager = {
+  registered: false,
+  get isEnabled() {
+    return this.registered;
+  },
+  enable() {
+    this.registered = true;
+  },
+  disable() {
+    this.registered = false;
+  },
+};
+
 export function resetNativeMocks() {
+  drmPluginManager.registered = false;
   platform.OS = 'ios';
   assets.resolved = { uri: 'file:///asset.mp4' };
   sourceFactory.calls.fromUri = [];
@@ -160,6 +176,7 @@ mock.module('react-native-nitro-modules', () => ({
   NitroModules: {
     updateMemorySize: () => {},
     createHybridObject: (name: string) => {
+      if (name === 'PluginManager') return drmPluginManager;
       if (name === 'VideoPlayerSourceFactory') {
         return {
           // Like the native factory, the returned source exposes the resolved config

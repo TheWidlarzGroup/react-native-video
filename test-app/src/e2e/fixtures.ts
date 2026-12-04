@@ -169,6 +169,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   'mp4-external-screen': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
+  'mp4-options-before-init': fixture('short.mp4'),
   'mp4-rotated': fixture('rotated-90.mp4'),
   'mp4-required': fixture('short.mp4'), // replaced in ScenarioScreen: unit tests load this file
   // Held until the app is in the background (`/__release?holdId=`, see ScenarioScreen)
@@ -244,7 +245,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   }),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
-  'timed-metadata': fixture('hls-id3/index.m3u8'), // ID3 tags at 1, 3 and 5 s (e2e/fixtures/id3.mjs)
+  'timed-metadata': fixture('hls-id3/index.m3u8'), // ID3 tags at 1, 3, 5 and 7 s (e2e/fixtures/id3.mjs)
   'subtitles': fixture('hls-subs/index.m3u8'), // the hls clip + WebVTT cues at 0.5, 3 and 5.5 s, 1 s each
   'mp4-fullscreen-landscape': fixture('short.mp4'),
   'mp4-two-views': fixture('short.mp4'),
@@ -315,6 +316,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-release-reuse': fixture('short.mp4'),
   'mp4-swap-players': fixture('short.mp4'),
   'mp4-view-reattach': fixture('short.mp4'),
+  'mp4-player-while-clipped': fixture('short.mp4'),
   'hls-subtitles': fixture('hls-subtitles/index.m3u8'), // HLS + English WebVTT, DEFAULT=YES
   'hls-subtitles-late-view': fixture('hls-subtitles/index.m3u8'),
   'hls-subtitles-bg': fixture('hls-subtitles/index.m3u8'),
