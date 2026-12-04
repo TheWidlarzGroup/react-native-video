@@ -3254,6 +3254,12 @@ describe('timed metadata', () => {
     expect(markers()).toContain('evt-metadata-none-after-replace');
   });
 
+  test('the end tag is not checked, whether it comes or not', () => {
+    const end = tag(7.02, { identifier: 'id3/TXXX', value: 'end' });
+    feed(part('first-pass'), ...all, end, part('loop'), ...all, part(null));
+    expect(markers()).toEqual(['evt-metadata-first-pass', 'evt-metadata-loop']);
+  });
+
   test('iOS puts id3/ before the frame', () => {
     feed(
       part('seek'),

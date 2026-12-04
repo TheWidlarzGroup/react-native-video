@@ -604,6 +604,9 @@ export const METADATA_TAGS: readonly { at: number; frames: string }[] = [
   { at: 3, frames: 'TIT2=title-3 TXXX=tag-3' },
   { at: 5, frames: 'TXXX=tag-5' },
 ];
+// The fixture's last tag (7 s), there only so tag-5 is not the last sample: it is logged, not
+// checked.
+export const METADATA_END_FRAMES = 'TXXX=end';
 export type MetadataPart =
   | 'first-pass'
   | 'loop'
@@ -1668,7 +1671,7 @@ function apply(event: PlayerEvent) {
             `${identifier.replace(/^id3\//, '')}=${value}`
         )
         .join(' ');
-      if (state.metadataPart !== null) {
+      if (state.metadataPart !== null && frames !== METADATA_END_FRAMES) {
         state.metadataEvents.push({ position: event.position, frames });
       }
       append(
