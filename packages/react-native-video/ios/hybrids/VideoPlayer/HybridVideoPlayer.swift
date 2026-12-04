@@ -619,7 +619,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return
     }
 
-    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+    let current = item.currentMediaSelection.selectedMediaOption(in: group)
+    if current != pending.option {
+      // Another subtitle is the user's choice in the native controls, newer than the app's
+      // (#5360): it stays. Only a drop to none is AVFoundation's, and that one is undone.
+      if isOtherChoice(current, than: pending, in: item) {
+        clearPendingLegibleSelection(ifStill: pending)
+        return
+      }
       item.select(pending.option, in: group)
     } else if player.timeControlStatus == .playing, !isAutomaticSelectionHeld(for: item) {
       // Kept while the hold runs, not only until the first playing tick: on iOS 26 a seek right
@@ -716,7 +723,20 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let pending, let item = player.currentItem, item === pending.item,
       let group = legibleGroup(of: item)
     else { return false }
-    return item.currentMediaSelection.selectedMediaOption(in: group) != pending.option
+    let current = item.currentMediaSelection.selectedMediaOption(in: group)
+    return current != pending.option && !isOtherChoice(current, than: pending, in: item)
+  }
+
+  /// Whether `current` is a subtitle chosen instead of the pending one, not a drop of it: another
+  /// option (the native controls' menu can only pick one on a ready item). AVFoundation's own
+  /// changes around the start and a seek turn the subtitle off (none), they don't pick another.
+  private func isOtherChoice(
+    _ current: AVMediaSelectionOption?,
+    than pending: PendingLegibleSelection,
+    in item: AVPlayerItem
+  ) -> Bool {
+    guard let current, pending.option != nil, item.status == .readyToPlay else { return false }
+    return current != pending.option
   }
 
   /// Main thread. Opens the window of `SelectionSettle` for `item`.
