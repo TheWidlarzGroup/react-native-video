@@ -172,6 +172,9 @@ export const MARKER_IDS = [
   'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
   'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
   'evt-fullscreen-call-failed', // enterFullscreen()/exitFullscreen() threw (#5152)
+  // mp4-fullscreen-cycle: logged FULLSCREEN_CYCLE_STEP_MS after enterFullscreen() and
+  // exitFullscreen() were called back to back; visible only if fullscreen did not stay open.
+  'evt-fullscreen-quick-pair-settled',
   // fullscreenOrientation="landscape" with fullscreenAutorotate={false} (#5286), from the
   // window size while fullscreen is shown and after it closed:
   'evt-fullscreen-landscape', // the window was landscape while in fullscreen
@@ -372,6 +375,8 @@ export type PlayerEvent =
   | { type: 'windowOrientation'; landscape: boolean; fullscreen: boolean }
   // A VideoView ref call that threw. Caught in the scenario, so the screen stays up and
   // the flow can assert on it instead of on a red screen.
+  // mp4-fullscreen-cycle: some time after an enter and an exit called back to back.
+  | { type: 'fullscreenQuickPairSettled' }
   | {
       type: 'fullscreenCallFailed';
       call: 'enterFullscreen' | 'exitFullscreen';
@@ -1324,6 +1329,10 @@ function apply(event: PlayerEvent) {
       append(
         `window:${event.landscape ? 'landscape' : 'portrait'}${event.fullscreen ? ' (fullscreen)' : ''}`
       );
+      return;
+
+    case 'fullscreenQuickPairSettled':
+      mark('evt-fullscreen-quick-pair-settled');
       return;
 
     case 'fullscreenCallFailed':
