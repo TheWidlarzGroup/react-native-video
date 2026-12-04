@@ -120,14 +120,16 @@ class VideoView @JvmOverloads constructor(
       field = value
 
       runOnMainThread {
+        // Another view may show the player now, and keeps it.
+        val playerHere = hybridPlayer?.takeIf { it.player === playerView.player }
         removeView(playerView)
         playerView.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
         playerView.player = null
         controlsVisible = false
         playerView = createPlayerView()
-        playerView.player = hybridPlayer?.player
-        reportControlsVisible()
         addView(playerView)
+        // The player has to know its new PlayerView: initialize() gives it the player it builds.
+        playerHere?.movePlayerToVideoView(this)
         setupFullscreenButton()
         applyControlsStyles()
       }
