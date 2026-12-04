@@ -605,7 +605,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   /// Main thread. Makes a choice from `selectTextTrack` stick across the start of playback:
   /// selects it again when AVFoundation has changed it, and forgets it once playback runs with
-  /// it, so a later choice in the native controls is not overridden.
+  /// it and the hold is released, so a later choice in the native controls is not overridden.
   func reapplyPendingTextTrackSelection() {
     pendingLegibleSelectionLock.lock()
     let pending = pendingLegibleSelection
@@ -621,9 +621,20 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
       item.select(pending.option, in: group)
-    } else if player.timeControlStatus == .playing {
+    } else if player.timeControlStatus == .playing, !isAutomaticSelectionHeld(for: item) {
+      // Kept while the hold runs, not only until the first playing tick: on iOS 26 a seek right
+      // after the start (an app that restores the position at onLoad) still drops the choice for
+      // a moment, and it must be selected again then, without a report of the drop.
       clearPendingLegibleSelection(ifStill: pending)
     }
+  }
+
+  /// Whether the hold of `AutomaticSelectionHold` is on for `item` (playback has not run for
+  /// `automaticSelectionHoldSeconds` with the choice yet).
+  private func isAutomaticSelectionHeld(for item: AVPlayerItem) -> Bool {
+    pendingLegibleSelectionLock.lock()
+    defer { pendingLegibleSelectionLock.unlock() }
+    return automaticSelectionHold?.item === item
   }
 
   /// Only for a ready item: before that AVFoundation picks the audio track by the system language.
