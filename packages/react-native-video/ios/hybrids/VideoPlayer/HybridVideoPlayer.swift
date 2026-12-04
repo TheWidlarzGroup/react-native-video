@@ -517,6 +517,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var automaticSelectionHold: AutomaticSelectionHold?
   private static let automaticSelectionHoldSeconds: CFTimeInterval = 1
 
+  /// After the hold's release turns automatic selection on and selects the subtitle again, iOS 27
+  /// can still turn it off for a few milliseconds before that choice is back (now and then; not
+  /// seen on iOS 26). Until `selectionSettleSeconds` later, a change of the subtitle
+  /// selection and an emptied subtitle are reported only if they last, so the app gets no
+  /// `onTrackChange(null)` and `onTextTrackDataChanged([])` for a drop that is undone at once.
+  /// A `selectTextTrack` ends it. Guarded by `pendingLegibleSelectionLock`.
+  private struct SelectionSettle {
+    weak var item: AVPlayerItem?
+    let until: CFTimeInterval
+  }
+  private var selectionSettle: SelectionSettle?
+  private static let selectionSettleSeconds: CFTimeInterval = 0.3
+
   /// The subtitle (legible) media selection group of the current item. The selection check runs
   /// on every progress tick, and `mediaSelectionGroup(forMediaCharacteristic:)` is a
   /// synchronous call on the main thread there, so the group is loaded once per item
@@ -581,6 +594,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       item: item,
       automaticAudioRequested: automaticSelectionHold?.automaticAudioRequested ?? false
     )
+    selectionSettle = nil
     pendingLegibleSelectionLock.unlock()
     applyAutomaticSelectionHold(to: item)
     item.select(option, in: group)
@@ -591,7 +605,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   /// Main thread. Makes a choice from `selectTextTrack` stick across the start of playback:
   /// selects it again when AVFoundation has changed it, and forgets it once playback runs with
-  /// it, so a later choice in the native controls is not overridden.
+  /// it and the hold is released, so a later choice in the native controls is not overridden.
   func reapplyPendingTextTrackSelection() {
     pendingLegibleSelectionLock.lock()
     let pending = pendingLegibleSelection
@@ -605,11 +619,29 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return
     }
 
-    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+    let current = item.currentMediaSelection.selectedMediaOption(in: group)
+    if current != pending.option {
+      // Another subtitle is the user's choice in the native controls, newer than the app's
+      // (#5360): it stays. Only a drop to none is AVFoundation's, and that one is undone.
+      if isOtherChoice(current, than: pending, in: item) {
+        clearPendingLegibleSelection(ifStill: pending)
+        return
+      }
       item.select(pending.option, in: group)
-    } else if player.timeControlStatus == .playing {
+    } else if player.timeControlStatus == .playing, !isAutomaticSelectionHeld(for: item) {
+      // Kept while the hold runs, not only until the first playing tick: on iOS 26 a seek right
+      // after the start (an app that restores the position at onLoad) still drops the choice for
+      // a moment, and it must be selected again then, without a report of the drop.
       clearPendingLegibleSelection(ifStill: pending)
     }
+  }
+
+  /// Whether the hold of `AutomaticSelectionHold` is on for `item` (playback has not run for
+  /// `automaticSelectionHoldSeconds` with the choice yet).
+  private func isAutomaticSelectionHeld(for item: AVPlayerItem) -> Bool {
+    pendingLegibleSelectionLock.lock()
+    defer { pendingLegibleSelectionLock.unlock() }
+    return automaticSelectionHold?.item === item
   }
 
   /// Only for a ready item: before that AVFoundation picks the audio track by the system language.
@@ -657,6 +689,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if let item {
       if let group = legibleGroup(of: item) {
         selections.append((group, item.currentMediaSelection.selectedMediaOption(in: group)))
+        beginSelectionSettle(for: item)
       }
       if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
         let option = item.currentMediaSelection.selectedMediaOption(in: group),
@@ -677,6 +710,72 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if let item = player.currentItem { applyAutomaticSelectionHold(to: item) }
   }
 
+  /// Whether the current item's subtitle selection differs from a `selectTextTrack` choice that
+  /// is still pending. On iOS 26 AVFoundation turns the choice off for a few milliseconds when the
+  /// item gets going after it (a `selectTextTrack` at `onLoad`, with a seek or `play()` there),
+  /// before the hold above is in play; `reapplyPendingTextTrackSelection` selects it again on the
+  /// next tick. Until then the drop is not reported, so the app gets no `onTrackChange(null)` for
+  /// it. The selection the app asked for is reported once it is back.
+  var isPendingSelectionOverridden: Bool {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending, let item = player.currentItem, item === pending.item,
+      let group = legibleGroup(of: item)
+    else { return false }
+    let current = item.currentMediaSelection.selectedMediaOption(in: group)
+    return current != pending.option && !isOtherChoice(current, than: pending, in: item)
+  }
+
+  /// Whether `current` is a subtitle chosen instead of the pending one, not a drop of it: another
+  /// option (the native controls' menu can only pick one on a ready item). AVFoundation's own
+  /// changes around the start and a seek turn the subtitle off (none), they don't pick another.
+  private func isOtherChoice(
+    _ current: AVMediaSelectionOption?,
+    than pending: PendingLegibleSelection,
+    in item: AVPlayerItem
+  ) -> Bool {
+    guard let current, pending.option != nil, item.status == .readyToPlay else { return false }
+    return current != pending.option
+  }
+
+  /// Main thread. Opens the window of `SelectionSettle` for `item`.
+  private func beginSelectionSettle(for item: AVPlayerItem) {
+    pendingLegibleSelectionLock.lock()
+    selectionSettle = SelectionSettle(
+      item: item, until: CACurrentMediaTime() + Self.selectionSettleSeconds)
+    pendingLegibleSelectionLock.unlock()
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.selectionSettleSeconds) { [weak self] in
+      self?.endSelectionSettleIfDue()
+    }
+  }
+
+  /// Whether a subtitle change is held back now (see `SelectionSettle`).
+  var isSettlingSelection: Bool {
+    pendingLegibleSelectionLock.lock()
+    let settle = selectionSettle
+    pendingLegibleSelectionLock.unlock()
+    guard let settle, let item = settle.item else { return false }
+    return item === player.currentItem && CACurrentMediaTime() < settle.until
+  }
+
+  /// Main thread. Closes a window that has run its time and reports what the subtitle settled on.
+  private func endSelectionSettleIfDue() {
+    pendingLegibleSelectionLock.lock()
+    // A millisecond of slack: the timer and `until` are taken a moment apart.
+    guard let settle = selectionSettle, CACurrentMediaTime() + 0.001 >= settle.until else {
+      // Ended by `selectTextTrack`, or a later window is open: that one ends on its own.
+      pendingLegibleSelectionLock.unlock()
+      return
+    }
+    selectionSettle = nil
+    pendingLegibleSelectionLock.unlock()
+    emitSelectedTextTrackIfChanged()
+    if isTextTrackClearHeld {
+      clearTextTrackDataIfShown()
+    }
+  }
+
   private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {
     pendingLegibleSelectionLock.lock()
     // A newer choice from JS may have arrived in the meantime; keep that one.
@@ -691,6 +790,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var emittedTextTrackId: String? = nil
   // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
   var isTextTrackDataShown = false
+  // The text last reported, and whether its `[]` waits for the selection to settle.
+  var shownTextTrackData: [String] = []
+  var isTextTrackClearHeld = false
 
   // MARK: - Video track (quality) selection state
   //
@@ -1344,6 +1446,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Reports a selection change once, made here or in the native controls (they post it as well).
   func emitSelectedTextTrackIfChanged() {
+    // Reported when the window ends, if the change is still there (see `SelectionSettle`).
+    if isSettlingSelection { return }
+    // AVFoundation's own change, which `reapplyPendingTextTrackSelection` undoes: not reported.
+    if isPendingSelectionOverridden { return }
     let track = selectedTrack
     guard track?.id != emittedTextTrackId else { return }
     emittedTextTrackId = track?.id
