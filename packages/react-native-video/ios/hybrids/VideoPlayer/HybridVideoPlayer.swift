@@ -603,6 +603,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private struct PendingLegibleSelection {
     let option: AVMediaSelectionOption?
     weak var item: AVPlayerItem?
+    /// The choice has been selected on the ready item with automatic selection off (the hold).
+    var isInPlace = false
   }
   private var pendingLegibleSelection: PendingLegibleSelection?
   private let pendingLegibleSelectionLock = NSLock()
@@ -704,8 +706,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     pendingLegibleSelectionLock.unlock()
     applyAutomaticSelectionHold(to: item)
     item.select(option, in: group)
+    let isInPlace = isAutomaticSelectionOff(for: item)
     pendingLegibleSelectionLock.lock()
-    pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
+    pendingLegibleSelection = PendingLegibleSelection(
+      option: option, item: item, isInPlace: isInPlace)
     pendingLegibleSelectionLock.unlock()
   }
 
@@ -739,7 +743,27 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // after the start (an app that restores the position at onLoad) still drops the choice for
       // a moment, and it must be selected again then, without a report of the drop.
       clearPendingLegibleSelection(ifStill: pending)
+      return
     }
+    if !pending.isInPlace, isAutomaticSelectionOff(for: item) {
+      markPendingLegibleSelectionInPlace(ifStill: pending)
+    }
+  }
+
+  /// Whether the hold has turned AVFoundation's automatic selection off for the ready `item`.
+  private func isAutomaticSelectionOff(for item: AVPlayerItem) -> Bool {
+    item.status == .readyToPlay && !player.appliesMediaSelectionCriteriaAutomatically
+      && isAutomaticSelectionHeld(for: item)
+  }
+
+  private func markPendingLegibleSelectionInPlace(ifStill pending: PendingLegibleSelection) {
+    pendingLegibleSelectionLock.lock()
+    if pendingLegibleSelection?.item === pending.item,
+      pendingLegibleSelection?.option === pending.option
+    {
+      pendingLegibleSelection?.isInPlace = true
+    }
+    pendingLegibleSelectionLock.unlock()
   }
 
   /// Whether the hold of `AutomaticSelectionHold` is on for `item` (playback has not run for
@@ -836,13 +860,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Whether `current` is a subtitle chosen instead of the pending one, not a drop of it: another
   /// option (the native controls' menu can only pick one on a ready item). AVFoundation's own
   /// changes around the start and a seek turn the subtitle off (none), they don't pick another.
+  /// After `selectTextTrack(null)` a subtitle is the user's pick only once "none" is in place
+  /// with automatic selection off: before that it is AVFoundation's own choice at load, which the
+  /// app's "none" replaces, and with automatic selection on AVFoundation can pick one itself.
   private func isOtherChoice(
     _ current: AVMediaSelectionOption?,
     than pending: PendingLegibleSelection,
     in item: AVPlayerItem
   ) -> Bool {
-    guard let current, pending.option != nil, item.status == .readyToPlay else { return false }
-    return current != pending.option
+    guard let current, current != pending.option, item.status == .readyToPlay else {
+      return false
+    }
+    if pending.option != nil { return true }
+    return pending.isInPlace && isAutomaticSelectionOff(for: item)
   }
 
   /// Main thread. Opens the window of `SelectionSettle` for `item`.
