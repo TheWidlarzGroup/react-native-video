@@ -9,6 +9,7 @@ import {
   PROGRESS_MARKER_SECONDS,
   PROGRESS_SPARSE_GAPS,
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
+  OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
   RATE_ZERO_BEFORE,
   RETRIED_ONCE_REQUESTS,
@@ -1035,6 +1036,11 @@ describe('fullscreen', () => {
     // An exit that follows is the first one, not the second.
     feed({ type: 'onFullscreenChange', fullscreen: false });
     expect(markers()).not.toContain('evt-fullscreen-exited-again');
+  });
+
+  test('the settle after a back-to-back enter and exit marks only its own marker', () => {
+    feed({ type: 'fullscreenQuickPairSettled' });
+    expect(markers()).toEqual(['evt-fullscreen-quick-pair-settled']);
   });
 
   test('a ref call that threw marks evt-fullscreen-call-failed and logs the message', () => {
@@ -3219,6 +3225,81 @@ describe('non-finite writes', () => {
   });
 });
 
+describe('options set before initialize()', () => {
+  const kept = {
+    type: 'optionsRead',
+    mixAudioMode: OPTIONS_BEFORE_INIT.mixAudioMode,
+    playWhenInactive: OPTIONS_BEFORE_INIT.playWhenInactive,
+    ignoreSilentSwitchMode: OPTIONS_BEFORE_INIT.ignoreSilentSwitchMode,
+    allowsExternalPlayback: OPTIONS_BEFORE_INIT.allowsExternalPlayback,
+  } as const;
+
+  test('all kept (iOS), and the iOS-only ones not checked where they were not set', () => {
+    feed(kept);
+    expect(markers()).toEqual(['evt-options-kept-after-init']);
+    eventLog.reset();
+    feed({
+      ...kept,
+      ignoreSilentSwitchMode: null,
+      allowsExternalPlayback: null,
+    });
+    expect(markers()).toEqual(['evt-options-kept-after-init']);
+  });
+
+  test('any one back at its default is lost', () => {
+    for (const changed of [
+      { mixAudioMode: 'auto' },
+      { playWhenInactive: false },
+      { ignoreSilentSwitchMode: 'auto' },
+      { allowsExternalPlayback: true },
+    ]) {
+      eventLog.reset();
+      feed({ ...kept, ...changed });
+      expect(markers()).toEqual(['evt-options-lost-after-init']);
+    }
+  });
+});
+
+describe('onLoadStart sourceType', () => {
+  test('network and local each mark their own marker; no sourceType marks neither', () => {
+    feed({ type: 'onLoadStart', sourceType: 'network' });
+    expect(markers()).toEqual(['evt-source-network']);
+    eventLog.reset();
+    feed({ type: 'onLoadStart', sourceType: 'local' });
+    expect(markers()).toEqual(['evt-source-local']);
+    expect(lines()).toEqual(['onLoadStart local']);
+    eventLog.reset();
+    feed({ type: 'onLoadStart' });
+    expect(markers()).toEqual([]);
+  });
+});
+
+describe('selectedAudioTrackId after onAudioTrackChange', () => {
+  test('the same id matches, another id or none does not', () => {
+    feed({ type: 'audioTrackGetter', eventSelectedId: 'a1', getterId: 'a1' });
+    expect(markers()).toEqual(['evt-audio-getter-matched']);
+    eventLog.reset();
+    feed({ type: 'audioTrackGetter', eventSelectedId: 'a1', getterId: 'a0' });
+    expect(markers()).toEqual(['evt-audio-getter-mismatch']);
+    eventLog.reset();
+    feed({
+      type: 'audioTrackGetter',
+      eventSelectedId: 'a1',
+      getterId: undefined,
+    });
+    expect(markers()).toEqual(['evt-audio-getter-mismatch']);
+  });
+
+  test('an event with no selected track compares nothing', () => {
+    feed({
+      type: 'audioTrackGetter',
+      eventSelectedId: undefined,
+      getterId: 'a1',
+    });
+    expect(markers()).toEqual([]);
+  });
+});
+
 describe('CMCD', () => {
   const cmcd = (
     phase: 'query' | 'header' | 'none',
@@ -3290,6 +3371,12 @@ describe('timed metadata', () => {
     expect(markers()).not.toContain('evt-metadata-wrong');
     expect(markers()).toContain('evt-metadata-seek');
     expect(markers()).toContain('evt-metadata-none-after-replace');
+  });
+
+  test('the end tag is not checked, whether it comes or not', () => {
+    const end = tag(7.02, { identifier: 'id3/TXXX', value: 'end' });
+    feed(part('first-pass'), ...all, end, part('loop'), ...all, part(null));
+    expect(markers()).toEqual(['evt-metadata-first-pass', 'evt-metadata-loop']);
   });
 
   test('iOS puts id3/ before the frame', () => {
