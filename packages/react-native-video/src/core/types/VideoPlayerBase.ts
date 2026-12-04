@@ -37,6 +37,8 @@ export interface VideoPlayerSpecBase {
   /**
    * The duration of the video in seconds (1.0 = 1 sec).
    * Returns NaN if the duration is not available.
+   * @note For a live stream it is `NaN` on iOS and web, while Android reports the length of the
+   * live window that can be played back.
    */
   readonly duration: number;
 
