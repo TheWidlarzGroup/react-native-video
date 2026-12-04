@@ -144,9 +144,28 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let releasedSource = close() else { return }
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)
+    videoRenditionLoadTask?.cancel()
+    videoQualityRecheckWorkItem?.cancel()
+    // Plugins are told on the main thread, as before. A weak reference formed here is already
+    // empty (Swift clears it once deinit starts), so a plugin gets no usable player, as before.
+    let destroyed = Weak<NativeVideoPlayer>(value: self)
 
-    runOnMainThreadSync {
-      releaseOnMainThread()
+    // AVFoundation objects are torn down on the main thread, but deinit can run on the JS
+    // thread after a garbage collection. Hand them over instead of waiting (#4820). The
+    // closure must not capture self, which is going away.
+    let player = self.player
+    let observer = playerObserver
+    let teardown = {
+      observer?.invalidatePlayerItemObservers()
+      observer?.invalidatePlayerObservers(ownPlayer: player)
+      NowPlayingInfoCenterManager.shared.removePlayer(player: player)
+      player.replaceCurrentItem(with: nil)
+      PluginsRegistry.shared.notifyPlayerDestroyed(destroyed)
+    }
+    if Thread.isMainThread {
+      teardown()
+    } else {
+      DispatchQueue.main.async(execute: teardown)
     }
   }
 
@@ -348,16 +367,103 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
       // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
       // rate was set before play() or once the clock was running. Not worked around here.
-      // A rate of 0 only pauses: `play()` starts at `defaultRate`, so 0 there would keep the
-      // player paused. It starts again at the last rate, as on Android.
-      if #available(iOS 16.0, tvOS 16.0, *), Float(newValue) != 0 {
-        player.defaultRate = Float(newValue)
-      }
-
-      player.rate = Float(newValue)
+      let value = Float(newValue)
+      sendPlaybackWrite(
+        expect: { state in
+          state.rate = value
+          // play() starts at the last rate that was not 0 (defaultRate below)
+          if value != 0 {
+            state.requestedRate = value
+          }
+        },
+        { hybridPlayer in
+          // A rate of 0 only pauses: `play()` starts at `defaultRate`, so 0 there would keep the
+          // player paused. It starts again at the last rate, as on Android.
+          if #available(iOS 16.0, tvOS 16.0, *), value != 0 {
+            hybridPlayer.player.defaultRate = value
+          }
+          hybridPlayer.player.rate = value
+        }
+      )
     }
     get {
-      return Double(player.rate)
+      return Double(withPublishedPlayback { $0.rate })
+    }
+  }
+
+  // MARK: - Playback control on the main thread
+  //
+  // Before iOS 16 AVPlayer's play(), pause() and rate belong to the main thread (AVPlayer.h marks
+  // them NS_SWIFT_NONISOLATED only when deploying to iOS 16 or later), and v7 supports iOS 15.1.
+  // JS calls them on its own thread, so they are sent to the main thread in the order JS made
+  // them. JS reads `rate` and `isPlaying` from a copy: a write updates it at once, so a read right
+  // after a write gives what was written, and the main thread puts AVPlayer's own rate there once
+  // no write is waiting. volume, muted and seeking are NS_SWIFT_NONISOLATED in the SDK and stay on
+  // the calling thread.
+
+  private struct PublishedPlayback {
+    /// AVPlayer's rate as JS sees it: 0 while paused.
+    var rate: Float = 0
+    /// The last rate other than 0. play() starts at it on iOS 16 and later (`defaultRate`).
+    var requestedRate: Float = 1
+    /// Writes sent to the main thread and not applied yet. While there are any, `rate` is what
+    /// the last of them will leave, not what AVPlayer reports now.
+    var pendingWrites = 0
+  }
+
+  private let publishedPlaybackLock = NSLock()
+  private var publishedPlayback = PublishedPlayback()
+
+  private func withPublishedPlayback<T>(_ body: (inout PublishedPlayback) -> T) -> T {
+    publishedPlaybackLock.lock()
+    defer { publishedPlaybackLock.unlock() }
+    return body(&publishedPlayback)
+  }
+
+  /// Applies `write` on the main thread after every write sent before it, and sets the copy JS
+  /// reads to the state the write will leave (`expect`). On the main thread with no write
+  /// waiting, `write` runs at once, as before.
+  private func sendPlaybackWrite(
+    expect: (inout PublishedPlayback) -> Void,
+    _ write: @escaping @MainActor (HybridVideoPlayer) -> Void
+  ) {
+    let runNow = withPublishedPlayback { state -> Bool in
+      expect(&state)
+      let runNow = Thread.isMainThread && state.pendingWrites == 0
+      if !runNow {
+        state.pendingWrites += 1
+      }
+      return runNow
+    }
+
+    if runNow {
+      MainActor.assumeIsolated {
+        write(self)
+        publishRate(player.rate)
+      }
+      return
+    }
+
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      MainActor.assumeIsolated {
+        // A write JS sent before release() has nothing left to act on.
+        if !self.isReleased {
+          write(self)
+        }
+        self.withPublishedPlayback { $0.pendingWrites -= 1 }
+        self.publishRate(self.player.rate)
+      }
+    }
+  }
+
+  /// Puts AVPlayer's rate into the copy JS reads, unless a write from JS is still waiting.
+  /// Called on the main thread after each write and when AVPlayer reports a rate change.
+  func publishRate(_ rate: Float) {
+    withPublishedPlayback { state in
+      if state.pendingWrites == 0 {
+        state.rate = rate
+      }
     }
   }
 
@@ -929,7 +1035,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   var isPlaying: Bool {
-    return player.rate != 0
+    return withPublishedPlayback { $0.rate } != 0
   }
 
   var showNotificationControls: Bool = false {
@@ -1025,6 +1131,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       if let bufferConfig {
         loadedPlayerItem.item.setBufferConfig(config: bufferConfig)
       }
+      // A new source: its bitrate is not known until the access log reports it.
+      self.updateMemoryEstimate(
+        bitrate: 0,
+        forwardBufferSeconds: loadedPlayerItem.item.preferredForwardBufferDuration)
       // Off-main manifest fetch for the quality ladder.
       self.beginVideoRenditionLoad(for: loadedPlayerItem.context.source)
       // The audio tracks of the previous source are gone; the new ones are published once
@@ -1095,12 +1205,27 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   func play() throws {
-    player.play()
+    sendPlaybackWrite(
+      expect: { state in
+        // play() starts at defaultRate on iOS 16 and later, at 1.0 before (AVPlayer.h)
+        if #available(iOS 16.0, tvOS 16.0, *) {
+          state.rate = state.requestedRate
+        } else {
+          state.rate = 1
+        }
+      },
+      { hybridPlayer in hybridPlayer.player.play() }
+    )
   }
 
   func pause() throws {
-    wasPlayingInBackground = false
-    player.pause()
+    sendPlaybackWrite(
+      expect: { state in state.rate = 0 },
+      { hybridPlayer in
+        hybridPlayer.wasPlayingInBackground = false
+        hybridPlayer.player.pause()
+      }
+    )
   }
 
   func seekBy(time: Double) throws {
@@ -2010,7 +2135,25 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     release()
   }
 
+  /// Bitrate from the access log and the forward buffer of the current item, read by
+  /// `memorySize` on the JS thread without touching AVFoundation there (#4820).
+  private let memoryEstimateLock = NSLock()
+  private var memoryEstimateBitrate: Double = 0
+  private var memoryEstimateForwardBuffer: Double = 0
+
+  func updateMemoryEstimate(bitrate: Double? = nil, forwardBufferSeconds: Double? = nil) {
+    memoryEstimateLock.lock()
+    defer { memoryEstimateLock.unlock() }
+    if let bitrate { memoryEstimateBitrate = bitrate }
+    if let forwardBufferSeconds { memoryEstimateForwardBuffer = forwardBufferSeconds }
+  }
+
   var memorySize: Int {
-    isReleased ? 0 : playerItem?.asset.estimatedMemoryUsage ?? 0
+    guard !isReleased else { return 0 }
+    memoryEstimateLock.lock()
+    let bitrate = memoryEstimateBitrate
+    let forwardBuffer = memoryEstimateForwardBuffer
+    memoryEstimateLock.unlock()
+    return VideoMemoryEstimate.bytes(bitrate: bitrate, forwardBufferSeconds: forwardBuffer)
   }
 }

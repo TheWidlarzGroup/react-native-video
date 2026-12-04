@@ -26,6 +26,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onRateChanged(rate: Float, reason: AVPlayer.RateDidChangeReason?) {
+    // Also changes JS did not ask for: the end of the item, an interruption, the lock screen
+    publishRate(rate)
     _eventEmitter?.onPlaybackRateChange(Double(rate))
     NowPlayingInfoCenterManager.shared.updatePlaybackState()
     updateAndEmitPlaybackState()
@@ -336,6 +338,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onBandwidthUpdate(bitrate: Double) {
+    updateMemoryEstimate(bitrate: bitrate)
     _eventEmitter?.onBandwidthUpdate(
       .init(bitrate: bitrate, width: nil, height: nil)
     )
