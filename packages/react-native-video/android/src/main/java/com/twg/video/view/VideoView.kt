@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import androidx.annotation.RequiresApi
 import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -353,7 +354,7 @@ class VideoView @JvmOverloads constructor(
     val currentActivity = applicationContent.currentActivity
     fullscreenFragmentTag?.let { tag ->
       (currentActivity as? FragmentActivity)?.let { activity ->
-        activity.supportFragmentManager.findFragmentByTag(tag)?.let { fragment ->
+        findFullscreenFragment(activity, tag)?.let { fragment ->
           // The fragment will handle its own removal in exitFullscreen()
           if (fragment is FullscreenVideoFragment) {
             runOnMainThread {
@@ -400,11 +401,26 @@ class VideoView @JvmOverloads constructor(
     }
   }
 
+  // enterFullscreen() commits the fragment asynchronously, and findFragmentByTag() does not see an
+  // add that is still pending. An exit right after the enter (an effect that enters on mount and
+  // exits in its cleanup, a quick double tap) missed it: the fragment showed afterwards over the app,
+  // with the view already out of fullscreen, so neither Back nor the button could close it.
+  private fun findFullscreenFragment(activity: FragmentActivity, tag: String): Fragment? {
+    val manager = activity.supportFragmentManager
+    try {
+      manager.executePendingTransactions()
+    } catch (err: IllegalStateException) {
+      // Called from a fragment callback while the manager runs its own transactions.
+      Log.w("ReactNativeVideo", "Could not run pending fragment transactions for nitroId: $nitroId", err)
+    }
+    return manager.findFragmentByTag(tag)
+  }
+
   private fun removeFullscreenFragment() {
     val currentActivity = applicationContent.currentActivity
     fullscreenFragmentTag?.let { tag ->
       (currentActivity as? FragmentActivity)?.let { activity ->
-        activity.supportFragmentManager.findFragmentByTag(tag)?.let { fragment ->
+        findFullscreenFragment(activity, tag)?.let { fragment ->
           activity.supportFragmentManager.beginTransaction()
             .remove(fragment)
             .commitAllowingStateLoss()

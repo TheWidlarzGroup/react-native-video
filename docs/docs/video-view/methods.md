@@ -30,3 +30,8 @@ Available methods on the `VideoViewRef`:
 | `enterPictureInPicture()` | `() => void` | Programmatically requests the video view to enter picture-in-picture mode. On Android it does nothing unless the view has `pictureInPicture`, or while it is in fullscreen, and it throws `view/picture-in-picture-not-supported` when the device or the activity cannot enter picture-in-picture. |
 | `exitPictureInPicture()` | `() => void` | Programmatically requests the video view to exit picture-in-picture mode. |
 | `canEnterPictureInPicture()` | `() => boolean` | Checks if picture-in-picture mode is currently available and supported. Returns `true` if PiP can be entered, `false` otherwise. |
+
+The methods return before the transition has happened; the [events](./events.md) report it. A call that has nothing to do (for example `exitFullscreen()` outside fullscreen) changes nothing.
+
+- `enterPictureInPicture()` throws `view/picture-in-picture-not-supported` when the device or app has no picture in picture. On Android it does nothing unless the view has `pictureInPicture` set, and not while the view is in fullscreen.
+- On iOS the methods throw `view/deallocated` while the view has no native player view: before its `player` is attached, and after the view is gone. See [Errors](../player/errors.md).
