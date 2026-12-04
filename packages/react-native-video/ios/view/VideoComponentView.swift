@@ -303,9 +303,11 @@ import UIKit
     DispatchQueue.main.async { [weak self] in
       guard let self = self, let playerView = self.playerView else { return }
 
-      // Skip reconfiguration if player hasn't changed and controller already exists
+      // Skip reconfiguration if player hasn't changed and controller already exists. While the app
+      // is inactive the controller holds no player; the same one set again keeps the suspension.
       if let existingController = self.playerViewController,
         existingController.player === player
+          || (existingController.player == nil && self.playerDetachedWhileInactive === player)
       {
         return
       }
