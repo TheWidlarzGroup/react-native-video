@@ -1396,6 +1396,12 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             // before applyModifiers(), which may create the next controller
             handleDidExitFullScreen()
             self.applyModifiers()
+
+            // A new inline controller draws nothing for a video that has already ended until the player seeks.
+            if _controls, _seeksInFlight == 0, let _player, let item = _player.currentItem, item.duration.isNumeric,
+               item.currentTime() >= item.duration {
+                _player.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
         }
     }
 
