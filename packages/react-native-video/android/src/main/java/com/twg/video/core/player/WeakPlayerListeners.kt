@@ -12,6 +12,9 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import java.io.IOException
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.source.LoadEventInfo
 import com.margelo.nitro.video.HybridVideoPlayer
 import java.lang.ref.WeakReference
 
@@ -110,5 +113,15 @@ internal class WeakAnalyticsListener(player: HybridVideoPlayer) : AnalyticsListe
     decoderReuseEvaluation: DecoderReuseEvaluation?
   ) {
     listener?.onVideoInputFormatChanged(eventTime, format, decoderReuseEvaluation)
+  }
+
+  override fun onLoadError(
+    eventTime: AnalyticsListener.EventTime,
+    loadEventInfo: LoadEventInfo,
+    mediaLoadData: MediaLoadData,
+    error: IOException,
+    wasCanceled: Boolean
+  ) {
+    listener?.onLoadError(eventTime, loadEventInfo, mediaLoadData, error, wasCanceled)
   }
 }
