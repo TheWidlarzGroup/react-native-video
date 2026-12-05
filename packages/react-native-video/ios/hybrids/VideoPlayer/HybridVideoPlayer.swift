@@ -1105,7 +1105,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let item = player.currentItem, item.duration.isIndefinite else { return }
     // Seeking to positive infinity goes to the live point and keeps `configuredTimeOffsetFromLive`
     // (`bufferConfig.livePlayback.targetOffsetMs`), the same place playback starts at.
-    player.seek(to: .positiveInfinity)
+    // Like any other seek it drops an older pending one and reports `onSeek` where it lands,
+    // as Android does for `seekToDefaultPosition()`.
+    clearPendingSeek()
+    player.seek(to: .positiveInfinity) { [weak self] finished in
+      guard finished, let self else { return }
+      self.reportSeekPosition()
+    }
   }
 
   func replaceSourceAsync(

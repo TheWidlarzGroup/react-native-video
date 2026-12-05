@@ -21,3 +21,17 @@ test('the off-main offset from live stays NaN when the copy is NaN', () => {
   expect(guardAt).toBeGreaterThan(-1);
   expect(guardAt).toBeLessThan(body.indexOf('return max(0,'));
 });
+
+// seekToLiveEdge() is a seek like any other: Android reports it with onSeek
+// (DISCONTINUITY_REASON_SEEK from seekToDefaultPosition), so iOS reports it too, once the
+// seek finishes, and drops an older pending seek first.
+test('seekToLiveEdge reports onSeek and drops a pending seek', () => {
+  const from = PLAYER.indexOf('func seekToLiveEdge() {');
+  expect(from).toBeGreaterThan(-1);
+  const body = PLAYER.slice(from, PLAYER.indexOf('\n  }\n', from));
+  const clearAt = body.indexOf('clearPendingSeek()');
+  const seekAt = body.indexOf('player.seek(to: .positiveInfinity)');
+  expect(clearAt).toBeGreaterThan(-1);
+  expect(clearAt).toBeLessThan(seekAt);
+  expect(body.slice(seekAt)).toContain('self.reportSeekPosition()');
+});

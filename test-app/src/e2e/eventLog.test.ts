@@ -3427,6 +3427,20 @@ describe('live position', () => {
     expect(markers()).not.toContain('evt-live-timestamp');
   });
 
+  test('onSeek after seekToLiveEdge() marks evt-live-edge-seek, once', () => {
+    feed({ type: 'onSeek', seekTime: 3 });
+    expect(markers()).not.toContain('evt-live-edge-seek');
+    feed({ type: 'liveEdgeSeek' });
+    feed({ type: 'onSeek', seekTime: 40 });
+    feed({ type: 'onSeek', seekTime: 41 });
+    expect(markers().filter((m) => m === 'evt-live-edge-seek')).toHaveLength(1);
+  });
+
+  test('seekToLiveEdge() without onSeek is not marked', () => {
+    feed({ type: 'liveEdgeSeek' });
+    expect(markers()).not.toContain('evt-live-edge-seek');
+  });
+
   test('a VOD source with both getters NaN marks evt-vod-not-live', () => {
     live('vod', Number.NaN, Number.NaN);
     expect(markers()).toContain('evt-vod-not-live');

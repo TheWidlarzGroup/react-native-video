@@ -39,6 +39,8 @@ export const MARKER_IDS = [
   'evt-live-offset',
   'evt-live-offset-grew',
   'evt-live-edge-back',
+  // onSeek after seekToLiveEdge(), as for any other seek (Android reports it, iOS did not).
+  'evt-live-edge-seek',
   'evt-live-timestamp',
   // hls (VOD): both live getters report NaN.
   'evt-vod-not-live',
@@ -364,6 +366,8 @@ export type PlayerEvent =
       offset: number;
       lag: number;
     }
+  // hls-live: the scenario is about to call seekToLiveEdge().
+  | { type: 'liveEdgeSeek' }
   | { type: 'onStatusChange'; status: VideoPlayerStatus }
   | { type: 'onPlaybackStateChange'; isPlaying: boolean; isBuffering: boolean }
   | { type: 'onBuffer'; buffering: boolean }
@@ -777,6 +781,8 @@ type State = {
   // hls-live: offsets read while playing and after the pause.
   liveOffsetPlaying: number;
   liveOffsetPaused: number;
+  // seekToLiveEdge() was called and its onSeek has not come yet.
+  liveEdgeSeekRequested: boolean;
   endCount: number;
   loopEnabled: boolean;
   seekPending: boolean;
@@ -886,6 +892,7 @@ const initialState = (): State => ({
   errorCount: 0,
   liveOffsetPlaying: Number.NaN,
   liveOffsetPaused: Number.NaN,
+  liveEdgeSeekRequested: false,
   endCount: 0,
   loopEnabled: false,
   seekPending: false,
@@ -1424,6 +1431,11 @@ function apply(event: PlayerEvent) {
       return;
     }
 
+    case 'liveEdgeSeek':
+      state.liveEdgeSeekRequested = true;
+      append('seekToLiveEdge()');
+      return;
+
     case 'requestCount':
       if (event.count === RETRIED_ONCE_REQUESTS) mark('evt-retried-once');
       append(`requests: ${event.count}`);
@@ -1504,6 +1516,10 @@ function apply(event: PlayerEvent) {
 
     case 'onSeek':
       mark('evt-onSeek');
+      if (state.liveEdgeSeekRequested) {
+        state.liveEdgeSeekRequested = false;
+        mark('evt-live-edge-seek');
+      }
       // The next progress event is where this seek landed (and not a loop wrap).
       state.seekPending = true;
       if (state.seekByRequested !== null) {

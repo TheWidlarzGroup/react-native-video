@@ -6,6 +6,7 @@
 # - evt-live-timestamp: the wall-clock timestamp lags Date.now() by 0-30 s;
 # - evt-live-offset-grew: the offset grew by at least 5 s during the pause;
 # - evt-live-edge-back: seekToLiveEdge() brought it back down by at least 4 s.
+# - evt-live-edge-seek: seekToLiveEdge() reported onSeek, like any other seek.
 # smoke-hls-load-progress covers the VOD side (evt-vod-not-live: both getters NaN).
 appId: ${APP_ID}
 tags: [smoke]
@@ -33,5 +34,7 @@ tags: [smoke]
     visible:
       id: "evt-live-edge-back"
     timeout: 55000            # + 1 s, seekToLiveEdge(), 4 s
+- assertVisible:
+    id: "evt-live-edge-seek"
 - assertNotVisible:
     id: "evt-onError"

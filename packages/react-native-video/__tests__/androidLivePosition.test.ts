@@ -33,3 +33,22 @@ test('the live getters use the position without clamping it', () => {
   const fn = CACHE.slice(from, CACHE.indexOf('\n  }\n', from));
   expect(fn).not.toContain('coerce');
 });
+
+// seekToLiveEdge() runs on the main thread, where the target is known; JS read the old
+// currentTime from the copy until the next progress update. The copy is published right
+// after the seek.
+test('seekToLiveEdge publishes the copy JS reads right after the seek', () => {
+  const player = readFileSync(
+    join(
+      __dirname,
+      '../android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt'
+    ),
+    'utf8'
+  );
+  const from = player.indexOf('override fun seekToLiveEdge() {');
+  expect(from).toBeGreaterThan(-1);
+  const body = player.slice(from, player.indexOf('\n  }\n', from));
+  const seekAt = body.indexOf('player.seekToDefaultPosition()');
+  expect(seekAt).toBeGreaterThan(-1);
+  expect(body.indexOf('state.publish(player)')).toBeGreaterThan(seekAt);
+});

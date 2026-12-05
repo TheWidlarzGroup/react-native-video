@@ -737,6 +737,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     runOnMainThread {
       // The default position of a live window is the live edge minus the target offset.
       if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+      // The target is known only here, so the copy JS reads is refreshed right after the seek
+      // instead of at the next progress update.
+      state.publish(player)
     }
   }
 

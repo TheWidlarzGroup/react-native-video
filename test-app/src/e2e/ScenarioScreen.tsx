@@ -218,6 +218,7 @@ function readLivePosition(scenario: ScenarioName, player: VideoPlayer) {
         read('paused');
         player.play();
         setTimeout(() => {
+          eventLog.handle({ type: 'liveEdgeSeek' });
           player.seekToLiveEdge();
           setTimeout(() => read('edge'), 4000);
         }, 1000);
