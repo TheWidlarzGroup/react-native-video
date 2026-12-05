@@ -1,0 +1,26 @@
+# keepScreenAwake (default true) with two views of one player: when one view goes away, the other
+# one still shows the video, so the screen must stay on. iOS keeps the value on the AVPlayer
+# (scenario mp4-keep-awake reads it there), and the view that went away turned it off for both.
+# On Android each view has its own.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, ios-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-keep-awake
+- extendedWaitUntil:
+    visible:
+      id: "evt-awake-two-views"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-awake-one-view"
+    timeout: 40000
+- assertNotVisible:
+    id: "evt-awake-lost"
+- assertNotVisible:
+    id: "evt-onError"

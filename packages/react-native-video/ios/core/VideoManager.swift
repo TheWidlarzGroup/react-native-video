@@ -155,6 +155,16 @@ class VideoManager {
     }
   }
   
+  /// Whether a view other than `view` that is in the hierarchy shows `player` and asks for the
+  /// screen to stay on. A view that shows it with `keepScreenAwake` off does not count. Main
+  /// thread only.
+  func keepsScreenAwake(_ player: HybridVideoPlayer, outside view: VideoComponentView) -> Bool {
+    videoView.allObjects.contains { other in
+      other !== view && other.superview != nil && other.requestsScreenAwake
+        && (other.player as AnyObject?) === player
+    }
+  }
+
   func requestAudioSessionUpdate() {
     runOnMainThread { [weak self] in
       self?.updateAudioSessionConfiguration()

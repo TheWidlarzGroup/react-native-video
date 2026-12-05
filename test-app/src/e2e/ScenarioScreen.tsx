@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { NitroModules } from 'react-native-nitro-modules';
 // v7 API only — never <Video>, never v6 props (see e2e/CONTEXT.md)
 import {
   clearVideoCacheAsync,
@@ -1591,6 +1592,139 @@ function useFullscreenCycle(
 }
 
 /**
+ * mp4-keep-awake: two views of one player, of which the first goes away. The second one does
+ * not render then (memo, its own component), so nothing sets its props again.
+ * On iOS the value is on the AVPlayer and has no public getter, so it is read through the
+ * library's own view manager of the view that was mounted last.
+ */
+const KEEP_AWAKE_STEP_MS = 1500;
+const MAX_VIEW_ID = 64;
+const KeepAwakeView = memo(function KeepAwakeView({
+  player,
+}: {
+  player: VideoPlayer;
+}) {
+  return <VideoView player={player} style={styles.secondVideo} />;
+});
+
+function readKeepAwake(): boolean | null {
+  const factory = NitroModules.createHybridObject(
+    'VideoViewViewManagerFactory'
+  ) as unknown as {
+    createViewManager(id: number): { keepScreenAwake: boolean };
+  };
+  for (let id = MAX_VIEW_ID; id > 0; id--) {
+    try {
+      return factory.createViewManager(id).keepScreenAwake;
+    } catch {
+      // No view with this id.
+    }
+  }
+  return null;
+}
+
+function KeepAwakeViews({ player }: { player: VideoPlayer }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onLoad', () => {
+      if (timer) return;
+      const steps = [
+        () => setStep(1),
+        () =>
+          eventLog.handle({
+            type: 'keepAwake',
+            views: 2,
+            awake: readKeepAwake(),
+          }),
+        () => setStep(2),
+        () =>
+          eventLog.handle({
+            type: 'keepAwake',
+            views: 1,
+            awake: readKeepAwake(),
+          }),
+      ];
+      const next = () => {
+        steps.shift()?.();
+        if (steps.length > 0) timer = setTimeout(next, KEEP_AWAKE_STEP_MS);
+      };
+      timer = setTimeout(next, KEEP_AWAKE_STEP_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [player]);
+  return (
+    <>
+      {step < 2 ? <KeepAwakeView key="first" player={player} /> : null}
+      {step > 0 ? <KeepAwakeView key="second" player={player} /> : null}
+    </>
+  );
+}
+
+/**
+ * mp4-keep-awake-mixed: a view with keepScreenAwake off mounts first, a view with it on (the
+ * default) next, and then that one goes away. The view that stays asked for the screen to go off,
+ * so after the second view has gone the player must not hold it on.
+ */
+function KeepAwakeMixedViews({ player }: { player: VideoPlayer }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onLoad', () => {
+      if (timer) return;
+      const steps = [
+        () => setStep(1),
+        () =>
+          eventLog.handle({
+            type: 'keepAwakeMixed',
+            step: 'both',
+            awake: readKeepAwake(),
+          }),
+        () => setStep(2),
+        () =>
+          eventLog.handle({
+            type: 'keepAwakeMixed',
+            step: 'on-view-left',
+            awake: readKeepAwake(),
+          }),
+      ];
+      const next = () => {
+        steps.shift()?.();
+        if (steps.length > 0) timer = setTimeout(next, KEEP_AWAKE_STEP_MS);
+      };
+      timer = setTimeout(next, KEEP_AWAKE_STEP_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [player]);
+  return (
+    <>
+      <KeepAwakeOffView key="off" player={player} />
+      {step === 1 ? <KeepAwakeView key="on" player={player} /> : null}
+    </>
+  );
+}
+
+const KeepAwakeOffView = memo(function KeepAwakeOffView({
+  player,
+}: {
+  player: VideoPlayer;
+}) {
+  return (
+    <VideoView
+      player={player}
+      keepScreenAwake={false}
+      style={styles.secondVideo}
+    />
+  );
+});
+
+/**
  * mp4-surface-type (Android): the view starts with a texture view, and surfaceType makes it
  * a surface view while the clip plays; a source that is loaded after that has to show its
  * first frame too. Each change makes a new native view for the same player.
@@ -2420,6 +2554,26 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         ) : (
           <View style={styles.video} />
         )}
+        <EventLogPanel />
+      </View>
+    );
+  }
+
+  if (scenario === 'mp4-keep-awake-mixed') {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        <KeepAwakeMixedViews player={player} />
+        <EventLogPanel />
+      </View>
+    );
+  }
+
+  if (scenario === 'mp4-keep-awake') {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        <KeepAwakeViews player={player} />
         <EventLogPanel />
       </View>
     );
