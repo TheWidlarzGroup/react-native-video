@@ -21,7 +21,7 @@ export interface LivePlaybackParams {
   minOffsetMs?: number;
   /**
    * Target live offset. The player will try to maintain this offset.
-   * @platform android, ios, visionOS, tvOS
+   * @platform android, ios
    */
   targetOffsetMs?: number;
 }
@@ -105,7 +105,7 @@ export interface BufferConfig {
 
   /**
    * The preferred duration (ms) of media that the player will attempt to retain in the buffer.
-   * @platform ios, visionOS, tvOS
+   * @platform ios
    */
   preferredForwardBufferDurationMs?: number;
   /**
@@ -114,7 +114,7 @@ export interface BufferConfig {
    * You can use {@linkcode preferredPeakBitRateForExpensiveNetworks} to set a different bit rate when on an expensive network (e.g. cellular).
    *
    * On Android this is applied as `TrackSelectionParameters.maxVideoBitrate`.
-   * @platform android, ios, visionOS, tvOS
+   * @platform android, ios
    */
   preferredPeakBitRate?: number;
   /**
@@ -123,17 +123,17 @@ export interface BufferConfig {
    * You can use {@linkcode preferredMaximumResolutionForExpensiveNetworks} to set a different resolution when on an expensive network (e.g. cellular).
    *
    * On Android this is applied as `TrackSelectionParameters.maxVideoSize`.
-   * @platform android, ios, visionOS, tvOS
+   * @platform android, ios
    */
   preferredMaximumResolution?: Resolution;
   /**
    * The desired limit, in bits per second, of network bandwidth used for loading the current item when on an expensive network (e.g. cellular).
-   * @platform ios, visionOS, tvOS
+   * @platform ios
    */
   preferredPeakBitRateForExpensiveNetworks?: number;
   /**
    * The preferred maximum resolution of the video when on an expensive network (e.g. cellular).
-   * @platform ios, visionOS, tvOS
+   * @platform ios
    */
   preferredMaximumResolutionForExpensiveNetworks?: Resolution;
 

@@ -244,7 +244,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 | `cropStart` | config | `cropStart` | † Milliseconds. iOS, Android. |
 | `cropEnd` | config | `cropEnd` | † Milliseconds. iOS, Android. |
 | `shouldCache` | config | `shouldCache` | † iOS, Android, progressive files only, 500 MB by default. v6: iOS only, so in v7 it also turns the cache on in Android. |
-| `type` | config | `type` | † Android. A file extension such as `'m3u8'` or `'mpd'`. |
+| `type` | config | `type` | † A file extension such as `'m3u8'` or `'mpd'`. Android; on iOS only for `shouldCache` and (after `7.0.0-rc.0`) `externalSubtitles`. |
 | `minLoadRetryCount` | config | `minLoadRetryCount` | † Android. |
 | `textTracksAllowChunklessPreparation` | config | `textTracksAllowChunklessPreparation` | † Android. |
 | `cmcd` | config | `cmcd` | † Android. See cmcd. |
@@ -260,7 +260,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 
 | v6 | Where | v7 | Notes |
 |---|---|---|---|
-| `minBufferMs` | bufferConfig | `minBufferMs` | Android. Default 50000 → 5000. Alone and above 10000, also set `maxBufferMs` (up to 7.0.0-beta.15 it throws). |
+| `minBufferMs` | bufferConfig | `minBufferMs` | Android. Default 50000 → 5000. From `7.0.0-rc.0` a `maxBufferMs` left out follows it; up to 7.0.0-beta.15 `minBufferMs` above 10000 alone throws, so set `maxBufferMs` too. |
 | `maxBufferMs` | bufferConfig | `maxBufferMs` | Android. Default 50000 → 10000. |
 | `bufferForPlaybackMs` | bufferConfig | `bufferForPlaybackMs` | Android. |
 | `bufferForPlaybackAfterRebufferMs` | bufferConfig | `bufferForPlaybackAfterRebufferMs` | Android. |
@@ -352,7 +352,7 @@ The last column is the v6 payload → the v7 payload.
 | `onFullscreenPlayerDidDismiss` | view event | `onFullscreenChange` | No payload → `false` |
 | `onPictureInPictureStatusChanged` | view event | `onPictureInPictureChange` | `{ isActive }` → `boolean` |
 | `onAspectRatio` | player event | `onLoad` | `{ width, height }` → `width` and `height` of `onLoad`. Not emitted again when the size changes mid-stream. |
-| `onControlsVisibilityChange` | - | - | `{ isVisible }`. `onControlsVisibleChange` is in the types but is never emitted. |
+| `onControlsVisibilityChange` | player event | `onControlsVisibleChange` | `{ isVisible }` → `boolean`. Android, as in v6, after `7.0.0-rc.0`; before that it never fires. |
 | `onRestoreUserInterfaceForPictureInPictureStop` | - | - | Remove it, v7 restores the interface natively. |
 | `onReceiveAdEvent` | - | - | `{ event, data }`. Ads, not in v7 yet. |
 
@@ -452,7 +452,7 @@ Options of the Expo config plugin:
 | `enableAndroidPictureInPicture` | plugin | `enableAndroidPictureInPicture` | |
 | `enableBackgroundAudio` | plugin | `enableBackgroundAudio` | |
 | `androidExtensions` | plugin | `androidExtensions` | Only `useExoplayerDash` and `useExoplayerHls`. |
-| `reactNativeTestApp` | plugin | `reactNativeTestApp` | Accepted, has no effect. Leave it out. |
+| `reactNativeTestApp` | - | - | Not in v7; the plugin ignores it. Leave it out. |
 | `enableADSExtension` | - | - | Ads, not in v7 yet. |
 | `enableCacheExtension` | - | - | Not needed for `shouldCache` †. |
 

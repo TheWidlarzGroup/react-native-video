@@ -50,7 +50,7 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 | `onAudioTrackChange`       | (data: [AudioTrackChangeData](../api-reference/interfaces/AudioTrackChangeData.md)) => void | Fired when the list of audio tracks or the selected one changes. Not on web. See [Audio tracks](./audio-tracks.md). |
 | `onBandwidthUpdate`        | (data: [BandwidthData](../api-reference/interfaces/BandwidthData.md)) => void                        | Android and iOS, bits per second. On Android an estimate of the available bandwidth, with the size of the video being played. On iOS the bitrate the stream declares for the rendition being played. |
 | `onBuffer`                 | (buffering: boolean) => void                         | Fired when the player starts or stops buffering data. On iOS it fires only when that state changes, so two events in a row never carry the same value.                                       |
-| `onControlsVisibleChange`  | (visible: boolean) => void                           | Not emitted yet on any platform. |
+| `onControlsVisibleChange`  | (visible: boolean) => void                           | Android only, after `7.0.0-rc.0`. Fired when the native controls of the view that shows the player appear or are gone, inline and in fullscreen, also when that view goes away. Controls that fade out count as visible until they are gone. iOS has no public API for it, and browsers do not report it. |
 | `onEnd`                    | () => void                                           | Fired when the video playback reaches the end. With `loop`, iOS fires it at the end of every pass; Android and web do not fire it. |
 | `onExternalPlaybackChange` | (externalPlaybackActive: boolean) => void            | iOS only. Fired when the external playback status changes (e.g., AirPlay). |
 | `onLoad`                   | (data: [OnLoadData](../api-reference/interfaces/OnLoadData.md)) => void                           | Fired once per source, when the video has loaded and is ready to play. A seek or a rebuffer does not fire it again; loading the source again after an error does.                                       |
@@ -62,7 +62,7 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 | `onSeek`                   | (seekTime: number) => void                           | Fired when a seek operation has completed.                                                  |
 | `onStatusChange`           | (status: [VideoPlayerStatus](../api-reference/type-aliases/VideoPlayerStatus.md)) => void                  | Fired when the player status changes (detailed status updates).                             |
 | `onTextTrackDataChanged`   | (texts: string[]) => void                            | Fired when a subtitle appears, with its text, and with `[]` when it goes away.             |
-| `onTimedMetadata`          | (metadata: [TimedMetadata](../api-reference/interfaces/TimedMetadata.md)) => void                    | Fired when timed metadata is encountered in the video stream.                               |
+| `onTimedMetadata`          | (metadata: [TimedMetadata](../api-reference/interfaces/TimedMetadata.md)) => void                    | Fired when timed metadata is encountered in the video stream. On iOS only items with a text value are reported, and a group without one (binary ID3 frames such as `PRIV`) sends no event; Android reports such frames with an empty `value`. |
 | `onTrackChange`            | (track: [TextTrack](../api-reference/interfaces/TextTrack.md) \| null) => void                    | Fired when the selected text track changes.                                                 |
 | `onVideoTrackChange`       | (data: [VideoTrackChangeData](../api-reference/interfaces/VideoTrackChangeData.md)) => void | Fired when the list of video renditions, the pinned rendition or the one being played changes. Not on web. See [Video quality](./video-quality.md). |
 | `onVolumeChange`           | (data: [OnVolumeChangeData](../api-reference/interfaces/OnVolumeChangeData.md)) => void     | Fired when the volume changes.                                                              |
@@ -91,12 +91,12 @@ A few fields of the event data that are easy to miss:
 
 | Event | Field | Description |
 |-------|-------|-------------|
-| `onLoad` | `currentTime`, `duration` | Seconds. `duration` is `NaN` while unknown, for example for some live streams. |
-| `onLoad` | `width`, `height` | Size of the video in pixels. |
+| `onLoad` | `currentTime`, `duration` | Seconds. `duration` is `NaN` while unknown. For a live stream iOS reports `NaN`, Android the length of the live window, and web `Infinity`, so do not tell a live stream by `NaN` alone. |
+| `onLoad` | `width`, `height` | Size of the video in pixels. On iOS it is the size as shown, after the rotation stored in the file; on Android it is the size of the frames before that rotation (a portrait phone video can read 1920×1080), so use `orientation` to tell. |
 | `onLoad` | `orientation` | `'portrait'`, `'landscape'`, `'portrait-upside-down'`, `'landscape-left'`, `'landscape-right'`, `'square'` or `'unknown'`. A video that is not rotated is `'landscape-right'` or `'portrait'`; `'landscape'` is for an unusual rotation, on iOS only. Always `'unknown'` on web. |
 | `onLoadStart` | `sourceType` | `'network'` for an `http(s)` source, `'local'` for a file or a bundled asset. Always `'network'` on web. |
 | `onLoadStart` | `source` | The `VideoPlayerSource` that started loading. |
-| `onPlaybackStateChange` | `isPlaying`, `isBuffering` | Both are reported together, so one listener can drive a play/pause button and a loading indicator. |
+| `onPlaybackStateChange` | `isPlaying`, `isBuffering` | Both are reported together, so one listener can drive a play/pause button and a loading indicator. While the player waits for data `isPlaying` is `false` and `isBuffering` is `true`, on every platform. The event comes only when one of them changes. |
 | `onProgress` | `currentTime` | Seconds. |
 | `onProgress` | `bufferDuration` | Seconds of media buffered ahead of `currentTime`. |
 

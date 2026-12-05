@@ -15,6 +15,7 @@ import type { VideoPlayerSourceBase } from './types/VideoPlayerSourceBase';
 import type { VideoPlayerStatus } from './types/VideoPlayerStatus';
 import { VideoPlayerEvents } from './events/VideoPlayerEvents';
 import { MediaSessionHandler } from './web/MediaSession';
+import { videoInformation } from './web/videoInformation';
 import { WebEventEmitter } from './web/WebEventEmitter';
 import { WebMediaProxy } from './web/WebMediaProxy';
 import {
@@ -22,8 +23,13 @@ import {
   acceptSeekTime,
   clampSeekTime,
   clampVolume,
+  progressIntervalFor,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
+import { unparkVideo } from './web/parkVideo';
+import { elementSessionStore } from './web/elementSessionStore';
+import { createServerVideo } from './web/serverVideo';
+import { trackIds } from './web/trackIds';
 
 function setExternalSubtitles(
   video: HTMLVideoElement,
@@ -32,6 +38,8 @@ function setExternalSubtitles(
     | undefined
 ) {
   video.querySelectorAll('track').forEach((t) => t.remove());
+  // On a server there is no document to make <track> elements with, and nothing to show them.
+  if (typeof document === 'undefined') return;
   for (const sub of subtitles ?? []) {
     const track = document.createElement('track');
     track.kind = 'subtitles';
@@ -42,7 +50,16 @@ function setExternalSubtitles(
   }
 }
 
+// HTMLMediaElement.HAVE_NOTHING and NETWORK_LOADING (the globals are not there outside a browser)
+const HAVE_NOTHING = 0;
+const NETWORK_LOADING = 2;
+
 type TrackType = 'textTracks' | 'audioTracks' | 'videoTracks';
+
+// Timed metadata (ID3, EMSG) is a text track too, but it is no subtitle: it stays out of the
+// list, and turning subtitles off must not disable it, or `onTimedMetadata` stops.
+const isMetadataTrack = (prop: TrackType, track: { kind?: string }) =>
+  prop === 'textTracks' && track.kind === 'metadata';
 
 /**
  * Reads tracks from HTMLVideoElement.
@@ -55,9 +72,11 @@ function getTracks(
 ): Array<{ id: string; label: string; language?: string; selected: boolean }> {
   const tracks = (video as any)[prop];
   if (!tracks) return [];
+  const ids = trackIds(tracks);
   const result = [];
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i]!;
+    if (isMetadataTrack(prop, t)) continue;
     const selected =
       prop === 'textTracks'
         ? t.mode === 'showing'
@@ -65,7 +84,7 @@ function getTracks(
           ? t.enabled
           : t.selected;
     result.push({
-      id: t.id || t.label,
+      id: ids[i]!,
       label: t.label,
       language: t.language,
       selected,
@@ -81,8 +100,10 @@ function selectTrack(
 ): void {
   const tracks = (video as any)[prop];
   if (!tracks) return;
+  const ids = trackIds(tracks);
   for (let i = 0; i < tracks.length; i++) {
-    const id = tracks[i]!.id || tracks[i]!.label;
+    if (isMetadataTrack(prop, tracks[i]!)) continue;
+    const id = ids[i];
     if (prop === 'textTracks') {
       tracks[i]!.mode = id === trackId ? 'showing' : 'disabled';
     } else if (prop === 'audioTracks') {
@@ -100,19 +121,23 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   private _showNotificationControls = false;
   // A released player stays silent: nothing loads, plays or takes the Media Session again.
   private _released = false;
+  // The stores of the mounted views, oldest first; the last one is used.
+  private _stores: VideoStore[] = [];
+  private _store: VideoStore | null = null;
+  // Set by __holdPlay(): play() waits, and `wanted` is whether it was called.
+  private _heldPlay: { wanted: boolean } | undefined;
 
   /**
    * Creates a detached <video> element that works immediately.
    * VideoView later mounts it into the DOM and connects the video.js store.
    */
   constructor(source: VideoSource | VideoConfig | VideoPlayerSourceBase) {
-    if (typeof window === 'undefined') {
-      throw new Error(
-        '[react-native-video] VideoPlayer cannot be created in SSR environment.'
-      );
-    }
-
-    const video = document.createElement('video');
+    // A server render (static export, SSR) has no document: the player gets an inert stand-in, so
+    // a screen with useVideoPlayer renders there; the browser makes its own player on hydration.
+    const video =
+      typeof document === 'undefined'
+        ? createServerVideo()
+        : document.createElement('video');
     video.playsInline = true;
 
     const media = new WebMediaProxy(video);
@@ -129,6 +154,30 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   /** @internal */
   __setStore(store: VideoStore | null) {
     if (this._released) return;
+    this._stores = store
+      ? [...this._stores.filter((s) => s !== store), store]
+      : [];
+    this.useStore(store);
+  }
+
+  /**
+   * @internal
+   * A view that showed this player unmounts. With two views on one player (a list item and the
+   * screen it opens), the one that unmounts first must not take the player's store and Media
+   * Session from the one still on screen: the player goes back to the store of the newest view
+   * that is still mounted.
+   */
+  __removeStore(store: VideoStore) {
+    if (this._released) return;
+    this._stores = this._stores.filter((s) => s !== store && !s.destroyed);
+    const next = this._stores[this._stores.length - 1] ?? null;
+    if (next !== this._store) this.useStore(next);
+  }
+
+  private useStore(store: VideoStore | null) {
+    this._store = store;
+    this.mediaSession?.disable();
+    this.mediaSession = null;
     this._media.setStore(store);
     if (store) {
       this.mediaSession = new MediaSessionHandler(store);
@@ -139,8 +188,18 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
         this.mediaSession.updateMediaSession(this._source?.metadata);
       }
     } else {
-      this.mediaSession?.disable();
-      this.mediaSession = null;
+      // The last view went away while the video plays (it waits in the hidden holder): the
+      // Media Session goes on from the element, as iOS and Android keep their controls.
+      const video = this._media.video;
+      if (
+        this._showNotificationControls &&
+        !video.paused &&
+        video.isConnected
+      ) {
+        this.mediaSession = new MediaSessionHandler(elementSessionStore(video));
+        this.mediaSession.enable();
+        this.mediaSession.updateMediaSession(this._source?.metadata);
+      }
     }
   }
 
@@ -155,6 +214,8 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     this.clearAllEvents();
     this._media.setStore(null);
     this._media.unload();
+    // A video kept playing after its view unmounted waits in a hidden holder; a released one leaves it.
+    unparkVideo(this._media.video);
   }
 
   /** @internal */
@@ -181,31 +242,25 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return {
       uri: this._source?.uri ?? '',
       config: this._source ?? { uri: '' },
-      getAssetInformationAsync: async () => ({
-        bitrate: NaN,
-        width: this._media.video.videoWidth,
-        height: this._media.video.videoHeight,
-        duration: this._media.duration || NaN,
-        fileSize: -1n,
-        isHDR: false,
-        isLive: false,
-        orientation: 'landscape' as const,
-      }),
+      getAssetInformationAsync: async () => videoInformation(this._media.video),
     };
   }
 
   get status(): VideoPlayerStatus {
     const video = this._media.video;
     if (this._media.error) return 'error';
-    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
-      return 'readyToPlay';
-    if (video.readyState > HTMLMediaElement.HAVE_NOTHING) return 'loading';
+    // HTMLMediaElement.HAVE_FUTURE_DATA and HAVE_NOTHING, as numbers: a server has no
+    // HTMLMediaElement. At the end there is no future data, so a browser may report less.
+    if (video.ended || video.readyState >= 3) return 'readyToPlay';
+    if (video.readyState > 0) return 'loading';
     if (video.src) return 'loading';
     return 'idle';
   }
 
   get duration(): number {
-    return this._media.duration || NaN;
+    // A live stream is `Infinity` on the element: NaN, as on iOS (and as the store's 0 gave).
+    const duration = this._media.duration;
+    return Number.isFinite(duration) && duration > 0 ? duration : NaN;
   }
   get currentTime(): number {
     return this._media.currentTime;
@@ -272,10 +327,9 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     return this._media.progressUpdateInterval;
   }
   set progressUpdateInterval(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      return;
-    }
-    this._media.progressUpdateInterval = value;
+    const interval = progressIntervalFor(value);
+    if (interval === null) return;
+    this._media.progressUpdateInterval = interval;
   }
   get disableAudioSessionManagement(): boolean {
     return false;
@@ -318,18 +372,46 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
   async preload(): Promise<void> {
     if (this._released) return;
-    this._media.video.preload = 'auto';
-    this._media.video.load();
+    const video = this._media.video;
+    video.preload = 'auto';
+    // load() restarts the element: back to 0 and stopped. Only a source that has not started
+    // loading needs it; one that is loading or loaded keeps playing, as on iOS and Android.
+    if (
+      video.readyState === HAVE_NOTHING &&
+      video.networkState !== NETWORK_LOADING
+    ) {
+      video.load();
+    }
   }
 
   release(): void {
     this.__destroy();
   }
+  /**
+   * Makes play() wait for __resumeHeldPlay().
+   * @internal
+   */
+  __holdPlay() {
+    this._heldPlay = { wanted: false };
+  }
+
+  /** @internal */
+  __resumeHeldPlay() {
+    const wanted = this._heldPlay?.wanted;
+    this._heldPlay = undefined;
+    if (wanted) this.play();
+  }
+
   play(): void {
     if (this._released) return;
+    if (this._heldPlay) {
+      this._heldPlay.wanted = true;
+      return;
+    }
     this._media.play()?.catch(() => {});
   }
   pause(): void {
+    if (this._heldPlay) this._heldPlay.wanted = false;
     this._media.pause();
   }
 
@@ -360,6 +442,10 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
       video.removeAttribute('src');
       video.load();
       this._source = undefined;
+      setExternalSubtitles(video, undefined);
+      if (this.mediaSession?.enabled) {
+        this.mediaSession.updateMediaSession(undefined);
+      }
       return;
     }
 
@@ -374,30 +460,45 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
       return;
     }
 
-    this._source = source as NativeVideoConfig;
-    this._media.loadSource(source.uri);
+    // A source object (`player.source` of another player) keeps its settings in `config`, as
+    // the native source does; the top level has only the uri.
+    const config: NativeVideoConfig =
+      'config' in source &&
+      typeof source.config === 'object' &&
+      source.config !== null
+        ? { ...source.config, uri: source.uri }
+        : (source as NativeVideoConfig);
 
-    const startPosition = source.startPosition;
+    this._source = config;
+    this._media.loadSource(config.uri);
+
+    const startPosition = config.startPosition;
     if (startPosition !== undefined && startPosition > 0) {
-      video.addEventListener(
-        'loadedmetadata',
-        () => {
-          // Skip if the source was replaced before this one loaded
-          if (this._source === source) {
-            video.currentTime = startPosition / 1000;
-          }
-        },
-        { once: true }
-      );
+      // Applied when the metadata is there, before the event emitter reports onLoad, so onLoad
+      // gives the start position, as on iOS and Android, instead of 0. The emitter reports it on
+      // `durationchange` or `loadedmetadata`, whichever comes first with the metadata; these
+      // listeners capture, and capturing listeners on the element itself run first.
+      const applyStart = (event: Event) => {
+        // `durationchange` can come before the metadata (HAVE_METADATA is 1).
+        if (event.type === 'durationchange' && video.readyState < 1) return;
+        video.removeEventListener('durationchange', applyStart, true);
+        video.removeEventListener('loadedmetadata', applyStart, true);
+        // Skip if the source was replaced before this one loaded
+        if (this._source === config) {
+          video.currentTime = startPosition / 1000;
+        }
+      };
+      video.addEventListener('durationchange', applyStart, true);
+      video.addEventListener('loadedmetadata', applyStart, true);
     }
 
     if (this.mediaSession?.enabled) {
-      this.mediaSession.updateMediaSession(source.metadata);
+      this.mediaSession.updateMediaSession(config.metadata);
     }
 
-    setExternalSubtitles(video, source.externalSubtitles);
+    setExternalSubtitles(video, config.externalSubtitles);
 
-    if (source.initializeOnCreation) await this.preload();
+    if (config.initializeOnCreation) await this.preload();
   }
 
   // --- Tracks ---
