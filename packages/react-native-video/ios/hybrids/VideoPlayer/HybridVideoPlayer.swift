@@ -359,6 +359,77 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     player.currentItem?.croppedDuration ?? Double.nan
   }
 
+  // Distance from the live edge. With EXT-X-PROGRAM-DATE-TIME it is the wall-clock latency of the
+  // current frame, as Media3's `currentLiveOffset` on Android; without it, the distance to the end
+  // of the seekable range. Read from JS (any thread) it comes from the copy the main thread
+  // publishes with each progress update, moved on with the clock, as on Android.
+  var currentOffsetFromLive: Double {
+    guard Thread.isMainThread else {
+      return livePositionCopy { copy, elapsed in
+        // Not live (VOD) is NaN, and Swift's max(0, NaN) is 0: keep it NaN, as on the main thread.
+        guard !copy.offsetFromLive.isNaN else { return Double.nan }
+        // The edge moves on with the clock, the position with playback.
+        return max(0, copy.offsetFromLive + elapsed - elapsed * copy.rate)
+      }
+    }
+    return offsetFromLiveOnMain
+  }
+
+  // Wall-clock time of the current position from EXT-X-PROGRAM-DATE-TIME.
+  var currentLiveTimestamp: Double {
+    guard Thread.isMainThread else {
+      return livePositionCopy { copy, elapsed in
+        copy.liveTimestampMs + elapsed * copy.rate * 1000
+      }
+    }
+    return liveTimestampOnMain
+  }
+
+  private struct LivePositionCopy {
+    var offsetFromLive = Double.nan
+    var liveTimestampMs = Double.nan
+    var rate = 0.0
+    var takenAt: CFTimeInterval = 0
+  }
+  private let livePositionLock = NSLock()
+  private var livePosition = LivePositionCopy()
+
+  private func livePositionCopy(_ value: (LivePositionCopy, Double) -> Double) -> Double {
+    livePositionLock.lock()
+    let copy = livePosition
+    livePositionLock.unlock()
+    return value(copy, CACurrentMediaTime() - copy.takenAt)
+  }
+
+  /// Main thread, with every progress update: the copy the JS-thread getters read.
+  func publishLivePosition() {
+    let copy = LivePositionCopy(
+      offsetFromLive: offsetFromLiveOnMain,
+      liveTimestampMs: liveTimestampOnMain,
+      rate: Double(player.rate),
+      takenAt: CACurrentMediaTime()
+    )
+    livePositionLock.lock()
+    livePosition = copy
+    livePositionLock.unlock()
+  }
+
+  private var offsetFromLiveOnMain: Double {
+    guard let item = player.currentItem, item.duration.isIndefinite else { return Double.nan }
+    if let date = item.currentDate() {
+      return max(0, Date().timeIntervalSince(date))
+    }
+    guard let end = item.seekableTimeRanges.last?.timeRangeValue.end, end.isNumeric else {
+      return Double.nan
+    }
+    return max(0, CMTimeSubtract(end, item.currentTime()).seconds)
+  }
+
+  private var liveTimestampOnMain: Double {
+    guard let date = player.currentItem?.currentDate() else { return Double.nan }
+    return date.timeIntervalSince1970 * 1000
+  }
+
   var rate: Double {
     set {
       // JS ignores non-finite values; this guards callers that bypass it
@@ -1285,6 +1356,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       position = min(position, croppedDuration)
     }
     _eventEmitter?.onSeek(position)
+  }
+
+  func seekToLiveEdge() {
+    guard let item = player.currentItem, item.duration.isIndefinite else { return }
+    // Seeking to positive infinity goes to the live point and keeps `configuredTimeOffsetFromLive`
+    // (`bufferConfig.livePlayback.targetOffsetMs`), the same place playback starts at.
+    // Like any other seek it drops an older pending one and reports `onSeek` where it lands,
+    // as Android does for `seekToDefaultPosition()`.
+    clearPendingSeek()
+    player.seek(to: .positiveInfinity) { [weak self] finished in
+      guard finished, let self else { return }
+      self.reportSeekPosition()
+    }
   }
 
   func replaceSourceAsync(

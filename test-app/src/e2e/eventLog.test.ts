@@ -12,6 +12,9 @@ import {
   OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
   RATE_ZERO_BEFORE,
+  LIVE_EDGE_DROP_SECONDS,
+  LIVE_PAUSE_GROWTH_SECONDS,
+  LIVE_TIMESTAMP_MAX_LAG_SECONDS,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
   SEEK_CHECK_TOLERANCE_SECONDS,
@@ -3516,5 +3519,71 @@ describe('rate 0, then play()', () => {
   test('a player that rate 0 did not pause fails', () => {
     feed(check(3, 4.5, 6));
     expect(markers()).toEqual(['evt-rate-zero-failed']);
+  });
+});
+
+describe('live position', () => {
+  const live = (
+    step: 'playing' | 'paused' | 'edge' | 'vod',
+    offset: number,
+    lag = offset
+  ) => feed({ type: 'livePosition', step, offset, lag });
+
+  test('a live stream that pauses and goes back to the edge marks all four', () => {
+    live('playing', 8);
+    live('paused', 8 + LIVE_PAUSE_GROWTH_SECONDS + 1);
+    live(
+      'edge',
+      8 + LIVE_PAUSE_GROWTH_SECONDS + 1 - LIVE_EDGE_DROP_SECONDS - 1
+    );
+    expect(markers()).toContain('evt-live-offset');
+    expect(markers()).toContain('evt-live-timestamp');
+    expect(markers()).toContain('evt-live-offset-grew');
+    expect(markers()).toContain('evt-live-edge-back');
+  });
+
+  test('getters that are missing or NaN mark nothing', () => {
+    live('playing', Number.NaN);
+    live('paused', Number.NaN);
+    live('edge', Number.NaN);
+    expect(markers().filter((m) => m.startsWith('evt-live'))).toEqual([]);
+  });
+
+  test('an offset that did not grow, or a seek that did not come back, is not marked', () => {
+    live('playing', 8);
+    live('paused', 9);
+    live('edge', 8);
+    expect(markers()).not.toContain('evt-live-offset-grew');
+    expect(markers()).not.toContain('evt-live-edge-back');
+  });
+
+  test('a timestamp too far behind the clock is not marked', () => {
+    live('playing', 8, LIVE_TIMESTAMP_MAX_LAG_SECONDS + 1);
+    expect(markers()).toContain('evt-live-offset');
+    expect(markers()).not.toContain('evt-live-timestamp');
+  });
+
+  test('onSeek after seekToLiveEdge() marks evt-live-edge-seek, once', () => {
+    feed({ type: 'onSeek', seekTime: 3 });
+    expect(markers()).not.toContain('evt-live-edge-seek');
+    feed({ type: 'liveEdgeSeek' });
+    feed({ type: 'onSeek', seekTime: 40 });
+    feed({ type: 'onSeek', seekTime: 41 });
+    expect(markers().filter((m) => m === 'evt-live-edge-seek')).toHaveLength(1);
+  });
+
+  test('seekToLiveEdge() without onSeek is not marked', () => {
+    feed({ type: 'liveEdgeSeek' });
+    expect(markers()).not.toContain('evt-live-edge-seek');
+  });
+
+  test('a VOD source with both getters NaN marks evt-vod-not-live', () => {
+    live('vod', Number.NaN, Number.NaN);
+    expect(markers()).toContain('evt-vod-not-live');
+  });
+
+  test('a VOD source with a finite offset does not', () => {
+    live('vod', 3, Number.NaN);
+    expect(markers()).not.toContain('evt-vod-not-live');
   });
 });
