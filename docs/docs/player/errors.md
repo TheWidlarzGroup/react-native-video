@@ -8,7 +8,7 @@ keywords: [errors, error codes, onError, VideoRuntimeError, VideoComponentError,
 
 # Errors
 
-Every error from the library has a `code` (for example `player/playback-failed`) and a `message`. The `code` is the stable part: compare it, not the message. The `message` describes the case, and for `player/playback-failed` it carries the platform's own error code and description.
+Every error from the library has a `code` (for example `player/playback-failed`) and a `message`. The `code` is the stable part: compare it, not the message. The one exception is `setVideoCacheSizeAsync()`, which rejects with a plain `RangeError` (no `code`) for a negative, `NaN` or infinite size. The `message` describes the case, and for `player/playback-failed` it carries the platform's own error code and description.
 
 There are two kinds of errors:
 
@@ -119,7 +119,7 @@ export function PictureInPictureButton() {
 | `source/failed-to-initialize-asset` | iOS | The media item could not be created from the source. |
 | `source/unsupported-content-type` | iOS, Android | The type of the content is not supported. |
 | `source/cancelled` | iOS, Android | Loading the source was cancelled, as for `player/cancelled`. |
-| `view/not-found` | iOS, Android | The native view of a `VideoView` was not found, usually because it was unmounted. |
+| `view/not-found` | iOS, Android | The native view of a `VideoView` was not found: a ref method was called before the view was ready (right after mount) or after it was unmounted. Call ref methods from an event or a user action. On web ref methods do not throw. |
 | `view/deallocated` | iOS | A ref method was called after the view was released. |
 | `view/picture-in-picture-not-supported` | iOS, Android | The device or app does not support picture in picture. |
 | `web/aborted` | web | The browser aborted loading. |
