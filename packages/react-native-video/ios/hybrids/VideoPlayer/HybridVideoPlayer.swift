@@ -1167,6 +1167,56 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return LoadedPlayerItem(item: playerItem, context: context)
   }
 
+  /// Whether the player or its item failed because the media server restarted. Such a failure
+  /// is not about the source: the same source plays again with a new item.
+  var failedWithMediaServicesReset: Bool {
+    [player.error, playerItem?.error].contains { error in
+      guard let error = error as NSError? else { return false }
+      return error.domain == AVFoundationErrorDomain
+        && error.code == AVError.Code.mediaServicesWereReset.rawValue
+    }
+  }
+
+  /// Builds the item of the current source again on this AVPlayer, at the position it had, and
+  /// plays on if it was playing. After a media services reset the item is dead and
+  /// AVPlayerViewController shows its broken-playback icon over it (#4916). The status goes
+  /// through `loading` to `readyToPlay` as for any load, and `onLoad` comes again.
+  func reloadCurrentSource() {
+    // Not before the first load, nor after release: nothing to rebuild then.
+    guard playerItem != nil else { return }
+
+    let position = currentTime
+    let wasPlaying = player.rate != 0
+
+    let context: LoadContext
+    do {
+      context = try beginLoad()
+    } catch {
+      return
+    }
+
+    // Applied when the new item is ready to play (see onPlayerItemStatusChanged)
+    if position.isFinite, position > 0 {
+      setPendingSeek(position)
+    } else {
+      clearPendingSeek()
+    }
+
+    Task.detached(priority: .userInitiated) { [weak self] in
+      guard let self else { return }
+      do {
+        let loadedPlayerItem = try await self.loadPlayerItem(for: context)
+        try await self.commitPlayerItem(loadedPlayerItem)
+        if wasPlaying {
+          try? self.play()
+        }
+      } catch {
+        // No promise to reject: the error status and onError are all the app gets.
+        _ = self.loadFailed(error, context: context, emitOnError: true)
+      }
+    }
+  }
+
   func preload() throws -> NitroModules.Promise<Void> {
     let promise = Promise<Void>()
 
