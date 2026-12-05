@@ -26,6 +26,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onRateChanged(rate: Float, reason: AVPlayer.RateDidChangeReason?) {
+    // Also changes JS did not ask for: the end of the item, an interruption, the lock screen
+    publishRate(rate)
     _eventEmitter?.onPlaybackRateChange(Double(rate))
     NowPlayingInfoCenterManager.shared.updatePlaybackState()
     updateAndEmitPlaybackState()
@@ -36,6 +38,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if rate == 0, reason == .setRateCalled {
       wasPlayingInBackground = false
       wasInterruptedWhilePlaying = false
+      // Not for the pause the app does itself when it is left: the foreground resumes that one
+      if !wasAutoPaused {
+        VideoManager.shared.requestAudioSessionUpdateAfterUserPause()
+      }
     }
     if rate == 0, reason == .audioSessionInterrupted {
       wasInterruptedWhilePlaying = true
@@ -225,9 +231,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
       let height = playerItem.presentationSize.height
       let width = playerItem.presentationSize.width
+      // An HLS asset lists no tracks, so the size it is shown in tells.
       let orientation: VideoOrientation =
         playerItem.asset.tracks.first(where: { $0.mediaType == .video })?
-        .orientation ?? .unknown
+        .orientation ?? VideoOrientation(size: playerItem.presentationSize)
 
       _eventEmitter?.onLoad(
         .init(currentTime, duration, height, width, orientation)
@@ -285,12 +292,23 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       return
     }
     isTextTrackDataShown = true
+    // The same subtitle back after its `[]` was held back: nothing changed for the app.
+    let isRepeat = isTextTrackClearHeld && strings == shownTextTrackData
+    isTextTrackClearHeld = false
+    guard !isRepeat else { return }
+    shownTextTrackData = strings
     _eventEmitter?.onTextTrackDataChanged(strings)
   }
 
   /// Reports `[]` if the last `onTextTrackDataChanged` had text, so the app can clear it.
+  /// While the subtitle selection settles, the `[]` waits (see `SelectionSettle`).
   func clearTextTrackDataIfShown() {
     guard isTextTrackDataShown else { return }
+    if isSettlingSelection {
+      isTextTrackClearHeld = true
+      return
+    }
+    isTextTrackClearHeld = false
     isTextTrackDataShown = false
     _eventEmitter?.onTextTrackDataChanged([])
   }
@@ -313,10 +331,14 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       }
     }
 
+    // A group with only items that have no text value (binary ID3 frames such as PRIV) gives
+    // nothing to report; Android and the web send no event then either.
+    guard !metadata.isEmpty else { return }
     _eventEmitter?.onTimedMetadata(.init(metadata: metadata))
   }
 
   func onBandwidthUpdate(bitrate: Double) {
+    updateMemoryEstimate(bitrate: bitrate)
     _eventEmitter?.onBandwidthUpdate(
       .init(bitrate: bitrate, width: nil, height: nil)
     )

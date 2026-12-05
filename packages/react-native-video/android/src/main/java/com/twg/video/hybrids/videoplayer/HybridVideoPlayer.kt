@@ -307,14 +307,49 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     set(value) {
       if (value.isNaN()) return
       // The copy is clamped to the duration it knows, the seek itself on the main thread, to the
-      // source the player has then: replaceSourceAsync() may be on its way when JS seeks.
+      // source the player has then: replaceSourceAsync() may be on its way when JS seeks. Before
+      // the duration is known the seek waits for it (see seekToSeconds).
       writeOnMain(
         PlayerStateCache.Field.POSITION,
         { requestPosition(seekPositionMsFor(value, durationSeconds)) }
       ) {
-        seekPositionMsFor(value, duration)?.let { player.seekTo(it) }
+        seekToSeconds(value)
       }
     }
+
+  // A seek requested before the duration is known (before onLoad); the latest one wins. It runs
+  // as soon as the timeline gives the duration, clamped to it, as iOS does at readyToPlay.
+  private var pendingSeekSeconds: Double? = null
+
+  // Seeks to `seconds`, clamped to [0, duration]. Before the duration is known the seek waits.
+  private fun seekToSeconds(seconds: Double) {
+    if (seconds.isNaN()) return
+    val durationMs = player.duration
+    if (durationMs == C.TIME_UNSET) {
+      // Without a known end, an infinite target means nothing.
+      if (seconds.isInfinite() && seconds > 0) return
+      val target = seconds.coerceAtLeast(0.0)
+      // A source that is ready and still has no duration (a progressive live stream, a file
+      // without a length) never gets one: seek there unclamped, as before, instead of waiting.
+      if (player.playbackState == Player.STATE_READY) {
+        pendingSeekSeconds = null
+        player.seekTo((target * 1000).toLong())
+        return
+      }
+      pendingSeekSeconds = target
+      return
+    }
+    pendingSeekSeconds = null
+    val targetMs = seekPositionMsFor(seconds, durationMs / 1000.0) ?: return
+    player.seekTo(targetMs)
+  }
+
+  // Clamped once the duration is known; unclamped once the player is ready without one.
+  private fun runPendingSeek() {
+    val pending = pendingSeekSeconds ?: return
+    if (player.duration == C.TIME_UNSET && player.playbackState != Player.STATE_READY) return
+    seekToSeconds(pending)
+  }
 
   // volume defined by user. Written on the main thread, read from any thread.
   @Volatile
@@ -342,6 +377,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     if (current == reportedVolume) return
     reportedVolume = current
     eventEmitter.onVolumeChange(onVolumeChangeData(volume = current.first, muted = current.second))
+  }
+
+  // What the last onControlsVisibleChange carried; a new player has no controls.
+  private var reportedControlsVisible = false
+
+  /** Called by the view that draws this player, and with false when it stops drawing it. */
+  @MainThread
+  internal fun emitControlsVisibleIfChanged(visible: Boolean) {
+    if (isReleaseStarted || visible == reportedControlsVisible) return
+    reportedControlsVisible = visible
+    eventEmitter.onControlsVisibleChange(visible)
   }
 
   override var volume: Double
@@ -626,23 +672,23 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
    * `TrackSelectionParameters`, which this file's sibling `TextTrackUtils`
    * already uses for text-track selection.
    *
-   * Called from `initializePlayer`, which every caller runs inside
-   * `runOnMainThreadSync` — `trackSelectionParameters` must be set on the
-   * player's application thread.
+   * The limits belong to the source: without one, what the source before it set is cleared.
+   *
+   * Called from `initializePlayer` and `replaceSourceAsync`, which run on the main thread:
+   * `trackSelectionParameters` must be set on the player's application thread.
    */
   private fun applyVideoQualityConstraints() {
-    val config = bufferConfig ?: return
-    val maxResolution = config.preferredMaximumResolution
-    val maxBitRate = config.preferredPeakBitRate
-
-    if (maxResolution == null && maxBitRate == null) return
+    // 0 is no limit, as for AVPlayer. NaN and negative values count as left out.
+    val maxResolution = bufferConfig?.preferredMaximumResolution?.takeIf { it.width > 0 && it.height > 0 }
+    val maxBitRate = bufferConfig?.preferredPeakBitRate?.takeIf { it > 0 }
 
     player.trackSelectionParameters = player.trackSelectionParameters
       .buildUpon()
-      .apply {
-        maxResolution?.let { setMaxVideoSize(it.width.toInt(), it.height.toInt()) }
-        maxBitRate?.let { setMaxVideoBitrate(it.toInt()) }
-      }
+      .setMaxVideoSize(
+        maxResolution?.width?.toInt() ?: Int.MAX_VALUE,
+        maxResolution?.height?.toInt() ?: Int.MAX_VALUE
+      )
+      .setMaxVideoBitrate(maxBitRate?.toInt() ?: Int.MAX_VALUE)
       .build()
   }
 
@@ -733,9 +779,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   override fun seekBy(time: Double) {
-    currentTime += time
+    if (time.isNaN()) return
+    // Before onLoad a seekBy counts from a seek that is still waiting, if there is one.
+    writeOnMain(
+      PlayerStateCache.Field.POSITION,
+      { requestPosition(seekPositionMsFor(currentTimeSeconds + time, durationSeconds)) }
+    ) {
+      seekToSeconds((pendingSeekSeconds ?: player.currentPosition / 1000.0) + time)
+    }
   }
 
+  // The setter clamps to [0, duration], and waits for the duration before onLoad.
   override fun seekTo(time: Double) {
     currentTime = time
   }
@@ -756,6 +810,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       if (loading) beginPendingLoad(promise)
       val oldSource = this.source as? HybridVideoPlayerSource
       oldSource?.sourceLoader?.cancel()
+      // A seek waiting for the old source's duration does not carry over to the new one.
+      pendingSeekSeconds = null
 
       this.source = newSource
       // Audio selection state describes the old source: its default track id and any switch
@@ -764,6 +820,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       audioSwitchPending = false
       audioSwitchFromId = null
       progressHandler.removeCallbacks(audioSwitchAckRunnable)
+      applyVideoQualityConstraints()
       setMediaSource(hybridSource)
       ensureNotReleased()
 
@@ -853,6 +910,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       val previousView = currentPlayerView?.get()?.takeIf { it.player === player }
       PlayerView.switchTargetView(player, previousView, videoView.playerView)
       currentPlayerView = WeakReference(videoView.playerView)
+      videoView.reportControlsVisible()
     }
   }
 
@@ -975,9 +1033,12 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         readyToDisplayReportedForSource = false
         firstFrameRenderedForSource = false
       }
+      runPendingSeek()
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+      // Fallback for a source whose timeline gave no duration before it got ready.
+      if (playbackState == Player.STATE_READY) runPendingSeek()
       state.publish(player)
       val isPlayingUpdate = player.isPlaying
       val isBufferingUpdate = playbackState == Player.STATE_BUFFERING
@@ -1115,7 +1176,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ) {
       state.publish(player)
       if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-        eventEmitter.onSeek(newPosition.positionMs / 1000.0)
+        val durationMs = player.duration
+        val positionMs = if (durationMs == C.TIME_UNSET) newPosition.positionMs else minOf(newPosition.positionMs, durationMs)
+        eventEmitter.onSeek(positionMs / 1000.0)
       }
       // Update progress immediately after a discontinuity if needed by your logic
        val currentTimeSeconds = newPosition.positionMs / 1000.0
@@ -1168,10 +1231,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
               value = entry.values.first()
             }
 
-            timedMetadataObjects.add(TimedMetadataObject(entry.id, value))
+            timedMetadataObjects.add(TimedMetadataObject(value = value, identifier = entry.id))
           }
           is EventMessage ->
-            timedMetadataObjects.add(TimedMetadataObject(entry.schemeIdUri, entry.value))
+            timedMetadataObjects.add(TimedMetadataObject(value = entry.value, identifier = entry.schemeIdUri))
           else -> Log.d(TAG, "Unknown metadata: $entry")
         }
       }
@@ -1222,7 +1285,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun getAvailableVideoTracks(): Array<VideoTrack> =
     VideoTrackUtils.getAvailableVideoTracks(player)
 
-  override fun selectVideoTrack(trackId: String?) {
+  // The selection state is read by onTracksChanged on the main thread, so it changes there too.
+  // From JS the state was written on the JS thread while that callback could read it.
+  override fun selectVideoTrack(trackId: String?) =
+    runOnMainThreadSync { selectVideoTrackOnMainThread(trackId) }
+
+  @MainThread
+  private fun selectVideoTrackOnMainThread(trackId: String?) {
     requestedVideoTrack = if (trackId == null) {
       VideoTrackUtils.selectVideoTrack(player, null)
       null
@@ -1288,7 +1357,12 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override fun getAvailableAudioTracks(): Array<AudioTrack> =
     AudioTrackUtils.getAvailableAudioTracks(player)
 
-  override fun selectAudioTrack(trackId: String?) {
+  // As selectVideoTrack: the switch state belongs to the main thread (onTracksChanged).
+  override fun selectAudioTrack(trackId: String?) =
+    runOnMainThreadSync { selectAudioTrackOnMainThread(trackId) }
+
+  @MainThread
+  private fun selectAudioTrackOnMainThread(trackId: String?) {
     val playingId = AudioTrackUtils.getSelectedAudioTrack(player)?.id
     val hadPick = requestedAudioTrack != null
     progressHandler.removeCallbacks(audioSwitchAckRunnable)
