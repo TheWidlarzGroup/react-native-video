@@ -86,6 +86,8 @@ namespace margelo::nitro::video {
       virtual void setVolume(double volume) = 0;
       virtual double getCurrentTime() = 0;
       virtual void setCurrentTime(double currentTime) = 0;
+      virtual double getCurrentOffsetFromLive() = 0;
+      virtual double getCurrentLiveTimestamp() = 0;
       virtual bool getMuted() = 0;
       virtual void setMuted(bool muted) = 0;
       virtual bool getLoop() = 0;
@@ -127,6 +129,7 @@ namespace margelo::nitro::video {
       virtual void pause() = 0;
       virtual void seekBy(double time) = 0;
       virtual void seekTo(double time) = 0;
+      virtual void seekToLiveEdge() = 0;
       virtual std::vector<VideoTrack> getAvailableVideoTracks() = 0;
       virtual void selectVideoTrack(const std::optional<std::string>& trackId) = 0;
       virtual std::vector<AudioTrack> getAvailableAudioTracks() = 0;

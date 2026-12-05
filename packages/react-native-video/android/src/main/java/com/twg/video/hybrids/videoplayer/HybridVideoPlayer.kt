@@ -770,6 +770,34 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     currentTime = time
   }
 
+  // Read from JS, the live position comes from the copy in [state] (see currentTime).
+  override val currentOffsetFromLive: Double
+    get() {
+      if (!isMainThread()) return state.currentOffsetFromLiveSeconds
+      if (!player.isCurrentMediaItemLive) return Double.NaN
+      val offsetMs = player.currentLiveOffset
+      return if (offsetMs == C.TIME_UNSET) Double.NaN else offsetMs.toDouble() / 1000.0
+    }
+
+  // Wall-clock time of the current position: the window's start time (EXT-X-PROGRAM-DATE-TIME,
+  // DASH availabilityStartTime) plus the position inside the window.
+  override val currentLiveTimestamp: Double
+    get() {
+      if (!isMainThread()) return state.currentLiveTimestampMs
+      val windowStartMs = player.currentWindowStartTimeMs()
+      return if (windowStartMs == C.TIME_UNSET) Double.NaN else (windowStartMs + player.currentPosition).toDouble()
+    }
+
+  override fun seekToLiveEdge() {
+    runOnMainThread {
+      // The default position of a live window is the live edge minus the target offset.
+      if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+      // The target is known only here, so the copy JS reads is refreshed right after the seek
+      // instead of at the next progress update.
+      state.publish(player)
+    }
+  }
+
   override fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit> {
     val newSource = source?.asFirstOrNull()
       ?: return Promise.async {

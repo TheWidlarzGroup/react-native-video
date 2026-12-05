@@ -30,6 +30,7 @@ import {
   eventLog,
   type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
+  LIVE_PAUSE_MS,
   PROGRESS_MARKER_SECONDS,
   RATE_ZERO_BEFORE,
   RATE_ZERO_STEP_MS,
@@ -191,6 +192,43 @@ function reportExternalScreen(player: VideoPlayer, phase: 'default' | 'read') {
   eventLog.handle({ type: 'externalScreen', phase, value: String(value) });
 }
 
+/**
+ * hls-live: reads the live getters while playing, after a pause of LIVE_PAUSE_MS and after
+ * seekToLiveEdge(); hls and hls-no-resolution (VOD): read once, where both must be NaN. Driven by timers
+ * after onLoad, with no taps (a tap while the video decodes is delayed, see smoke-rate).
+ */
+function readLivePosition(scenario: ScenarioName, player: VideoPlayer) {
+  const read = (step: 'playing' | 'paused' | 'edge' | 'vod') =>
+    eventLog.handle({
+      type: 'livePosition',
+      step,
+      offset: player.currentOffsetFromLive,
+      lag: (Date.now() - player.currentLiveTimestamp) / 1000,
+    });
+  let started = false;
+  player.addEventListener('onLoad', () => {
+    if (started) return;
+    started = true;
+    if (scenario !== 'hls-live') {
+      setTimeout(() => read('vod'), 1000);
+      return;
+    }
+    setTimeout(() => {
+      read('playing');
+      player.pause();
+      setTimeout(() => {
+        read('paused');
+        player.play();
+        setTimeout(() => {
+          eventLog.handle({ type: 'liveEdgeSeek' });
+          player.seekToLiveEdge();
+          setTimeout(() => read('edge'), 4000);
+        }, 1000);
+      }, LIVE_PAUSE_MS);
+    }, 4000);
+  });
+}
+
 function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   eventLog.handle({ type: 'initialStatus', status: player.status });
 
@@ -319,6 +357,14 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         );
       }, 1000);
     });
+  }
+
+  if (
+    scenario === 'hls-live' ||
+    scenario === 'hls' ||
+    scenario === 'hls-no-resolution'
+  ) {
+    readLivePosition(scenario, player);
   }
 
   // The poster went away for the first source: load the second one.

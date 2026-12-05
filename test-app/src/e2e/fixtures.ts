@@ -212,6 +212,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     ...fixture('__protected/hls-no-resolution/index.m3u8'),
     headers: { 'x-e2e-key': 'fixture' },
   },
+  'hls-live': fixture('__live/index.m3u8'), // live window over the hls/ segments
   'hls-type': {
     ...fixture('__redirect?to=hls-noext/master'),
     type: 'm3u8',
