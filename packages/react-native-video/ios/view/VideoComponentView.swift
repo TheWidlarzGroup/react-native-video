@@ -194,6 +194,33 @@ import UIKit
     }
   }
 
+  /// The player this view took off its controller when the app went to the background.
+  private var playerDetachedForBackground: AVPlayer?
+
+  /// Playing on in the background: the player is taken off the controller right away, as Apple
+  /// asks (QA1668). Otherwise the controller drops the video track itself, later, in a deferred
+  /// transaction; when that lands while a loop is seeking back to the start, the seek never
+  /// completes and the player stays at the start until the app comes back (#5488).
+  /// Picture in picture, native fullscreen and automatic picture in picture keep their player.
+  func detachPlayerForBackground() {
+    guard let controller = playerViewController, let player = controller.player,
+      !isPictureInPictureActive, controller.presentedViewController == nil,
+      !(allowsPictureInPicturePlayback && autoEnterPictureInPicture)
+    else { return }
+    playerDetachedForBackground = player
+    controller.player = nil
+  }
+
+  /// Gives the controller back the player taken off it by `detachPlayerForBackground`.
+  func reattachPlayerAfterBackground() {
+    guard let player = playerDetachedForBackground else { return }
+    playerDetachedForBackground = nil
+    guard let controller = playerViewController, controller.player == nil,
+      (self.player as? HybridVideoPlayer)?.player === player
+    else { return }
+    controller.player = player
+  }
+
   @objc public required init?(coder: NSCoder) {
     super.init(coder: coder)
     setupPlayerView()
