@@ -300,6 +300,10 @@ export const MARKER_IDS = [
   // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
   'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
   'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
+  // mp4-bg-app-pause: the app paused the player when it was left; read BG_APP_PAUSE_CHECK_MS after
+  // the return (W318):
+  'evt-bg-app-pause-held', // still paused, where it was
+  'evt-bg-app-pause-resumed', // playing again: the library resumed a player the app had paused
   // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
@@ -463,6 +467,8 @@ export type PlayerEvent =
       rate: number;
       volume: number;
     }
+  // mp4-bg-app-pause: the player read BG_APP_PAUSE_CHECK_MS after the app came back.
+  | { type: 'appPauseCheck'; isPlaying: boolean; moved: number }
   // mp4-rate-zero: the position after rate 0, a step later, and a step after play().
   | {
       type: 'rateZeroCheck';
@@ -780,6 +786,8 @@ export const BG_HELD_MIN_SHARE = 0.75;
 // ...and came back at the position it had: at most this much ahead, not counting what it
 // played between its resume and the moment JS heard that the app is active...
 export const BG_HELD_MAX_SECONDS = 0.5;
+// mp4-bg-app-pause: how long after the return the player is read.
+export const BG_APP_PAUSE_CHECK_MS = 2000;
 // ...or back by at most one keyframe interval of the fixture (2 s). iOS 26 rebuilds its
 // pipeline while the app is suspended and puts a paused player on the keyframe before it.
 export const BG_HELD_MAX_BACK_SECONDS = 2;
@@ -1648,6 +1656,17 @@ function apply(event: PlayerEvent) {
       );
       return;
     }
+
+    case 'appPauseCheck':
+      mark(
+        !event.isPlaying && event.moved <= BG_HELD_MAX_SECONDS
+          ? 'evt-bg-app-pause-held'
+          : 'evt-bg-app-pause-resumed'
+      );
+      append(
+        `app pause: ${event.isPlaying ? 'playing' : 'paused'}, moved ${event.moved.toFixed(2)} s`
+      );
+      return;
 
     case 'rateZeroCheck': {
       const paused =
