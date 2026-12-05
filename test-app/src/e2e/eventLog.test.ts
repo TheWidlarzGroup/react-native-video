@@ -530,6 +530,17 @@ describe('handle', () => {
     expect(markers()).toContain('evt-controls-visible-repeated');
   });
 
+  test('a first frame in fullscreen after the switch, or none, has its own marker', () => {
+    feed({ type: 'surfaceFullscreenFrame', inFullscreen: true });
+    expect(markers()).toEqual(['evt-surface-fullscreen-frame']);
+    expect(lines()).toEqual(['first frame in fullscreen']);
+  });
+
+  test('no frame before fullscreen closed is a failure marker', () => {
+    feed({ type: 'surfaceFullscreenFrame', inFullscreen: false });
+    expect(markers()).toEqual(['evt-surface-fullscreen-no-frame']);
+  });
+
   describe('loop', () => {
     test('the third onEnd verifies loop (AVPlayer reports every pass)', () => {
       feed({ type: 'onEnd' }, { type: 'onEnd' });
@@ -3505,5 +3516,28 @@ describe('rate 0, then play()', () => {
   test('a player that rate 0 did not pause fails', () => {
     feed(check(3, 4.5, 6));
     expect(markers()).toEqual(['evt-rate-zero-failed']);
+  });
+});
+
+describe('the app pauses the player on leaving (W318)', () => {
+  const check = (isPlaying: boolean, moved: number): PlayerEvent => ({
+    type: 'appPauseCheck',
+    isPlaying,
+    moved,
+  });
+
+  test('still paused where it was', () => {
+    feed(check(false, 0.02));
+    expect(markers()).toEqual(['evt-bg-app-pause-held']);
+  });
+
+  test('playing again after the return', () => {
+    feed(check(true, 1.8));
+    expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
+  });
+
+  test('paused, but it played on for a while', () => {
+    feed(check(false, 1.6));
+    expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
   });
 });

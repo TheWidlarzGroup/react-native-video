@@ -41,11 +41,20 @@ test('a source set into a player again tries every file again', () => {
   expect(setMediaSource.slice(0, 300)).toContain(
     'hybridSource.resetSkippedSubtitles()'
   );
-  // The reload after a skip sets the rebuilt source directly, without the reset.
+  // The reload after a skip sets a new source built without the file, without the reset (a
+  // MediaSource prepared by another player sharing this source cannot be set again).
   const skip = player.slice(
     player.indexOf('private fun skipFailedSubtitleFile(')
   );
   expect(skip.slice(0, 2000)).toContain(
-    'player.setMediaSource(hybridSource.mediaSource, positionMs)'
+    'player.setMediaSource(hybridSource.buildClippedMediaSource(), positionMs)'
   );
+});
+
+test('a file another player sharing the source already skipped counts as handled', () => {
+  const skip = source.slice(source.indexOf('fun skipExternalSubtitle('));
+  const body = skip.slice(0, skip.indexOf('\n  }\n'));
+  expect(body).toContain('skippedSubtitleUris.add(subtitleUri)');
+  expect(body).not.toContain('if (!skippedSubtitleUris.add');
+  expect(body).toContain('return true');
 });

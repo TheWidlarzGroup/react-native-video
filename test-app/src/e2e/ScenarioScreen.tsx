@@ -42,6 +42,7 @@ import {
   SUBTITLE_PROBE_SECONDS,
   METADATA_SEEK_TO_SECONDS,
   type MetadataPart,
+  BG_APP_PAUSE_CHECK_MS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -773,7 +774,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
-  if (scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause') {
+  if (
+    scenario === 'mp4-bg-play' ||
+    scenario === 'mp4-bg-pause' ||
+    scenario === 'mp4-bg-app-pause'
+  ) {
     player.loop = true;
     player.playInBackground = scenario === 'mp4-bg-play';
   }
@@ -1621,6 +1626,70 @@ function useSurfaceType(enabled: boolean, player: VideoPlayer) {
   return enabled ? surfaceType : undefined;
 }
 
+/**
+ * mp4-surface-type-fullscreen (Android): fullscreen opens, surfaceType changes while it is open,
+ * and a new source loads there. Its first frame has to be drawn while fullscreen is still open:
+ * the PlayerView that fullscreen shows has to keep the player. Fullscreen closes after that frame,
+ * or after SURFACE_FULLSCREEN_FRAME_MS without it.
+ */
+const SURFACE_FULLSCREEN_FRAME_MS = 10000;
+function useSurfaceTypeInFullscreen(
+  enabled: boolean,
+  player: VideoPlayer,
+  view: React.RefObject<VideoViewRef | null>
+) {
+  const [surfaceType, setSurfaceType] = useState<'texture' | 'surface'>(
+    'surface'
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let step: 'start' | 'fullscreen' | 'loading' | 'done' = 'start';
+    const exit = () => {
+      step = 'done';
+      eventLog.log('call exitFullscreen');
+      view.current?.exitFullscreen();
+    };
+    const sub = player.addEventListener('onReadyToDisplay', () => {
+      if (step === 'loading') {
+        eventLog.handle({ type: 'surfaceFullscreenFrame', inFullscreen: true });
+        exit();
+        return;
+      }
+      if (step !== 'start') return;
+      step = 'fullscreen';
+      timers.push(
+        setTimeout(() => {
+          eventLog.log('call enterFullscreen');
+          view.current?.enterFullscreen();
+        }, SURFACE_STEP_MS),
+        setTimeout(() => setSurfaceType('texture'), 2 * SURFACE_STEP_MS),
+        setTimeout(() => {
+          eventLog.handle({ type: 'surfaceSwitched' });
+          step = 'loading';
+          replaceSource(player, 'mp4');
+        }, 3 * SURFACE_STEP_MS),
+        setTimeout(
+          () => {
+            if (step !== 'loading') return;
+            eventLog.handle({
+              type: 'surfaceFullscreenFrame',
+              inFullscreen: false,
+            });
+            exit();
+          },
+          3 * SURFACE_STEP_MS + SURFACE_FULLSCREEN_FRAME_MS
+        )
+      );
+    });
+    return () => {
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, [enabled, player, view]);
+  return enabled ? surfaceType : undefined;
+}
+
 // mp4-resize-modes: every other mode, then back to the one the screen starts with, one
 // per second of playback.
 const RESIZE_STEPS: readonly { mode: ResizeMode; after: number }[] = [
@@ -1860,6 +1929,40 @@ function useAppStateLog(enabled: boolean, player: VideoPlayer) {
       } catch {
         // The player was released first (the screen is going away): nothing to remove.
       }
+    };
+  }, [enabled, player]);
+}
+
+/**
+ * mp4-bg-app-pause (W318): the app pauses the player itself when it leaves the foreground, as an
+ * app with its own pause-on-background does. That pause reaches the player after the library's
+ * own, so on return the player must stay paused: read BG_APP_PAUSE_CHECK_MS after `active`.
+ */
+function useAppPauseOnLeave(enabled: boolean, player: VideoPlayer) {
+  useEffect(() => {
+    if (!enabled) return;
+    let pausedAt: number | null = null;
+    let check: ReturnType<typeof setTimeout> | undefined;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background' && pausedAt === null) {
+        player.pause();
+        pausedAt = player.currentTime;
+      } else if (next === 'active' && pausedAt !== null) {
+        const from = pausedAt;
+        check = setTimeout(
+          () =>
+            eventLog.handle({
+              type: 'appPauseCheck',
+              isPlaying: player.isPlaying,
+              moved: player.currentTime - from,
+            }),
+          BG_APP_PAUSE_CHECK_MS
+        );
+      }
+    });
+    return () => {
+      sub.remove();
+      if (check !== undefined) clearTimeout(check);
     };
   }, [enabled, player]);
 }
@@ -2378,7 +2481,14 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
-  const surfaceType = useSurfaceType(scenario === 'mp4-surface-type', player);
+  const surfaceTypeInFullscreen = useSurfaceTypeInFullscreen(
+    scenario === 'mp4-surface-type-fullscreen',
+    player,
+    viewRef
+  );
+  const surfaceType =
+    useSurfaceType(scenario === 'mp4-surface-type', player) ??
+    surfaceTypeInFullscreen;
   const shownPlayer = useReleaseAndReuse(
     scenario === 'mp4-release-reuse',
     player
@@ -2388,6 +2498,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause',
     player
   );
+  useAppPauseOnLeave(scenario === 'mp4-bg-app-pause', player);
 
   const [fullscreen, setFullscreen] = useState(false);
   const landscapeLocked = scenario === 'mp4-fullscreen-landscape';

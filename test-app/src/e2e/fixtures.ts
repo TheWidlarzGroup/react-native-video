@@ -204,6 +204,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-controls-no-play-pause': fixture('short.mp4'),
   'mp4-surface-type': fixture('short.mp4'),
   'mp4-controls-visible': fixture('short.mp4'),
+  'mp4-surface-type-fullscreen': fixture('short.mp4'),
   'mp4-fullscreen-cycle': fixture('short.mp4'),
   'hls': fixture('hls/index.m3u8'), // ~8 s VOD, 2 s segments
   // The server answers 401 to a request without the header.
@@ -262,6 +263,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-cmcd': cmcdSource('query', true),
   'mp4-bg-play': fixture('short.mp4'),
   'mp4-bg-pause': fixture('short.mp4'),
+  'mp4-bg-app-pause': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
   'mp4-non-finite': fixture('short.mp4'),
   'mp4-seek-edges': fixture('short.mp4'),

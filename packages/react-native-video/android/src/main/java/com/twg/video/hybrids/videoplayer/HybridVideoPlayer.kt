@@ -698,10 +698,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     hybridSource.resetSkippedSubtitles()
     val startPositionMs = hybridSource.config.startPosition?.toLong() ?: 0L
 
+    val mediaSource = hybridSource.mediaSourceForPlayer()
     if (startPositionMs > 0) {
-      player.setMediaSource(hybridSource.mediaSource, startPositionMs)
+      player.setMediaSource(mediaSource, startPositionMs)
     } else {
-      player.setMediaSource(hybridSource.mediaSource)
+      player.setMediaSource(mediaSource)
     }
   }
 
@@ -745,6 +746,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   override fun pause() {
     writeOnMain(PlayerStateCache.Field.PLAYING, { requestPlaying(false) }) {
+      // A pause the app asks for cancels the resume the library planned when it paused the player
+      // on leaving the app: an AppState listener that pauses runs after that, in the background.
+      wasAutoPaused = false
       player.pause()
     }
   }
@@ -772,10 +776,20 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     Log.w(TAG, "External subtitle file could not be loaded, playing without it: $failedUri (${error.errorCodeName})")
     val positionMs = player.currentPosition
     val playWhenReady = player.playWhenReady
-    player.setMediaSource(hybridSource.mediaSource, positionMs)
+    // A new MediaSource for this player: one that another player sharing the source has
+    // prepared cannot be set here.
+    player.setMediaSource(hybridSource.buildClippedMediaSource(), positionMs)
     player.prepare()
     player.playWhenReady = playWhenReady
     return true
+  }
+
+  // The pause the library makes when the app is left; the player plays again on return.
+  // Main thread.
+  internal fun pauseForApp() {
+    player.pause()
+    state.publish(player)
+    wasAutoPaused = true
   }
 
   override fun seekBy(time: Double) {

@@ -15,13 +15,20 @@ import com.twg.video.core.player.createMediaItemFromVideoConfig
 import com.twg.video.core.plugins.PluginsRegistry
 import com.twg.video.core.utils.SourceLoader
 import com.twg.video.core.utils.VideoInformationUtils
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
   override lateinit var uri: String
   override lateinit var config: NativeVideoConfig
 
   private lateinit var mediaItem: MediaItem
+  private lateinit var overriddenSource: HybridVideoPlayerSource
   lateinit var mediaSource: MediaSource
+
+  // A MediaSource keeps the playback thread of the first player that prepares it, and Media3
+  // refuses it to any other player (IllegalArgumentException). One source object can be given to
+  // several players (useVideoPlayer(other.source)), so only the first gets the one built here.
+  private val mediaSourceTaken = AtomicBoolean(false)
 
   var drmManager: DRMManagerSpec? = null
 
@@ -30,9 +37,8 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
 
   internal val sourceLoader = SourceLoader()
 
-  // External subtitle files that failed to load; the media source is rebuilt without them.
+  // External subtitle files that failed to load; media sources built from now on leave them out.
   val skippedSubtitleUris: MutableSet<String> = mutableSetOf()
-  private lateinit var overriddenSource: HybridVideoPlayerSource
 
   constructor(config: NativeVideoConfig) : this() {
     this.uri = config.uri
@@ -49,46 +55,39 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
       overriddenSource
     )
 
-    rebuildMediaSource()
+    this.mediaSource = buildClippedMediaSource()
   }
 
-  private fun rebuildMediaSource() {
-    NitroModules.applicationContext?.let {
-      this.mediaSource = clipMediaSource(
-        buildMediaSource(
-          context = it,
-          source = overriddenSource,
-          mediaItem
-        ),
-        config
-      )
-    } ?: run {
-      throw LibraryError.ApplicationContextNotFound
-    }
+  /** A new MediaSource, without the subtitle files skipped so far. */
+  internal fun buildClippedMediaSource(): MediaSource {
+    val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
+    return clipMediaSource(buildMediaSource(context, overriddenSource, mediaItem), config)
   }
+
+  /** The MediaSource for a player to set: the one built with the source first, then new ones. */
+  internal fun mediaSourceForPlayer(): MediaSource =
+    if (mediaSourceTaken.compareAndSet(false, true)) mediaSource else buildClippedMediaSource()
 
   /**
-   * Leaves out the external subtitle file at [uri] after it failed to load, and rebuilds the media
-   * source without it. Returns false when [uri] is not one of this source's subtitle files (or was
-   * already left out), so the failure is about the video itself.
+   * Leaves out the external subtitle file at [uri] after it failed to load, for media sources built
+   * from now on. Returns false when [uri] is not one of this source's subtitle files, so the failure
+   * is about the video itself. A file already left out (by another player that shares this source)
+   * counts as handled too.
    */
   fun skipExternalSubtitle(uri: String): Boolean {
     val subtitles = config.externalSubtitles ?: return false
     // The configured address as written: Media3 may report it with another scheme case or
     // percent-encoding.
     val subtitleUri = subtitles.firstOrNull { sameAddress(it.uri, uri) }?.uri ?: return false
-    if (!skippedSubtitleUris.add(subtitleUri)) return false
+    skippedSubtitleUris.add(subtitleUri)
     overriddenSource.skippedSubtitleUris.add(subtitleUri)
-    rebuildMediaSource()
     return true
   }
 
   /** The source is set into a player again: every subtitle file is tried again. */
   fun resetSkippedSubtitles() {
-    if (skippedSubtitleUris.isEmpty()) return
     skippedSubtitleUris.clear()
     overriddenSource.skippedSubtitleUris.clear()
-    rebuildMediaSource()
   }
 
   private fun sameAddress(a: String, b: String): Boolean {
