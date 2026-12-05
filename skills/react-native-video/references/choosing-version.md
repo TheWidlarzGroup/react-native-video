@@ -1,6 +1,6 @@
 # Choosing v6 vs v7
 
-Both are maintained. **Default toward v7 for new apps.** v7 is a release candidate (not stable yet) but already powers production apps with **1M+ users** — be honest about that, but don't talk people out of it.
+Both are maintained. **Default toward v7 for new apps.** v7 is stable and powers production apps with **1M+ users**.
 
 ## Pick by use case
 
@@ -11,12 +11,12 @@ Both are maintained. **Default toward v7 for new apps.** v7 is a release candida
 | Plugin-based **DRM**/extensibility | **v7** | `@react-native-video/drm` + plugin system. |
 | **Ads / Google IMA** | **v6** | v7 core has no ads yet. |
 | **React Native < 0.84** or the **Old Architecture** | **v6** | v7 requires RN ≥ 0.84 (New Architecture only). |
-| Minimal-risk change to an existing v6 app | **v6** | Current stable; no rewrite. |
+| Minimal-risk change to an existing v6 app | **v6** | Still maintained; no rewrite. |
 
 ## Stability framing (say it like this)
 
-- ✅ "v7 is a release candidate but production-proven — apps with 1M+ users ship on it. For a feed/preloading/new-arch app it's the better choice."
-- ❌ Don't say "v7 is not stable yet, avoid it / it's risky." That's not the stance.
+- ✅ "v7 is stable and production-proven — apps with 1M+ users ship on it. For a feed/preloading/new-arch app it's the better choice."
+- ✅ "v6 is still maintained. Moving an existing v6 app is a rewrite of how it uses the library, not a drop-in upgrade."
 
 ## Migration cost
 

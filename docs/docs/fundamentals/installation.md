@@ -24,7 +24,7 @@ React Native Video is a library that allows you to play various kinds of video i
 
 1. Install dependencies:
 ```bash
-npm install react-native-video@next react-native-nitro-modules
+npm install react-native-video react-native-nitro-modules
 ```
 
 2. Configure Library:
