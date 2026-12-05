@@ -24,6 +24,10 @@ export const TAGS = [
     ],
   },
   { at: 5, frames: [['TXXX', 'tag-5']] },
+  // Not checked, only there so tag-5 is not the last one: on iOS the last sample of the metadata
+  // track sometimes never reaches AVPlayerItemMetadataOutput (no next sample ends it), and tag-5
+  // went missing in about half the CI runs.
+  { at: 7, frames: [['TXXX', 'end']] },
 ];
 
 const syncsafe = (n) => [(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f];
