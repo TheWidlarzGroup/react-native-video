@@ -125,5 +125,5 @@ export function PictureInPictureButton() {
 | `web/aborted` | web | The browser aborted loading. |
 | `web/network` | web | A network error stopped loading. |
 | `web/decode` | web | The browser could not decode the media. |
-| `web/unsupported-source` | web | The browser does not support the source. |
+| `web/unsupported-source` | web | The browser does not support the source, or could not open it at all. Chrome reports a missing file (HTTP 404) and a broken HLS playlist this way, not as `web/network`. |
 | `unknown/unknown` | Android | The platform reported a failure without a known cause. |
