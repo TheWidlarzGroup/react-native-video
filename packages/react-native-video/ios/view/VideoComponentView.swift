@@ -243,6 +243,21 @@ import UIKit
         }
       }
 
+      // Fullscreen is run by the controller on screen: replacing it would close fullscreen without
+      // telling JS. It belongs to the view, so it stays and shows the new player, as on Android.
+      if let controller = self.playerViewController, let observer = self.observer,
+        observer.isFullscreen || observer.isFullscreenBusy
+      {
+        controller.player = player
+        // The speed menu shows the new player's rate, as for a new controller below.
+        if #available(iOS 16.0, *) {
+          if let speed = controller.speeds.first(where: { $0.rate == player.rate }) {
+            controller.selectSpeed(speed)
+          }
+        }
+        return
+      }
+
       // Remove previous controller if any
       if self.playerViewController != nil {
         // What was tracked described the old controller (#4774).

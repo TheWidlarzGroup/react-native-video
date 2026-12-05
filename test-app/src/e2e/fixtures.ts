@@ -205,6 +205,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-surface-type': fixture('short.mp4'),
   'mp4-controls-visible': fixture('short.mp4'),
   'mp4-fullscreen-cycle': fixture('short.mp4'),
+  'mp4-fullscreen-swap': fixture('short.mp4'),
   'hls': fixture('hls/index.m3u8'), // ~8 s VOD, 2 s segments
   // The server answers 401 to a request without the header.
   'hls-no-resolution': {
@@ -375,6 +376,9 @@ export const LIFTED_SOURCE = limitSource('lifted');
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
+
+// mp4-fullscreen-swap: the source of the second player.
+export const FULLSCREEN_SWAP_SOURCE: VideoConfig = fixture('hls/index.m3u8');
 
 // mp4-poster switches to this source with replaceSourceAsync().
 export const POSTER_NEXT_SOURCE: VideoConfig = fixture(

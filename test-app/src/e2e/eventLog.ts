@@ -182,6 +182,11 @@ export const MARKER_IDS = [
   'evt-fullscreen-exited',
   'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
   'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
+  // mp4-fullscreen-swap: the VideoView got another player while it was in fullscreen.
+  'evt-fullscreen-swapped',
+  'evt-fullscreen-swap-playing', // the second player moved after that
+  'evt-fullscreen-lost-on-swap', // fullscreen ended, or was entered again, before exitFullscreen()
+  'evt-fullscreen-exit-after-swap', // exitFullscreen() was called and reported
   // willEnterFullscreen and willExitFullscreen: before each of the four changes of
   // mp4-fullscreen-cycle came the one that belongs to it...
   'evt-fullscreen-will-events',
@@ -385,6 +390,7 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'fullscreenSwap'; step: 'swapped' | 'playing' | 'exitCalled' }
   | { type: 'loadedShape'; width: number; height: number; orientation: string }
   // The poster image: drawn (its onLoad), or unmounted.
   | { type: 'poster'; step: 'drawn' | 'gone' }
@@ -808,6 +814,8 @@ type State = {
   seekPending: boolean;
   lastProgress: number | null;
   loadCount: number;
+  // mp4-fullscreen-swap: the last step of it.
+  fullscreenSwap: 'swapped' | 'exitCalled' | null;
   // When the loader element mounted, or null while it is not up.
   loaderShownAt: number | null;
   // Duration from the latest onLoad; the buffer-ahead rule needs it.
@@ -921,6 +929,7 @@ const initialState = (): State => ({
   seekPending: false,
   lastProgress: null,
   loadCount: 0,
+  fullscreenSwap: null,
   loaderShownAt: null,
   duration: null,
   loaderGoneAfterError: false,
@@ -1299,6 +1308,11 @@ function apply(event: PlayerEvent) {
       state.fullscreenWill = null;
       // A second round is only counted in order: entered, exited, entered, exited. A view
       // that never reports the first exit can therefore never report a re-entry.
+      if (state.fullscreenSwap === 'swapped') {
+        mark('evt-fullscreen-lost-on-swap');
+      } else if (state.fullscreenSwap === 'exitCalled' && !event.fullscreen) {
+        mark('evt-fullscreen-exit-after-swap');
+      }
       if (event.fullscreen && state.markers.has('evt-fullscreen-exited')) {
         mark('evt-fullscreen-reentered');
       }
@@ -1357,6 +1371,24 @@ function apply(event: PlayerEvent) {
           : 'evt-frame-after-move-second'
       );
       append(`first frame after the move: ${event.player} player`);
+      return;
+
+    case 'fullscreenSwap':
+      if (event.step === 'playing') {
+        mark('evt-fullscreen-swap-playing');
+      } else {
+        state.fullscreenSwap = event.step;
+        if (event.step === 'swapped') {
+          // Only a view that is in fullscreen counts.
+          if (
+            state.markers.has('evt-fullscreen-entered') &&
+            !state.markers.has('evt-fullscreen-exited')
+          ) {
+            mark('evt-fullscreen-swapped');
+          }
+        }
+      }
+      append(`fullscreen swap: ${event.step}`);
       return;
 
     case 'loadedShape':
