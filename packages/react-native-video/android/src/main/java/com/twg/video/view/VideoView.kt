@@ -664,12 +664,35 @@ class VideoView @JvmOverloads constructor(
     }
   }
 
+  // The view goes away (unmounted, a screen change) while it shows in picture in picture. Its
+  // PlayerView sits in the activity's root with the app hidden, and the PiP helper goes with the
+  // view, so nothing would show the app again: expanding the window gave a black screen without the
+  // app. Show the app now and leave the PlayerView out; this view is not there to take it back.
+  private fun restoreAppOnDetachInPictureInPicture() {
+    Log.d("ReactNativeVideo", "View detached in PiP, showing the app again for nitroId: $nitroId")
+    if (movedToRootForPiP) {
+      (playerView.parent as? ViewGroup)?.removeView(playerView)
+      movedToRootForPiP = false
+    }
+    rootContentViews.forEach { it.visibility = View.VISIBLE }
+    rootContentViews = listOf()
+    playerView.useController = useController
+    isInPictureInPicture = false
+    // Before VideoManager.unregisterView() forgets this view as the PiP one: resumes the players
+    // paused for PiP.
+    VideoManager.notifyPictureInPictureExited(this)
+  }
+
   // Set while the view is off the window. A view can come back (a covered screen, a clipped
   // list row), and VideoManager must know it again then.
   private var unregisteredOnDetach = false
 
   // -------- View Lifecycle Methods --------
   override fun onDetachedFromWindow() {
+    // Before removePipHelper(): the helper's PiP callback is what would show the app again.
+    if (isInPictureInPicture) {
+      restoreAppOnDetachInPictureInPicture()
+    }
     removePipHelper()
     // Fullscreen ends with its fragment (FullscreenVideoFragment.onDestroy), which reports
     // onFullscreenChange(false) but not what comes before it. Not exitFullscreen() here: it would put
