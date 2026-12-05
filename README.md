@@ -41,7 +41,7 @@ The most battle-tested open-source video player component for React Native with 
 ### Install
 ```bash
 # Install dependencies
-yarn add react-native-video
+yarn add react-native-video@6
 
 # Install pods
 cd ios && pod install
