@@ -54,28 +54,28 @@ namespace margelo::nitro::video {
 
   public:
     // Methods
-    ListenerSubscription addOnAudioBecomingNoisyListener(const std::function<void()>& listener) override;
-    ListenerSubscription addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) override;
-    ListenerSubscription addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) override;
-    ListenerSubscription addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) override;
-    ListenerSubscription addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) override;
-    ListenerSubscription addOnEndListener(const std::function<void()>& listener) override;
-    ListenerSubscription addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) override;
-    ListenerSubscription addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) override;
-    ListenerSubscription addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) override;
-    ListenerSubscription addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) override;
-    ListenerSubscription addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) override;
-    ListenerSubscription addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) override;
-    ListenerSubscription addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) override;
-    ListenerSubscription addOnReadyToDisplayListener(const std::function<void()>& listener) override;
-    ListenerSubscription addOnSeekListener(const std::function<void(double /* position */)>& listener) override;
-    ListenerSubscription addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) override;
-    ListenerSubscription addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) override;
-    ListenerSubscription addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) override;
-    ListenerSubscription addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) override;
-    ListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) override;
-    ListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) override;
-    ListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAudioBecomingNoisyListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) override;
+    VideoListenerSubscription addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) override;
+    VideoListenerSubscription addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) override;
+    VideoListenerSubscription addOnEndListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) override;
+    VideoListenerSubscription addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) override;
+    VideoListenerSubscription addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) override;
+    VideoListenerSubscription addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnReadyToDisplayListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addOnSeekListener(const std::function<void(double /* position */)>& listener) override;
+    VideoListenerSubscription addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) override;
+    VideoListenerSubscription addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) override;
+    VideoListenerSubscription addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) override;
+    VideoListenerSubscription addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) override;
+    VideoListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) override;
     void clearAllListeners() override;
 
   private:

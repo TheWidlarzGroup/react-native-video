@@ -1,7 +1,8 @@
 # A require()d video inside a VideoConfig, `{ uri: require('./clip.mp4') }`: loads, plays and ends.
 # The app's bundle is embedded, so on Android the asset is a resource of the app and its uri is
 # the bare resource name, as in every release build (#4783). Its dimensions, duration and file size can be
-# read (evt-asset-information-ok).
+# read (evt-asset-information-ok). onLoadStart reports it as a 'local' source
+# (evt-source-local): the clip is a file of the app.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -16,6 +17,10 @@ tags: [smoke]
     timeout: 20000            # generous: emulator software decoder cold start
 - assertVisible:
     id: "evt-duration-fixture"
+- assertVisible:
+    id: "evt-source-local"    # onLoadStart's sourceType, which comes before onLoad
+- assertNotVisible:
+    id: "evt-source-network"
 - extendedWaitUntil:
     visible:
       id: "evt-progress-gt-2s"
