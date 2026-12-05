@@ -85,6 +85,8 @@ namespace margelo::nitro::video {
     AudioOutput getAudioOutput() override;
     void setAudioOutput(AudioOutput audioOutput) override;
     bool getIsPlaying() override;
+    bool getIsPlayingAd() override;
+    VideoAdState getAdState() override;
     std::optional<TextTrack> getSelectedTrack() override;
     std::optional<std::string> getSelectedVideoTrackId() override;
     std::optional<std::string> getSelectedAudioTrackId() override;
@@ -99,6 +101,9 @@ namespace margelo::nitro::video {
     std::shared_ptr<Promise<void>> preload() override;
     void play() override;
     void pause() override;
+    std::shared_ptr<Promise<void>> activateAds() override;
+    void deactivateAds() override;
+    void skipAd() override;
     void seekBy(double time) override;
     void seekTo(double time) override;
     std::vector<VideoTrack> getAvailableVideoTracks() override;

@@ -8,10 +8,14 @@ const EMITTER =
   'hybrids/videoplayereventemitter/HybridVideoPlayerEventEmitter.kt';
 const read = (path: string) => readFileSync(join(KOTLIN, path), 'utf8');
 
-const sources = readdirSync(KOTLIN, { recursive: true, encoding: 'utf8' })
-  .filter((path) => path.endsWith('.kt') && !path.endsWith(EMITTER))
-  .map(read)
-  .join('\n');
+// The ad events are emitted by the opt-in IMA source set (src/ima), not src/main.
+const IMA_KOTLIN = join(__dirname, '../android/src/ima/com/twg/video');
+const kotlinFiles = (root: string) =>
+  readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((path) => path.endsWith('.kt') && !path.endsWith(EMITTER))
+    .map((path) => readFileSync(join(root, path), 'utf8'));
+
+const sources = [...kotlinFiles(KOTLIN), ...kotlinFiles(IMA_KOTLIN)].join('\n');
 
 test('every player event that Android can emit is emitted somewhere', () => {
   const emitted = read(EMITTER).split('// MARK: - Event emission methods')[1]!;

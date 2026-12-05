@@ -111,6 +111,27 @@ const heldFixture = (path: string, holdMs: number): VideoConfig =>
     `${path}?hold=${holdMs}&holdId=${Date.now()}-${Math.round(Math.random() * 1e9)}`
   );
 
+// TEST-NET-1 (RFC 5737): never routed, so the request hangs until a timeout fires.
+const UNROUTABLE_AD_TAG = 'http://192.0.2.1/vast.xml';
+// Port 9 on the fixture host has no listener, so the connection is refused at once. The
+// host, not FIXTURE_BASE: that one moves with `?fixturePort=`.
+const REFUSED_AD_TAG = Platform.select({
+  android: 'http://10.0.2.2:9/vast.xml',
+  default: 'http://localhost:9/vast.xml',
+});
+// Google's public IMA sample: a single skippable linear pre-roll.
+// https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/tags
+const SAMPLE_PREROLL_AD_TAG =
+  'https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_preroll_skippable&sz=640x480&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&impl=s&correlator=';
+
+// VMAP with a single post-roll: the content plays first, the ad comes after its end.
+const SAMPLE_POSTROLL_AD_TAG =
+  'https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/vmap_ad_samples&sz=640x480&cust_params=sample_ar%3Dpostonly&ciu_szs=300x250&gdfp_req=1&ad_rule=1&output=vmap&unviewed_position_start=1&env=vp&impl=s&cmsid=496&vid=short_onecue&correlator=';
+
+const withAds = (adTagUrl: string): VideoConfig => ({
+  ...fixture('short.mp4'),
+  ads: { adTagUrl, autoActivate: true },
+});
 // An HLS fixture with one external subtitle track, cues.vtt unless another file is named.
 const withExternalSubtitles = (
   path: string,
@@ -340,6 +361,22 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-external-subtitles-select': withExternalSubtitles('hls/index.m3u8'),
   'hls-external-subtitles-off': withExternalSubtitles('hls/index.m3u8'),
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
+  'mp4-unmount-fullscreen': fixture('short.mp4'),
+  'mp4-unmount-pip': fixture('short.mp4'),
+  'mp4-pip-restore': fixture('short.mp4'),
+  'ads-timeout': withAds(UNROUTABLE_AD_TAG),
+  'ads-refused': withAds(REFUSED_AD_TAG),
+  'ads-preroll': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-muted': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-fullscreen': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-fullscreen-unmount': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-pip': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-unmount': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-pause': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-skip': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-postroll': withAds(SAMPLE_POSTROLL_AD_TAG),
+  'ads-preroll-replace': withAds(SAMPLE_PREROLL_AD_TAG),
+  'ads-preroll-release': withAds(SAMPLE_PREROLL_AD_TAG),
   'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
   'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),
   'hls-subs-huge-time': withExternalSubtitles(

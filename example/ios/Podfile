@@ -8,6 +8,12 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
+# Opt in to Google IMA client-side ads (the Ads panel of this app) with
+#   RNV_EXAMPLE_IMA=1 bundle exec pod install
+# Off by default, so the example does not pull the IMA SDK. Must be set before
+# `use_native_modules!` evaluates ReactNativeVideo.podspec.
+$RNVideoUseGoogleIMA = ENV['RNV_EXAMPLE_IMA'] == '1'
+
 
 ENV['RCT_NEW_ARCH_ENABLED'] = '1'
 if ENV['RCT_NEW_ARCH_ENABLED'] == '1'

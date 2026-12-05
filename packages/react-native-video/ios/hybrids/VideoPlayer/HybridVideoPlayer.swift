@@ -29,6 +29,53 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var storedPlayerItem: AVPlayerItem?
   private var storedStatus: VideoPlayerStatus = .idle
 
+  // MARK: - Ad gate state
+  //
+  // `adController` owns the ad state machine (see AdPlaybackGate). When it is
+  // nil - no ad SDK linked, or no `ads` config on the source - the gate is
+  // permanently open and everything below behaves exactly as it did before ads
+  // existed.
+  //
+  // Main-thread-only state.
+
+  private(set) var adController: VideoAdControlling?
+
+  /// The user's latched playback intent, tracked separately from `AVPlayer`'s
+  /// actual state. While the gate is closed the `AVPlayer` is deliberately not
+  /// touched, so its rate cannot be used to remember what JS asked for.
+  private var userWantsToPlay = false
+
+  /// The rate JS last asked for. Applied to the `AVPlayer` only once the gate
+  /// is open, so a `rate` assignment cannot start content behind an ad.
+  private var requestedRate: Double?
+
+  /// A loaded content item that `commitPlayerItem` was not allowed to attach
+  /// because the gate was closed. Attached by `adControllerDidOpenGate`.
+  private var pendingContentItem: AVPlayerItem?
+
+  /// The single predicate guarding `AVPlayer.replaceCurrentItem(with:)`.
+  private var allowsContentAttachment: Bool {
+    adController?.allowsContentAttachment ?? true
+  }
+
+  /// Points the ad controller at a (possibly new) source's ad config, creating
+  /// it on first use. A player whose sources never carry an `ads` config never
+  /// builds one, so it pays none of the ad SDK's setup cost.
+  ///
+  /// Main thread only: ad SDKs build UIKit/WebKit objects in their
+  /// initialisers, and Nitro can construct the player off the main thread.
+  private func configureAdController(with ads: VideoAdsConfig?) {
+    let isNew = adController == nil
+    if isNew {
+      guard ads != nil else { return }
+      adController = VideoAdControllerFactory.make(delegate: self)
+    }
+    adController?.configure(with: ads)
+    if isNew, adController != nil {
+      VideoManager.shared.refreshAdContainers(for: self)
+    }
+  }
+
   private struct LoadContext {
     let source: any HybridVideoPlayerSourceSpec
     let token: SourceLoader.Token
@@ -124,6 +171,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     self.playerObserver = VideoPlayerObserver(delegate: self)
     self.playerObserver?.initializePlayerObservers()
 
+    // Ad state lives on the main thread. Queued, not waited for (#5296): an initial load
+    // commits its item through MainActor.run later, so the gate is armed before that.
+    let ads = source.config.ads
+    runOnMainThread { [weak self] in
+      self?.configureAdController(with: ads)
+    }
+
     if source.config.initializeOnCreation == true {
       let initialLoadContext = try beginLoad()
       Task {
@@ -178,6 +232,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         let releasedSource = storedSource
         storedSource = newValue
         return releasedSource
+      }
+      // Re-arm the ad session for the new source, as replaceSourceAsync does. Ad state lives
+      // on the main thread. Queued, not waited for (#5296), and before anything of the new
+      // source can be committed (that happens through MainActor.run), so the gate is armed
+      // first.
+      let ads = newValue.config.ads
+      runOnMainThread { [weak self] in
+        self?.pendingContentItem = nil
+        self?.configureAdController(with: ads)
       }
       withExtendedLifetime(releasedSource) {}
     }
@@ -294,6 +357,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // JS ignores non-finite values and clamps the rest; this guards callers that bypass it
       guard newValue.isFinite else { return }
       player.volume = Float(min(max(newValue, 0), 1))
+      notifyAdOfContentAudio()
     }
     get {
       return Double(player.volume)
@@ -303,6 +367,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   var muted: Bool {
     set {
       player.isMuted = newValue
+      notifyAdOfContentAudio()
     }
     get {
       return player.isMuted
@@ -351,7 +416,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       }
     }
     get {
-      player.currentItem?.croppedCurrentTime ?? player.currentTime().seconds
+      // No item attached (before the first load, or while a pre-roll ad plays and the gate
+      // withholds the content item) makes the time invalid, which reads as NaN. Report 0,
+      // as Android does.
+      if let item = player.currentItem {
+        return item.croppedCurrentTime.isFinite ? item.croppedCurrentTime : 0
+      }
+      let time = player.currentTime()
+      return time.isNumeric ? time.seconds : 0
     }
   }
 
@@ -363,6 +435,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     set {
       // JS ignores non-finite values; this guards callers that bypass it
       guard newValue.isFinite else { return }
+
+      // Assigning `player.rate` starts playback as a side effect, so this
+      // setter has to go through the gate too - otherwise `rate = 1` would be
+      // a back door straight past a pending ad decision.
+      requestedRate = newValue
+
+      guard allowsContentAttachment else { return }
+
       // AVPlayer can get stuck when its rate changes in the first milliseconds of playback: it
       // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
       // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
@@ -1065,7 +1145,21 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   var isPlaying: Bool {
-    return withPublishedPlayback { $0.rate } != 0
+    // An ad break counts as playing: the content player is deliberately paused
+    // underneath it, but lifecycle handling (VideoManager) must still treat the
+    // player as active so that backgrounding pauses the ad and returning
+    // resumes it.
+    return withPublishedPlayback { $0.rate } != 0 || adController?.isPlayingAd == true
+  }
+
+  // MARK: - Ads
+
+  var isPlayingAd: Bool {
+    return adController?.isPlayingAd ?? false
+  }
+
+  var adState: VideoAdState {
+    return adController?.adState ?? .idle
   }
 
   var showNotificationControls: Bool = false {
@@ -1122,6 +1216,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   private func releaseOnMainThread() {
+    // Ads first: a live IMAAdsManager can asynchronously touch the player (and
+    // its own internal one) while the rest of this teardown runs.
+    adController?.destroy()
+    adController = nil
+    pendingContentItem = nil
+    userWantsToPlay = false
+
     videoRenditionLoadTask?.cancel()
     videoRenditionLoadTask = nil
     videoQualityRecheckWorkItem?.cancel()
@@ -1165,24 +1266,70 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       self.updateMemoryEstimate(
         bitrate: 0,
         forwardBufferSeconds: loadedPlayerItem.item.preferredForwardBufferDuration)
-      // Off-main manifest fetch for the quality ladder.
+      // Off-main manifest fetch for the quality ladder. It runs before the ad
+      // gate so the list is ready when content starts; the caps target the
+      // committed `playerItem`, which is set above even while an ad holds the gate.
       self.beginVideoRenditionLoad(for: loadedPlayerItem.context.source)
       // The audio tracks of the previous source are gone; the new ones are published once
       // the item is ready (`applyAudioTrackSelectionIfReady`).
       self.publishAudioTracks([], selectedTrackId: self.requestedAudioTrackId)
 
+      // ===================================================================
+      // THE GATE. This is the only place in the library that attaches a
+      // content item to the AVPlayer, so it is the only place that has to be
+      // guarded for "no content frame before the ad decision" to hold.
+      // ===================================================================
+      guard self.allowsContentAttachment else {
+        self.pendingContentItem = loadedPlayerItem.item
+        return
+      }
+
+      self.pendingContentItem = nil
       self.player.replaceCurrentItem(with: loadedPlayerItem.item)
       self.releaseAutomaticSelectionHold()
-
-      // A player property, not an item one: set for every source so a source without the
-      // option gets the AVPlayer default back. Written once the new item is in place and
-      // only when the value changes, because the setter makes AVPlayer publish
-      // `timeControlStatus` again.
-      let waitsToMinimizeStalling = bufferConfig?.automaticallyWaitsToMinimizeStalling ?? true
-      if self.player.automaticallyWaitsToMinimizeStalling != waitsToMinimizeStalling {
-        self.player.automaticallyWaitsToMinimizeStalling = waitsToMinimizeStalling
-      }
+      self.applyStallingPolicy(bufferConfig)
+      self.applyLatchedPlaybackIntent()
     }
+  }
+
+  // MARK: - Playback intent reconciliation
+
+  /// Applies whatever JS asked for while the gate was closed. Only ever called
+  /// with the gate open.
+  private func applyLatchedPlaybackIntent() {
+    guard player.currentItem != nil else { return }
+
+    if let requestedRate, #available(iOS 16.0, tvOS 16.0, *) {
+      player.defaultRate = Float(requestedRate)
+    }
+
+    guard userWantsToPlay else { return }
+    player.play()
+    applyRequestedRateIfNeeded()
+  }
+
+  /// `automaticallyWaitsToMinimizeStalling` is a player property, not an item one: set for
+  /// every source so a source without the option gets the AVPlayer default back. Applied once
+  /// the new item is in place (also when an ad gate attaches it later) and only when the value
+  /// changes, because the setter makes AVPlayer publish `timeControlStatus` again.
+  private func applyStallingPolicy(_ bufferConfig: BufferConfig?) {
+    let waitsToMinimizeStalling = bufferConfig?.automaticallyWaitsToMinimizeStalling ?? true
+    if player.automaticallyWaitsToMinimizeStalling != waitsToMinimizeStalling {
+      player.automaticallyWaitsToMinimizeStalling = waitsToMinimizeStalling
+    }
+  }
+
+  /// An ad plays in the ad SDK's own player: give it the content player's new audio level.
+  /// Ad state lives on the main thread; queued, never waited for from JS (#5296).
+  private func notifyAdOfContentAudio() {
+    runOnMainThread { [weak self] in
+      self?.adController?.contentAudioDidChange()
+    }
+  }
+
+  private func applyRequestedRateIfNeeded() {
+    guard let requestedRate, requestedRate != 1.0 else { return }
+    player.rate = Float(requestedRate)
   }
 
   private func loadPlayerItem(for context: LoadContext) async throws -> LoadedPlayerItem {
@@ -1234,7 +1381,12 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return promise
   }
 
+  /// Every JS- and lifecycle-initiated request to start playback funnels
+  /// through here. Nothing else in the library may call `player.play()`.
   func play() throws {
+    // The ad gate and the latched intent are main-thread state: the write runs there, in call
+    // order, never waited for from JS (#5296). After it the copy JS reads takes AVPlayer's real
+    // rate, so a play the gate holds back reads as paused.
     sendPlaybackWrite(
       expect: { state in
         // play() starts at defaultRate on iOS 16 and later, at 1.0 before (AVPlayer.h)
@@ -1244,10 +1396,40 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           state.rate = 1
         }
       },
-      { hybridPlayer in hybridPlayer.player.play() }
+      { hybridPlayer in hybridPlayer.playThroughAdGate() }
     )
   }
 
+  @MainActor
+  private func playThroughAdGate() {
+    userWantsToPlay = true
+
+    if let adController {
+      if adController.isPlayingAd {
+        // Resume the *ad*, not the content underneath it.
+        adController.resumeAd()
+        return
+      }
+
+      // Ads are configured but nobody activated them yet. A play request is
+      // the strongest possible signal of intent, so activate now rather than
+      // sit behind a gate that would otherwise never be opened.
+      if adController.isArmed {
+        adController.activate(completion: {})
+      }
+
+      guard adController.allowsContentAttachment else {
+        // Gated: intent is latched and applied by adControllerDidOpenGate.
+        return
+      }
+    }
+
+    player.play()
+    applyRequestedRateIfNeeded()
+  }
+
+  /// Every JS- and lifecycle-initiated request to stop playback funnels through
+  /// here. Nothing else in the library may call `player.pause()`.
   func pause() throws {
     sendPlaybackWrite(
       expect: { state in state.rate = 0 },
@@ -1257,6 +1439,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         // player on leaving the app: an AppState listener that pauses runs after that, in the
         // background.
         hybridPlayer.wasAutoPaused = false
+        hybridPlayer.userWantsToPlay = false
+
+        if let adController = hybridPlayer.adController, adController.isPlayingAd {
+          // Pausing during an ad pauses the ad and clears intent, so content does
+          // not auto-resume when the break ends.
+          adController.pauseAd()
+          return
+        }
+
         hybridPlayer.player.pause()
       }
     )
@@ -1270,9 +1461,50 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       { hybridPlayer in
         hybridPlayer.wasPlayingInBackground = false
         hybridPlayer.wasAutoPaused = true
+
+        if let adController = hybridPlayer.adController, adController.isPlayingAd {
+          // The ad pauses with the app and resumes on return, through play(). The intent
+          // to play stays, unlike a pause the app asks for.
+          adController.pauseAd()
+          return
+        }
+
         hybridPlayer.player.pause()
       }
     )
+  }
+
+  func activateAds() throws -> Promise<Void> {
+    let promise = Promise<Void>()
+
+    // On the main thread, after any ad setup still queued by init or a source change.
+    runOnMainThread { [weak self] in
+      guard let adController = self?.adController else {
+        // No ad SDK linked, or no ads configured: nothing gates content.
+        promise.resolve(withResult: ())
+        return
+      }
+      // Never rejects - the gate always fails open, and the promise resolves
+      // as soon as the ad decision is known (the same moment `onAdsResolved`
+      // fires), including via the fail-open watchdog.
+      adController.activate {
+        promise.resolve(withResult: ())
+      }
+    }
+
+    return promise
+  }
+
+  func deactivateAds() throws {
+    runOnMainThread { [weak self] in
+      self?.adController?.deactivate()
+    }
+  }
+
+  func skipAd() throws {
+    runOnMainThread { [weak self] in
+      self?.adController?.skipAd()
+    }
   }
 
   func seekBy(time: Double) throws {
@@ -1335,6 +1567,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       promise.resolve(withResult: ())
       return promise
     case .first(let newSource):
+      // Re-arm the ad session for the new source before anything can load.
+      // `configure` destroys the previous IMAAdsManager and bumps the
+      // generation token, so a late ad response for the old source is dropped.
+      // Queued, not waited for (#5296); it runs before the new item is committed (MainActor.run).
+      let ads = newSource.config.ads
+      runOnMainThread { [weak self] in
+        self?.pendingContentItem = nil
+        self?.configureAdController(with: ads)
+      }
+
       let replacementContext: LoadContext
       do {
         replacementContext = try replaceSourceAndBeginLoad(with: newSource)
@@ -2202,5 +2444,42 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let forwardBuffer = memoryEstimateForwardBuffer
     memoryEstimateLock.unlock()
     return VideoMemoryEstimate.bytes(bitrate: bitrate, forwardBufferSeconds: forwardBuffer)
+  }
+}
+
+// MARK: - VideoAdControllerDelegate
+
+extension HybridVideoPlayer: VideoAdControllerDelegate {
+
+  var adControllerContentPlayer: AVPlayer { player }
+
+  var adControllerEventEmitter: HybridVideoPlayerEventEmitter? { _eventEmitter }
+
+  func adControllerWillPresentAdBreak(_ controller: VideoAdControlling) {
+    // Stop content without touching `userWantsToPlay`, so that intent survives
+    // the break and content resumes by itself when the gate reopens.
+    player.pause()
+  }
+
+  func adControllerDidOpenGate(_ controller: VideoAdControlling) {
+    if let pendingContentItem {
+      self.pendingContentItem = nil
+      player.replaceCurrentItem(with: pendingContentItem)
+      releaseAutomaticSelectionHold()
+      applyStallingPolicy(sourceLoader.withState { storedSource }.config.bufferConfig)
+    }
+    applyLatchedPlaybackIntent()
+  }
+
+  func adController(_ controller: VideoAdControlling, didChangeState state: VideoAdState) {
+    _eventEmitter?.onAdStateChange(state)
+    // Entering or leaving an ad break changes what is actually on screen, but
+    // not the content player's rate, so `onPlaybackStateChange` has to be
+    // re-derived here or JS would believe playback stopped for the whole break.
+    updateAndEmitPlaybackState()
+  }
+
+  func adControllerDidChangeAdPlaybackState(_ controller: VideoAdControlling) {
+    updateAndEmitPlaybackState()
   }
 }
