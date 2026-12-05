@@ -22,6 +22,7 @@
         "after:release": "echo Successfully released ${name} v${version} from repository ${repo.repository}."
     },
     "npm": {
-        "skipChecks": false
+        "skipChecks": false,
+        "tag": "v6-stable"
     }
 }
