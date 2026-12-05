@@ -27,6 +27,8 @@ export const MARKER_IDS = [
   'evt-onEnded',
   'evt-ended-at-clip-end', // ...and the last position before it was near FIXTURE_DURATION_SECONDS (#5432)
   'evt-onReadyToDisplay',
+  // mp4-surface-type: the first frame of a source loaded after surfaceType changed
+  'evt-surface-switched-frame',
   'evt-onReadyToDisplay-repeated', // a second onReadyToDisplay for the same source (#5282)
   'evt-onError', // onError itself, never the error status
   'evt-onError-repeated', // a second onError in one scenario: one failure must report once
@@ -181,6 +183,11 @@ export const MARKER_IDS = [
   'evt-fullscreen-exited',
   'evt-fullscreen-reentered', // onFullscreenChange(true) again, after an exit was reported
   'evt-fullscreen-exited-again', // ...and onFullscreenChange(false) after that second entry
+  // willEnterFullscreen and willExitFullscreen: before each of the four changes of
+  // mp4-fullscreen-cycle came the one that belongs to it...
+  'evt-fullscreen-will-events',
+  'evt-fullscreen-will-missing', // ...a change came without it
+  'evt-fullscreen-will-repeated', // ...or it came twice before one change
   'evt-fullscreen-call-failed', // enterFullscreen()/exitFullscreen() threw (#5152)
   // mp4-fullscreen-cycle: logged FULLSCREEN_CYCLE_STEP_MS after enterFullscreen() and
   // exitFullscreen() were called back to back; visible only if fullscreen did not stay open.
@@ -373,6 +380,8 @@ export type PlayerEvent =
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
+  | { type: 'fullscreenWillChange'; fullscreen: boolean }
+  | { type: 'surfaceSwitched' }
   // The renderLoader element mounted (shown) or unmounted (hidden) inside VideoView. `at`
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
@@ -631,6 +640,9 @@ export const TEXT_TRACK_CHECK_MS = 3000;
 export const VIDEO_TRACK_COUNT = 3;
 // onProgress comes about every 250 ms, so the last one is a little before the end.
 export const END_POSITION_TOLERANCE_SECONDS = 1;
+
+// mp4-fullscreen-cycle enters, exits, enters and exits fullscreen.
+export const FULLSCREEN_CYCLE_CHANGES = 4;
 // The tags of the hls-id3 fixture (e2e/fixtures/id3.mjs). iOS prefixes the frame with "id3/".
 export const METADATA_TAGS: readonly { at: number; frames: string }[] = [
   { at: 1, frames: 'TXXX=tag-1' },
@@ -825,6 +837,12 @@ type State = {
   lastBuffering: boolean | null;
   // The last onPlaybackStateChange, as "isPlaying/isBuffering"; null before the first.
   lastPlaybackState: string | null;
+  // willEnterFullscreen or willExitFullscreen still waiting for its change, and how many
+  // changes had theirs.
+  fullscreenWill: boolean | null;
+  fullscreenWillMatched: number;
+  // mp4-surface-type: surfaceType changed and the next source loads.
+  surfaceSwitched: boolean;
   // timed-metadata: the part that runs and its onTimedMetadata events.
   metadataPart: MetadataPart | null;
   metadataEvents: { position: number; frames: string }[];
@@ -919,6 +937,9 @@ const initialState = (): State => ({
   reloadPending: false,
   lastBuffering: null,
   lastPlaybackState: null,
+  fullscreenWill: null,
+  fullscreenWillMatched: 0,
+  surfaceSwitched: false,
   metadataPart: null,
   metadataEvents: [],
   errorSettled: false,
@@ -1237,6 +1258,7 @@ function apply(event: PlayerEvent) {
 
     case 'onReadyToDisplay':
       mark('evt-onReadyToDisplay');
+      if (state.surfaceSwitched) mark('evt-surface-switched-frame');
       state.readyToDisplayOfSource += 1;
       if (state.readyToDisplayOfSource > 1)
         mark('evt-onReadyToDisplay-repeated');
@@ -1262,7 +1284,30 @@ function apply(event: PlayerEvent) {
       append(`onEnded (#${state.endCount})`);
       return;
 
+    case 'fullscreenWillChange':
+      if (state.fullscreenWill === event.fullscreen) {
+        mark('evt-fullscreen-will-repeated');
+      }
+      state.fullscreenWill = event.fullscreen;
+      append(`will ${event.fullscreen ? 'enter' : 'exit'} fullscreen`);
+      return;
+
+    case 'surfaceSwitched':
+      state.surfaceSwitched = true;
+      append('surfaceType changed');
+      return;
+
     case 'onFullscreenChange':
+      if (state.fullscreenWill === event.fullscreen) {
+        state.fullscreenWillMatched += 1;
+        if (state.fullscreenWillMatched === FULLSCREEN_CYCLE_CHANGES) {
+          mark('evt-fullscreen-will-events');
+        }
+      } else if (state.fullscreenWillMatched > 0) {
+        // None at all: evt-fullscreen-will-events never comes.
+        mark('evt-fullscreen-will-missing');
+      }
+      state.fullscreenWill = null;
       // A second round is only counted in order: entered, exited, entered, exited. A view
       // that never reports the first exit can therefore never report a re-entry.
       if (event.fullscreen && state.markers.has('evt-fullscreen-exited')) {
