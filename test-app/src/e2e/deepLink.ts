@@ -78,6 +78,7 @@ export const SCENARIO_NAMES = [
   'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
+  'mp4-bg-app-pause', // the same, and the app pauses the player itself when it is left (W318)
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
