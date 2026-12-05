@@ -25,6 +25,7 @@ export const SCENARIO_NAMES = [
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
   'mp4-surface-type', // same clip; a texture view before initialize(), switched to a surface view while it plays (Android)
+  'mp4-surface-type-fullscreen', // same clip; surfaceType changes while fullscreen is open, then a new source loads there (Android)
   'mp4-controls-visible', // same clip, looping; native controls shown and hidden by pause and play, then the view unmounts
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart, then enter+exit at once
   'hls',
@@ -79,6 +80,7 @@ export const SCENARIO_NAMES = [
   'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
+  'mp4-bg-app-pause', // the same, and the app pauses the player itself when it is left (W318)
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
@@ -100,7 +102,7 @@ export const SCENARIO_NAMES = [
   'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
   // Players that change views (SharedViewsScreen.tsx):
-  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-swap-players', // short.mp4 in two players sharing one source; two VideoViews swap them
   'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
   'mp4-player-while-clipped', // short.mp4; the view gets another player while it is off the window, then comes back
 ] as const;
