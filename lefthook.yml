@@ -1,16 +1,19 @@
+glob_matcher: doublestar
+
 pre-commit:
   parallel: true
   commands:
     lint:
-      glob: "*.{js,ts,jsx,tsx,mjs,cjs}"
-      exclude: "docs/**/*"
+      glob: "**/*.{js,ts,jsx,tsx,mjs,cjs}"
+      exclude:
+        - "docs/**"
       run: bun lint
     lint-docs:
       root: "docs/"
       glob: "**/*.{js,ts,jsx,tsx,css}"
       run: bun run lint
     types:
-      glob: "*.{js,ts,jsx,tsx,mjs,cjs}"
+      glob: "**/*.{js,ts,jsx,tsx,mjs,cjs}"
       run: bun typecheck
     # e2e/ and scripts/ are not workspace packages, so `bun lint` / `bun typecheck` never
     # reach them. Their unit tests are the only gate they have. test-app's pure logic
