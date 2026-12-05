@@ -444,7 +444,15 @@ class VideoManager {
     }
     
     if activePlayers.isEmpty {
-      return .mixwithothers
+      // A mixable session cannot be the Now Playing app,
+      // so play from the lock screen would go to another app. But not while another app plays:
+      // an exclusive session would stop its audio (a podcast when a paused video mounts, Music
+      // started after our pause).
+      let keepsNowPlaying = !AVAudioSession.sharedInstance().isOtherAudioPlaying
+        && players.allObjects.contains { player in
+          player.showNotificationControls && player.mixAudioMode != .mixwithothers
+        }
+      return keepsNowPlaying ? .auto : .mixwithothers
     }
     
     let anyPlayerNeedsNotMixWithOthers = activePlayers.contains { player in
@@ -583,6 +591,10 @@ class VideoManager {
   @objc func applicationWillResignActive(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.suspendPictureInPictureWhileInactive()
+      }
+
       // Pause all players when the app is about to become inactive
       for player in self.players.allObjects {
         if player.playInBackground || player.playWhenInactive || !player.isPlaying || player.player.isExternalPlaybackActive == true
@@ -599,6 +611,10 @@ class VideoManager {
   @objc func applicationDidBecomeActive(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.restorePictureInPictureWhenActive()
+      }
+
       // Resume all players when the app becomes active
       for player in self.players.allObjects {
         if player.wasAutoPaused {
@@ -612,6 +628,9 @@ class VideoManager {
   @objc func applicationDidEnterBackground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.releaseInactiveLayerPlayerInBackground()
+      }
       // Pause all players when the app enters background
       for player in self.players.allObjects {
         if self.isInPictureInPicture(player) {
@@ -626,13 +645,6 @@ class VideoManager {
         player.wasAutoPaused = true
         try? player.pause()
       }
-
-      for view in self.videoView.allObjects {
-        guard let player = view.player as? HybridVideoPlayer, player.wasPlayingInBackground else {
-          continue
-        }
-        view.detachPlayerForBackground()
-      }
     }
   }
 
@@ -640,9 +652,8 @@ class VideoManager {
     runOnMainThread { [weak self] in
       guard let self else { return }
       for view in self.videoView.allObjects {
-        view.reattachPlayerAfterBackground()
+        view.reattachInactiveLayerPlayerInForeground()
       }
-
       // Resume all players when the app enters foreground
       for player in self.players.allObjects {
         if player.wasAutoPaused {

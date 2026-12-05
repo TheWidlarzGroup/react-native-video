@@ -7,8 +7,4 @@
     android:clipChildren="false"
     android:clipToPadding="false"
     app:surface_type="surface_view"
-    app:scrubber_enabled_size="0dp"
-    app:scrubber_disabled_size="0dp"
-    app:scrubber_dragged_size="0dp"
-    app:touch_target_height="12dp"
     app:bar_height="5dp" />
