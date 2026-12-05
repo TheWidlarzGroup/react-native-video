@@ -4,7 +4,7 @@ import type { FullscreenOrientation } from '../../core/types/FullscreenOrientati
 import type { VideoResizeMode } from '../../core/types/ResizeMode';
 import type { SubtitleStyle } from '../../core/types/SubtitleStyle';
 import type { VideoPlayer } from './VideoPlayer.nitro';
-import type { ListenerSubscription } from './VideoPlayerEventEmitter.nitro';
+import type { VideoListenerSubscription } from './VideoPlayerEventEmitter.nitro';
 
 export type SurfaceType = 'surface' | 'texture' | 'secureSurface';
 
@@ -42,7 +42,7 @@ export interface VideoViewViewManager extends HybridObject<{
    */
   addOnPictureInPictureChangeListener(
     listener: (isInPictureInPicture: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `onFullscreenChange` event.
@@ -52,7 +52,7 @@ export interface VideoViewViewManager extends HybridObject<{
    */
   addOnFullscreenChangeListener(
     listener: (fullscreen: boolean) => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willEnterFullscreen` event.
@@ -60,7 +60,9 @@ export interface VideoViewViewManager extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addWillEnterFullscreenListener(listener: () => void): ListenerSubscription;
+  addWillEnterFullscreenListener(
+    listener: () => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willExitFullscreen` event.
@@ -68,7 +70,9 @@ export interface VideoViewViewManager extends HybridObject<{
    * @param listener - The listener to add.
    * @returns A subscription object that can be used to remove the listener.
    */
-  addWillExitFullscreenListener(listener: () => void): ListenerSubscription;
+  addWillExitFullscreenListener(
+    listener: () => void
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willEnterPictureInPicture` event.
@@ -78,7 +82,7 @@ export interface VideoViewViewManager extends HybridObject<{
    */
   addWillEnterPictureInPictureListener(
     listener: () => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Adds a listener for the `willExitPictureInPicture` event.
@@ -88,7 +92,7 @@ export interface VideoViewViewManager extends HybridObject<{
    */
   addWillExitPictureInPictureListener(
     listener: () => void
-  ): ListenerSubscription;
+  ): VideoListenerSubscription;
 
   /**
    * Clears all listeners from the event emitter.
