@@ -1517,35 +1517,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     if let mediaSelection = legibleGroup(of: currentItem) {
+      let selectedOption = currentItem.currentMediaSelection.selectedMediaOption(in: mediaSelection)
       for (index, option) in mediaSelection.options.enumerated() {
-        let isSelected =
-          currentItem.currentMediaSelection.selectedMediaOption(
-            in: mediaSelection
-          ) == option
-
-        let name =
-          option.commonMetadata.first(where: { $0.commonKey == .commonKeyTitle }
-          )?.stringValue
-          ?? option.displayName
-
-        let isExternal =
-          source.config.externalSubtitles?.contains { subtitle in
-            name.contains(subtitle.label)
-          } ?? false
-
-        let trackId =
-          isExternal
-          ? "external-\(index)"
-          : "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
-
         tracks.append(
-          TextTrack(
-            id: trackId,
-            label: option.displayName,
-            language: option.locale?.identifier,
-            selected: isSelected
-          )
-        )
+          textTrack(for: option, index: index, of: currentItem, selected: option == selectedOption))
       }
     }
 
@@ -1689,11 +1664,14 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return nil
     }
 
-    // Same rule as getAvailableTextTracks(), so the id matches the one in the list
-    let name =
-      selectedOption.commonMetadata.first(where: { $0.commonKey == .commonKeyTitle })?
-      .stringValue
-      ?? selectedOption.displayName
+    return textTrack(for: selectedOption, index: index, of: currentItem, selected: true)
+  }
+
+  private func textTrack(
+    for option: AVMediaSelectionOption, index: Int, of item: AVPlayerItem, selected: Bool
+  ) -> TextTrack {
+    let title = MP4SubtitleLoader.title(of: option)
+    let name = title ?? option.displayName
 
     let isExternal =
       source.config.externalSubtitles?.contains { subtitle in
@@ -1703,13 +1681,15 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let trackId =
       isExternal
       ? "external-\(index)"
-      : "builtin-\(selectedOption.displayName)-\(selectedOption.locale?.identifier ?? "unknown")"
+      : "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
 
+    // displayName adds the language to the label of a subtitle that was added to a file
+    let isServedHere = MP4SubtitleLoader.isServing(item.asset)
     return TextTrack(
       id: trackId,
-      label: selectedOption.displayName,
-      language: selectedOption.locale?.identifier,
-      selected: true
+      label: isServedHere ? name : option.displayName,
+      language: isServedHere ? option.extendedLanguageTag : option.locale?.identifier,
+      selected: selected
     )
   }
 
