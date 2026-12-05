@@ -22,8 +22,11 @@ export const SCENARIO_NAMES = [
   // Native controls (#5272, Android only), checked once the clip has ended:
   'mp4-media-session', // showNotificationControls: media keys reach the player (Android)
   'mp4-controls', // every control shown (the ids the other two flows rely on)
+  'mp4-controls-texture', // every control shown, with surfaceType 'texture' from the start
   'mp4-controls-styles', // same clip; native controls with the seek bar, position and duration hidden
   'mp4-controls-no-play-pause', // same clip; native controls without the play/pause button
+  'mp4-fullscreen-controls', // same clip; enterFullscreen() with controls={false}, nothing renders after that
+  'mp4-fullscreen-controls-render', // the same, and the VideoView renders again 1 s later
   'mp4-surface-type', // same clip; a texture view before initialize(), switched to a surface view while it plays (Android)
   'mp4-controls-visible', // same clip, looping; native controls shown and hidden by pause and play, then the view unmounts
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart, then enter+exit at once

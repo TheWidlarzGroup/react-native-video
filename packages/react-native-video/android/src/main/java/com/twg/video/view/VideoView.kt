@@ -99,7 +99,8 @@ class VideoView @JvmOverloads constructor(
     set(value) {
       field = value
       runOnMainThread {
-        playerView.useController = value
+        // Fullscreen always has controls: without them there is no exit button.
+        playerView.useController = (value || isInFullscreen) && !isInPictureInPicture
       }
     }
 
@@ -155,9 +156,9 @@ class VideoView @JvmOverloads constructor(
       }
     }
 
-  var keepScreenAwake: Boolean
-    get() = playerView.keepScreenOn
+  var keepScreenAwake: Boolean = false
     set(value) {
+      field = value
       runOnMainThread {
         playerView.keepScreenOn = value
       }
@@ -244,7 +245,11 @@ class VideoView @JvmOverloads constructor(
       layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
       setShutterBackgroundColor(Color.TRANSPARENT)
       setShowSubtitleButton(true)
-      useController = false
+      // A view made for another surface type keeps what the one before it was told. In fullscreen
+      // (a surface type change applied there, e.g. secureSurface) it keeps the controls too, as the
+      // controls setter does: without them fullscreen has no exit button.
+      useController = (this@VideoView.useController || isInFullscreen) && !isInPictureInPicture
+      keepScreenOn = this@VideoView.keepScreenAwake
 
       resizeMode = this@VideoView.resizeMode.toAspectRatioFrameLayout()
       subtitleView?.let { SubtitleStyleUtils.apply(it, subtitleStyle) }

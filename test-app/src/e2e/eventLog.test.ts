@@ -1092,6 +1092,27 @@ describe('progress interval', () => {
   });
 });
 
+describe('a render in fullscreen', () => {
+  test('counts only between entering and leaving', () => {
+    feed({ type: 'fullscreenRendered' });
+    expect(markers()).not.toContain('evt-fullscreen-rendered');
+    feed(
+      { type: 'onFullscreenChange', fullscreen: true },
+      { type: 'fullscreenRendered' }
+    );
+    expect(markers()).toContain('evt-fullscreen-rendered');
+  });
+
+  test('a render after leaving does not count', () => {
+    feed(
+      { type: 'onFullscreenChange', fullscreen: true },
+      { type: 'onFullscreenChange', fullscreen: false },
+      { type: 'fullscreenRendered' }
+    );
+    expect(markers()).not.toContain('evt-fullscreen-rendered');
+  });
+});
+
 describe('the shape in onLoad', () => {
   test('a wide video is landscape-right', () => {
     feed({
