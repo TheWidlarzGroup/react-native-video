@@ -99,7 +99,8 @@ internal object DroppedPlayerCleaner {
     } catch (e: Exception) {
       Log.e(TAG, "Failed to release the native player of a dropped VideoPlayer", e)
     }
-    // The dropped player can't unregister itself: give up the audio focus and mode it held.
-    VideoManager.audioFocusManager.onPlayerDropped()
+    // The dropped player can't unregister itself: give up the audio focus and mode it held, and after
+    // the last player the noisy receiver.
+    VideoManager.onPlayerDropped()
   }
 }
