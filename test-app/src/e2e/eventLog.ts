@@ -65,6 +65,15 @@ export const MARKER_IDS = [
   'evt-loader-back-hidden',
   // error-404-loader-late (#5321): the VideoView mounted after the load had failed.
   'evt-late-view-mounted',
+  // mp4-keep-awake (iOS): what the player does with the screen, while two views show it and after
+  // one of them went away.
+  'evt-awake-two-views',
+  'evt-awake-one-view',
+  'evt-awake-lost',
+  // mp4-keep-awake-mixed (iOS): a view with keepScreenAwake on goes away, one with it off stays.
+  'evt-awake-mixed-both',
+  'evt-awake-mixed-off',
+  'evt-awake-mixed-held',
   // What onLoad says of the shape of the video: every fixture but the rotated ones is wider than
   // tall and not turned.
   'evt-orientation-landscape',
@@ -394,6 +403,12 @@ export type PlayerEvent =
   // is a millisecond clock reading, so the time it stayed up is part of the event sequence
   // and handle() stays a pure function of it.
   | { type: 'loader'; shown: boolean; at: number }
+  | { type: 'keepAwake'; views: 1 | 2; awake: boolean | null }
+  | {
+      type: 'keepAwakeMixed';
+      step: 'both' | 'on-view-left';
+      awake: boolean | null;
+    }
   | { type: 'loadedShape'; width: number; height: number; orientation: string }
   // The poster image: drawn (its onLoad), or unmounted.
   | { type: 'poster'; step: 'drawn' | 'gone' }
@@ -1383,6 +1398,27 @@ function apply(event: PlayerEvent) {
           : 'evt-frame-after-move-second'
       );
       append(`first frame after the move: ${event.player} player`);
+      return;
+
+    case 'keepAwake':
+      // null: no view was found to ask, which says nothing.
+      if (event.awake === true) {
+        mark(event.views === 2 ? 'evt-awake-two-views' : 'evt-awake-one-view');
+      } else if (event.awake === false) {
+        mark('evt-awake-lost');
+      }
+      append(`keep awake with ${event.views} view(s): ${event.awake}`);
+      return;
+
+    case 'keepAwakeMixed':
+      // null: no view was found to ask, which says nothing.
+      if (event.awake === null) return;
+      if (event.step === 'both') {
+        if (event.awake) mark('evt-awake-mixed-both');
+      } else {
+        mark(event.awake ? 'evt-awake-mixed-held' : 'evt-awake-mixed-off');
+      }
+      append(`keep awake (mixed, ${event.step}): ${event.awake}`);
       return;
 
     case 'loadedShape':
