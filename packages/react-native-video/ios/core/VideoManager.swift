@@ -591,6 +591,10 @@ class VideoManager {
   @objc func applicationWillResignActive(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.suspendPictureInPictureWhileInactive()
+      }
+
       // Pause all players when the app is about to become inactive
       for player in self.players.allObjects {
         if player.playInBackground || player.playWhenInactive || !player.isPlaying || player.player.isExternalPlaybackActive == true
@@ -607,6 +611,10 @@ class VideoManager {
   @objc func applicationDidBecomeActive(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.restorePictureInPictureWhenActive()
+      }
+
       // Resume all players when the app becomes active
       for player in self.players.allObjects {
         if player.wasAutoPaused {
@@ -620,6 +628,9 @@ class VideoManager {
   @objc func applicationDidEnterBackground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.releaseInactiveLayerPlayerInBackground()
+      }
       // Pause all players when the app enters background
       for player in self.players.allObjects {
         if self.isInPictureInPicture(player) {
@@ -640,6 +651,9 @@ class VideoManager {
   @objc func applicationWillEnterForeground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      for view in self.videoView.allObjects {
+        view.reattachInactiveLayerPlayerInForeground()
+      }
       // Resume all players when the app enters foreground
       for player in self.players.allObjects {
         if player.wasAutoPaused {

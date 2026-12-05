@@ -83,6 +83,87 @@ import UIKit
     }
   }
 
+  // AVKit treats a view that fills the screen as fullscreen and starts PiP when the app is left,
+  // even with canStartPictureInPictureAutomaticallyFromInline false; it has no player meanwhile,
+  // and a plain layer keeps the picture on screen (Control Center, the app switcher).
+  private var playerDetachedWhileInactive: AVPlayer?
+  private var inactivePlayerLayer: AVPlayerLayer?
+
+  func suspendPictureInPictureWhileInactive() {
+    guard allowsPictureInPicturePlayback, !autoEnterPictureInPicture, !isPictureInPictureActive,
+      let playerViewController, let player = playerViewController.player
+    else { return }
+    let layer = AVPlayerLayer(player: player)
+    layer.frame = playerViewController.view.bounds
+    layer.videoGravity = playerViewController.videoGravity
+    playerViewController.view.layer.addSublayer(layer)
+    inactivePlayerLayer = layer
+    playerDetachedWhileInactive = player
+    // Detached once the layer shows a frame, so the picture does not blink
+    if layer.isReadyForDisplay {
+      playerViewController.player = nil
+      return
+    }
+    inactiveLayerObservation = layer.observe(\.isReadyForDisplay) { [weak self] layer, _ in
+      guard layer.isReadyForDisplay else { return }
+      DispatchQueue.main.async { self?.detachForInactive() }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+      self?.detachForInactive()
+    }
+  }
+
+  private var inactiveLayerObservation: NSKeyValueObservation?
+
+  private func detachForInactive() {
+    inactiveLayerObservation = nil
+    guard let player = playerDetachedWhileInactive, playerViewController?.player === player else {
+      return
+    }
+    playerViewController?.player = nil
+  }
+
+  func restorePictureInPictureWhenActive() {
+    guard let player = playerDetachedWhileInactive else { return }
+    playerDetachedWhileInactive = nil
+    inactiveLayerObservation = nil
+    guard let playerViewController, playerViewController.player == nil else {
+      removeInactiveLayer()
+      return
+    }
+    playerViewController.player = player
+    // The layer goes once the controller shows a frame again, so the picture does not blink
+    inactiveLayerObservation = playerViewController.observe(\.isReadyForDisplay, options: [.new]) {
+      [weak self] controller, _ in
+      guard controller.isReadyForDisplay else { return }
+      DispatchQueue.main.async { self?.removeInactiveLayer() }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+      self?.removeInactiveLayer()
+    }
+  }
+
+  /// In the background iOS pauses an AVPlayer that is on an AVPlayerLayer (Technical Q&A QA1668),
+  /// which would stop `playInBackground` audio of a view suspended above: the layer lets go of the
+  /// player there and takes it back when the app returns.
+  func releaseInactiveLayerPlayerInBackground() {
+    inactivePlayerLayer?.player = nil
+  }
+
+  func reattachInactiveLayerPlayerInForeground() {
+    guard let layer = inactivePlayerLayer, layer.player == nil,
+      let player = playerDetachedWhileInactive
+    else { return }
+    layer.player = player
+  }
+
+  private func removeInactiveLayer() {
+    guard playerDetachedWhileInactive == nil else { return }
+    inactiveLayerObservation = nil
+    inactivePlayerLayer?.removeFromSuperlayer()
+    inactivePlayerLayer = nil
+  }
+
   public var resizeMode: VideoResizeMode = .none {
     didSet {
       DispatchQueue.main.async { [weak self] in
@@ -222,9 +303,11 @@ import UIKit
     DispatchQueue.main.async { [weak self] in
       guard let self = self, let playerView = self.playerView else { return }
 
-      // Skip reconfiguration if player hasn't changed and controller already exists
+      // Skip reconfiguration if player hasn't changed and controller already exists. While the app
+      // is inactive the controller holds no player; the same one set again keeps the suspension.
       if let existingController = self.playerViewController,
         existingController.player === player
+          || (existingController.player == nil && self.playerDetachedWhileInactive === player)
       {
         return
       }
