@@ -83,15 +83,33 @@ import UIKit
     }
   }
 
-  // AVKit treats a view that fills the screen as fullscreen and starts PiP when the app is left,
-  // even with canStartPictureInPictureAutomaticallyFromInline false; it has no player meanwhile,
-  // and a plain layer keeps the picture on screen (Control Center, the app switcher).
+  // While the app is inactive the controller holds no player: a plain layer keeps the picture on
+  // screen (Control Center), and a snapshot of it in the background (the app switcher). Two cases
+  // need it:
+  // - AVKit treats a view that fills the screen as fullscreen and starts PiP when the app is left,
+  //   even with canStartPictureInPictureAutomaticallyFromInline false;
+  // - playing on in the background, the controller drops the video track itself, later, in a
+  //   deferred transaction; when that lands while a loop is seeking back to the start, the seek
+  //   never completes and the player stays at the start until the app comes back (#5488).
   private var playerDetachedWhileInactive: AVPlayer?
   private var inactivePlayerLayer: AVPlayerLayer?
+  private var inactiveFrameView: UIView?
+
+  private var needsPlayerDetachedWhileInactive: Bool {
+    guard !isPictureInPictureActive, let playerViewController else { return false }
+    if allowsPictureInPicturePlayback {
+      return !autoEnterPictureInPicture
+    }
+    // Native fullscreen keeps its player: the picture is on the presented controller
+    guard playerViewController.presentedViewController == nil,
+      let player = self.player as? HybridVideoPlayer
+    else { return false }
+    return player.playInBackground && player.isPlaying
+  }
 
   func suspendPictureInPictureWhileInactive() {
-    guard allowsPictureInPicturePlayback, !autoEnterPictureInPicture, !isPictureInPictureActive,
-      let playerViewController, let player = playerViewController.player
+    guard needsPlayerDetachedWhileInactive, let playerViewController,
+      let player = playerViewController.player
     else { return }
     let layer = AVPlayerLayer(player: player)
     layer.frame = playerViewController.view.bounds
@@ -145,9 +163,21 @@ import UIKit
 
   /// In the background iOS pauses an AVPlayer that is on an AVPlayerLayer (Technical Q&A QA1668),
   /// which would stop `playInBackground` audio of a view suspended above: the layer lets go of the
-  /// player there and takes it back when the app returns.
+  /// player there and takes it back when the app returns. The controller lets go of it here too if
+  /// the layer was not ready yet, so the video track goes now and not in a deferred transaction.
   func releaseInactiveLayerPlayerInBackground() {
-    inactivePlayerLayer?.player = nil
+    detachForInactive()
+    guard let layer = inactivePlayerLayer else { return }
+    // Without a player the layer shows nothing, which would leave the app switcher with a black
+    // view: a snapshot of the picture stays over it until the app is active again.
+    if inactiveFrameView == nil, let host = playerViewController?.view,
+      let frame = host.snapshotView(afterScreenUpdates: false)
+    {
+      frame.frame = host.bounds
+      host.addSubview(frame)
+      inactiveFrameView = frame
+    }
+    layer.player = nil
   }
 
   func reattachInactiveLayerPlayerInForeground() {
@@ -162,6 +192,8 @@ import UIKit
     inactiveLayerObservation = nil
     inactivePlayerLayer?.removeFromSuperlayer()
     inactivePlayerLayer = nil
+    inactiveFrameView?.removeFromSuperview()
+    inactiveFrameView = nil
   }
 
   public var resizeMode: VideoResizeMode = .none {
