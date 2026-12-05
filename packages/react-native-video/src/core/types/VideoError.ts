@@ -19,6 +19,8 @@ export type PlayerError =
   | 'player/invalid-source'
   /** iOS: the `uri` of an entry in `externalSubtitles` is not a valid URL. */
   | 'player/invalid-track-url'
+  /** Android: two durations in `bufferConfig` contradict each other (e.g. `minBufferMs` over `maxBufferMs`). */
+  | 'player/invalid-buffer-config'
   | 'player/playback-failed'
   /**
    * The load did not run to completion: a newer `initialize()`/`preload()`/
@@ -103,8 +105,9 @@ export class VideoError<TCode extends VideoErrorCode> extends Error {
 
 export class VideoComponentError extends VideoError<VideoViewError> {}
 
+// `web/*` codes are runtime errors too: the web player's `onError` sends them (docs/errors.md).
 export class VideoRuntimeError extends VideoError<
-  LibraryError | PlayerError | SourceError | UnknownError
+  LibraryError | PlayerError | SourceError | WebError | UnknownError
 > {}
 
 // (...){%@(match[1])::(match[2])@%}(...)
@@ -150,9 +153,11 @@ const maybeFixErrorStack = (error: object) => {
       typeof match[1] === 'string' &&
       typeof match[2] === 'string'
     ) {
+      // A replacer function, because a `$1` or `$&` in the message (an Android
+      // `Player$1` class name) is special in a replacement string.
       error.stack = error.stack.replace(
         ENCODED_ERROR_REGEX,
-        `[${match[1]}]: ${match[2]}`
+        () => `[${match[1]}]: ${match[2]}`
       );
     }
   }

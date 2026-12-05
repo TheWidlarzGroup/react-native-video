@@ -1,7 +1,7 @@
 import AVFoundation
 
 extension AVAsset {
-  func getAssetInformation() async throws -> VideoInformation {
+  func getAssetInformation(headers: [String: String] = [:]) async throws -> VideoInformation {
     // Default values
     var bitrate = Double.nan
     var width = Double.nan
@@ -15,7 +15,7 @@ extension AVAsset {
     let url = (self as? AVURLAsset).map { VideoCache.originalURL(for: $0.url) }
     let fileSize: Int64
     if let url {
-      fileSize = try await VideoFileHelper.getFileSize(for: url)
+      fileSize = try await VideoFileHelper.getFileSize(for: url, headers: headers)
     } else {
       fileSize = -1
     }
@@ -30,7 +30,7 @@ extension AVAsset {
     }
 
     if let videoTrack = tracks(withMediaType: .video).first {
-      let size = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
+      let size = videoTrack.naturalSize.turned(by: videoTrack.preferredTransform)
       width = size.width
       height = size.height
 
@@ -45,13 +45,16 @@ extension AVAsset {
       // For HLS streams, we cannot get video track information directly
       // So we download manifest and try to extract video information from it
 
-      let manifestContent = try await HLSManifestParser.downloadManifest(from: url)
+      let manifestContent = try await HLSManifestParser.downloadManifest(
+        from: url, headers: headers
+      ).content
       let manifestInfo = try HLSManifestParser.parseM3U8Manifest(manifestContent)
 
       if let videoStream = manifestInfo.streams.first {
-        width = Double(videoStream.width ?? Int(Double.nan))
-        height = Double(videoStream.height ?? Int(Double.nan))
-        bitrate = Double(videoStream.bandwidth ?? Int(Double.nan))
+        // A variant without RESOLUTION has no size (the attribute is optional)
+        width = videoStream.width.map { Double($0) } ?? .nan
+        height = videoStream.height.map { Double($0) } ?? .nan
+        bitrate = videoStream.bandwidth.map { Double($0) } ?? .nan
       }
 
       if width > 0 && height > 0 {

@@ -151,11 +151,12 @@ export const getVideoSource = (
   if (type === 'drm') {
     // enable() and disable() do nothing when the plugin is already in that state. The
     // exported isEnabled is read once at import, so it cannot tell which state that is.
-    enableDRMPlugin();
+    if (Platform.OS !== 'web') enableDRMPlugin();
     return { ...getDRMSource(), ...sourceOptionsConfig(options) };
   }
 
-  disableDRMPlugin();
+  // There is no DRM plugin on web (webpack leaves the package out)
+  if (Platform.OS !== 'web') disableDRMPlugin();
 
   const HLS = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
   const MP4 =

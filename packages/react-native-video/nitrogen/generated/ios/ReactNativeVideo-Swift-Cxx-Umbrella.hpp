@@ -38,6 +38,8 @@ namespace margelo::nitro::video { enum class CmcdMode; }
 namespace margelo::nitro::video { struct CustomVideoMetadata; }
 // Forward declaration of `FullscreenOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class FullscreenOrientation; }
+// Forward declaration of `HybridVideoCacheManagerSpec` to properly resolve imports.
+namespace margelo::nitro::video { class HybridVideoCacheManagerSpec; }
 // Forward declaration of `HybridVideoPlayerEventEmitterSpec` to properly resolve imports.
 namespace margelo::nitro::video { class HybridVideoPlayerEventEmitterSpec; }
 // Forward declaration of `HybridVideoPlayerFactorySpec` to properly resolve imports.
@@ -54,8 +56,6 @@ namespace margelo::nitro::video { class HybridVideoViewViewManagerFactorySpec; }
 namespace margelo::nitro::video { class HybridVideoViewViewManagerSpec; }
 // Forward declaration of `IgnoreSilentSwitchMode` to properly resolve imports.
 namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
-// Forward declaration of `ListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct ListenerSubscription; }
 // Forward declaration of `LivePlaybackParams` to properly resolve imports.
 namespace margelo::nitro::video { struct LivePlaybackParams; }
 // Forward declaration of `MixAudioMode` to properly resolve imports.
@@ -98,6 +98,8 @@ namespace margelo::nitro::video { enum class VideoAdState; }
 namespace margelo::nitro::video { struct VideoAdsConfig; }
 // Forward declaration of `VideoInformation` to properly resolve imports.
 namespace margelo::nitro::video { struct VideoInformation; }
+// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoListenerSubscription; }
 // Forward declaration of `VideoOrientation` to properly resolve imports.
 namespace margelo::nitro::video { enum class VideoOrientation; }
 // Forward declaration of `VideoPlayerStatus` to properly resolve imports.
@@ -135,6 +137,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "CmcdMode.hpp"
 #include "CustomVideoMetadata.hpp"
 #include "FullscreenOrientation.hpp"
+#include "HybridVideoCacheManagerSpec.hpp"
 #include "HybridVideoPlayerEventEmitterSpec.hpp"
 #include "HybridVideoPlayerFactorySpec.hpp"
 #include "HybridVideoPlayerSourceFactorySpec.hpp"
@@ -143,7 +146,6 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "HybridVideoViewViewManagerFactorySpec.hpp"
 #include "HybridVideoViewViewManagerSpec.hpp"
 #include "IgnoreSilentSwitchMode.hpp"
-#include "ListenerSubscription.hpp"
 #include "LivePlaybackParams.hpp"
 #include "MixAudioMode.hpp"
 #include "NativeCmcdConfiguration.hpp"
@@ -165,6 +167,7 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include "VideoAdState.hpp"
 #include "VideoAdsConfig.hpp"
 #include "VideoInformation.hpp"
+#include "VideoListenerSubscription.hpp"
 #include "VideoOrientation.hpp"
 #include "VideoPlayerStatus.hpp"
 #include "VideoResizeMode.hpp"
@@ -197,6 +200,8 @@ namespace margelo::nitro::video { struct onVolumeChangeData; }
 #include <NitroModules/DateToChronoDate.hpp>
 
 // Forward declarations of Swift defined types
+// Forward declaration of `HybridVideoCacheManagerSpec_cxx` to properly resolve imports.
+namespace ReactNativeVideo { class HybridVideoCacheManagerSpec_cxx; }
 // Forward declaration of `HybridVideoPlayerEventEmitterSpec_cxx` to properly resolve imports.
 namespace ReactNativeVideo { class HybridVideoPlayerEventEmitterSpec_cxx; }
 // Forward declaration of `HybridVideoPlayerFactorySpec_cxx` to properly resolve imports.

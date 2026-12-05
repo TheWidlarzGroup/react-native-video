@@ -8,8 +8,7 @@ import path from 'node:path';
 export const writeToPodfile = (
   projectRoot: string,
   key: string,
-  value: string,
-  testApp: boolean = false
+  value: string
 ) => {
   const podfilePath = path.join(projectRoot, 'ios', 'Podfile');
   const podfileContent = fs.readFileSync(podfilePath, 'utf8');
@@ -33,45 +32,13 @@ export const writeToPodfile = (
   // `didMerge: false`; a Podfile this plugin does not understand should warn, not abort
   // prebuild. Anything else (e.g. a Podfile that cannot be written) is a real failure.
   try {
-    if (testApp) {
-      mergeTestAppPodfile(podfileContent, podfilePath, key, value);
-    } else {
-      mergeExpoPodfile(podfileContent, podfilePath, key, value);
-    }
+    mergeExpoPodfile(podfileContent, podfilePath, key, value);
   } catch (error) {
     if ((error as { code?: unknown }).code !== 'ERR_NO_MATCH') {
       throw error;
     }
-    const anchor = testApp ? 'use_test_app!' : 'platform :ios';
     console.warn(
-      `RNV - Failed to write "$${key} = ${value}" to Podfile: could not find \`${anchor}\`. Add the line to ios/Podfile yourself.`
-    );
-  }
-};
-
-const mergeTestAppPodfile = (
-  podfileContent: string,
-  podfilePath: string,
-  key: string,
-  value: string
-) => {
-  // We will try to inject the variable definition above the `use_test_app!` call in the Podfile.
-  const newPodfileContent = mergeContents({
-    tag: `rn-video-set-${key.toLowerCase()}`,
-    src: podfileContent,
-    newSrc: `$${key} = ${value}`,
-    anchor: /use_test_app!/,
-    offset: -1, // Insert the key-value pair just above the `use_test_app!` call.
-    comment: '#',
-  });
-
-  // Write to Podfile only if the merge was successful
-  if (newPodfileContent.didMerge) {
-    fs.writeFileSync(podfilePath, newPodfileContent.contents);
-  } else if (!podfileContent.includes(`$${key} = ${value}`)) {
-    // Not merged because this exact block is already there is fine (a repeated prebuild).
-    console.warn(
-      `RNV - Failed to write "$${key} = ${value}" to Test App Podfile`
+      `RNV - Failed to write "$${key} = ${value}" to Podfile: could not find \`platform :ios\`. Add the line to ios/Podfile yourself.`
     );
   }
 };

@@ -19,6 +19,10 @@ export function applyInfoPlist(plist) {
   if (!urlTypes.some((t) => t.CFBundleURLSchemes?.includes(URL_SCHEME))) {
     urlTypes.push({ CFBundleURLSchemes: [URL_SCHEME] });
   }
+  // `playInBackground` needs the audio background mode, as in any app that uses it
+  // (smoke-background-play.yaml). Without it iOS suspends the app and its playback.
+  const modes = (plist.UIBackgroundModes ??= []);
+  if (!modes.includes('audio')) modes.push('audio');
   return plist;
 }
 

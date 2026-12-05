@@ -15,20 +15,20 @@ import com.twg.video.core.player.createMediaItemFromVideoConfig
 import com.twg.video.core.plugins.PluginsRegistry
 import com.twg.video.core.utils.SourceLoader
 import com.twg.video.core.utils.VideoInformationUtils
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
   override lateinit var uri: String
   override lateinit var config: NativeVideoConfig
 
   private lateinit var mediaItem: MediaItem
+  private lateinit var overriddenSource: HybridVideoPlayerSource
   lateinit var mediaSource: MediaSource
 
-  /**
-   * The source actually handed to [buildMediaSource] (after `PluginsRegistry.overrideSource`).
-   * Kept so the ads-wrapped media source can be rebuilt later, at `activateAds()` time,
-   * from exactly the same inputs.
-   */
-  private lateinit var resolvedSource: HybridVideoPlayerSource
+  // A MediaSource keeps the playback thread of the first player that prepares it, and Media3
+  // refuses it to any other player (IllegalArgumentException). One source object can be given to
+  // several players (useVideoPlayer(other.source)), so only the first gets the one built here.
+  private val mediaSourceTaken = AtomicBoolean(false)
 
   var drmManager: DRMManagerSpec? = null
 
@@ -41,8 +41,7 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
     this.uri = config.uri
     this.config = config
 
-    val overriddenSource = PluginsRegistry.shared.overrideSource(this)
-    this.resolvedSource = overriddenSource
+    overriddenSource = PluginsRegistry.shared.overrideSource(this)
 
     config.drm?.let {
       drmManager = PluginsRegistry.shared.getDRMManager(this)
@@ -53,19 +52,17 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
       overriddenSource
     )
 
-    NitroModules.applicationContext?.let {
-      this.mediaSource = clipMediaSource(
-        buildMediaSource(
-          context = it,
-          source = overriddenSource,
-          mediaItem
-        ),
-        config
-      )
-    } ?: run {
-      throw LibraryError.ApplicationContextNotFound
-    }
+    this.mediaSource = buildClippedMediaSource()
   }
+
+  private fun buildClippedMediaSource(): MediaSource {
+    val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
+    return clipMediaSource(buildMediaSource(context, overriddenSource, mediaItem), config)
+  }
+
+  /** The MediaSource for a player to set: the one built with the source first, then new ones. */
+  internal fun mediaSourceForPlayer(): MediaSource =
+    if (mediaSourceTaken.compareAndSet(false, true)) mediaSource else buildClippedMediaSource()
 
   /**
    * Rebuilds this source's [MediaSource] wrapped in an `AdsMediaSource` (Google IMA).
@@ -77,13 +74,13 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
    * `PluginsRegistry` override and the `cropStart`/`cropEnd` clipping all apply to the
    * content first, so ad cue points are positions in the clipped content. The ad creatives
    * are played by a separate, DRM-free factory owned by the ads controller.
+   *
+   * Always a new MediaSource, so it can never collide with the one [mediaSourceForPlayer]
+   * hands to a player.
    */
   @UnstableApi
-  internal fun createMediaSource(adsMediaSourceWrapper: AdsMediaSourceWrapper): MediaSource {
-    val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
-    val content = clipMediaSource(buildMediaSource(context, resolvedSource, mediaItem), config)
-    return adsMediaSourceWrapper.wrap(content, mediaItem)
-  }
+  internal fun createMediaSource(adsMediaSourceWrapper: AdsMediaSourceWrapper): MediaSource =
+    adsMediaSourceWrapper.wrap(buildClippedMediaSource(), mediaItem)
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {
     return Promise.async {

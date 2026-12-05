@@ -101,10 +101,12 @@ export type VideoConfig = {
    * Keep the downloaded file on disk and play it from there next time.
    *
    * Only progressive files loaded over the network (for example `.mp4`) are cached. HLS and
-   * DASH streams, DRM content and sources with `externalSubtitles` are played without the cache.
-   * The cache is shared by all players, lives in the app's cache directory and evicts the least
-   * recently used files above 100 MB. A file larger than 100 MB is never kept, it is downloaded
-   * again on every play.
+   * DASH streams, DRM content and sources with `externalSubtitles` play without the cache.
+   * The cache is shared by all players, lives in the app's caches directory and evicts the
+   * least recently used files above its limit (500 MB unless set with
+   * `setVideoCacheSizeAsync`). A file larger than the limit is never kept: it is downloaded
+   * again on every play. Read the size, clear the cache or remove one source with
+   * `getVideoCacheSizeAsync`, `clearVideoCacheAsync` and `removeFromVideoCacheAsync`.
    *
    * A cached file is identified by the `uri` and the `headers` of the source, so changing a
    * header (for example a refreshed `Authorization` token) starts a new file.
@@ -131,12 +133,13 @@ export type VideoConfig = {
   /**
    * The stream type, as a file extension, for a uri that does not show it: `'m3u8'` (HLS),
    * `'mpd'` (DASH) or `'ism'` (SmoothStreaming). Any other value means a single media file.
-   * Without it the type is read from the uri.
+   * Without it the type is read from the uri. iOS recognizes a stream by itself and uses the type
+   * only for `externalSubtitles` and `shouldCache`.
    * @example
    * ```ts
    * { uri: 'https://example.com/live/stream?id=42', type: 'm3u8' }
    * ```
-   * @platform android
+   * @platform android, ios
    */
   type?: string;
   /**

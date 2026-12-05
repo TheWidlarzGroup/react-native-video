@@ -19,7 +19,6 @@ const DESUGAR_DEPENDENCY_TAG = 'rn-video-ima-desugaring-dependency';
 
 type AdsProps = {
   enabled: boolean;
-  reactNativeTestApp?: boolean;
 };
 
 /**
@@ -32,18 +31,14 @@ type AdsProps = {
  * Every change is reversible: with `enableAds: false` the flags are written as `false` and
  * the desugaring blocks added here are removed again.
  */
-export const withAds: ConfigPlugin<AdsProps> = (
-  config,
-  { enabled, reactNativeTestApp = false }
-) => {
+export const withAds: ConfigPlugin<AdsProps> = (config, { enabled }) => {
   config = withDangerousMod(config, [
     'ios',
     async (c) => {
       writeToPodfile(
         c.modRequest.projectRoot,
         IMA_PODFILE_KEY,
-        String(enabled),
-        reactNativeTestApp
+        String(enabled)
       );
       return c;
     },

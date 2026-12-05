@@ -27,10 +27,22 @@ export type FakePlayer = {
   source: unknown;
   eventEmitter: FakeEmitter;
   released: number;
+  plays: number;
   play: () => void;
+  pause: () => void;
   initialize: () => Promise<void>;
   replaceSourceAsync: (source: unknown) => Promise<void>;
   release: () => void;
+};
+
+// The VideoCacheManager hybrid object: records calls, answers from this state.
+export const videoCache = {
+  created: 0,
+  calls: [] as [string, ...unknown[]][],
+  size: 0,
+  removed: true,
+  // What every method throws before it makes its promise.
+  throws: null as unknown,
 };
 
 export const player = {
@@ -53,9 +65,27 @@ export type FakeViewManager = Record<string, unknown> & {
 
 export const viewManagers = {
   created: [] as FakeViewManager[],
+  // When true, createViewManager returns null (native found no view for the id).
+  createReturnsNull: false,
+};
+
+// The DRM plugin's PluginManager, as the native ones behave: enabled means registered, and the
+// state lives on the instance. Not enabled at the start, as on Android.
+export const drmPluginManager = {
+  registered: false,
+  get isEnabled() {
+    return this.registered;
+  },
+  enable() {
+    this.registered = true;
+  },
+  disable() {
+    this.registered = false;
+  },
 };
 
 export function resetNativeMocks() {
+  drmPluginManager.registered = false;
   platform.OS = 'ios';
   assets.resolved = { uri: 'file:///asset.mp4' };
   sourceFactory.calls.fromUri = [];
@@ -68,6 +98,11 @@ export function resetNativeMocks() {
   player.released = 0;
   player.created = [];
   viewManagers.created = [];
+  viewManagers.createReturnsNull = false;
+  videoCache.calls = [];
+  videoCache.size = 0;
+  videoCache.removed = true;
+  videoCache.throws = null;
 }
 
 export type FakeEmitter = {
@@ -141,6 +176,7 @@ mock.module('react-native-nitro-modules', () => ({
   NitroModules: {
     updateMemorySize: () => {},
     createHybridObject: (name: string) => {
+      if (name === 'PluginManager') return drmPluginManager;
       if (name === 'VideoPlayerSourceFactory') {
         return {
           // Like the native factory, the returned source exposes the resolved config
@@ -168,9 +204,12 @@ mock.module('react-native-nitro-modules', () => ({
               source,
               eventEmitter: fakeEmitter(),
               released: 0,
+              plays: 0,
               play: () => {
                 if (player.playThrows) throw player.playThrows;
+                fake.plays++;
               },
+              pause: () => {},
               initialize: () => {
                 if (player.initializeImpl) return player.initializeImpl();
                 return player.initializeRejects
@@ -194,13 +233,60 @@ mock.module('react-native-nitro-modules', () => ({
           },
         };
       }
+      if (name === 'VideoCacheManager') {
+        videoCache.created++;
+        const call = (...args: [string, ...unknown[]]) => {
+          if (videoCache.throws) throw videoCache.throws;
+          videoCache.calls.push(args);
+        };
+        return {
+          setMaxSize: (bytes: number) => {
+            call('setMaxSize', bytes);
+            return Promise.resolve();
+          },
+          getSize: () => {
+            call('getSize');
+            return Promise.resolve(videoCache.size);
+          },
+          clear: () => {
+            call('clear');
+            return Promise.resolve();
+          },
+          remove: (uri: string, headers?: Record<string, string>) => {
+            call('remove', uri, headers);
+            return Promise.resolve(videoCache.removed);
+          },
+        };
+      }
       if (name === 'VideoViewViewManagerFactory') {
         return {
           createViewManager: (nitroId: number) => {
-            const manager: FakeViewManager = {
+            if (viewManagers.createReturnsNull) return null;
+            // View event listeners added through add<Event>Listener, by method name, so tests
+            // can see what the view subscribed and whether it removed it.
+            const listeners = new Map<
+              string,
+              Set<(...args: unknown[]) => void>
+            >();
+            const target: FakeViewManager = {
               nitroId,
-              clearAllListeners: () => {},
+              clearAllListeners: () => listeners.clear(),
+              listeners,
             };
+            const manager = new Proxy(target, {
+              get(object, prop: string) {
+                if (prop in object) return object[prop];
+                if (/^add(On|Will)[A-Za-z]+Listener$/.test(prop)) {
+                  return (fn: (...args: unknown[]) => void) => {
+                    const set = listeners.get(prop) ?? new Set();
+                    listeners.set(prop, set);
+                    set.add(fn);
+                    return { remove: () => set.delete(fn) };
+                  };
+                }
+                return undefined;
+              },
+            });
             viewManagers.created.push(manager);
             return manager;
           },
