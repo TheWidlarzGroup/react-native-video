@@ -14,7 +14,10 @@ import com.margelo.nitro.video.FullscreenOrientation
  * gets its own setting back on release.
  */
 class FullscreenOrientationLock(private val activity: Activity) {
-  private var orientationBefore: Int? = null
+  // The activity's own orientation while the lock holds it. The lock lives only in memory, while the
+  // activity's requested orientation survives a recreation: FullscreenVideoFragment saves this.
+  var orientationBefore: Int? = null
+    private set
   private var listener: OrientationEventListener? = null
 
   fun apply(orientation: FullscreenOrientation, autorotate: Boolean) {

@@ -38,7 +38,9 @@ jobs:
     # name is what branch protection will require. See e2e.yml before renaming.
     name: maestro
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Green legs have taken up to 44.9 minutes, and 8 of 356 were cut at 45, 7 of them
+    # after every flow had passed (29 and 30 November 2026).
+    timeout-minutes: 60
     # Only changes the conclusion reported to the caller; the summary/upload steps below
     # still need their own `if: always()`.
     continue-on-error: ${{ !inputs.blocking }}
@@ -78,13 +80,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      # cache-read-only defaults to true off the default branch, which would mean no
-      # Gradle cache is ever written by PR runs (the only runs this workflow has until
-      # the nightly exists); --build-cache below then reuses compiled Kotlin/dex/jar
-      # outputs between runs.
+      # Pull requests only read it. A leg of a pull request wrote about 1.5 GB. On 1 December
+      # 2026 the repository held 11.8 GB of its 10 GB, with none of master's Gradle entries,
+      # and half of the legs of the two days before had started from an empty cache. Runs on
+      # master and the nightly write it, and --build-cache below reuses their compiled
+      # Kotlin/dex/jar outputs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
           # Drop files the build did not touch before saving, so a cache entry only
           # carries what this build actually needs.
           cache-cleanup: on-success
@@ -135,13 +138,16 @@ jobs:
           # Maven Central answers a burst of requests with 429 and keeps doing so for
           # longer than half a minute: on bf43ee15 two attempts 30 s apart both failed on
           # the same gson POM, before Gradle compiled anything. Three attempts, waiting
-          # 60 s and then 180 s, only when the log shows a transport status.
+          # 60 s and then 180 s, only when the log shows a transport status or a settings
+          # plugin that was not found (836231a8, the foojay plugin, with an empty Gradle
+          # cache). Gradle prints no status for that one, also for a 429 or a 503, so a
+          # plugin that really does not exist is retried too.
           WAITS=(60 180)
           for attempt in 1 2 3; do
             if ./gradlew assembleDebug --build-cache --no-daemon -PreactNativeArchitectures=x86_64 2>&1 | tee "gradle-attempt-${attempt}.log"; then
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -qE 'Received status code (403|429|5[0-9]{2}) from server' "gradle-attempt-${attempt}.log"; then
+            if [ "$attempt" -eq 3 ] || ! grep -qE 'Received status code (403|429|5[0-9]{2}) from server|could not resolve plugin artifact' "gradle-attempt-${attempt}.log"; then
               exit 1
             fi
             WAIT=${WAITS[$((attempt - 1))]}

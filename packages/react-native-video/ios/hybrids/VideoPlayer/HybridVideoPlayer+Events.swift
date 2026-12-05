@@ -26,6 +26,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onRateChanged(rate: Float, reason: AVPlayer.RateDidChangeReason?) {
+    // Also changes JS did not ask for: the end of the item, an interruption, the lock screen
+    publishRate(rate)
     _eventEmitter?.onPlaybackRateChange(Double(rate))
     NowPlayingInfoCenterManager.shared.updatePlaybackState()
     updateAndEmitPlaybackState()
@@ -36,6 +38,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     if rate == 0, reason == .setRateCalled {
       wasPlayingInBackground = false
       wasInterruptedWhilePlaying = false
+      // Not for the pause the app does itself when it is left: the foreground resumes that one
+      if !wasAutoPaused {
+        VideoManager.shared.requestAudioSessionUpdateAfterUserPause()
+      }
     }
     if rate == 0, reason == .audioSessionInterrupted {
       wasInterruptedWhilePlaying = true
@@ -67,7 +73,13 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   /// A failed item can still fire buffer callbacks. They must not move the status out of
   /// `.error`, or the next failure callback would report the same failure again.
   private var hasFailed: Bool {
-    player.status == .failed || playerItem?.status == .failed
+    player.status == .failed || playerItem?.status == .failed || hasFailedWithoutItem
+  }
+
+  /// The load failed before its item existed. `play()` makes AVPlayer wait for an item, and
+  /// nothing is coming: the status stays `.error` until a source is loaded again.
+  private var hasFailedWithoutItem: Bool {
+    status == .error && playerItem == nil
   }
 
   func onPlaybackBufferEmpty() {
@@ -94,6 +106,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // follows what is actually selected and drawn. Deduped: emits only on a change.
     // A choice from `selectTextTrack` made before playback started is put back first.
     reapplyPendingTextTrackSelection()
+    releaseAutomaticSelectionHold()
     emitSelectedTextTrackIfChanged()
   }
 
@@ -140,6 +153,11 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       return
     }
 
+    if hasFailedWithoutItem {
+      isCurrentlyBuffering = false
+      return
+    }
+
     switch status {
     case .waitingToPlayAtSpecifiedRate:
       isCurrentlyBuffering = true
@@ -167,6 +185,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     // A paused player has no progress ticks, and starting playback is when the subtitle
     // selection can change, so check it here as well (see `onProgressUpdate`).
     reapplyPendingTextTrackSelection()
+    releaseAutomaticSelectionHold()
     emitSelectedTextTrackIfChanged()
 
     // Keep the audio session in sync with playback: starting/stopping changes whether we hold
@@ -212,9 +231,10 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
       let height = playerItem.presentationSize.height
       let width = playerItem.presentationSize.width
+      // An HLS asset lists no tracks, so the size it is shown in tells.
       let orientation: VideoOrientation =
         playerItem.asset.tracks.first(where: { $0.mediaType == .video })?
-        .orientation ?? .unknown
+        .orientation ?? VideoOrientation(size: playerItem.presentationSize)
 
       _eventEmitter?.onLoad(
         .init(currentTime, duration, height, width, orientation)
@@ -238,6 +258,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       // both where an audio pick made earlier gets replayed and where the
       // available audio renditions are first published.
       applyAudioTrackSelectionIfReady()
+      // A subtitle chosen before this: the audio track has been picked by now.
+      applyAutomaticSelectionHold(to: playerItem)
+      reapplyPendingTextTrackSelection()
       commitInitialTextTrackSelection(of: playerItem)
       emitSelectedTextTrackIfChanged()
 
@@ -269,12 +292,23 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       return
     }
     isTextTrackDataShown = true
+    // The same subtitle back after its `[]` was held back: nothing changed for the app.
+    let isRepeat = isTextTrackClearHeld && strings == shownTextTrackData
+    isTextTrackClearHeld = false
+    guard !isRepeat else { return }
+    shownTextTrackData = strings
     _eventEmitter?.onTextTrackDataChanged(strings)
   }
 
   /// Reports `[]` if the last `onTextTrackDataChanged` had text, so the app can clear it.
+  /// While the subtitle selection settles, the `[]` waits (see `SelectionSettle`).
   func clearTextTrackDataIfShown() {
     guard isTextTrackDataShown else { return }
+    if isSettlingSelection {
+      isTextTrackClearHeld = true
+      return
+    }
+    isTextTrackClearHeld = false
     isTextTrackDataShown = false
     _eventEmitter?.onTextTrackDataChanged([])
   }
@@ -297,10 +331,14 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       }
     }
 
+    // A group with only items that have no text value (binary ID3 frames such as PRIV) gives
+    // nothing to report; Android and the web send no event then either.
+    guard !metadata.isEmpty else { return }
     _eventEmitter?.onTimedMetadata(.init(metadata: metadata))
   }
 
   func onBandwidthUpdate(bitrate: Double) {
+    updateMemoryEstimate(bitrate: bitrate)
     _eventEmitter?.onBandwidthUpdate(
       .init(bitrate: bitrate, width: nil, height: nil)
     )
@@ -337,7 +375,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func updateAndEmitPlaybackState() {
-    let isPlaying = player.rate > 0 && !isCurrentlyBuffering
+    // After a failure `play()` still sets the rate to 1: there is nothing to play.
+    let isPlaying = player.rate > 0 && !isCurrentlyBuffering && !hasFailed
 
     emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: isCurrentlyBuffering)
     if lastReportedBuffering != isCurrentlyBuffering {
