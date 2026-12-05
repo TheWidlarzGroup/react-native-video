@@ -25,6 +25,7 @@ export const MARKER_IDS = [
   // defaults (250 ms on Android, 500 ms on iOS) never do.
   'evt-progress-sparse',
   'evt-onEnded',
+  'evt-ended-at-clip-end', // ...and the last position before it was near FIXTURE_DURATION_SECONDS (#5432)
   'evt-onReadyToDisplay',
   // mp4-surface-type: the first frame of a source loaded after surfaceType changed
   'evt-surface-switched-frame',
@@ -648,6 +649,9 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+// onProgress comes about every 250 ms, so the last one is a little before the end.
+export const END_POSITION_TOLERANCE_SECONDS = 1;
+
 // mp4-fullscreen-cycle enters, exits, enters and exits fullscreen.
 export const FULLSCREEN_CYCLE_CHANGES = 4;
 // The tags of the hls-id3 fixture (e2e/fixtures/id3.mjs). iOS prefixes the frame with "id3/".
@@ -1276,6 +1280,13 @@ function apply(event: PlayerEvent) {
 
     case 'onEnd':
       mark('evt-onEnded');
+      if (
+        state.lastProgress !== null &&
+        state.lastProgress >
+          FIXTURE_DURATION_SECONDS - END_POSITION_TOLERANCE_SECONDS
+      ) {
+        mark('evt-ended-at-clip-end');
+      }
       state.endCount += 1;
       // A marker is a one-shot boolean, so proving `loop` restarted playback needs a
       // real counter: smoke-loop.yaml taps play once to get from end #1 to end #2, then

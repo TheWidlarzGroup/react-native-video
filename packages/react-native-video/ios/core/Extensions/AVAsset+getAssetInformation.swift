@@ -41,7 +41,7 @@ extension AVAsset {
       if #available(iOS 14.0, tvOS 14.0, visionOS 1.0, *) {
         isHDR = videoTrack.hasMediaCharacteristic(.containsHDRVideo)
       }
-    } else if let url, url.pathExtension.lowercased() == "m3u8" {
+    } else if let url, HLSManifestParser.isPlaylist(url) {
       // For HLS streams, we cannot get video track information directly
       // So we download manifest and try to extract video information from it
 

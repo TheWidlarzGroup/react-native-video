@@ -152,6 +152,7 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   'mp4-subs-closed-port': ['en'],
   'hls-external-subs': ['es'],
   'hls-type': ['es'],
+  'hls-dot-name': ['en'],
 };
 
 // mp4-rotated: the replacement.
@@ -341,6 +342,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-external-subtitles-off': withExternalSubtitles('hls/index.m3u8'),
   'hls-subtitles-text': fixture('hls-subtitles/index.m3u8'),
   'hls-subs-offset': withExternalSubtitles('hls/index.m3u8'),
+  // A playlist named only ".m3u8", as Unified Streaming serves it (#5432)
+  'hls-dot-name': withExternalSubtitles('hls-dot/.m3u8', 'ends-at-3s.vtt'),
   'hls-zero-subs-offset': withExternalSubtitles('hls-zero/index.m3u8'),
   'hls-subs-huge-time': withExternalSubtitles(
     'hls/index.m3u8',
