@@ -111,7 +111,7 @@ A screen with `useVideoPlayer` and `VideoView` can be rendered on a server (expo
 - `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput`, `disableAudioSessionManagement` and `initialize()` are no-ops on web
 - These fields of the source are ignored on web: `headers`, `bufferConfig`, `cropStart`, `cropEnd`, `shouldCache` and the [loading options](../player/video-player.md#loading-options)
 - `initializeOnCreation: false` does not delay loading on web
-- These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`
+- These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`, `requiresLinearPlayback`
 - `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onControlsVisibleChange`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
 - Video sources must be URLs (strings) - `require('./video.mp4')` is not supported on web
 - DRM and Ads are not yet supported

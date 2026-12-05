@@ -86,6 +86,8 @@ namespace margelo::nitro::video {
       virtual void setFullscreenOrientation(FullscreenOrientation fullscreenOrientation) = 0;
       virtual bool getFullscreenAutorotate() = 0;
       virtual void setFullscreenAutorotate(bool fullscreenAutorotate) = 0;
+      virtual bool getRequiresLinearPlayback() = 0;
+      virtual void setRequiresLinearPlayback(bool requiresLinearPlayback) = 0;
       virtual SubtitleStyle getSubtitleStyle() = 0;
       virtual void setSubtitleStyle(const SubtitleStyle& subtitleStyle) = 0;
 
