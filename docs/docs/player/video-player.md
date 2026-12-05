@@ -363,7 +363,7 @@ After calling `release()`, the player instance becomes unusable. On iOS and Andr
 
 The `useVideoPlayer` hook simplifies managing the `VideoPlayer` lifecycle within React components.
 
-```typescript
+```tsx
 import { useVideoPlayer, VideoView } from 'react-native-video';
 
 const MyComponent = () => {
