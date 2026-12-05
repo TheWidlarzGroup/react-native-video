@@ -101,7 +101,7 @@ export const SCENARIO_NAMES = [
   'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
   // Players that change views (SharedViewsScreen.tsx):
-  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-swap-players', // short.mp4 in two players sharing one source; two VideoViews swap them
   'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
   'mp4-player-while-clipped', // short.mp4; the view gets another player while it is off the window, then comes back
 ] as const;

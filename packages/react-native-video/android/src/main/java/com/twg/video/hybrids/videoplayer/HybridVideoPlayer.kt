@@ -691,10 +691,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private fun setMediaSource(hybridSource: HybridVideoPlayerSource) {
     val startPositionMs = hybridSource.config.startPosition?.toLong() ?: 0L
 
+    val mediaSource = hybridSource.mediaSourceForPlayer()
     if (startPositionMs > 0) {
-      player.setMediaSource(hybridSource.mediaSource, startPositionMs)
+      player.setMediaSource(mediaSource, startPositionMs)
     } else {
-      player.setMediaSource(hybridSource.mediaSource)
+      player.setMediaSource(mediaSource)
     }
   }
 
