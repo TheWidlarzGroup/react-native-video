@@ -261,39 +261,38 @@ class RCTPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVPla
 
     func attachPlayerEventListeners() {
         guard let _handlers else { return }
-        NotificationCenter.default.removeObserver(_handlers,
-                                                  name: NSNotification.Name.AVPlayerItemDidPlayToEndTime,
-                                                  object: player?.currentItem)
+        let names = [
+            NSNotification.Name.AVPlayerItemDidPlayToEndTime,
+            NSNotification.Name.AVPlayerItemPlaybackStalled,
+            NSNotification.Name.AVPlayerItemFailedToPlayToEndTime,
+            AVPlayerItem.newAccessLogEntryNotification,
+        ]
+        // Drop the registrations for any previous item as well
+        names.forEach { NotificationCenter.default.removeObserver(_handlers, name: $0, object: nil) }
+
+        // The source can be cleared before this runs. Without an item the observers would be registered
+        // for `nil`, so this view would report the events of every other player in the app
+        guard let item = player?.currentItem else { return }
 
         NotificationCenter.default.addObserver(_handlers,
                                                selector: #selector(RCTPlayerObserverHandler.handlePlayerItemDidReachEnd(notification:)),
                                                name: NSNotification.Name.AVPlayerItemDidPlayToEndTime,
-                                               object: player?.currentItem)
-
-        NotificationCenter.default.removeObserver(_handlers,
-                                                  name: NSNotification.Name.AVPlayerItemPlaybackStalled,
-                                                  object: nil)
+                                               object: item)
 
         NotificationCenter.default.addObserver(_handlers,
                                                selector: #selector(RCTPlayerObserverHandler.handlePlaybackStalled(notification:)),
                                                name: NSNotification.Name.AVPlayerItemPlaybackStalled,
-                                               object: nil)
-
-        NotificationCenter.default.removeObserver(_handlers,
-                                                  name: NSNotification.Name.AVPlayerItemFailedToPlayToEndTime,
-                                                  object: nil)
+                                               object: item)
 
         NotificationCenter.default.addObserver(_handlers,
                                                selector: #selector(RCTPlayerObserverHandler.handleDidFailToFinishPlaying(notification:)),
                                                name: NSNotification.Name.AVPlayerItemFailedToPlayToEndTime,
-                                               object: nil)
-
-        NotificationCenter.default.removeObserver(_handlers, name: AVPlayerItem.newAccessLogEntryNotification, object: player?.currentItem)
+                                               object: item)
 
         NotificationCenter.default.addObserver(_handlers,
                                                selector: #selector(RCTPlayerObserverHandlerObjc.handleAVPlayerAccess(notification:)),
                                                name: AVPlayerItem.newAccessLogEntryNotification,
-                                               object: player?.currentItem)
+                                               object: item)
     }
 
     func clearPlayer() {
