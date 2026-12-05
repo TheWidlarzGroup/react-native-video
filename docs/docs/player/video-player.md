@@ -223,6 +223,7 @@ player.seekToLiveEdge();
 - `currentOffsetFromLive` grows while the player is paused or buffering, and drops back after `seekToLiveEdge()`.
 - `currentLiveTimestamp` comes from `EXT-X-PROGRAM-DATE-TIME` in HLS and from the manifest's availability start time in DASH. Streams without it give `NaN`.
 - When the stream carries that time, `currentOffsetFromLive` is the distance between the wall clock and the frame on screen, on every platform. Without it, iOS and web measure from the end of the seekable range and Android reports `NaN`.
+- `seekToLiveEdge()` emits `onSeek` with the new `currentTime`. For a live stream that time is not the same on both platforms: on Android it counts from the start of the window, which moves as the window slides, and on iOS it is the time on the player item's timeline, which keeps growing. To tell how far behind live playback is, use `currentOffsetFromLive`.
 - For a source that is not live, both properties are `NaN` and `seekToLiveEdge()` does nothing.
 - On web, `seekToLiveEdge()` uses the element's seekable range, and `currentLiveTimestamp` is only available in Safari, so other browsers measure `currentOffsetFromLive` from the end of the seekable range.
 
