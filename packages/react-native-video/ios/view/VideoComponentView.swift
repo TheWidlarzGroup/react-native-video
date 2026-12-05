@@ -232,6 +232,12 @@ import UIKit
         return
       }
 
+      // A view that is off the window (a list with removeClippedSubviews cut it out) has no view
+      // controller to add a new one to. Keep the old controller then, and configure again when
+      // the view is back in a window (didMoveToWindow); dropping it here left the view empty
+      // when it came back, until a later render set the player again.
+      guard self.findViewController() != nil else { return }
+
       // Re-applies subtitleStyle to whichever AVPlayerItem is current - .initial covers an item
       // that's already attached by the time this runs, .new covers every later source change.
       self.currentItemObservation = player.observe(\.currentItem, options: [.new, .initial]) { [weak self] _, _ in
@@ -297,6 +303,14 @@ import UIKit
       responder = r.next
     }
     return nil
+  }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    // Back on screen: a player set while the view was off the window gets its controller now.
+    // The same player as the current controller's returns early in configureAVPlayerViewController.
+    guard window != nil, let player = player as? HybridVideoPlayer else { return }
+    configureAVPlayerViewController(with: player.player)
   }
 
   public override func willMove(toSuperview newSuperview: UIView?) {
