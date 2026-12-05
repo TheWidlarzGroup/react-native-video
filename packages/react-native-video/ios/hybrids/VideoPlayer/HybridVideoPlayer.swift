@@ -144,9 +144,28 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let releasedSource = close() else { return }
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)
+    videoRenditionLoadTask?.cancel()
+    videoQualityRecheckWorkItem?.cancel()
+    // Plugins are told on the main thread, as before. A weak reference formed here is already
+    // empty (Swift clears it once deinit starts), so a plugin gets no usable player, as before.
+    let destroyed = Weak<NativeVideoPlayer>(value: self)
 
-    runOnMainThreadSync {
-      releaseOnMainThread()
+    // AVFoundation objects are torn down on the main thread, but deinit can run on the JS
+    // thread after a garbage collection. Hand them over instead of waiting (#4820). The
+    // closure must not capture self, which is going away.
+    let player = self.player
+    let observer = playerObserver
+    let teardown = {
+      observer?.invalidatePlayerItemObservers()
+      observer?.invalidatePlayerObservers(ownPlayer: player)
+      NowPlayingInfoCenterManager.shared.removePlayer(player: player)
+      player.replaceCurrentItem(with: nil)
+      PluginsRegistry.shared.notifyPlayerDestroyed(destroyed)
+    }
+    if Thread.isMainThread {
+      teardown()
+    } else {
+      DispatchQueue.main.async(execute: teardown)
     }
   }
 
@@ -419,16 +438,103 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // reports .playing, but its clock stays at 0. This is a race in AVFoundation, reproduced
       // without this library (iOS 18.1 simulator, 15 of 240 loads). It did not happen when the
       // rate was set before play() or once the clock was running. Not worked around here.
-      // A rate of 0 only pauses: `play()` starts at `defaultRate`, so 0 there would keep the
-      // player paused. It starts again at the last rate, as on Android.
-      if #available(iOS 16.0, tvOS 16.0, *), Float(newValue) != 0 {
-        player.defaultRate = Float(newValue)
-      }
-
-      player.rate = Float(newValue)
+      let value = Float(newValue)
+      sendPlaybackWrite(
+        expect: { state in
+          state.rate = value
+          // play() starts at the last rate that was not 0 (defaultRate below)
+          if value != 0 {
+            state.requestedRate = value
+          }
+        },
+        { hybridPlayer in
+          // A rate of 0 only pauses: `play()` starts at `defaultRate`, so 0 there would keep the
+          // player paused. It starts again at the last rate, as on Android.
+          if #available(iOS 16.0, tvOS 16.0, *), value != 0 {
+            hybridPlayer.player.defaultRate = value
+          }
+          hybridPlayer.player.rate = value
+        }
+      )
     }
     get {
-      return Double(player.rate)
+      return Double(withPublishedPlayback { $0.rate })
+    }
+  }
+
+  // MARK: - Playback control on the main thread
+  //
+  // Before iOS 16 AVPlayer's play(), pause() and rate belong to the main thread (AVPlayer.h marks
+  // them NS_SWIFT_NONISOLATED only when deploying to iOS 16 or later), and v7 supports iOS 15.1.
+  // JS calls them on its own thread, so they are sent to the main thread in the order JS made
+  // them. JS reads `rate` and `isPlaying` from a copy: a write updates it at once, so a read right
+  // after a write gives what was written, and the main thread puts AVPlayer's own rate there once
+  // no write is waiting. volume, muted and seeking are NS_SWIFT_NONISOLATED in the SDK and stay on
+  // the calling thread.
+
+  private struct PublishedPlayback {
+    /// AVPlayer's rate as JS sees it: 0 while paused.
+    var rate: Float = 0
+    /// The last rate other than 0. play() starts at it on iOS 16 and later (`defaultRate`).
+    var requestedRate: Float = 1
+    /// Writes sent to the main thread and not applied yet. While there are any, `rate` is what
+    /// the last of them will leave, not what AVPlayer reports now.
+    var pendingWrites = 0
+  }
+
+  private let publishedPlaybackLock = NSLock()
+  private var publishedPlayback = PublishedPlayback()
+
+  private func withPublishedPlayback<T>(_ body: (inout PublishedPlayback) -> T) -> T {
+    publishedPlaybackLock.lock()
+    defer { publishedPlaybackLock.unlock() }
+    return body(&publishedPlayback)
+  }
+
+  /// Applies `write` on the main thread after every write sent before it, and sets the copy JS
+  /// reads to the state the write will leave (`expect`). On the main thread with no write
+  /// waiting, `write` runs at once, as before.
+  private func sendPlaybackWrite(
+    expect: (inout PublishedPlayback) -> Void,
+    _ write: @escaping @MainActor (HybridVideoPlayer) -> Void
+  ) {
+    let runNow = withPublishedPlayback { state -> Bool in
+      expect(&state)
+      let runNow = Thread.isMainThread && state.pendingWrites == 0
+      if !runNow {
+        state.pendingWrites += 1
+      }
+      return runNow
+    }
+
+    if runNow {
+      MainActor.assumeIsolated {
+        write(self)
+        publishRate(player.rate)
+      }
+      return
+    }
+
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      MainActor.assumeIsolated {
+        // A write JS sent before release() has nothing left to act on.
+        if !self.isReleased {
+          write(self)
+        }
+        self.withPublishedPlayback { $0.pendingWrites -= 1 }
+        self.publishRate(self.player.rate)
+      }
+    }
+  }
+
+  /// Puts AVPlayer's rate into the copy JS reads, unless a write from JS is still waiting.
+  /// Called on the main thread after each write and when AVPlayer reports a rate change.
+  func publishRate(_ rate: Float) {
+    withPublishedPlayback { state in
+      if state.pendingWrites == 0 {
+        state.rate = rate
+      }
     }
   }
 
@@ -568,6 +674,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private struct PendingLegibleSelection {
     let option: AVMediaSelectionOption?
     weak var item: AVPlayerItem?
+    /// The choice has been selected on the ready item with automatic selection off (the hold).
+    var isInPlace = false
   }
   private var pendingLegibleSelection: PendingLegibleSelection?
   private let pendingLegibleSelectionLock = NSLock()
@@ -587,6 +695,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
   private var automaticSelectionHold: AutomaticSelectionHold?
   private static let automaticSelectionHoldSeconds: CFTimeInterval = 1
+
+  /// After the hold's release turns automatic selection on and selects the subtitle again, iOS 27
+  /// can still turn it off for a few milliseconds before that choice is back (now and then; not
+  /// seen on iOS 26). Until `selectionSettleSeconds` later, a change of the subtitle
+  /// selection and an emptied subtitle are reported only if they last, so the app gets no
+  /// `onTrackChange(null)` and `onTextTrackDataChanged([])` for a drop that is undone at once.
+  /// A `selectTextTrack` ends it. Guarded by `pendingLegibleSelectionLock`.
+  private struct SelectionSettle {
+    weak var item: AVPlayerItem?
+    let until: CFTimeInterval
+  }
+  private var selectionSettle: SelectionSettle?
+  private static let selectionSettleSeconds: CFTimeInterval = 0.3
 
   /// The subtitle (legible) media selection group of the current item. The selection check runs
   /// on every progress tick, and `mediaSelectionGroup(forMediaCharacteristic:)` is a
@@ -652,17 +773,20 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       item: item,
       automaticAudioRequested: automaticSelectionHold?.automaticAudioRequested ?? false
     )
+    selectionSettle = nil
     pendingLegibleSelectionLock.unlock()
     applyAutomaticSelectionHold(to: item)
     item.select(option, in: group)
+    let isInPlace = isAutomaticSelectionOff(for: item)
     pendingLegibleSelectionLock.lock()
-    pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
+    pendingLegibleSelection = PendingLegibleSelection(
+      option: option, item: item, isInPlace: isInPlace)
     pendingLegibleSelectionLock.unlock()
   }
 
   /// Main thread. Makes a choice from `selectTextTrack` stick across the start of playback:
   /// selects it again when AVFoundation has changed it, and forgets it once playback runs with
-  /// it, so a later choice in the native controls is not overridden.
+  /// it and the hold is released, so a later choice in the native controls is not overridden.
   func reapplyPendingTextTrackSelection() {
     pendingLegibleSelectionLock.lock()
     let pending = pendingLegibleSelection
@@ -676,11 +800,49 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       return
     }
 
-    if item.currentMediaSelection.selectedMediaOption(in: group) != pending.option {
+    let current = item.currentMediaSelection.selectedMediaOption(in: group)
+    if current != pending.option {
+      // Another subtitle is the user's choice in the native controls, newer than the app's
+      // (#5360): it stays. Only a drop to none is AVFoundation's, and that one is undone.
+      if isOtherChoice(current, than: pending, in: item) {
+        clearPendingLegibleSelection(ifStill: pending)
+        return
+      }
       item.select(pending.option, in: group)
-    } else if player.timeControlStatus == .playing {
+    } else if player.timeControlStatus == .playing, !isAutomaticSelectionHeld(for: item) {
+      // Kept while the hold runs, not only until the first playing tick: on iOS 26 a seek right
+      // after the start (an app that restores the position at onLoad) still drops the choice for
+      // a moment, and it must be selected again then, without a report of the drop.
       clearPendingLegibleSelection(ifStill: pending)
+      return
     }
+    if !pending.isInPlace, isAutomaticSelectionOff(for: item) {
+      markPendingLegibleSelectionInPlace(ifStill: pending)
+    }
+  }
+
+  /// Whether the hold has turned AVFoundation's automatic selection off for the ready `item`.
+  private func isAutomaticSelectionOff(for item: AVPlayerItem) -> Bool {
+    item.status == .readyToPlay && !player.appliesMediaSelectionCriteriaAutomatically
+      && isAutomaticSelectionHeld(for: item)
+  }
+
+  private func markPendingLegibleSelectionInPlace(ifStill pending: PendingLegibleSelection) {
+    pendingLegibleSelectionLock.lock()
+    if pendingLegibleSelection?.item === pending.item,
+      pendingLegibleSelection?.option === pending.option
+    {
+      pendingLegibleSelection?.isInPlace = true
+    }
+    pendingLegibleSelectionLock.unlock()
+  }
+
+  /// Whether the hold of `AutomaticSelectionHold` is on for `item` (playback has not run for
+  /// `automaticSelectionHoldSeconds` with the choice yet).
+  private func isAutomaticSelectionHeld(for item: AVPlayerItem) -> Bool {
+    pendingLegibleSelectionLock.lock()
+    defer { pendingLegibleSelectionLock.unlock() }
+    return automaticSelectionHold?.item === item
   }
 
   /// Only for a ready item: before that AVFoundation picks the audio track by the system language.
@@ -728,6 +890,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if let item {
       if let group = legibleGroup(of: item) {
         selections.append((group, item.currentMediaSelection.selectedMediaOption(in: group)))
+        beginSelectionSettle(for: item)
       }
       if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
         let option = item.currentMediaSelection.selectedMediaOption(in: group),
@@ -748,6 +911,78 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     if let item = player.currentItem { applyAutomaticSelectionHold(to: item) }
   }
 
+  /// Whether the current item's subtitle selection differs from a `selectTextTrack` choice that
+  /// is still pending. On iOS 26 AVFoundation turns the choice off for a few milliseconds when the
+  /// item gets going after it (a `selectTextTrack` at `onLoad`, with a seek or `play()` there),
+  /// before the hold above is in play; `reapplyPendingTextTrackSelection` selects it again on the
+  /// next tick. Until then the drop is not reported, so the app gets no `onTrackChange(null)` for
+  /// it. The selection the app asked for is reported once it is back.
+  var isPendingSelectionOverridden: Bool {
+    pendingLegibleSelectionLock.lock()
+    let pending = pendingLegibleSelection
+    pendingLegibleSelectionLock.unlock()
+    guard let pending, let item = player.currentItem, item === pending.item,
+      let group = legibleGroup(of: item)
+    else { return false }
+    let current = item.currentMediaSelection.selectedMediaOption(in: group)
+    return current != pending.option && !isOtherChoice(current, than: pending, in: item)
+  }
+
+  /// Whether `current` is a subtitle chosen instead of the pending one, not a drop of it: another
+  /// option (the native controls' menu can only pick one on a ready item). AVFoundation's own
+  /// changes around the start and a seek turn the subtitle off (none), they don't pick another.
+  /// After `selectTextTrack(null)` a subtitle is the user's pick only once "none" is in place
+  /// with automatic selection off: before that it is AVFoundation's own choice at load, which the
+  /// app's "none" replaces, and with automatic selection on AVFoundation can pick one itself.
+  private func isOtherChoice(
+    _ current: AVMediaSelectionOption?,
+    than pending: PendingLegibleSelection,
+    in item: AVPlayerItem
+  ) -> Bool {
+    guard let current, current != pending.option, item.status == .readyToPlay else {
+      return false
+    }
+    if pending.option != nil { return true }
+    return pending.isInPlace && isAutomaticSelectionOff(for: item)
+  }
+
+  /// Main thread. Opens the window of `SelectionSettle` for `item`.
+  private func beginSelectionSettle(for item: AVPlayerItem) {
+    pendingLegibleSelectionLock.lock()
+    selectionSettle = SelectionSettle(
+      item: item, until: CACurrentMediaTime() + Self.selectionSettleSeconds)
+    pendingLegibleSelectionLock.unlock()
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.selectionSettleSeconds) { [weak self] in
+      self?.endSelectionSettleIfDue()
+    }
+  }
+
+  /// Whether a subtitle change is held back now (see `SelectionSettle`).
+  var isSettlingSelection: Bool {
+    pendingLegibleSelectionLock.lock()
+    let settle = selectionSettle
+    pendingLegibleSelectionLock.unlock()
+    guard let settle, let item = settle.item else { return false }
+    return item === player.currentItem && CACurrentMediaTime() < settle.until
+  }
+
+  /// Main thread. Closes a window that has run its time and reports what the subtitle settled on.
+  private func endSelectionSettleIfDue() {
+    pendingLegibleSelectionLock.lock()
+    // A millisecond of slack: the timer and `until` are taken a moment apart.
+    guard let settle = selectionSettle, CACurrentMediaTime() + 0.001 >= settle.until else {
+      // Ended by `selectTextTrack`, or a later window is open: that one ends on its own.
+      pendingLegibleSelectionLock.unlock()
+      return
+    }
+    selectionSettle = nil
+    pendingLegibleSelectionLock.unlock()
+    emitSelectedTextTrackIfChanged()
+    if isTextTrackClearHeld {
+      clearTextTrackDataIfShown()
+    }
+  }
+
   private func clearPendingLegibleSelection(ifStill pending: PendingLegibleSelection) {
     pendingLegibleSelectionLock.lock()
     // A newer choice from JS may have arrived in the meantime; keep that one.
@@ -762,6 +997,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var emittedTextTrackId: String? = nil
   // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
   var isTextTrackDataShown = false
+  // The text last reported, and whether its `[]` waits for the selection to settle.
+  var shownTextTrackData: [String] = []
+  var isTextTrackClearHeld = false
 
   // MARK: - Video track (quality) selection state
   //
@@ -898,7 +1136,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   var isPlaying: Bool {
-    return player.rate != 0
+    return withPublishedPlayback { $0.rate } != 0
   }
 
   var showNotificationControls: Bool = false {
@@ -994,6 +1232,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       if let bufferConfig {
         loadedPlayerItem.item.setBufferConfig(config: bufferConfig)
       }
+      // A new source: its bitrate is not known until the access log reports it.
+      self.updateMemoryEstimate(
+        bitrate: 0,
+        forwardBufferSeconds: loadedPlayerItem.item.preferredForwardBufferDuration)
       // Off-main manifest fetch for the quality ladder.
       self.beginVideoRenditionLoad(for: loadedPlayerItem.context.source)
       // The audio tracks of the previous source are gone; the new ones are published once
@@ -1064,12 +1306,27 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   func play() throws {
-    player.play()
+    sendPlaybackWrite(
+      expect: { state in
+        // play() starts at defaultRate on iOS 16 and later, at 1.0 before (AVPlayer.h)
+        if #available(iOS 16.0, tvOS 16.0, *) {
+          state.rate = state.requestedRate
+        } else {
+          state.rate = 1
+        }
+      },
+      { hybridPlayer in hybridPlayer.player.play() }
+    )
   }
 
   func pause() throws {
-    wasPlayingInBackground = false
-    player.pause()
+    sendPlaybackWrite(
+      expect: { state in state.rate = 0 },
+      { hybridPlayer in
+        hybridPlayer.wasPlayingInBackground = false
+        hybridPlayer.player.pause()
+      }
+    )
   }
 
   func seekBy(time: Double) throws {
@@ -1428,6 +1685,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Reports a selection change once, made here or in the native controls (they post it as well).
   func emitSelectedTextTrackIfChanged() {
+    // Reported when the window ends, if the change is still there (see `SelectionSettle`).
+    if isSettlingSelection { return }
+    // AVFoundation's own change, which `reapplyPendingTextTrackSelection` undoes: not reported.
+    if isPendingSelectionOverridden { return }
     let track = selectedTrack
     guard track?.id != emittedTextTrackId else { return }
     emittedTextTrackId = track?.id
@@ -1988,7 +2249,25 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     release()
   }
 
+  /// Bitrate from the access log and the forward buffer of the current item, read by
+  /// `memorySize` on the JS thread without touching AVFoundation there (#4820).
+  private let memoryEstimateLock = NSLock()
+  private var memoryEstimateBitrate: Double = 0
+  private var memoryEstimateForwardBuffer: Double = 0
+
+  func updateMemoryEstimate(bitrate: Double? = nil, forwardBufferSeconds: Double? = nil) {
+    memoryEstimateLock.lock()
+    defer { memoryEstimateLock.unlock() }
+    if let bitrate { memoryEstimateBitrate = bitrate }
+    if let forwardBufferSeconds { memoryEstimateForwardBuffer = forwardBufferSeconds }
+  }
+
   var memorySize: Int {
-    isReleased ? 0 : playerItem?.asset.estimatedMemoryUsage ?? 0
+    guard !isReleased else { return 0 }
+    memoryEstimateLock.lock()
+    let bitrate = memoryEstimateBitrate
+    let forwardBuffer = memoryEstimateForwardBuffer
+    memoryEstimateLock.unlock()
+    return VideoMemoryEstimate.bytes(bitrate: bitrate, forwardBufferSeconds: forwardBuffer)
   }
 }
