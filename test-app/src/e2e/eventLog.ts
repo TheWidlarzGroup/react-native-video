@@ -102,6 +102,7 @@ export const MARKER_IDS = [
   'evt-video-tracks-listed', // onVideoTrackChange lists all three renditions
   'evt-video-track-pinned', // ...then reports the lowest rendition as the pinned selection
   'evt-video-track-auto', // ...then reports no pinned selection again (automatic)
+  'evt-bandwidth-size', // onBandwidthUpdate came with the size of one of the three renditions
   // bufferConfig limits (hls-max-resolution, hls-peak-bitrate, hls-limit-replace), from the
   // segments the fixture server was asked for and from activeTrackId:
   'evt-limit-held', // the load with a limit asked for renditions within it, and no other
@@ -554,6 +555,7 @@ export type PlayerEvent =
   | { type: 'seekByRequest'; from: number; by: number }
   // How the promise of a load settled after a newer load replaced it.
   | { type: 'supersededLoad'; outcome: 'rejected' | 'resolved' }
+  | { type: 'bandwidth'; bitrate: number; width?: number; height?: number }
   | {
       type: 'onVideoTrackChange';
       tracks: readonly { id: string; height?: number }[];
@@ -637,6 +639,11 @@ export const FIRST_CUE_TEXT = 'Subtitle cue one';
 export const TEXT_TRACK_CHECK_MS = 3000;
 // Renditions in the hls-quality fixture (e2e/fixtures/generate.sh).
 export const VIDEO_TRACK_COUNT = 3;
+export const VIDEO_TRACK_SIZES: readonly [width: number, height: number][] = [
+  [640, 360],
+  [320, 180],
+  [160, 90],
+];
 // mp4-fullscreen-cycle enters, exits, enters and exits fullscreen.
 export const FULLSCREEN_CYCLE_CHANGES = 4;
 // The tags of the hls-id3 fixture (e2e/fixtures/id3.mjs). iOS prefixes the frame with "id3/".
@@ -1882,6 +1889,19 @@ function apply(event: PlayerEvent) {
         if (state.lastBuffering === true) mark('evt-buffering-after-error');
       }
       append(`status after ${event.after}:${event.status}`);
+      return;
+
+    case 'bandwidth':
+      if (
+        VIDEO_TRACK_SIZES.some(
+          ([width, height]) => event.width === width && event.height === height
+        )
+      ) {
+        mark('evt-bandwidth-size');
+      }
+      append(
+        `onBandwidthUpdate ${event.bitrate} ${event.width ?? '?'}x${event.height ?? '?'}`
+      );
       return;
 
     case 'onVideoTrackChange': {
