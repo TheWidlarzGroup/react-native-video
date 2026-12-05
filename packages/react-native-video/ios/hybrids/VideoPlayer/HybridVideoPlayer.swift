@@ -1731,7 +1731,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     cachedVideoRenditions = []
     activeVideoTrackId = nil
 
-    guard url.pathExtension == "m3u8" else {
+    guard HLSManifestParser.isPlaylist(url) else {
       // Progressive sources have a single rendition, so there is nothing to
       // choose from and any pin carried over from a previous source is void.
       requestedVideoTrackId = nil
