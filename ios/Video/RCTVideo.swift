@@ -1594,7 +1594,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     }
 
     func handleReadyForDisplay(changeObject _: Any, change _: NSKeyValueObservedChange<Bool>) {
-        if _isBuffering {
+        if _isBuffering && !isWaitingToPlay {
             _isBuffering = false
         }
         onReadyForDisplay?([
@@ -1744,15 +1744,28 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     }
 
     /// Continue playing (or not if paused) after being paused due to hitting an unbuffered zone.
-    func handlePlaybackLikelyToKeepUp(playerItem _: AVPlayerItem, change _: NSKeyValueObservedChange<Bool>) {
-        if _isBuffering {
+    /// Only a change to `true` ends buffering: after a seek into an unbuffered range this value turns `false`
+    /// at the same moment the buffer empties, and clearing on that reported `isBuffering: false` while still loading.
+    func handlePlaybackLikelyToKeepUp(playerItem _: AVPlayerItem, change: NSKeyValueObservedChange<Bool>) {
+        if _isBuffering && change.newValue == true && !isWaitingToPlay {
             _isBuffering = false
         }
+    }
+
+    /// The player wants to play but is still waiting for data (after a seek into an unbuffered range or a stall).
+    /// Buffering then ends when it starts playing, in `handleTimeControlStatusChange`.
+    private var isWaitingToPlay: Bool {
+        _player?.timeControlStatus == .waitingToPlayAtSpecifiedRate
     }
 
     func handleTimeControlStatusChange(player: AVPlayer, change: NSKeyValueObservedChange<AVPlayer.TimeControlStatus>) {
         if player.timeControlStatus == change.oldValue && change.oldValue != nil {
             return
+        }
+        // Buffering is over once the player plays, or is paused with enough data.
+        if _isBuffering && (player.timeControlStatus == .playing ||
+            (player.timeControlStatus == .paused && player.currentItem?.isPlaybackLikelyToKeepUp == true)) {
+            _isBuffering = false
         }
         guard [.paused, .playing].contains(player.timeControlStatus) else {
             return
