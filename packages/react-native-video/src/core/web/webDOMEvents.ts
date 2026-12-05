@@ -2,6 +2,7 @@ import type { TextTrack } from '../types/TextTrack';
 import { type WebError, VideoRuntimeError } from '../types/VideoError';
 import { videoInformation } from './videoInformation';
 import type { WebMediaProxy } from './WebMediaProxy';
+import { trackIds } from './trackIds';
 
 type Emit = (event: string, ...args: any[]) => void;
 type Cleanup = () => void;
@@ -76,6 +77,12 @@ export function attachPlaybackListeners(
     on(video, 'ended', () => {
       emit('onEnd');
     }),
+    // replaceSourceAsync(null) removes the source: the element fires `emptied` and no `loadstart`.
+    // iOS and Android go `idle` there. A new source also empties the element first, but it has a
+    // `src` by then, and its `loadstart` follows.
+    on(video, 'emptied', () => {
+      if (!video.src) emit('onStatusChange', 'idle');
+    }),
     // Read directly from video element — store may not have synced yet
     // when the DOM event fires, causing a stale (previous) value.
     on(video, 'ratechange', () => {
@@ -135,6 +142,9 @@ export function attachMediaInfoListeners(
           getAssetInformationAsync: async () => videoInformation(media.video),
         },
       });
+      // A new load starts, as native reports it (and as `player.status` reads now). After
+      // onLoadStart, as on iOS and Android.
+      emit('onStatusChange', 'loading');
     }),
     on(video, 'loadeddata', () => {
       emit('onReadyToDisplay');
@@ -208,11 +218,12 @@ export function attachTrackListeners(
       if (!visible) emitTextTrackData([]);
     }
     let selected: TextTrack | null = null;
+    const ids = trackIds(textTracks);
     for (let i = 0; i < textTracks.length; i++) {
       const t = textTracks[i]!;
       if (t.mode === 'showing') {
         selected = {
-          id: t.id || t.label,
+          id: ids[i]!,
           label: t.label,
           language: t.language,
           selected: true,
