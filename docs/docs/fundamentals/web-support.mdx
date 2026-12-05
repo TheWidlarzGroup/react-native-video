@@ -113,5 +113,6 @@ A screen with `useVideoPlayer` and `VideoView` can be rendered on a server (expo
 - `initializeOnCreation: false` does not delay loading on web
 - These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`
 - `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onControlsVisibleChange`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
+- [`AirPlayButton`](../video-view/airplay-button.md) renders nothing on web
 - Video sources must be URLs (strings) - `require('./video.mp4')` is not supported on web
 - DRM and Ads are not yet supported

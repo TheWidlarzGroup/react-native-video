@@ -154,7 +154,8 @@
     },
     "ios": {
       "componentProvider": {
-        "RNCVideoView": "RCTVideoViewComponentView"
+        "RNCVideoView": "RCTVideoViewComponentView",
+        "RNCAirPlayButton": "RCTAirPlayButtonComponentView"
       }
     }
   },
