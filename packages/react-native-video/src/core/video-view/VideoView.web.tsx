@@ -22,6 +22,7 @@ import {
 import { VideoSkin } from '@videojs/react/video';
 import '@videojs/react/video/skin.css';
 import { mountVideo } from '../web/mountVideo';
+import { parkVideo } from '../web/parkVideo';
 import type { VideoStore } from '../web/VideoStore';
 import { useViewEvents, addViewEventListener } from './useViewEvents.web';
 
@@ -48,7 +49,7 @@ function PlayerBridge({ player }: { player: VideoPlayer }) {
     player.__setStore(store);
 
     return () => {
-      player.__setStore(null);
+      player.__removeStore(store);
       try {
         detach?.();
       } catch {
@@ -68,12 +69,20 @@ function VideoElement({
   player: VideoPlayer;
   objectFit: string;
 }) {
+  const mountedIn = useRef<HTMLDivElement | null>(null);
   const mountRef = useCallback(
     (container: HTMLDivElement | null) => {
-      if (!container) return;
       const video = player.__getMedia();
+      if (!container) {
+        // The view unmounts (or its player or resizeMode changes): a playing video stays in the
+        // document, so the browser does not pause it, as iOS and Android play on without a view.
+        parkVideo(video, mountedIn.current);
+        mountedIn.current = null;
+        return;
+      }
       Object.assign(video.style, { width: '100%', height: '100%', objectFit });
       mountVideo(container, video);
+      mountedIn.current = container;
     },
     [player, objectFit]
   );

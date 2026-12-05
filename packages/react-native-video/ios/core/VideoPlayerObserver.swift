@@ -259,7 +259,8 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     outputsItem = nil
   }
   
-  func invalidatePlayerObservers() {
+  /// `ownPlayer`: the player to clean up when the delegate is already gone (its `deinit`).
+  func invalidatePlayerObservers(ownPlayer: AVPlayer? = nil) {
     // Invalidate KVO observers
     playerCurrentItemObserver?.invalidate()
     playerCurrentItemObserver = nil
@@ -278,7 +279,7 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     playerStatusObserver?.invalidate()
     playerStatusObserver = nil
     // Remove periodic time observer from player
-    if let player = player, let periodicObserver = playerProgressPeriodicObserver {
+    if let player = ownPlayer ?? player, let periodicObserver = playerProgressPeriodicObserver {
       player.removeTimeObserver(periodicObserver)
       playerProgressPeriodicObserver = nil
     }
