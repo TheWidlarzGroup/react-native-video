@@ -26,6 +26,8 @@ import {
   progressIntervalFor,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
+import { unparkVideo } from './web/parkVideo';
+import { elementSessionStore } from './web/elementSessionStore';
 import { createServerVideo } from './web/serverVideo';
 import { trackIds } from './web/trackIds';
 
@@ -185,6 +187,19 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
         this.mediaSession.enable();
         this.mediaSession.updateMediaSession(this._source?.metadata);
       }
+    } else {
+      // The last view went away while the video plays (it waits in the hidden holder): the
+      // Media Session goes on from the element, as iOS and Android keep their controls.
+      const video = this._media.video;
+      if (
+        this._showNotificationControls &&
+        !video.paused &&
+        video.isConnected
+      ) {
+        this.mediaSession = new MediaSessionHandler(elementSessionStore(video));
+        this.mediaSession.enable();
+        this.mediaSession.updateMediaSession(this._source?.metadata);
+      }
     }
   }
 
@@ -199,6 +214,8 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     this.clearAllEvents();
     this._media.setStore(null);
     this._media.unload();
+    // A video kept playing after its view unmounted waits in a hidden holder; a released one leaves it.
+    unparkVideo(this._media.video);
   }
 
   /** @internal */
