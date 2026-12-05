@@ -36,7 +36,6 @@ export interface ControlsStyles {
 
 /**
  * `ControlsStyles` with every field resolved, as it is sent to the native view.
- * @internal
  */
 export interface NativeControlsStyles {
   hideSeekBar: boolean;
