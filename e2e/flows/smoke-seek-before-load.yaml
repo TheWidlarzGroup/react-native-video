@@ -7,23 +7,16 @@
 appId: ${APP_ID}
 tags: [smoke]
 ---
-# iOS only for now: Android's seekTo clamps with coerceIn(0.0, duration), and before onLoad
-# the duration is NaN, so a seek past the end is not clamped there and onSeek reports a time
-# outside the clip. Drop the guard when Android matches (follow-up to #5315).
 - runFlow: ../shared/launch-app.yaml
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      - runFlow:
-          file: ../shared/open-scenario.yaml
-          env:
-            SCENARIO: mp4-seek-before-load
-      - extendedWaitUntil:
-          visible:
-            id: "evt-seek-positions-ok"
-          timeout: 30000            # load, then 0.7 s, up to 10 s for a late onSeek
-      - assertNotVisible:
-          id: "evt-seek-position-mismatch"
-      - assertVisible:
-          id: "evt-seek-events-ok"
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-seek-before-load
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-positions-ok"
+    timeout: 30000            # load, then 0.7 s, up to 10 s for a late onSeek
+- assertNotVisible:
+    id: "evt-seek-position-mismatch"
+- assertVisible:
+    id: "evt-seek-events-ok"

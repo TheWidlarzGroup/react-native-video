@@ -28,6 +28,8 @@ import {
 import type { VideoStore } from './web/VideoStore';
 import { unparkVideo } from './web/parkVideo';
 import { elementSessionStore } from './web/elementSessionStore';
+import { createServerVideo } from './web/serverVideo';
+import { trackIds } from './web/trackIds';
 
 function setExternalSubtitles(
   video: HTMLVideoElement,
@@ -36,6 +38,8 @@ function setExternalSubtitles(
     | undefined
 ) {
   video.querySelectorAll('track').forEach((t) => t.remove());
+  // On a server there is no document to make <track> elements with, and nothing to show them.
+  if (typeof document === 'undefined') return;
   for (const sub of subtitles ?? []) {
     const track = document.createElement('track');
     track.kind = 'subtitles';
@@ -68,6 +72,7 @@ function getTracks(
 ): Array<{ id: string; label: string; language?: string; selected: boolean }> {
   const tracks = (video as any)[prop];
   if (!tracks) return [];
+  const ids = trackIds(tracks);
   const result = [];
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i]!;
@@ -79,7 +84,7 @@ function getTracks(
           ? t.enabled
           : t.selected;
     result.push({
-      id: t.id || t.label,
+      id: ids[i]!,
       label: t.label,
       language: t.language,
       selected,
@@ -95,9 +100,10 @@ function selectTrack(
 ): void {
   const tracks = (video as any)[prop];
   if (!tracks) return;
+  const ids = trackIds(tracks);
   for (let i = 0; i < tracks.length; i++) {
     if (isMetadataTrack(prop, tracks[i]!)) continue;
-    const id = tracks[i]!.id || tracks[i]!.label;
+    const id = ids[i];
     if (prop === 'textTracks') {
       tracks[i]!.mode = id === trackId ? 'showing' : 'disabled';
     } else if (prop === 'audioTracks') {
@@ -126,13 +132,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
    * VideoView later mounts it into the DOM and connects the video.js store.
    */
   constructor(source: VideoSource | VideoConfig | VideoPlayerSourceBase) {
-    if (typeof window === 'undefined') {
-      throw new Error(
-        '[react-native-video] VideoPlayer cannot be created in SSR environment.'
-      );
-    }
-
-    const video = document.createElement('video');
+    // A server render (static export, SSR) has no document: the player gets an inert stand-in, so
+    // a screen with useVideoPlayer renders there; the browser makes its own player on hydration.
+    const video =
+      typeof document === 'undefined'
+        ? createServerVideo()
+        : document.createElement('video');
     video.playsInline = true;
 
     const media = new WebMediaProxy(video);
@@ -244,16 +249,18 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   get status(): VideoPlayerStatus {
     const video = this._media.video;
     if (this._media.error) return 'error';
-    // At the end there is no future data, so a browser may report less.
-    if (video.ended || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
-      return 'readyToPlay';
-    if (video.readyState > HTMLMediaElement.HAVE_NOTHING) return 'loading';
+    // HTMLMediaElement.HAVE_FUTURE_DATA and HAVE_NOTHING, as numbers: a server has no
+    // HTMLMediaElement. At the end there is no future data, so a browser may report less.
+    if (video.ended || video.readyState >= 3) return 'readyToPlay';
+    if (video.readyState > 0) return 'loading';
     if (video.src) return 'loading';
     return 'idle';
   }
 
   get duration(): number {
-    return this._media.duration || NaN;
+    // A live stream is `Infinity` on the element: NaN, as on iOS (and as the store's 0 gave).
+    const duration = this._media.duration;
+    return Number.isFinite(duration) && duration > 0 ? duration : NaN;
   }
   get currentTime(): number {
     return this._media.currentTime;

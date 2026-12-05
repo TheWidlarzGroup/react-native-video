@@ -1,5 +1,6 @@
 # mp4 happy path: idle before the load, load with the fixture's duration, progress,
-# natural end (clip is 8 s). evt-initial-idle and evt-duration-fixture are two of the
+# natural end (clip is 8 s). onLoadStart reports the fixture server's clip as a 'network'
+# source (evt-source-network; smoke-required-asset checks 'local'). evt-initial-idle and evt-duration-fixture are two of the
 # cases ported from #4743 ("Status" and "should get video duration"); the status order
 # idle -> loading -> readyToPlay lives in smoke-status-order.yaml.
 appId: ${APP_ID}
@@ -18,6 +19,10 @@ tags: [smoke]
     id: "evt-initial-idle"    # player.status was 'idle' before the load started
 - assertVisible:
     id: "evt-duration-fixture" # reported with onLoad itself
+- assertVisible:
+    id: "evt-source-network"  # onLoadStart's sourceType, which comes before onLoad
+- assertNotVisible:
+    id: "evt-source-local"
 - extendedWaitUntil:
     visible:
       id: "evt-progress-gt-2s"
