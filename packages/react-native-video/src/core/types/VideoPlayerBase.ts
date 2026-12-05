@@ -84,6 +84,8 @@ export interface VideoPlayerSpecBase {
    *
    * @note On iOS this sets the audio time pitch algorithm of the current and every later item
    * (`timeDomain` when `true`, `varispeed` when `false`).
+   * @note On Android it sets the pitch of `PlaybackParameters`: `1` when `true`, the speed when
+   * `false`. A later {@link rate} keeps it.
    * @note On web it sets the media element's `preservesPitch`.
    *
    * @default true
@@ -265,7 +267,8 @@ export interface VideoPlayerSpecBase {
    * - `keyframe` - on a keyframe near the requested time, which is faster. Useful while the
    *   user drags a seek bar; set `exact` again for the final position.
    *
-   * `onSeek` reports the requested time. Read {@link currentTime} for where the player landed.
+   * On iOS `onSeek` reports where the player landed; on Android it can come first with the
+   * requested time and then with the keyframe. Read {@link currentTime} for where the player is.
    *
    * @note On iOS `keyframe` lets AVPlayer land anywhere around the requested time, which in
    * practice is a keyframe; on Android it uses `SeekParameters.CLOSEST_SYNC`.
