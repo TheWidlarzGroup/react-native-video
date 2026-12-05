@@ -2585,17 +2585,20 @@ public class ReactExoplayerView extends FrameLayout implements
     }
 
     private boolean isFormatSupported(Format format) {
-        int width = format.width == Format.NO_VALUE ? 0 : format.width;
-        int height = format.height == Format.NO_VALUE ? 0 : format.height;
         float frameRate = format.frameRate == Format.NO_VALUE ? 0 : format.frameRate;
         String mimeType = format.sampleMimeType;
         if (mimeType == null) {
             return true;
         }
+        // A playlist can leave the size out (HLS without RESOLUTION). 0x0 is not a size, and a decoder
+        // that says no to it removed the track from the list: an unknown size counts as supported.
+        if (format.width == Format.NO_VALUE || format.height == Format.NO_VALUE) {
+            return true;
+        }
         boolean isSupported;
         try {
             MediaCodecInfo codecInfo = MediaCodecUtil.getDecoderInfo(mimeType, false, false);
-            isSupported = codecInfo.isVideoSizeAndRateSupportedV21(width, height, frameRate);
+            isSupported = codecInfo.isVideoSizeAndRateSupportedV21(format.width, format.height, frameRate);
         } catch (Exception e) {
             // Failed to get decoder info - assume it is supported
             isSupported = true;
