@@ -216,7 +216,13 @@ class VideoPlaybackService : MediaSessionService() {
 
     private fun hideAllNotifications() {
         val notificationManager: NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.cancelAll()
+        // Only the ones of this service: the app may show notifications of its own
+        mediaSessionsList.keys.forEach { notificationManager.cancel(it.hashCode()) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.activeNotifications
+                .filter { it.notification.channelId == NOTIFICATION_CHANEL_ID }
+                .forEach { notificationManager.cancel(it.tag, it.id) }
+        }
     }
 
     private fun cleanup() {
@@ -247,11 +253,19 @@ class VideoPlaybackService : MediaSessionService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            // The system restarts this sticky service with a null intent after the process was
+            // killed (#5086). There is no player to show, and Android 12+ does not allow
+            // startForeground() from the background.
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForeground(PLACEHOLDER_NOTIFICATION_ID, createPlaceholderNotification())
         }
 
-        intent?.let {
+        intent.let {
             val playerId = it.getIntExtra("PLAYER_ID", -1)
             val actionCommand = it.getStringExtra("ACTION")
 
