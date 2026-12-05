@@ -260,7 +260,7 @@ Fields of v6 `source` → the config object of `useVideoPlayer`.
 
 | v6 | Where | v7 | Notes |
 |---|---|---|---|
-| `minBufferMs` | bufferConfig | `minBufferMs` | Android. Default 50000 → 5000. Alone and above 10000, also set `maxBufferMs` (up to 7.0.0-beta.15 it throws). |
+| `minBufferMs` | bufferConfig | `minBufferMs` | Android. Default 50000 → 5000. From `7.0.0-rc.0` a `maxBufferMs` left out follows it; up to 7.0.0-beta.15 `minBufferMs` above 10000 alone throws, so set `maxBufferMs` too. |
 | `maxBufferMs` | bufferConfig | `maxBufferMs` | Android. Default 50000 → 10000. |
 | `bufferForPlaybackMs` | bufferConfig | `bufferForPlaybackMs` | Android. |
 | `bufferForPlaybackAfterRebufferMs` | bufferConfig | `bufferForPlaybackAfterRebufferMs` | Android. |
