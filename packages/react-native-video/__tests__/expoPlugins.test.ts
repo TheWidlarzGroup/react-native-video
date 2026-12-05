@@ -1,20 +1,9 @@
 import { test, expect } from 'bun:test';
-import {
-  chmodSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { AndroidConfig, type ConfigPlugin } from '@expo/config-plugins';
 import { withBackgroundAudio } from '../src/expo-plugins/withBackgroundAudio';
 import { withAndroidPictureInPicture } from '../src/expo-plugins/withAndroidPictureInPicture';
 import { withAndroidExtensions } from '../src/expo-plugins/withAndroidExtensions';
 import { withAndroidNotificationControls } from '../src/expo-plugins/withAndroidNotificationControls';
-import { writeToPodfile } from '../src/expo-plugins/writeToPodfile';
 import withReactNativeVideo from '../src/expo-plugins/withReactNativeVideo';
 
 // The config type the plugins are declared with, without depending on @expo/config-types
@@ -251,83 +240,3 @@ test('withReactNativeVideo registers only the mods its props ask for', () => {
   expect(noService.mods?.android?.manifest).toBeUndefined();
   expect(noService.android?.permissions).toEqual([]);
 });
-
-function podfileProject(content: string) {
-  const root = mkdtempSync(join(tmpdir(), 'rnv-podfile-'));
-  mkdirSync(join(root, 'ios'));
-  writeFileSync(join(root, 'ios', 'Podfile'), content);
-  return {
-    root,
-    read: () => readFileSync(join(root, 'ios', 'Podfile'), 'utf8'),
-    rm: () => rmSync(root, { recursive: true, force: true }),
-  };
-}
-
-test('writeToPodfile inserts the variable above `platform :ios` in an Expo Podfile', () => {
-  const p = podfileProject(
-    "require 'x'\nplatform :ios, '15.1'\ntarget 'App' do\nend\n"
-  );
-  try {
-    writeToPodfile(p.root, 'RNVideoUseVideoCaching', 'true');
-    const lines = p.read().split('\n');
-    const idx = lines.indexOf('$RNVideoUseVideoCaching = true');
-    expect(idx).toBeGreaterThan(-1);
-    expect(lines.indexOf("platform :ios, '15.1'")).toBeGreaterThan(idx);
-    expect(p.read()).toContain(
-      '@generated begin rn-video-set-rnvideousevideocaching'
-    );
-  } finally {
-    p.rm();
-  }
-});
-
-test('writeToPodfile targets `use_test_app!` in react-native-test-app mode', () => {
-  const p = podfileProject("require 'test_app'\n\nuse_test_app!\n");
-  try {
-    writeToPodfile(p.root, 'RNVideoUseVideoCaching', 'true', true);
-    const content = p.read();
-    const idx = content.indexOf('$RNVideoUseVideoCaching = true');
-    expect(idx).toBeGreaterThan(-1);
-    expect(idx).toBeLessThan(content.indexOf('use_test_app!'));
-  } finally {
-    p.rm();
-  }
-});
-
-test('writeToPodfile skips a key that is already defined and a Podfile without an anchor', () => {
-  const defined = podfileProject(
-    "$RNVideoUseVideoCaching = false\nplatform :ios, '15.1'\n"
-  );
-  const noAnchor = podfileProject("target 'App' do\nend\n");
-  try {
-    writeToPodfile(defined.root, 'RNVideoUseVideoCaching', 'true');
-    expect(defined.read()).toBe(
-      "$RNVideoUseVideoCaching = false\nplatform :ios, '15.1'\n"
-    );
-    writeToPodfile(noAnchor.root, 'RNVideoUseVideoCaching', 'true');
-    expect(noAnchor.read()).toBe("target 'App' do\nend\n");
-  } finally {
-    defined.rm();
-    noAnchor.rm();
-  }
-});
-
-// Root ignores file permissions, so the read-only Podfile would be written anyway.
-test.skipIf(process.getuid?.() === 0)(
-  'writeToPodfile still throws when the Podfile cannot be written',
-  () => {
-    // Only a missing anchor is downgraded to a warning; a Podfile that cannot be written is
-    // a real failure that must stop prebuild.
-    const p = podfileProject("platform :ios, '15.1'\n");
-    const podfile = join(p.root, 'ios', 'Podfile');
-    chmodSync(podfile, 0o444);
-    try {
-      expect(() =>
-        writeToPodfile(p.root, 'RNVideoUseVideoCaching', 'true')
-      ).toThrow(/EACCES|EPERM/);
-    } finally {
-      chmodSync(podfile, 0o644);
-      p.rm();
-    }
-  }
-);

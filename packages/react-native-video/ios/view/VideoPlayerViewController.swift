@@ -40,6 +40,11 @@ final class VideoPlayerViewController: AVPlayerViewController {
       name: UIDevice.orientationDidChangeNotification,
       object: nil
     )
+    // A device already held in the requested orientation sends no change, so fullscreen
+    // follows it from the start.
+    if fullscreenAutorotate && deviceIsInRequestedOrientation() {
+      holdsRequestedOrientation = false
+    }
     #endif
     updateSupportedOrientations()
   }
@@ -97,19 +102,21 @@ final class VideoPlayerViewController: AVPlayerViewController {
 
   @objc private func deviceOrientationDidChange() {
     guard isInFullscreen, holdsRequestedOrientation, fullscreenAutorotate else { return }
-    let device = UIDevice.current.orientation
-    let matches: Bool
-    switch fullscreenOrientation {
-    case .landscape:
-      matches = device.isLandscape
-    case .portrait:
-      matches = device == .portrait
-    case .all:
-      matches = true
-    }
-    if matches {
+    if deviceIsInRequestedOrientation() {
       holdsRequestedOrientation = false
       updateSupportedOrientations()
+    }
+  }
+
+  private func deviceIsInRequestedOrientation() -> Bool {
+    let device = UIDevice.current.orientation
+    switch fullscreenOrientation {
+    case .landscape:
+      return device.isLandscape
+    case .portrait:
+      return device == .portrait
+    case .all:
+      return true
     }
   }
   #endif

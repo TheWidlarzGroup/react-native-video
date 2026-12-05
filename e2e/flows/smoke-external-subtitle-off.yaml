@@ -1,0 +1,25 @@
+# The same track as in smoke-external-subtitle-kept, turned off with selectTextTrack(null) 200 ms
+# after the selection was applied (onTrackChange; Android applies it with the next track
+# selection, iOS at once): until then it stayed on (evt-text-track-on-before-off) and did not go off
+# on its own (evt-text-track-lost), and nothing may be selected 3 s later. Keeping a choice across
+# the start of playback must not bring back one the app has taken back.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-external-subtitles-off
+- extendedWaitUntil:
+    visible:
+      id: "evt-default-text-track-(kept|dropped)"
+    timeout: 45000            # cold start of the emulator's software decoder, then 3 s
+- assertVisible:
+    id: "evt-text-track-on-before-off"
+- assertNotVisible:
+    id: "evt-text-track-lost"
+- assertVisible:
+    id: "evt-default-text-track-kept"
+- assertNotVisible:
+    id: "evt-onError"

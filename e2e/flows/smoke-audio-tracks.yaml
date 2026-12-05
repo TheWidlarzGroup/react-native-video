@@ -3,7 +3,9 @@
 # onAudioTrackChange (markers derived in eventLog.ts): evt-audio-alt-selected needs two
 # listed tracks with Spanish selected, and evt-audio-default-restored only fires after it,
 # so neither passes without a real selection change. The test app picks the track by
-# language, so no hard-coded id is involved.
+# language, so no hard-coded id is involved. After each onAudioTrackChange the app reads
+# player.selectedAudioTrackId 300 ms later: it must be the id that event reported selected
+# (evt-audio-getter-matched; evt-audio-getter-mismatch must never appear).
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -36,5 +38,17 @@ tags: [smoke]
     visible:
       id: "evt-audio-default-restored"
     timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "evt-audio-getter-matched"
+    timeout: 8000             # read 300 ms after the event
+# Gives the read after the last event time to land before the negative check.
+- extendedWaitUntil:
+    visible:
+      id: "evt-audio-getter-mismatch"
+    timeout: 9000
+    optional: true
+- assertNotVisible:
+    id: "evt-audio-getter-mismatch"
 - assertNotVisible:
     id: "evt-onError"

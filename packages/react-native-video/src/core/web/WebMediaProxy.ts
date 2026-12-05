@@ -1,8 +1,14 @@
 import type { VideoStore } from './VideoStore';
 
+// Media often starts a little after 0 (audio priming), and the browser plays over that gap.
+const BUFFER_START_TOLERANCE = 0.25;
+
 /**
  * Unified read/write access to video state.
- * Reads from video.js store when available, falls back to HTMLVideoElement.
+ * Reads come from the HTMLVideoElement. The video.js store, which a VideoView attaches, copies the
+ * element's state only when the element's events arrive, so reading it right after a write gave
+ * the old value (`player.rate = 2; player.rate` was 1), and it reports a live duration as 0.
+ * Writes go through the store while one is attached, except the volume (see setVolume).
  * Shared by VideoPlayer and WebEventEmitter.
  */
 export class WebMediaProxy {
@@ -22,41 +28,46 @@ export class WebMediaProxy {
     this._storeRef = store ? new WeakRef(store) : null;
   }
 
-  // --- Read (store preferred, video fallback) ---
+  // --- Read (always the element; see above) ---
 
   get paused() {
-    return (this.store ?? this.video).paused;
+    return this.video.paused;
   }
   get currentTime() {
-    return (this.store ?? this.video).currentTime;
+    return this.video.currentTime;
   }
   get duration() {
-    return (this.store ?? this.video).duration;
+    return this.video.duration;
   }
   get volume() {
-    return (this.store ?? this.video).volume;
+    return this.video.volume;
   }
   get muted() {
-    return (this.store ?? this.video).muted;
+    return this.video.muted;
   }
   get playbackRate() {
-    return (this.store ?? this.video).playbackRate;
+    return this.video.playbackRate;
   }
   get error() {
-    return (this.store ?? this.video).error;
+    return this.video.error;
   }
 
+  /**
+   * How far the media is buffered ahead of the position. Only the range that holds the position
+   * counts: a seek leaves ranges before and after it, with gaps between them. From the element,
+   * because the position and the ranges have to be of the same moment.
+   */
   get bufferAhead(): number {
-    const store = this.store;
-    let end = 0;
-    if (store) {
-      const ranges = store.buffered;
-      if (ranges.length > 0) end = ranges[ranges.length - 1]![1];
-    } else {
-      const ranges = this.video.buffered;
-      if (ranges.length > 0) end = ranges.end(ranges.length - 1);
+    const { buffered, currentTime } = this.video;
+    for (let i = 0; i < buffered.length; i++) {
+      if (
+        buffered.start(i) <= currentTime + BUFFER_START_TOLERANCE &&
+        buffered.end(i) >= currentTime
+      ) {
+        return buffered.end(i) - currentTime;
+      }
     }
-    return Math.max(0, end - this.currentTime);
+    return 0;
   }
 
   // --- Write (route to store or video) ---
@@ -73,8 +84,10 @@ export class WebMediaProxy {
     this.store ? this.store.seek(time) : (this.video.currentTime = time);
   }
 
+  // The store's setVolume() also unmutes a muted element; on iOS and Android volume and muted are
+  // independent, so the volume goes to the element directly.
   setVolume(v: number) {
-    this.store ? this.store.setVolume(v) : (this.video.volume = v);
+    this.video.volume = v;
   }
 
   setPlaybackRate(v: number) {
