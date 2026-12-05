@@ -162,3 +162,44 @@ test('web: metadata maps to MediaMetadata (subtitle as album, image as artwork),
   handler.updateMediaSession(undefined);
   expect(session.metadata).toBeNull();
 });
+
+test("web: with two players, disabling the older one keeps the newer one's session", () => {
+  const olderStore = fakeStore();
+  const older = new MediaSessionHandler(olderStore);
+  older.enable();
+  older.updateMediaSession({ title: 'Older' });
+
+  const newerStore = fakeStore();
+  const newer = new MediaSessionHandler(newerStore);
+  newer.enable();
+  newer.updateMediaSession({ title: 'Newer' });
+  const play = session.handlers.get('play');
+
+  older.disable();
+  expect(olderStore.subscribed).toBe(false);
+  expect(session.metadata.title).toBe('Newer');
+  expect(session.handlers.get('play')).toBe(play);
+  session.handlers.get('pause')!();
+  expect(newerStore.calls).toEqual([['pause']]);
+  expect(olderStore.calls).toEqual([]);
+
+  newer.disable();
+  expect(session.metadata).toBeNull();
+  expect([...session.handlers.values()].every((h) => h === null)).toBe(true);
+});
+
+test('web: a player that no longer owns the session does not write to it', () => {
+  const olderStore = fakeStore();
+  const older = new MediaSessionHandler(olderStore);
+  older.enable();
+  const newer = new MediaSessionHandler(fakeStore());
+  newer.enable();
+  newer.updateMediaSession({ title: 'Newer' });
+
+  older.updateMediaSession(undefined);
+  olderStore.paused = false;
+  olderStore.notify();
+  expect(session.metadata.title).toBe('Newer');
+  expect(session.playbackState).toBe('none');
+  expect(session.positions).toHaveLength(0);
+});
