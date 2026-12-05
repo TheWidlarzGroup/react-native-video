@@ -34,8 +34,9 @@ object ControlsStylesUtils {
     // These four have a public API, and the controller keeps them in sync with the player's commands.
     playerView.setShowFastForwardButton(!styles.hideForward && !requiresLinearPlayback)
     playerView.setShowRewindButton(!styles.hideRewind && !requiresLinearPlayback)
-    playerView.setShowNextButton(!styles.hideNext)
-    playerView.setShowPreviousButton(!styles.hidePrevious)
+    // Previous seeks to the start of a single item, so linear playback hides it with next.
+    playerView.setShowNextButton(!styles.hideNext && !requiresLinearPlayback)
+    playerView.setShowPreviousButton(!styles.hidePrevious && !requiresLinearPlayback)
 
     // The rest has no API in PlayerView, so the views are toggled by id.
     setHidden(playerView, androidx.media3.ui.R.id.exo_progress, styles.hideSeekBar)
@@ -50,6 +51,11 @@ object ControlsStylesUtils {
     playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
       bar.setOnTouchListener(if (requiresLinearPlayback) BLOCK_TOUCHES else null)
       bar.isFocusable = !requiresLinearPlayback
+      // DefaultTimeBar adds and performs the scroll actions itself, past any accessibility delegate,
+      // so TalkBack could still seek with it. The position stays readable from exo_position.
+      bar.importantForAccessibility =
+        if (requiresLinearPlayback) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
   }
 
