@@ -530,6 +530,17 @@ describe('handle', () => {
     expect(markers()).toContain('evt-controls-visible-repeated');
   });
 
+  test('a first frame in fullscreen after the switch, or none, has its own marker', () => {
+    feed({ type: 'surfaceFullscreenFrame', inFullscreen: true });
+    expect(markers()).toEqual(['evt-surface-fullscreen-frame']);
+    expect(lines()).toEqual(['first frame in fullscreen']);
+  });
+
+  test('no frame before fullscreen closed is a failure marker', () => {
+    feed({ type: 'surfaceFullscreenFrame', inFullscreen: false });
+    expect(markers()).toEqual(['evt-surface-fullscreen-no-frame']);
+  });
+
   describe('loop', () => {
     test('the third onEnd verifies loop (AVPlayer reports every pass)', () => {
       feed({ type: 'onEnd' }, { type: 'onEnd' });
