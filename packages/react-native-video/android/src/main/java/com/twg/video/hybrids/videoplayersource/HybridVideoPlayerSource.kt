@@ -1,5 +1,6 @@
 package com.margelo.nitro.video
 
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.drm.DrmSessionManager
@@ -29,11 +30,15 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
 
   internal val sourceLoader = SourceLoader()
 
+  // External subtitle files that failed to load; the media source is rebuilt without them.
+  val skippedSubtitleUris: MutableSet<String> = mutableSetOf()
+  private lateinit var overriddenSource: HybridVideoPlayerSource
+
   constructor(config: NativeVideoConfig) : this() {
     this.uri = config.uri
     this.config = config
 
-    val overriddenSource = PluginsRegistry.shared.overrideSource(this)
+    overriddenSource = PluginsRegistry.shared.overrideSource(this)
 
     config.drm?.let {
       drmManager = PluginsRegistry.shared.getDRMManager(this)
@@ -44,6 +49,10 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
       overriddenSource
     )
 
+    rebuildMediaSource()
+  }
+
+  private fun rebuildMediaSource() {
     NitroModules.applicationContext?.let {
       this.mediaSource = clipMediaSource(
         buildMediaSource(
@@ -56,6 +65,36 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
     } ?: run {
       throw LibraryError.ApplicationContextNotFound
     }
+  }
+
+  /**
+   * Leaves out the external subtitle file at [uri] after it failed to load, and rebuilds the media
+   * source without it. Returns false when [uri] is not one of this source's subtitle files (or was
+   * already left out), so the failure is about the video itself.
+   */
+  fun skipExternalSubtitle(uri: String): Boolean {
+    val subtitles = config.externalSubtitles ?: return false
+    // The configured address as written: Media3 may report it with another scheme case or
+    // percent-encoding.
+    val subtitleUri = subtitles.firstOrNull { sameAddress(it.uri, uri) }?.uri ?: return false
+    if (!skippedSubtitleUris.add(subtitleUri)) return false
+    overriddenSource.skippedSubtitleUris.add(subtitleUri)
+    rebuildMediaSource()
+    return true
+  }
+
+  /** The source is set into a player again: every subtitle file is tried again. */
+  fun resetSkippedSubtitles() {
+    if (skippedSubtitleUris.isEmpty()) return
+    skippedSubtitleUris.clear()
+    overriddenSource.skippedSubtitleUris.clear()
+    rebuildMediaSource()
+  }
+
+  private fun sameAddress(a: String, b: String): Boolean {
+    if (a == b) return true
+    fun normalized(value: String) = Uri.decode(Uri.parse(value).normalizeScheme().toString())
+    return normalized(a) == normalized(b)
   }
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {
