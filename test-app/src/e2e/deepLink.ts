@@ -55,7 +55,9 @@ export const SCENARIO_NAMES = [
   'mp4-seek-before-load', // seekTo(100) before onLoad
   'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
   'mp4-seek-newer-before-ready', // held file; seekTo(100) before the item, seekTo(2) once it exists
-  'mp4-external-subs', // short.mp4 with two external WebVTT tracks (en, es)
+  // short.mp4 with two external WebVTT tracks (en, es); on iOS with native controls, for their
+  // "Subtitles" menu (#4824)
+  'mp4-external-subs',
   'hls-external-subs', // a master playlist whose variants have a query, with one external track (es)
   'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
   'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)

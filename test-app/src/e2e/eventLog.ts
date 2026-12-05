@@ -298,6 +298,9 @@ export const MARKER_IDS = [
   'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
   // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
+  // onTrackChange reported the Spanish subtitle after btn-subs-off had cleared the selection:
+  // picked in the native controls (#4824), the earlier btn-subs-es cannot be the cause.
+  'evt-text-track-es-after-off',
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
   'evt-default-text-track-dropped', // ...or no longer the default's language then
   'evt-text-track-report-matches', // ...and the last onTrackChange said the same
@@ -2024,6 +2027,13 @@ function apply(event: PlayerEvent) {
       state.lastTrackLanguage = event.language;
       if (event.language?.startsWith(SUBTITLE_LANGUAGE))
         mark('evt-text-track-en');
+      if (
+        event.language?.startsWith('es') &&
+        state.textTrackRequest === 'clear' &&
+        state.markers.has('evt-track-cleared')
+      ) {
+        mark('evt-text-track-es-after-off');
+      }
       append(
         `onTrackChange ${event.id === null ? 'none' : `${event.id}:${event.language ?? '?'}`} (selectedTrack=${event.selectedId ?? 'none'})`
       );
