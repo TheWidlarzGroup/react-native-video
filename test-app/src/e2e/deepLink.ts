@@ -90,6 +90,7 @@ export const SCENARIO_NAMES = [
   'hls-subtitles-de', // the subtitle rendition in German, not the device language
   'hls-subtitles-forced', // English DEFAULT=YES next to an English FORCED=YES rendition
   'hls-external-subtitles-only', // the hls clip with one external WebVTT track only: must start off
+  'hls-same-language', // two audio and two subtitle renditions in English, told apart by NAME only
   'hls-external-subtitles-select', // the same, play() before the load, selected at onLoad: must stay selected
   'hls-external-subtitles-off', // the same, and selectTextTrack(null) SUBTITLE_OFF_MS after it is applied: must stay off
   'hls-subtitles-text', // English selected explicitly, play() 1 s later; subtitle text events (#5303)

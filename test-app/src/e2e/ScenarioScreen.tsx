@@ -37,6 +37,7 @@ import {
   STATUS_SETTLE_MS,
   OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
+  SAME_LANGUAGE_TEXT,
   SUBTITLE_LANGUAGE,
   TEXT_TRACK_CHECK_MS,
   SUBTITLE_PROBE_SECONDS,
@@ -771,6 +772,26 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
       eventLog.log(`text tracks: ${english ? english.id : 'no English track'}`);
       if (english) player.selectTextTrack(english);
       setTimeout(() => player.play(), 1000);
+    });
+  }
+
+  if (scenario === 'hls-same-language') {
+    let selected = false;
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (selected || currentTime < 0.5) return;
+      const audio = player.getAvailableAudioTracks();
+      const text = player.getAvailableTextTracks();
+      if (audio.length < 2 || text.length < 2) return;
+      selected = true;
+      const track =
+        text.find(({ label }) => label === SAME_LANGUAGE_TEXT[1]) ?? text[1];
+      if (track) player.selectTextTrack(track);
+      eventLog.handle({ type: 'trackNames', audio, text });
+    });
+    player.addEventListener('onTextTrackDataChanged', (texts) => {
+      if (selected && texts.length > 0) {
+        eventLog.handle({ type: 'secondSubtitle', texts });
+      }
     });
   }
 
