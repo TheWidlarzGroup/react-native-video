@@ -266,6 +266,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-bg-app-pause': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
   'mp4-non-finite': fixture('short.mp4'),
+  'mp4-volume-steps': fixture('short.mp4'),
   'mp4-seek-edges': fixture('short.mp4'),
   'mp4-rate-zero': fixture('short.mp4'),
   'mp4-seek-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },

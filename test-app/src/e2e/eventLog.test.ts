@@ -3210,6 +3210,65 @@ describe('properties set before initialize()', () => {
   });
 });
 
+describe('volume steps', () => {
+  test('one event per write, as written, is exact', () => {
+    feed({ type: 'volumeStep', volume: 0.3, muted: false });
+    feed({ type: 'onVolumeChange', volume: 0.30000001192092896, muted: false });
+    feed({ type: 'volumeStep', volume: 0.3, muted: true });
+    feed({ type: 'onVolumeChange', volume: 0.30000001192092896, muted: true });
+    feed({ type: 'volumeStepsDone' });
+    expect(markers()).toContain('evt-volume-steps-exact');
+    expect(markers()).not.toContain('evt-volume-steps-wrong');
+  });
+
+  test('a passing muted: true after a volume write is wrong', () => {
+    feed({ type: 'volumeStep', volume: 0.5, muted: false });
+    feed({ type: 'onVolumeChange', volume: 0.5, muted: true });
+    feed({ type: 'onVolumeChange', volume: 0.5, muted: false });
+    feed({ type: 'volumeStepsDone' });
+    expect(markers()).toContain('evt-volume-steps-wrong');
+    expect(markers()).not.toContain('evt-volume-steps-exact');
+    expect(lines()).toContain('volume step: expected muted=false volume=0.5');
+  });
+
+  test('a missing event is wrong', () => {
+    feed({ type: 'volumeStep', volume: 0.5, muted: false });
+    feed({ type: 'onVolumeChange', volume: 0.5, muted: false });
+    feed({ type: 'volumeStep', volume: 0.3, muted: false });
+    feed({ type: 'volumeStepsDone' });
+    expect(markers()).toContain('evt-volume-steps-wrong');
+  });
+
+  test('the writes leave the press markers to the presses that follow', () => {
+    feed({ type: 'volumeStep', volume: 0.3, muted: false });
+    feed({ type: 'onVolumeChange', volume: 0.3, muted: false });
+    feed({ type: 'volumeStep', volume: 0.3, muted: true });
+    feed({ type: 'onVolumeChange', volume: 0.3, muted: true });
+    feed({ type: 'volumeStep', volume: 1, muted: true });
+    feed({ type: 'onVolumeChange', volume: 1, muted: true });
+    feed({ type: 'volumeStep', volume: 1, muted: false });
+    feed({ type: 'onVolumeChange', volume: 1, muted: false });
+    feed({ type: 'volumeStepsDone' });
+    expect(markers()).not.toContain('evt-muted');
+    expect(markers()).not.toContain('evt-unmuted');
+    expect(markers()).not.toContain('evt-volume-low');
+
+    // smoke-mute-volume's presses after the writes
+    feed({ type: 'onVolumeChange', volume: 1, muted: true });
+    feed({ type: 'onVolumeChange', volume: 1, muted: false });
+    feed({ type: 'onVolumeChange', volume: 0.3, muted: false });
+    for (const id of [
+      'evt-muted',
+      'evt-unmuted',
+      'evt-volume-low',
+      'evt-volume-steps-exact',
+    ] as const) {
+      expect(markers()).toContain(id);
+    }
+    expect(markers()).not.toContain('evt-volume-change-repeated');
+  });
+});
+
 describe('non-finite writes', () => {
   test('playing on at rate 1 and volume 1 is ignored', () => {
     feed({

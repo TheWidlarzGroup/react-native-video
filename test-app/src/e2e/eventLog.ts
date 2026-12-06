@@ -217,6 +217,10 @@ export const MARKER_IDS = [
   // the clip played on from where it was, at the same rate and volume.
   'evt-non-finite-ignored',
   'evt-non-finite-applied',
+  // mp4-volume-steps (iOS): four volume writes, then the same four while muted. Exact means
+  // one onVolumeChange per write, each with the volume and muted just written.
+  'evt-volume-steps-exact',
+  'evt-volume-steps-wrong',
   // rate 0 while the clip plays, then play() (mp4-rate-zero)
   'evt-rate-zero-paused', // the position stood after rate 0
   'evt-rate-zero-resumed', // ...and moved on after play(), at the rate from before
@@ -459,6 +463,9 @@ export type PlayerEvent =
       expected: number;
     }
   | { type: 'seekChecksDone' }
+  // mp4-volume-steps: the volume and muted one write is about to set, then the end of them.
+  | { type: 'volumeStep'; volume: number; muted: boolean }
+  | { type: 'volumeStepsDone' }
   // mp4-non-finite: the player read before the NaN writes and 1 s after them.
   | {
       type: 'nonFiniteCheck';
@@ -689,6 +696,8 @@ export const START_POSITION_LANDED_SECONDS = 4;
 // mp4-crop plays 2 s to 5 s of the 8 s clip.
 export const CROP_DURATION_SECONDS = 3;
 export const CROP_DURATION_TOLERANCE_SECONDS = 0.5;
+// mp4-volume-steps: iOS reports volume as a Float, so 0.3 arrives as 0.30000001192092896.
+const VOLUME_STEP_TOLERANCE = 0.001;
 // Progress may run a little past the reported duration before onEnd; more is a bug.
 export const PAST_DURATION_TOLERANCE_SECONDS = 0.5;
 export const VOLUME_LOW_THRESHOLD = 0.35;
@@ -859,6 +868,12 @@ type State = {
   errorSettled: boolean;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
+  // mp4-volume-steps: the pair the last write set (null outside the writes), the writes, the
+  // onVolumeChange events since the first one, and how many of them were not that pair.
+  volumeStepExpected: { volume: number; muted: boolean } | null;
+  volumeSteps: number;
+  volumeStepEvents: number;
+  volumeStepMismatches: number;
   // onReadyToDisplay events since the current source started loading; a replacement source
   // (replaceSourceAsync) starts its own count.
   readyToDisplayOfSource: number;
@@ -953,6 +968,10 @@ const initialState = (): State => ({
   metadataEvents: [],
   errorSettled: false,
   lastVolumeState: '1/false',
+  volumeStepExpected: null,
+  volumeSteps: 0,
+  volumeStepEvents: 0,
+  volumeStepMismatches: 0,
   readyToDisplayOfSource: 0,
   restartWatch: false,
   sparseGaps: 0,
@@ -1593,6 +1612,21 @@ function apply(event: PlayerEvent) {
         }
         state.lastVolumeState = volumeState;
       }
+      if (state.volumeStepExpected) {
+        state.volumeStepEvents += 1;
+        const { volume, muted } = state.volumeStepExpected;
+        if (
+          event.muted !== muted ||
+          Math.abs(event.volume - volume) > VOLUME_STEP_TOLERANCE
+        ) {
+          state.volumeStepMismatches += 1;
+          append(`volume step: expected muted=${muted} volume=${volume}`);
+        }
+        // The mute and volume markers below stay for the presses that follow the writes,
+        // so that the presses cannot pass on what the writes did.
+        append(`onVolumeChange muted=${event.muted} volume=${event.volume}`);
+        return;
+      }
       if (event.muted) {
         mark('evt-muted');
       } else if (state.markers.has('evt-muted')) {
@@ -1642,6 +1676,23 @@ function apply(event: PlayerEvent) {
       else mark('evt-seek-position-mismatch');
       append(
         `seek ${event.label}: onSeek=${event.eventTime ?? 'none'} position=${event.position.toFixed(2)} expected=${event.expected}`
+      );
+      return;
+    }
+
+    case 'volumeStep':
+      state.volumeStepExpected = { volume: event.volume, muted: event.muted };
+      state.volumeSteps += 1;
+      return;
+
+    case 'volumeStepsDone': {
+      const exact =
+        state.volumeStepEvents === state.volumeSteps &&
+        state.volumeStepMismatches === 0;
+      state.volumeStepExpected = null;
+      mark(exact ? 'evt-volume-steps-exact' : 'evt-volume-steps-wrong');
+      append(
+        `volume steps: ${state.volumeSteps} writes, ${state.volumeStepEvents} onVolumeChange, ${state.volumeStepMismatches} not as written`
       );
       return;
     }
