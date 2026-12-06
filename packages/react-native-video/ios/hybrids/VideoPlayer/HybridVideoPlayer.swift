@@ -631,6 +631,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private struct PendingLegibleSelection {
     let option: AVMediaSelectionOption?
     weak var item: AVPlayerItem?
+    /// The choice has been selected on the ready item with automatic selection off (the hold).
+    var isInPlace = false
   }
   private var pendingLegibleSelection: PendingLegibleSelection?
   private let pendingLegibleSelectionLock = NSLock()
@@ -732,8 +734,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     pendingLegibleSelectionLock.unlock()
     applyAutomaticSelectionHold(to: item)
     item.select(option, in: group)
+    let isInPlace = isAutomaticSelectionOff(for: item)
     pendingLegibleSelectionLock.lock()
-    pendingLegibleSelection = PendingLegibleSelection(option: option, item: item)
+    pendingLegibleSelection = PendingLegibleSelection(
+      option: option, item: item, isInPlace: isInPlace)
     pendingLegibleSelectionLock.unlock()
   }
 
@@ -767,7 +771,27 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // after the start (an app that restores the position at onLoad) still drops the choice for
       // a moment, and it must be selected again then, without a report of the drop.
       clearPendingLegibleSelection(ifStill: pending)
+      return
     }
+    if !pending.isInPlace, isAutomaticSelectionOff(for: item) {
+      markPendingLegibleSelectionInPlace(ifStill: pending)
+    }
+  }
+
+  /// Whether the hold has turned AVFoundation's automatic selection off for the ready `item`.
+  private func isAutomaticSelectionOff(for item: AVPlayerItem) -> Bool {
+    item.status == .readyToPlay && !player.appliesMediaSelectionCriteriaAutomatically
+      && isAutomaticSelectionHeld(for: item)
+  }
+
+  private func markPendingLegibleSelectionInPlace(ifStill pending: PendingLegibleSelection) {
+    pendingLegibleSelectionLock.lock()
+    if pendingLegibleSelection?.item === pending.item,
+      pendingLegibleSelection?.option === pending.option
+    {
+      pendingLegibleSelection?.isInPlace = true
+    }
+    pendingLegibleSelectionLock.unlock()
   }
 
   /// Whether the hold of `AutomaticSelectionHold` is on for `item` (playback has not run for
@@ -864,13 +888,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Whether `current` is a subtitle chosen instead of the pending one, not a drop of it: another
   /// option (the native controls' menu can only pick one on a ready item). AVFoundation's own
   /// changes around the start and a seek turn the subtitle off (none), they don't pick another.
+  /// After `selectTextTrack(null)` a subtitle is the user's pick only once "none" is in place
+  /// with automatic selection off: before that it is AVFoundation's own choice at load, which the
+  /// app's "none" replaces, and with automatic selection on AVFoundation can pick one itself.
   private func isOtherChoice(
     _ current: AVMediaSelectionOption?,
     than pending: PendingLegibleSelection,
     in item: AVPlayerItem
   ) -> Bool {
-    guard let current, pending.option != nil, item.status == .readyToPlay else { return false }
-    return current != pending.option
+    guard let current, current != pending.option, item.status == .readyToPlay else {
+      return false
+    }
+    if pending.option != nil { return true }
+    return pending.isInPlace && isAutomaticSelectionOff(for: item)
   }
 
   /// Main thread. Opens the window of `SelectionSettle` for `item`.
@@ -982,6 +1012,24 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Dedupe key for `onAudioTrackChange`. The emission points below fire more
   /// often than the track set actually changes.
   private var lastEmittedAudioTrackSignature: String?
+
+  /// The acknowledgement a `selectAudioTrack()` with no id still owes (see
+  /// `acknowledgeAudioTrackSelection`).
+  private struct PendingAutomaticAudioAck {
+    /// The item the automatic selection was asked of.
+    weak var item: AVPlayerItem?
+    /// The track that was selected when it was asked for.
+    let previousTrackId: String?
+    let fallback: DispatchWorkItem
+  }
+
+  /// Main thread only.
+  private var pendingAutomaticAudioAck: PendingAutomaticAudioAck?
+
+  /// How long an automatic selection may take before it is acknowledged anyway. AVFoundation
+  /// applies one within milliseconds; the wait only runs out when it keeps the track that was
+  /// already selected, and so posts no change.
+  private static let automaticAudioAckFallbackSeconds: TimeInterval = 1.0
 
   // MARK: - Published track state
   //
@@ -1133,6 +1181,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     requestedAudioTrackId = nil
     lastEmittedAudioTrackSignature = nil
+    pendingAutomaticAudioAck?.fallback.cancel()
+    pendingAutomaticAudioAck = nil
     publishAudioTracks([], selectedTrackId: nil)
 
     playerObserver?.invalidatePlayerItemObservers()
@@ -1252,6 +1302,23 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       expect: { state in state.rate = 0 },
       { hybridPlayer in
         hybridPlayer.wasPlayingInBackground = false
+        // A pause the app asks for cancels the resume the library planned when it paused the
+        // player on leaving the app: an AppState listener that pauses runs after that, in the
+        // background.
+        hybridPlayer.wasAutoPaused = false
+        hybridPlayer.player.pause()
+      }
+    )
+  }
+
+  /// The pause the library makes when the app is left; the player plays again on return.
+  /// The flag is set first: the rate change this pause reports reads it.
+  func pauseForApp() {
+    sendPlaybackWrite(
+      expect: { state in state.rate = 0 },
+      { hybridPlayer in
+        hybridPlayer.wasPlayingInBackground = false
+        hybridPlayer.wasAutoPaused = true
         hybridPlayer.player.pause()
       }
     )
@@ -1988,9 +2055,47 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // already loaded, which is the normal case; otherwise it is replayed by
       // `applyAudioTrackSelectionIfReady()` from the `.readyToPlay` hook in
       // HybridVideoPlayer+Events.swift.
+      // Read before the selection changes it (see `acknowledgeAudioTrackSelection`).
+      let previousTrackId = self.currentAudioTrackId()
       self.applyAudioTrackSelection()
+      self.acknowledgeAudioTrackSelection(
+        automatic: trackId == nil, previousTrackId: previousTrackId)
+    }
+  }
+
+  /// Main thread only. Sends the `onAudioTrackChange` that acknowledges a `selectAudioTrack`
+  /// call: once, with the track the item really plays.
+  ///
+  /// A given track is selected synchronously (`select(_:in:)`), so it is acknowledged at once.
+  /// Automatic selection may not be: right after `selectMediaOptionAutomatically` returns,
+  /// `currentMediaSelection` can still name `previousTrackId`, the track it replaces (iOS 27
+  /// does; iOS 26 has usually applied it by then). An event sent then reports that track, and a
+  /// second one follows with the right track. So while the item still plays `previousTrackId`,
+  /// the acknowledgement waits for `mediaSelectionDidChangeNotification`
+  /// (`onMediaSelectionChanged`), or, when AVFoundation keeps that track and posts nothing, for
+  /// `automaticAudioAckFallbackSeconds`.
+  private func acknowledgeAudioTrackSelection(automatic: Bool, previousTrackId: String?) {
+    pendingAutomaticAudioAck?.fallback.cancel()
+    pendingAutomaticAudioAck = nil
+
+    guard automatic, let context = audioSelectionContext(),
+      currentAudioTrackId() == previousTrackId
+    else {
+      emitAudioTrackChange(force: true)
+      return
+    }
+
+    let fallback = DispatchWorkItem { [weak self] in
+      guard let self, let pending = self.pendingAutomaticAudioAck else { return }
+      self.pendingAutomaticAudioAck = nil
+      // Another source since: its own events describe it.
+      guard pending.item === self.audioSelectionContext()?.item else { return }
       self.emitAudioTrackChange(force: true)
     }
+    pendingAutomaticAudioAck = PendingAutomaticAudioAck(
+      item: context.item, previousTrackId: previousTrackId, fallback: fallback)
+    DispatchQueue.main.asyncAfter(
+      deadline: .now() + Self.automaticAudioAckFallbackSeconds, execute: fallback)
   }
 
   /// The committed content item and its audible selection group, or nil when
@@ -2129,6 +2234,24 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     let tracks = audioTracksSnapshot()
     let selectedTrackId = currentAudioTrackId() ?? requestedAudioTrackId
     publishAudioTracks(tracks, selectedTrackId: selectedTrackId)
+
+    var force = force
+    if let pending = pendingAutomaticAudioAck {
+      if pending.item !== audioSelectionContext()?.item {
+        // Another source since: its events are its own.
+        pending.fallback.cancel()
+        pendingAutomaticAudioAck = nil
+      } else if selectedTrackId == pending.previousTrackId {
+        // `selectAudioTrack()` with no id, not applied yet: an event now would report the
+        // track being replaced (see `acknowledgeAudioTrackSelection`).
+        return
+      } else {
+        // Applied: this event is the acknowledgement.
+        pending.fallback.cancel()
+        pendingAutomaticAudioAck = nil
+        force = true
+      }
+    }
 
     let signature =
       tracks
