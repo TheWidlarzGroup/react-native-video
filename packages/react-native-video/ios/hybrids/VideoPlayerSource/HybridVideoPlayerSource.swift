@@ -17,6 +17,11 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
   private let sourceLoader = SourceLoader()
   private let photoLibraryAssetLoader: any PhotoLibraryAssetLoading
   private var storedAsset: AVAsset?
+  // One source object can be given to several players (`useVideoPlayer(other.source)`). While one
+  // of them loads the asset, the others wait for that load instead of starting their own, which
+  // would cancel it. Guarded by `sourceLoader`'s lock.
+  private var isLoadingAsset = false
+  private var assetLoadWaiters: [CheckedContinuation<Void, Never>] = []
   private var storedDrmManager: DRMManagerSpec?
 
   private struct PreparedAsset {
@@ -108,23 +113,45 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
   }
 
   func getAsset(isCurrent: @escaping () -> Bool) async throws -> AVAsset {
-    guard isCurrent() else { throw CancellationError() }
-
-    var existingAsset: AVAsset?
-    let token = try sourceLoader.begin(if: {
-      existingAsset = storedAsset
-      return existingAsset == nil
-    })
-
-    if let existingAsset {
+    while true {
       guard isCurrent() else { throw CancellationError() }
-      if config.drm != nil, !(existingAsset is AVURLAsset) {
-        throw SourceError.unsupportedContentType(uri: uri).error()
-      }
-      return existingAsset
-    }
 
-    guard let token else { throw CancellationError() }
+      var existingAsset: AVAsset?
+      var loadInFlight = false
+      let token = try sourceLoader.begin(
+        if: {
+          existingAsset = storedAsset
+          loadInFlight = existingAsset == nil && isLoadingAsset
+          return existingAsset == nil && !loadInFlight
+        },
+        onBegin: { isLoadingAsset = true }
+      )
+
+      if let existingAsset {
+        guard isCurrent() else { throw CancellationError() }
+        if config.drm != nil, !(existingAsset is AVURLAsset) {
+          throw SourceError.unsupportedContentType(uri: uri).error()
+        }
+        return existingAsset
+      }
+
+      if loadInFlight {
+        // Another player is loading this source: take its asset when it is done, or load again
+        // if that load did not end with one (cancelled or failed).
+        await waitForAssetLoad()
+        continue
+      }
+
+      guard let token else { throw CancellationError() }
+      return try await loadAsset(token: token, isCurrent: isCurrent)
+    }
+  }
+
+  private func loadAsset(
+    token: SourceLoader.Token,
+    isCurrent: @escaping () -> Bool
+  ) async throws -> AVAsset {
+    defer { finishAssetLoad() }
 
     do {
       let prepared = try await sourceLoader.load(
@@ -154,6 +181,27 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
       }
       throw error
     }
+  }
+
+  private func waitForAssetLoad() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let loadIsOver = sourceLoader.withState { () -> Bool in
+        guard isLoadingAsset else { return true }
+        assetLoadWaiters.append(continuation)
+        return false
+      }
+      if loadIsOver { continuation.resume() }
+    }
+  }
+
+  private func finishAssetLoad() {
+    let waiters = sourceLoader.withState { () -> [CheckedContinuation<Void, Never>] in
+      isLoadingAsset = false
+      let waiters = assetLoadWaiters
+      assetLoadWaiters = []
+      return waiters
+    }
+    waiters.forEach { $0.resume() }
   }
 
   /// An asset to read information from: the loaded one, or a separate one while there is none.
@@ -226,8 +274,9 @@ class HybridVideoPlayerSource: HybridVideoPlayerSourceSpec, NativeVideoPlayerSou
     withExtendedLifetime(releasedAsset) {}
   }
 
+  /// A source holds no media buffers; the player that plays it reports them. The same as
+  /// on Android. Reading the asset here would also run AVFoundation on the JS thread.
   var memorySize: Int {
-    let asset = sourceLoader.withState { storedAsset }
-    return asset?.estimatedMemoryUsage ?? 0
+    0
   }
 }

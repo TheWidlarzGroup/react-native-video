@@ -444,7 +444,15 @@ class VideoManager {
     }
     
     if activePlayers.isEmpty {
-      return .mixwithothers
+      // A mixable session cannot be the Now Playing app,
+      // so play from the lock screen would go to another app. But not while another app plays:
+      // an exclusive session would stop its audio (a podcast when a paused video mounts, Music
+      // started after our pause).
+      let keepsNowPlaying = !AVAudioSession.sharedInstance().isOtherAudioPlaying
+        && players.allObjects.contains { player in
+          player.showNotificationControls && player.mixAudioMode != .mixwithothers
+        }
+      return keepsNowPlaying ? .auto : .mixwithothers
     }
     
     let anyPlayerNeedsNotMixWithOthers = activePlayers.contains { player in
@@ -590,8 +598,7 @@ class VideoManager {
           continue
         }
 
-        player.wasAutoPaused = true
-        try? player.pause()
+        player.pauseForApp()
       }
     }
   }
@@ -623,8 +630,7 @@ class VideoManager {
           continue
         }
 
-        player.wasAutoPaused = true
-        try? player.pause()
+        player.pauseForApp()
       }
     }
   }

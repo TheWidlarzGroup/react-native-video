@@ -6,12 +6,16 @@
 # black screen for good). The markers count a second round only in order: entered, exited,
 # entered again, exited again, so a missing exit event or a dropped entry fails the flow.
 #
+# Then enterFullscreen() and exitFullscreen() come back to back. On Android the exit did not
+# see the fragment the entry had not added yet, and fullscreen opened afterwards and stayed
+# over the app: the marker logged 3 s later was never visible.
+#
 # The scenario screen is covered while fullscreen is shown, so the flow waits for the last
 # marker, which appears when the view is inline again, and checks the others then.
 #
 # Timeouts: Maestro measures an extendedWaitUntil timeout from the latest interaction, not
 # from the start of the step. Nothing here taps, so they are times since the scenario
-# opened: the last call comes 12 s after onLoad.
+# opened: the last marker comes 18 s after onLoad.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -22,8 +26,10 @@ tags: [smoke]
       SCENARIO: mp4-fullscreen-cycle
 - extendedWaitUntil:
     visible:
-      id: "evt-fullscreen-exited-again"
+      id: "evt-fullscreen-quick-pair-settled"
     timeout: 60000
+- assertVisible:
+    id: "evt-fullscreen-exited-again"
 - assertVisible:
     id: "evt-fullscreen-entered"
 - assertVisible:
@@ -31,7 +37,13 @@ tags: [smoke]
 - assertVisible:
     id: "evt-fullscreen-reentered"
 - assertVisible:
+    id: "evt-fullscreen-will-events"   # willEnterFullscreen and willExitFullscreen, each before its change
+- assertVisible:
     id: "scenario-mp4-fullscreen-cycle"   # the app is back on screen, not a black window
+- assertNotVisible:
+    id: "evt-fullscreen-will-missing"
+- assertNotVisible:
+    id: "evt-fullscreen-will-repeated"
 - assertNotVisible:
     id: "evt-fullscreen-call-failed"
 - assertNotVisible:

@@ -45,7 +45,7 @@ describe('id3', () => {
           expect(before).toBeGreaterThan(10);
         } else if (content[at + 1] & 0x40 && [0x100, 0x101].includes(pid)) before += 1;
       }
-      expect(tags).toBe(name === 'seg_003.ts' ? 0 : 1);
+      expect(tags).toBe(1);
     }
   });
 

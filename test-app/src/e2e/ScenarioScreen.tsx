@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
@@ -35,6 +35,7 @@ import {
   RATE_ZERO_STEP_MS,
   SETTINGS_FOR_REPLACE,
   STATUS_SETTLE_MS,
+  OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
   SAME_LANGUAGE_TEXT,
   SUBTITLE_LANGUAGE,
@@ -42,6 +43,7 @@ import {
   SUBTITLE_PROBE_SECONDS,
   METADATA_SEEK_TO_SECONDS,
   type MetadataPart,
+  BG_APP_PAUSE_CHECK_MS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -237,6 +239,36 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
             rate: Platform.OS === 'android' ? player.rate : null,
             playInBackground: player.playInBackground,
             showNotificationControls: player.showNotificationControls,
+          }),
+        300
+      );
+    });
+  }
+
+  // Set before initialize() and read once the source has loaded. The iOS-only ones only on
+  // iOS: elsewhere their setters log a dev warning, which LogBox shows over the controls.
+  if (scenario === 'mp4-options-before-init') {
+    const ios = Platform.OS === 'ios';
+    player.mixAudioMode = OPTIONS_BEFORE_INIT.mixAudioMode;
+    player.playWhenInactive = OPTIONS_BEFORE_INIT.playWhenInactive;
+    if (ios) {
+      player.ignoreSilentSwitchMode =
+        OPTIONS_BEFORE_INIT.ignoreSilentSwitchMode;
+      player.allowsExternalPlayback =
+        OPTIONS_BEFORE_INIT.allowsExternalPlayback;
+    }
+    let read = false;
+    player.addEventListener('onLoad', () => {
+      if (read) return;
+      read = true;
+      setTimeout(
+        () =>
+          eventLog.handle({
+            type: 'optionsRead',
+            mixAudioMode: player.mixAudioMode,
+            playWhenInactive: player.playWhenInactive,
+            ignoreSilentSwitchMode: ios ? player.ignoreSilentSwitchMode : null,
+            allowsExternalPlayback: ios ? player.allowsExternalPlayback : null,
           }),
         300
       );
@@ -763,7 +795,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
-  if (scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause') {
+  if (
+    scenario === 'mp4-bg-play' ||
+    scenario === 'mp4-bg-pause' ||
+    scenario === 'mp4-bg-app-pause'
+  ) {
     player.loop = true;
     player.playInBackground = scenario === 'mp4-bg-play';
   }
@@ -778,7 +814,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   const start = () =>
     scenario === 'mp4-preload'
       ? player.preload()
-      : defaultSubtitleExpected || scenario === 'hls-subtitles-text'
+      : defaultSubtitleExpected ||
+          scenario === 'hls-subtitles-text' ||
+          // Reads the position the seek left: on Android initialize() resolves after onLoad,
+          // and a play() then would undo the pause there and move it on.
+          scenario === 'mp4-seek-newer-before-ready'
         ? player.initialize()
         : player.initialize().then(() => player.play());
 
@@ -796,6 +836,16 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
       .catch(() => {
         // Surfaced by the onError listener.
       });
+    return;
+  }
+
+  if (scenario === 'mp4-surface-type') {
+    // After the view has its texture surface: an app that loads on a press does that too.
+    setTimeout(() => {
+      start().catch(() => {
+        // Surfaced by the onError listener.
+      });
+    }, SURFACE_STEP_MS);
     return;
   }
 
@@ -846,6 +896,12 @@ function runTimedMetadata(player: VideoPlayer) {
   const next = (to: MetadataPart | null) => {
     part = to;
     handle({ type: 'timedMetadataPart', part: to });
+    // A wrong part ends the scenario: its line, with what came, stays the last one on screen,
+    // where the failed-flow log reads it.
+    if (eventLog.getMarkers().has('evt-metadata-wrong')) {
+      part = null;
+      player.pause();
+    }
   };
   next(part);
   player.loop = true;
@@ -1363,24 +1419,33 @@ function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
  * mp4-seek-newer-before-ready: the file is held, so seekTo(100) comes before the player has
  * an item and waits for it. seekTo(2) follows once the item exists (status loading), before
  * it is ready. The newer seek must win: position and last onSeek 2, not the clip's end.
+ * On Android onStatusChange('loading') can come before the timer of seekTo(100): it is then
+ * sent first there, so the order is always 100, then 2.
  */
 function runNewerSeekBeforeReady(player: VideoPlayer) {
   let lastSeek: number | null = null;
   player.addEventListener('onSeek', (time) => {
     lastSeek = time;
   });
-  setTimeout(() => player.seekTo(100), 0);
+  let olderSent = false;
+  const sendOlder = () => {
+    if (olderSent) return;
+    olderSent = true;
+    player.seekTo(100);
+  };
+  setTimeout(sendOlder, 0);
   let newerSent = false;
   player.addEventListener('onStatusChange', (status) => {
     if (status !== 'loading' || newerSent) return;
     newerSent = true;
+    sendOlder();
     player.seekTo(2);
   });
   let checked = false;
   player.addEventListener('onLoad', () => {
     if (checked) return;
     checked = true;
-    // Stopped at once, so the position read later is where the seek left it
+    // Not started (see start()): the position read later is where the seek left it
     player.pause();
     setTimeout(() => {
       eventLog.handle({
@@ -1495,6 +1560,9 @@ function useFullscreenLandscape(
  * with the first onLoad. No taps: the screen is covered while fullscreen is shown, and iOS
  * would hold a tap back until playback stops. On iOS 18 the first exit was never
  * reported and the second entry was dropped; before that it showed a black screen.
+ * A third round calls both back to back, like an effect that enters on mount and exits in
+ * its cleanup. On Android the exit missed the fragment the entry had not added yet, and
+ * fullscreen opened afterwards and stayed over the app.
  */
 const FULLSCREEN_CYCLE_STEP_MS = 3000;
 function useFullscreenCycle(
@@ -1511,24 +1579,33 @@ function useFullscreenCycle(
       'enterFullscreen',
       'exitFullscreen',
     ] as const;
+    const call = (name: (typeof calls)[number]) => {
+      eventLog.log(`call ${name}`);
+      try {
+        view.current?.[name]();
+      } catch (e) {
+        eventLog.handle({
+          type: 'fullscreenCallFailed',
+          call: name,
+          message: e instanceof Error ? e.message : String(e),
+        });
+      }
+    };
     const sub = player.addEventListener('onLoad', () => {
       if (timers.length > 0) return;
       player.loop = true;
       timers = calls.map((name, index) =>
+        setTimeout(() => call(name), (index + 1) * FULLSCREEN_CYCLE_STEP_MS)
+      );
+      const quick = (calls.length + 1) * FULLSCREEN_CYCLE_STEP_MS;
+      timers.push(
+        setTimeout(() => {
+          call('enterFullscreen');
+          call('exitFullscreen');
+        }, quick),
         setTimeout(
-          () => {
-            eventLog.log(`call ${name}`);
-            try {
-              view.current?.[name]();
-            } catch (e) {
-              eventLog.handle({
-                type: 'fullscreenCallFailed',
-                call: name,
-                message: e instanceof Error ? e.message : String(e),
-              });
-            }
-          },
-          (index + 1) * FULLSCREEN_CYCLE_STEP_MS
+          () => eventLog.handle({ type: 'fullscreenQuickPairSettled' }),
+          quick + FULLSCREEN_CYCLE_STEP_MS
         )
       );
     });
@@ -1537,6 +1614,101 @@ function useFullscreenCycle(
       timers.forEach(clearTimeout);
     };
   }, [enabled, player, view]);
+}
+
+/**
+ * mp4-surface-type (Android): the view starts with a texture view, and surfaceType makes it
+ * a surface view while the clip plays; a source that is loaded after that has to show its
+ * first frame too. Each change makes a new native view for the same player.
+ */
+const SURFACE_STEP_MS = 2000;
+function useSurfaceType(enabled: boolean, player: VideoPlayer) {
+  const [surfaceType, setSurfaceType] = useState<'texture' | 'surface'>(
+    'texture'
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onReadyToDisplay', () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        setSurfaceType('surface');
+        timer = setTimeout(() => {
+          eventLog.handle({ type: 'surfaceSwitched' });
+          replaceSource(player, 'mp4');
+        }, SURFACE_STEP_MS);
+      }, SURFACE_STEP_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [enabled, player]);
+  return enabled ? surfaceType : undefined;
+}
+
+/**
+ * mp4-surface-type-fullscreen (Android): fullscreen opens, surfaceType changes while it is open,
+ * and a new source loads there. Its first frame has to be drawn while fullscreen is still open:
+ * the PlayerView that fullscreen shows has to keep the player. Fullscreen closes after that frame,
+ * or after SURFACE_FULLSCREEN_FRAME_MS without it.
+ */
+const SURFACE_FULLSCREEN_FRAME_MS = 10000;
+function useSurfaceTypeInFullscreen(
+  enabled: boolean,
+  player: VideoPlayer,
+  view: React.RefObject<VideoViewRef | null>
+) {
+  const [surfaceType, setSurfaceType] = useState<'texture' | 'surface'>(
+    'surface'
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let step: 'start' | 'fullscreen' | 'loading' | 'done' = 'start';
+    const exit = () => {
+      step = 'done';
+      eventLog.log('call exitFullscreen');
+      view.current?.exitFullscreen();
+    };
+    const sub = player.addEventListener('onReadyToDisplay', () => {
+      if (step === 'loading') {
+        eventLog.handle({ type: 'surfaceFullscreenFrame', inFullscreen: true });
+        exit();
+        return;
+      }
+      if (step !== 'start') return;
+      step = 'fullscreen';
+      timers.push(
+        setTimeout(() => {
+          eventLog.log('call enterFullscreen');
+          view.current?.enterFullscreen();
+        }, SURFACE_STEP_MS),
+        setTimeout(() => setSurfaceType('texture'), 2 * SURFACE_STEP_MS),
+        setTimeout(() => {
+          eventLog.handle({ type: 'surfaceSwitched' });
+          step = 'loading';
+          replaceSource(player, 'mp4');
+        }, 3 * SURFACE_STEP_MS),
+        setTimeout(
+          () => {
+            if (step !== 'loading') return;
+            eventLog.handle({
+              type: 'surfaceFullscreenFrame',
+              inFullscreen: false,
+            });
+            exit();
+          },
+          3 * SURFACE_STEP_MS + SURFACE_FULLSCREEN_FRAME_MS
+        )
+      );
+    });
+    return () => {
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, [enabled, player, view]);
+  return enabled ? surfaceType : undefined;
 }
 
 // mp4-resize-modes: every other mode, then back to the one the screen starts with, one
@@ -1778,6 +1950,40 @@ function useAppStateLog(enabled: boolean, player: VideoPlayer) {
       } catch {
         // The player was released first (the screen is going away): nothing to remove.
       }
+    };
+  }, [enabled, player]);
+}
+
+/**
+ * mp4-bg-app-pause (W318): the app pauses the player itself when it leaves the foreground, as an
+ * app with its own pause-on-background does. That pause reaches the player after the library's
+ * own, so on return the player must stay paused: read BG_APP_PAUSE_CHECK_MS after `active`.
+ */
+function useAppPauseOnLeave(enabled: boolean, player: VideoPlayer) {
+  useEffect(() => {
+    if (!enabled) return;
+    let pausedAt: number | null = null;
+    let check: ReturnType<typeof setTimeout> | undefined;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background' && pausedAt === null) {
+        player.pause();
+        pausedAt = player.currentTime;
+      } else if (next === 'active' && pausedAt !== null) {
+        const from = pausedAt;
+        check = setTimeout(
+          () =>
+            eventLog.handle({
+              type: 'appPauseCheck',
+              isPlaying: player.isPlaying,
+              moved: player.currentTime - from,
+            }),
+          BG_APP_PAUSE_CHECK_MS
+        );
+      }
+    });
+    return () => {
+      sub.remove();
+      if (check !== undefined) clearTimeout(check);
     };
   }, [enabled, player]);
 }
@@ -2057,14 +2263,30 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
     logPlayerEvents(player, scenario);
     eventLog.log(`selectTextTrack ${track ? track.id : 'no track'} (${load})`);
     if (off) {
-      setTimeout(() => {
+      // Taken back SUBTITLE_OFF_MS after the choice is applied. iOS applies it at once; Android
+      // with the next track selection, so selectedTrack is still empty right after
+      // selectTextTrack() and reading it on a plain timer was flaky. Without an onTrackChange for
+      // it, at SUBTITLE_OFF_FALLBACK_MS.
+      let takenBack = false;
+      const takeBack = () => {
+        if (takenBack) return;
+        takenBack = true;
         chosen = false;
         eventLog.handle({
           type: 'textTrackBeforeOff',
           label: player.selectedTrack?.label ?? null,
         });
         player.selectTextTrack(null);
-      }, SUBTITLE_OFF_MS);
+      };
+      const whenApplied = () => setTimeout(takeBack, SUBTITLE_OFF_MS);
+      if (track && player.selectedTrack?.id === track.id) {
+        whenApplied();
+      } else {
+        player.addEventListener('onTrackChange', (changed) => {
+          if (track && changed?.id === track.id) whenApplied();
+        });
+      }
+      setTimeout(takeBack, SUBTITLE_OFF_FALLBACK_MS);
     }
     setTimeout(
       () =>
@@ -2087,7 +2309,9 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   const handle = eventLog.forSession();
   const expectedLanguages = SCENARIO_TEXT_LANGUAGES[scenario];
   let textTracksReported = false;
-  player.addEventListener('onLoadStart', () => handle({ type: 'onLoadStart' }));
+  player.addEventListener('onLoadStart', ({ sourceType }) =>
+    handle({ type: 'onLoadStart', sourceType })
+  );
   player.addEventListener(
     'onLoad',
     ({ duration, width, height, orientation }) => {
@@ -2170,9 +2394,21 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener('onAudioFocusChange', (hasAudioFocus) =>
     handle({ type: 'onAudioFocusChange', hasAudioFocus })
   );
-  player.addEventListener('onAudioTrackChange', ({ availableTracks }) =>
-    handle({ type: 'onAudioTrackChange', tracks: availableTracks })
-  );
+  player.addEventListener('onAudioTrackChange', ({ availableTracks }) => {
+    handle({ type: 'onAudioTrackChange', tracks: availableTracks });
+    if (scenario !== 'audio-tracks') return;
+    // The getter, read a moment later, names the track the event reported selected.
+    const eventSelectedId = availableTracks.find((track) => track.selected)?.id;
+    setTimeout(
+      () =>
+        handle({
+          type: 'audioTrackGetter',
+          eventSelectedId,
+          getterId: player.selectedAudioTrackId,
+        }),
+      300
+    );
+  });
 }
 
 // #5302 review: scenarios that play() at the first readyToPlay and read selectedTrack
@@ -2193,8 +2429,10 @@ const SUBTITLE_LOADS = 6;
 const SUBTITLE_LOAD_MS = 1000;
 // ...and where every second load seeks to.
 const SUBTITLE_SEEK_S = 3;
-// hls-external-subtitles-off: when the choice made at onLoad is taken back.
+// hls-external-subtitles-off: when the choice made at onLoad is taken back, after it is applied,
+// and the latest it is taken back when no onTrackChange reports it (before TEXT_TRACK_CHECK_MS).
 const SUBTITLE_OFF_MS = 200;
+const SUBTITLE_OFF_FALLBACK_MS = 2000;
 // hls-subtitles-late-view: when the VideoView is mounted, from the screen's first render.
 const LATE_VIEW_MS = 8000;
 
@@ -2264,6 +2502,14 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   useFullscreenFollowsRotation(scenario === 'mp4-fullscreen-rotate', viewRef);
   useFullscreenCycle(scenario === 'mp4-fullscreen-cycle', player, viewRef);
   const resizeMode = useResizeMode(scenario === 'mp4-resize-modes', player);
+  const surfaceTypeInFullscreen = useSurfaceTypeInFullscreen(
+    scenario === 'mp4-surface-type-fullscreen',
+    player,
+    viewRef
+  );
+  const surfaceType =
+    useSurfaceType(scenario === 'mp4-surface-type', player) ??
+    surfaceTypeInFullscreen;
   const shownPlayer = useReleaseAndReuse(
     scenario === 'mp4-release-reuse',
     player
@@ -2273,6 +2519,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause',
     player
   );
+  useAppPauseOnLeave(scenario === 'mp4-bg-app-pause', player);
 
   const [fullscreen, setFullscreen] = useState(false);
   const landscapeLocked = scenario === 'mp4-fullscreen-landscape';
@@ -2282,6 +2529,15 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     eventLog.handle({ type: 'onFullscreenChange', fullscreen: isFullscreen });
     setFullscreen(isFullscreen);
   };
+
+  const willEnterFullscreen = useCallback(
+    () => eventLog.handle({ type: 'fullscreenWillChange', fullscreen: true }),
+    []
+  );
+  const willExitFullscreen = useCallback(
+    () => eventLog.handle({ type: 'fullscreenWillChange', fullscreen: false }),
+    []
+  );
 
   if (lateView) {
     return (
@@ -2320,6 +2576,10 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           // Android only (#5272): the smoke-controls-* flows check the native controls.
           controlsStyles={CONTROLS_STYLES[scenario]}
           onFullscreenChange={onFullscreenChange}
+          willEnterFullscreen={willEnterFullscreen}
+          willExitFullscreen={willExitFullscreen}
+          // Android only. Undefined: the default, a surface view.
+          surfaceType={surfaceType}
           renderLoader={
             scenario === 'mp4-loader' ||
             scenario.startsWith('error-404-loader') ? (
