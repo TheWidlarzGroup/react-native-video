@@ -123,6 +123,10 @@ export const MARKER_IDS = [
   'evt-external-screen-default', // usesExternalPlaybackWhileExternalScreenIsActive reads false before it is set (#5299)
   'evt-external-screen-on', // ...then reads back true once set
   'evt-external-screen-kept', // ...and still true once a replacement source has loaded
+  // mp4-muted-app-session (iOS): the app's own session, .playback in the default mode, not mixable...
+  'evt-session-app-set', // ...as the app set it, before the video
+  'evt-session-kept-muted', // ...still that while the muted video plays
+  'evt-session-taken-unmuted', // ...the library's own (movie playback, not mixable) once the video is unmuted
   'evt-audio-focus-lost', // onAudioFocusChange(false): a ringing call took the audio focus (smoke-audio-focus)
   'evt-audio-focus-regained', // ...then onAudioFocusChange(true) once the call has ended
   // onTextTrackDataChanged (subtitles scenario): text when a cue appears, [] when it goes away.
@@ -384,6 +388,13 @@ export type PlayerEvent =
   // usesExternalPlaybackWhileExternalScreenIsActive read back from the player (#5299).
   // value is String(read value): 'false' before it is set, 'undefined' without the property.
   | { type: 'externalScreen'; phase: 'default' | 'read'; value: string }
+  | {
+      type: 'audioSession';
+      phase: 'app' | 'muted' | 'unmuted';
+      category: string;
+      mode: string;
+      mixWithOthers: boolean;
+    }
   | { type: 'onAudioFocusChange'; hasAudioFocus: boolean }
   // VideoView's onFullscreenChange (a view event, not a player event).
   | { type: 'onFullscreenChange'; fullscreen: boolean }
@@ -1705,6 +1716,30 @@ function apply(event: PlayerEvent) {
       }
       append(`externalScreen ${event.phase} ${event.value}`);
       return;
+
+    case 'audioSession': {
+      const playback = event.category === 'AVAudioSessionCategoryPlayback';
+      const appsOwn =
+        playback &&
+        event.mode === 'AVAudioSessionModeDefault' &&
+        !event.mixWithOthers;
+      if (event.phase === 'app' && appsOwn) mark('evt-session-app-set');
+      if (event.phase === 'muted' && appsOwn) mark('evt-session-kept-muted');
+      if (
+        event.phase === 'unmuted' &&
+        playback &&
+        event.mode === 'AVAudioSessionModeMoviePlayback' &&
+        !event.mixWithOthers
+      ) {
+        mark('evt-session-taken-unmuted');
+      }
+      const short = (value: string) =>
+        value.replace(/^AVAudioSession(Category|Mode)/, '');
+      append(
+        `audioSession ${event.phase} ${short(event.category)} ${short(event.mode)}${event.mixWithOthers ? ' mixWithOthers' : ''}`
+      );
+      return;
+    }
 
     case 'onAudioFocusChange':
       // Regained only counts after a loss: the focus a player takes on play sends no event.
