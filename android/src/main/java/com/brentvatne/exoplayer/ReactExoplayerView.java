@@ -41,6 +41,7 @@ import androidx.annotation.WorkerThread;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Metadata;
@@ -109,6 +110,8 @@ import androidx.media3.exoplayer.util.EventLogger;
 import androidx.media3.extractor.metadata.emsg.EventMessage;
 import androidx.media3.extractor.metadata.id3.Id3Frame;
 import androidx.media3.extractor.metadata.id3.TextInformationFrame;
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory;
+import androidx.media3.extractor.text.SubtitleParser;
 import androidx.media3.session.MediaSessionService;
 
 import com.brentvatne.common.api.AdsProps;
@@ -177,6 +180,7 @@ public class ReactExoplayerView extends FrameLayout implements
     public static final double DEFAULT_MIN_BUFFER_MEMORY_RESERVE = 0;
 
     private static final String TAG = "ReactExoplayerView";
+    private static final String SIDE_LOADED_TEXT_TRACK_ID_PREFIX = "external-subtitle-";
 
     private static final CookieManager DEFAULT_COOKIE_MANAGER;
     private static final int SHOW_PROGRESS = 1;
@@ -1125,12 +1129,6 @@ public class ReactExoplayerView extends FrameLayout implements
             mediaItemBuilder.setMediaMetadata(customMetadata);
         }
         
-        // Add external subtitles to MediaItem
-        List<MediaItem.SubtitleConfiguration> subtitleConfigurations = buildSubtitleConfigurations();
-        if (subtitleConfigurations != null) {
-            mediaItemBuilder.setSubtitleConfigurations(subtitleConfigurations);
-        }
-        
         if (source.getAdsProps() != null) {
             Uri adTagUrl = source.getAdsProps().getAdTagUrl();
             if (adTagUrl != null) {
@@ -1253,6 +1251,11 @@ public class ReactExoplayerView extends FrameLayout implements
                 )
                 .createMediaSource(mediaItem);
 
+        List<MediaItem.SubtitleConfiguration> subtitleConfigurations = buildSubtitleConfigurations();
+        if (subtitleConfigurations != null) {
+            mediaSource = mergeSideLoadedTextTracks(mediaSource, subtitleConfigurations);
+        }
+
         if (cropStartMs >= 0 && cropEndMs >= 0) {
             return new ClippingMediaSource(mediaSource, cropStartMs * 1000, cropEndMs * 1000);
         } else if (cropStartMs >= 0) {
@@ -1276,7 +1279,7 @@ public class ReactExoplayerView extends FrameLayout implements
         for (SideLoadedTextTrack track : source.getSideLoadedTextTracks().getTracks()) {
             try {
                 // Create a more descriptive ID that PlayerView can use
-                String trackId = "external-subtitle-" + trackIndex;
+                String trackId = SIDE_LOADED_TEXT_TRACK_ID_PREFIX + trackIndex;
                 String label = track.getTitle();
                 if (label == null || label.isEmpty()) {
                     label = "External " + (trackIndex + 1);
@@ -1296,13 +1299,6 @@ public class ReactExoplayerView extends FrameLayout implements
                     configBuilder.setLanguage(track.getLanguage());
                 }
                 
-                // Set selection flags - make first track default if no specific track is selected
-                if (trackIndex == 0 && (textTrackType == null || "disabled".equals(textTrackType))) {
-                    configBuilder.setSelectionFlags(C.SELECTION_FLAG_DEFAULT);
-                } else {
-                    configBuilder.setSelectionFlags(0);
-                }
-                
                 MediaItem.SubtitleConfiguration subtitleConfiguration = configBuilder.build();
                 subtitleConfigurations.add(subtitleConfiguration);
                 
@@ -1318,6 +1314,43 @@ public class ReactExoplayerView extends FrameLayout implements
         }
 
         return subtitleConfigurations.isEmpty() ? null : subtitleConfigurations;
+    }
+
+    /**
+     * Merges side-loaded text tracks into the media source, the way Media3's DefaultMediaSourceFactory does.
+     * The per-type factories in buildMediaSource (progressive, HLS, DASH, SmoothStreaming, RTSP) ignore
+     * MediaItem.subtitleConfigurations, so tracks set only there never reach the player.
+     * Each track is parsed into cues during extraction, as Media3 does by default since 1.4. (Media3 also loads
+     * such tracks lazily, but that option, ProgressiveMediaSource.Factory#enableLazyLoadingWithSingleTrack, is
+     * package-private, so side-loaded files are fetched while the media is prepared.)
+     */
+    private MediaSource mergeSideLoadedTextTracks(MediaSource mediaSource, List<MediaItem.SubtitleConfiguration> subtitleConfigurations) {
+        SubtitleParser.Factory subtitleParserFactory = new DefaultSubtitleParserFactory();
+        List<MediaSource> mediaSources = new ArrayList<>();
+        mediaSources.add(mediaSource);
+        for (MediaItem.SubtitleConfiguration subtitleConfiguration : subtitleConfigurations) {
+            Format format = new Format.Builder()
+                    .setSampleMimeType(subtitleConfiguration.mimeType)
+                    .setLanguage(subtitleConfiguration.language)
+                    .setSelectionFlags(subtitleConfiguration.selectionFlags)
+                    .setRoleFlags(subtitleConfiguration.roleFlags)
+                    .setLabel(subtitleConfiguration.label)
+                    .setId(subtitleConfiguration.id)
+                    .build();
+            if (!subtitleParserFactory.supportsFormat(format)) {
+                DebugLog.w(TAG, "Unsupported side-loaded text track type: " + subtitleConfiguration.mimeType);
+                continue;
+            }
+            mediaSources.add(SideLoadedTextTrackSource.create(
+                    subtitleConfiguration.uri,
+                    format,
+                    mediaDataSourceFactory,
+                    subtitleParserFactory,
+                    config.buildLoadErrorHandlingPolicy(source.getMinLoadRetryCount()),
+                    source.getMinLoadRetryCount()
+            ));
+        }
+        return mediaSources.size() == 1 ? mediaSource : new MergingMediaSource(mediaSources.toArray(new MediaSource[0]));
     }
 
     private void releasePlayer() {
@@ -1859,10 +1892,34 @@ public class ReactExoplayerView extends FrameLayout implements
         return null;
     }
 
+    /**
+     * True for a side-loaded text track. MergingMediaSource prefixes the id of every format it merges
+     * with the index of its source ("1:external-subtitle-0"), so the id is matched after that prefix.
+     */
+    private static boolean isSideLoadedTextTrack(Format format) {
+        if (format.id == null) return false;
+        int idStart = format.id.indexOf(':') + 1;
+        return format.id.startsWith(SIDE_LOADED_TEXT_TRACK_ID_PREFIX, idStart);
+    }
+
+    /**
+     * The type to report for a track. A text track parsed during extraction (side-loaded tracks, and
+     * in-stream ones since Media3 1.4) has the sample type application/x-media3-cues, and its original
+     * type (for example text/vtt) moves to codecs; report the original, the type the app passed in.
+     */
+    @Nullable
+    private static String reportedMimeType(Format format) {
+        if (MimeTypes.APPLICATION_MEDIA3_CUES.equals(format.sampleMimeType) && format.codecs != null) {
+            return format.codecs;
+        }
+        return format.sampleMimeType;
+    }
+
     private Track exoplayerTrackToGenericTrack(Format format, int trackIndex, TrackSelection selection, TrackGroup group) {
         Track track = new Track();
         track.setIndex(trackIndex);
-        if (format.sampleMimeType != null) track.setMimeType(format.sampleMimeType);
+        String mimeType = reportedMimeType(format);
+        if (mimeType != null) track.setMimeType(mimeType);
         if (format.language != null) track.setLanguage(format.language);
         if (format.label != null) track.setTitle(format.label);
         track.setSelected(isTrackSelected(selection, group, trackIndex));
@@ -1891,7 +1948,7 @@ public class ReactExoplayerView extends FrameLayout implements
                 Format format = group.getFormat(trackIndex);
                 Track textTrack = exoplayerTrackToGenericTrack(format, trackIndex, selection, group);
                 
-                boolean isExternal = format.id != null && format.id.startsWith("external-subtitle-");
+                boolean isExternal = isSideLoadedTextTrack(format);
                 boolean isSelected = isTrackSelected(selection, group, trackIndex);
                 
                 textTrack.setIndex(textTracks.size());
@@ -1969,10 +2026,11 @@ public class ReactExoplayerView extends FrameLayout implements
 
                 Track textTrack = new Track();
                 textTrack.setIndex(textTracks.size());
-                if (format.sampleMimeType != null) textTrack.setMimeType(format.sampleMimeType);
+                String mimeType = reportedMimeType(format);
+                if (mimeType != null) textTrack.setMimeType(mimeType);
                 if (format.language != null) textTrack.setLanguage(format.language);
 
-                boolean isExternal = format.id != null && format.id.startsWith("external-subtitle-");
+                boolean isExternal = isSideLoadedTextTrack(format);
 
                 if (format.label != null && !format.label.isEmpty()) {
                     textTrack.setTitle(format.label);
@@ -2095,8 +2153,7 @@ public class ReactExoplayerView extends FrameLayout implements
             TrackGroup group = groups.get(i);
             for (int j = 0; j < group.length; j++) {
                 Format format = group.getFormat(j);
-                // If track ID doesn't start with "external-subtitle-", it's built-in
-                if (format.id == null || !format.id.startsWith("external-subtitle-")) {
+                if (!isSideLoadedTextTrack(format)) {
                     return true;
                 }
             }
