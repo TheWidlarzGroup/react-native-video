@@ -602,8 +602,7 @@ class VideoManager {
           continue
         }
 
-        player.wasAutoPaused = true
-        try? player.pause()
+        player.pauseForApp()
       }
     }
   }
@@ -642,8 +641,7 @@ class VideoManager {
           continue
         }
 
-        player.wasAutoPaused = true
-        try? player.pause()
+        player.pauseForApp()
       }
     }
   }

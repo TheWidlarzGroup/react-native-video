@@ -83,6 +83,7 @@ export const SCENARIO_NAMES = [
   // the window, which iOS takes for fullscreen: leaving the app must not start PiP
   'mp4-bg-pip-play',
   'mp4-bg-pip-pause',
+  'mp4-bg-app-pause', // the same, and the app pauses the player itself when it is left (W318)
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
@@ -104,7 +105,7 @@ export const SCENARIO_NAMES = [
   'hls-subs-huge-time', // hls-subs-offset with a cue whose time does not fit an integer
   'subtitles', // HLS with a subtitle track of 3 cues with gaps; turned off during the second cue
   // Players that change views (SharedViewsScreen.tsx):
-  'mp4-swap-players', // short.mp4 twice; two VideoViews swap their players
+  'mp4-swap-players', // short.mp4 in two players sharing one source; two VideoViews swap them
   'mp4-view-reattach', // short.mp4; the view leaves the window and comes back, then a second view comes and goes
   'mp4-player-while-clipped', // short.mp4; the view gets another player while it is off the window, then comes back
 ] as const;

@@ -43,6 +43,7 @@ import {
   SUBTITLE_PROBE_SECONDS,
   METADATA_SEEK_TO_SECONDS,
   type MetadataPart,
+  BG_APP_PAUSE_CHECK_MS,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -787,7 +788,10 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
-  if (BACKGROUND_SCENARIOS.includes(scenario)) {
+  if (
+    BACKGROUND_SCENARIOS.includes(scenario) ||
+    scenario === 'mp4-bg-app-pause'
+  ) {
     player.loop = true;
     player.playInBackground = scenario.endsWith('-play');
   }
@@ -1942,6 +1946,40 @@ function useAppStateLog(enabled: boolean, player: VideoPlayer) {
   }, [enabled, player]);
 }
 
+/**
+ * mp4-bg-app-pause (W318): the app pauses the player itself when it leaves the foreground, as an
+ * app with its own pause-on-background does. That pause reaches the player after the library's
+ * own, so on return the player must stay paused: read BG_APP_PAUSE_CHECK_MS after `active`.
+ */
+function useAppPauseOnLeave(enabled: boolean, player: VideoPlayer) {
+  useEffect(() => {
+    if (!enabled) return;
+    let pausedAt: number | null = null;
+    let check: ReturnType<typeof setTimeout> | undefined;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background' && pausedAt === null) {
+        player.pause();
+        pausedAt = player.currentTime;
+      } else if (next === 'active' && pausedAt !== null) {
+        const from = pausedAt;
+        check = setTimeout(
+          () =>
+            eventLog.handle({
+              type: 'appPauseCheck',
+              isPlaying: player.isPlaying,
+              moved: player.currentTime - from,
+            }),
+          BG_APP_PAUSE_CHECK_MS
+        );
+      }
+    });
+    return () => {
+      sub.remove();
+      if (check !== undefined) clearTimeout(check);
+    };
+  }, [enabled, player]);
+}
+
 type Control = {
   id: string;
   title: string;
@@ -2471,6 +2509,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const { mainMounted, secondMounted } = useViewSteps(scenario, player);
   useAppStateLog(BACKGROUND_SCENARIOS.includes(scenario), player);
   const fillsWindow = FULL_WINDOW_PIP_SCENARIOS.includes(scenario);
+  useAppPauseOnLeave(scenario === 'mp4-bg-app-pause', player);
 
   const [fullscreen, setFullscreen] = useState(false);
   const landscapeLocked = scenario === 'mp4-fullscreen-landscape';
