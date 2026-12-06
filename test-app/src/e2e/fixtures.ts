@@ -167,6 +167,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     bufferConfig: { preferredForwardBufferDurationMs: -1 },
   },
   'mp4-external-screen': fixture('short.mp4'),
+  'mp4-airplay-button': fixture('short.mp4'),
   'mp4-props-before-init': fixture('short.mp4'),
   'mp4-options-before-init': fixture('short.mp4'),
   'mp4-rotated': fixture('rotated-90.mp4'),

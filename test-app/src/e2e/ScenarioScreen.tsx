@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 // v7 API only — never <Video>, never v6 props (see e2e/CONTEXT.md)
 import {
+  AirPlayButton,
   clearVideoCacheAsync,
   getVideoCacheSizeAsync,
   removeFromVideoCacheAsync,
@@ -131,6 +132,37 @@ const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
   'mp4-controls-no-play-pause': { hidePlayPause: true },
   'mp4-controls-visible': {},
 };
+
+// mp4-airplay-button: the button starts mounted and btn-airplay-toggle takes it off and puts
+// it back. The airplay-shown/airplay-hidden marker is what JS rendered; airplay-button is the
+// native view, which only iOS has.
+function AirPlayToggle() {
+  const [shown, setShown] = useState(true);
+  return (
+    <View style={styles.controls}>
+      <Button
+        testID="btn-airplay-toggle"
+        title="toggle AirPlay"
+        onPress={() => {
+          eventLog.press('btn-airplay-toggle', 'toggle AirPlay');
+          setShown(!shown);
+        }}
+      />
+      <Text testID={shown ? 'airplay-shown' : 'airplay-hidden'}>
+        {shown ? 'airplay shown' : 'airplay hidden'}
+      </Text>
+      {shown && (
+        <AirPlayButton
+          testID="airplay-button"
+          tintColor="black"
+          activeTintColor="red"
+          onWillPresentRoutes={() => eventLog.log('onWillPresentRoutes')}
+          onDidDismissRoutes={() => eventLog.log('onDidDismissRoutes')}
+        />
+      )}
+    </View>
+  );
+}
 
 const STATUS_AFTER_RELEASE_TIMEOUT_MS = 2000;
 const STATUS_AFTER_RELEASE_POLL_MS = 50;
@@ -2597,6 +2629,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           />
         ))}
       </View>
+      {scenario === 'mp4-airplay-button' && <AirPlayToggle />}
       {/* Text-surface of player state — everything Maestro asserts on lives here */}
       <EventLogPanel />
     </View>

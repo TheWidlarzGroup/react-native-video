@@ -30,6 +30,8 @@ export type {
 } from './core/types/VideoError';
 export type { VideoPlayerStatus } from './core/types/VideoPlayerStatus';
 
+export { AirPlayButton } from './core/airplay/AirPlayButton';
+export type { AirPlayButtonProps } from './core/airplay/AirPlayButtonProps';
 export { VideoPlayer } from './core/VideoPlayer';
 export { default as VideoView } from './core/video-view/VideoView';
 export type {
