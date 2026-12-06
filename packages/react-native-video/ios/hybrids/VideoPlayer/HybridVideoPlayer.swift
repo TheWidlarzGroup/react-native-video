@@ -582,8 +582,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     player.seek(to: kept.time, toleranceBefore: .zero, toleranceAfter: .zero)
   }
 
-  /// A seek, a new source, a release or the return to the app: the kept position is no longer
-  /// where the player should be.
+  /// A seek, a new source, playback, a release or the return to the app: the kept position is no
+  /// longer where the player should be.
   func forgetPositionKeptWhileAway() {
     guard Thread.isMainThread else {
       DispatchQueue.main.async { [weak self] in self?.forgetPositionKeptWhileAway() }

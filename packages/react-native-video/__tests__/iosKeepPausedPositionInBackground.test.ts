@@ -11,6 +11,7 @@ import { join } from 'node:path';
 const read = (path: string) =>
   readFileSync(join(__dirname, '../ios', path), 'utf8');
 const PLAYER = read('hybrids/VideoPlayer/HybridVideoPlayer.swift');
+const EVENTS = read('hybrids/VideoPlayer/HybridVideoPlayer+Events.swift');
 const MANAGER = read('core/VideoManager.swift');
 const NOW_PLAYING = read('core/NowPlayingInfoCenterManager.swift');
 
@@ -63,6 +64,16 @@ test('the position is put back before a player paused on leaving plays again', (
   const restore = foreground.indexOf('player.restorePositionKeptWhileAway()');
   expect(restore).toBeGreaterThan(-1);
   expect(restore).toBeLessThan(foreground.indexOf('try? player.play()'));
+});
+
+test('playing again while away forgets it, whatever started the player', () => {
+  // Played from the lock screen, headphones or JS in the background, then paused 30 s later:
+  // the return to the app must not seek 30 s back. Every start changes the rate, so it is
+  // forgotten in the rate observer, not in each play path.
+  const rate = body(EVENTS, 'func onRateChanged(');
+  expect(rate).toMatch(
+    /if rate != 0 \{[^}]*forgetPositionKeptWhileAway\(\)\s*\}/
+  );
 });
 
 test('a seek, a release, the lock screen and the return to the app forget it', () => {
