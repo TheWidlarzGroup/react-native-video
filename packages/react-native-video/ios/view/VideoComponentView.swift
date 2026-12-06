@@ -96,7 +96,7 @@ import UIKit
   /// picture as the app resigns active, and a player taken off later starts it for a moment.
   private func prepareInactiveLayer() {
     guard playerDetachedWhileInactive == nil else { return }
-    guard allowsPictureInPicturePlayback, !autoEnterPictureInPicture,
+    guard mayStartPictureInPictureAsFullscreen,
       let playerViewController, let player = playerViewController.player
     else {
       dropInactiveLayer()
@@ -116,8 +116,21 @@ import UIKit
     inactivePlayerLayer = layer
   }
 
+  /// PiP allowed, auto-enter off, and the view fills its window: the case AVKit takes for
+  /// fullscreen. Native fullscreen is left alone, where leaving the app starts PiP as usual.
+  private var mayStartPictureInPictureAsFullscreen: Bool {
+    guard allowsPictureInPicturePlayback, !autoEnterPictureInPicture, let window,
+      observer?.isFullscreen != true, playerViewController?.presentedViewController == nil
+    else { return false }
+    return convert(bounds, to: window).insetBy(dx: -1, dy: -1).contains(window.bounds)
+  }
+
+  /// Whether the player was taken off the controller for an inactive app and is being given back.
+  /// The controller's display readiness flips then, which is not a new frame for the app.
+  private(set) var isSwappingPlayerForInactive = false
+
   func suspendPictureInPictureWhileInactive() {
-    guard allowsPictureInPicturePlayback, !autoEnterPictureInPicture, !isPictureInPictureActive,
+    guard mayStartPictureInPictureAsFullscreen, !isPictureInPictureActive,
       let playerViewController, let player = playerViewController.player
     else { return }
     prepareInactiveLayer()
@@ -129,6 +142,7 @@ import UIKit
     layer.opacity = 1
     CATransaction.commit()
     playerDetachedWhileInactive = player
+    isSwappingPlayerForInactive = true
     playerViewController.player = nil
   }
 
@@ -171,6 +185,7 @@ import UIKit
   /// Back to transparent, ready for the next suspension.
   private func hideInactiveLayer() {
     guard playerDetachedWhileInactive == nil else { return }
+    isSwappingPlayerForInactive = false
     inactiveLayerObservation = nil
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -189,6 +204,7 @@ import UIKit
       DispatchQueue.main.async { [weak self] in
         guard let self = self, let playerViewController = self.playerViewController else { return }
         playerViewController.videoGravity = resizeMode.toVideoGravity()
+        self.syncInactiveLayer()
       }
     }
   }
@@ -447,6 +463,20 @@ import UIKit
     for subview in playerViewController?.contentOverlayView?.subviews ?? [] {
       subview.frame = playerView?.bounds ?? .zero
     }
+    syncInactiveLayer()
+  }
+
+  /// Keeps the inactive layer on the controller's size and gravity (a rotation, a new resizeMode),
+  /// and drops or prepares it as the view starts or stops filling its window.
+  private func syncInactiveLayer() {
+    if let layer = inactivePlayerLayer, let playerViewController {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      layer.frame = playerViewController.view.bounds
+      layer.videoGravity = playerViewController.videoGravity
+      CATransaction.commit()
+    }
+    prepareInactiveLayer()
   }
 
   #if os(iOS)

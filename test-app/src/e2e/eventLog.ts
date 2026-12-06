@@ -300,6 +300,8 @@ export const MARKER_IDS = [
   // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
   'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
   'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
+  'evt-bg-resumed', // playing again after the app came back
+  'evt-pip-started', // onPictureInPictureChange(true): picture in picture started
   // Text tracks (hls-subtitles fixture, an English WebVTT rendition marked DEFAULT=YES):
   'evt-text-track-en', // onTrackChange reported the English subtitle selected
   'evt-default-text-track-kept', // selectedTrack still English TEXT_TRACK_CHECK_MS after play() (#5302)
@@ -438,6 +440,7 @@ export type PlayerEvent =
   // AppState left active (inactive or background) or came back to active; `at` is a
   // millisecond clock reading.
   | { type: 'backgroundPlayback'; isPlaying: boolean; at: number }
+  | { type: 'pictureInPicture'; active: boolean }
   | {
       type: 'appState';
       state: 'inactive' | 'background' | 'active';
@@ -881,6 +884,8 @@ type State = {
   } | null;
   // mp4-bg-*: the stretches in which the player was stopped; `to` is null while one lasts.
   stops: readonly { from: number; to: number | null }[];
+  // mp4-bg-*: the app came back to active at least once.
+  returned: boolean;
   // mp4-seek-events: steps seen and how many matched.
   seekChecks: number;
   seekEventsOk: number;
@@ -956,6 +961,7 @@ const initialState = (): State => ({
   remountPending: false,
   background: null,
   stops: [],
+  returned: false,
   seekChecks: 0,
   seekEventsOk: 0,
   seekPositionsOk: 0,
@@ -2146,6 +2152,12 @@ function apply(event: PlayerEvent) {
     case 'backgroundPlayback':
       if (event.isPlaying) endStop(event.at);
       else startStop(event.at);
+      if (event.isPlaying && state.returned) mark('evt-bg-resumed');
+      return;
+
+    case 'pictureInPicture':
+      if (event.active) mark('evt-pip-started');
+      append(`pip ${event.active}`);
       return;
 
     case 'appState':
@@ -2211,6 +2223,9 @@ function apply(event: PlayerEvent) {
           `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s from ${leftAt.toFixed(2)} s, resumed ${sinceResume.toFixed(2)} s before, loop passes ${passes}`
         );
         state.background = null;
+        state.returned = true;
+        // Already playing when JS hears of the return
+        if (!stillStopped && event.isPlaying) mark('evt-bg-resumed');
       }
       append(
         `app ${event.state} t=${event.currentTime.toFixed(2)} playing=${event.isPlaying}`

@@ -79,6 +79,10 @@ export const SCENARIO_NAMES = [
   'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
+  // mp4-bg-play/-pause with pictureInPicture and no autoEnterPictureInPicture on a view that fills
+  // the window, which iOS takes for fullscreen: leaving the app must not start PiP
+  'mp4-bg-pip-play',
+  'mp4-bg-pip-pause',
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)
   // The same check in the setups that differ from hls-subtitles in the example app (#5302 review):
