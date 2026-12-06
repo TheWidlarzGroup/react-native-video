@@ -201,6 +201,17 @@ class VideoManager {
     updateAudioSessionConfiguration()
   }
 
+  /// A seek from the lock screen moves the player on purpose: it is not put back (see
+  /// `HybridVideoPlayer.keepPositionWhileAway`).
+  func forgetPositionKeptWhileAway(for avPlayer: AVPlayer) {
+    runOnMainThread { [weak self, weak avPlayer] in
+      guard let self, let avPlayer else { return }
+      for player in self.players.allObjects where player.player === avPlayer {
+        player.forgetPositionKeptWhileAway()
+      }
+    }
+  }
+
   /// Clears the resume intent for the player backing `avPlayer` — for remote
   /// (lock screen / Control Center / headset) pauses, which bypass `pause()`.
   func clearBackgroundResumeIntent(for avPlayer: AVPlayer) {
@@ -606,6 +617,10 @@ class VideoManager {
   @objc func applicationDidBecomeActive(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
+      // Active again: a jump from now on may be the user's
+      for player in self.players.allObjects {
+        player.forgetPositionKeptWhileAway()
+      }
       // Resume all players when the app becomes active
       for player in self.players.allObjects {
         if player.wasAutoPaused {
@@ -632,14 +647,20 @@ class VideoManager {
 
         player.pauseForApp()
       }
+
+      // iOS 26 may put a paused player on a keyframe once the window leaves the screen
+      for player in self.players.allObjects where !self.isInPictureInPicture(player) {
+        player.keepPositionWhileAway()
+      }
     }
   }
 
   @objc func applicationWillEnterForeground(notification: Notification) {
     runOnMainThread { [weak self] in
       guard let self else { return }
-      // Resume all players when the app enters foreground
+      // Resume all players when the app enters foreground, where they were paused
       for player in self.players.allObjects {
+        player.restorePositionKeptWhileAway()
         if player.wasAutoPaused {
           try? player.play()
           player.wasAutoPaused = false
