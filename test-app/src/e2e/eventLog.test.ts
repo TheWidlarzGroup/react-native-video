@@ -2897,6 +2897,97 @@ describe('external screen', () => {
   });
 });
 
+describe('audio session', () => {
+  const PLAYBACK = 'AVAudioSessionCategoryPlayback';
+  const DEFAULT = 'AVAudioSessionModeDefault';
+  const MOVIE = 'AVAudioSessionModeMoviePlayback';
+
+  test("the app's session, kept while muted, marks -app-set and -kept-muted", () => {
+    feed(
+      {
+        type: 'audioSession',
+        phase: 'app',
+        category: PLAYBACK,
+        mode: DEFAULT,
+        mixWithOthers: false,
+      },
+      {
+        type: 'audioSession',
+        phase: 'muted',
+        category: PLAYBACK,
+        mode: DEFAULT,
+        mixWithOthers: false,
+      }
+    );
+    expect(markers()).toEqual([
+      'evt-session-app-set',
+      'evt-session-kept-muted',
+    ]);
+    expect(lines()).toEqual([
+      'audioSession app Playback Default',
+      'audioSession muted Playback Default',
+    ]);
+  });
+
+  test('a session made mixable or given another mode while muted is not kept', () => {
+    feed(
+      {
+        type: 'audioSession',
+        phase: 'muted',
+        category: PLAYBACK,
+        mode: MOVIE,
+        mixWithOthers: true,
+      },
+      {
+        type: 'audioSession',
+        phase: 'muted',
+        category: PLAYBACK,
+        mode: MOVIE,
+        mixWithOthers: false,
+      },
+      {
+        type: 'audioSession',
+        phase: 'muted',
+        category: 'AVAudioSessionCategoryAmbient',
+        mode: DEFAULT,
+        mixWithOthers: false,
+      }
+    );
+    expect(markers()).toEqual([]);
+    expect(lines()[0]).toBe(
+      'audioSession muted Playback MoviePlayback mixWithOthers'
+    );
+  });
+
+  test('unmuted, only the movie playback session that does not mix marks -taken-unmuted', () => {
+    feed(
+      {
+        type: 'audioSession',
+        phase: 'unmuted',
+        category: PLAYBACK,
+        mode: MOVIE,
+        mixWithOthers: true,
+      },
+      {
+        type: 'audioSession',
+        phase: 'unmuted',
+        category: PLAYBACK,
+        mode: DEFAULT,
+        mixWithOthers: false,
+      }
+    );
+    expect(markers()).toEqual([]);
+    feed({
+      type: 'audioSession',
+      phase: 'unmuted',
+      category: PLAYBACK,
+      mode: MOVIE,
+      mixWithOthers: false,
+    });
+    expect(markers()).toEqual(['evt-session-taken-unmuted']);
+  });
+});
+
 describe('text tracks', () => {
   test('onTrackChange with the English subtitle marks evt-text-track-en; none does not', () => {
     feed({ type: 'onTrackChange', id: null, language: null, selectedId: null });
