@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { CLEARKEY_KEYS, CLEARKEY_KID, hexToBase64Url } from './clearkey.mjs';
 
 // A free port from the OS, so the test doesn't collide with whatever else listens on a
 // fixed one (and doesn't talk to that other server by mistake).
@@ -366,6 +367,33 @@ test('/__open-link targets the simulator the flow names, and refuses a non-UDID'
 
 test('/__open-link is POST only', async () => {
   expect((await fetch(openLinkUrl('rnvtest://scenario/mp4'))).status).toBe(405);
+});
+
+test('serves the DASH manifest and its segments with their types', async () => {
+  const mpd = await fetch(`${BASE}/dash-clearkey/manifest.mpd`);
+  expect([mpd.status, mpd.headers.get('content-type')]).toEqual([200, 'application/dash+xml']);
+  const segment = await fetch(`${BASE}/dash-clearkey/seg-0-001.m4s`);
+  expect([segment.status, segment.headers.get('content-type')]).toEqual([200, 'video/mp4']);
+});
+
+test('/__clearkey answers the test key and counts the requests of a token', async () => {
+  const kid = hexToBase64Url(CLEARKEY_KID);
+  const post = (body) =>
+    fetch(`${BASE}/__clearkey?token=ck1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+  const res = await post(JSON.stringify({ kids: [kid], type: 'temporary' }));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({
+    keys: [{ kty: 'oct', kid, k: hexToBase64Url(CLEARKEY_KEYS[CLEARKEY_KID]) }],
+    type: 'temporary',
+  });
+  expect((await post(JSON.stringify({ kids: [hexToBase64Url('00'.repeat(16))] }))).status).toBe(400);
+  expect((await post('not json')).status).toBe(400);
+  expect((await fetch(`${BASE}/__clearkey?token=ck1`)).status).toBe(405);
+  expect(await (await fetch(`${BASE}/__requests?token=ck1`)).json()).toEqual({ count: 4 });
 });
 
 test('E2E_FIXTURE_LOG gets one line per request, without the query', async () => {

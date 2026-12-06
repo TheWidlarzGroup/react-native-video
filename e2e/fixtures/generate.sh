@@ -247,6 +247,24 @@ ffmpeg -y \
 # media/hls/ with a timed ID3 track (onTimedMetadata).
 node id3.mjs
 
+# short.mp4 as DASH, encrypted with CENC under the ClearKey test key of clearkey.mjs
+# (smoke-drm-clearkey.yaml; serve.mjs answers the license at /__clearkey). ffmpeg draws new
+# IVs on every run, so the segments come out different each time: commit them, and
+# dash-clearkey.test.mjs checks that the key id still matches. dash-clearkey.mjs then adds
+# the ContentProtection that ffmpeg leaves out of the manifest.
+CLEARKEY_KID=$(node -e 'import("./clearkey.mjs").then((m) => console.log(m.CLEARKEY_KID))')
+CLEARKEY_KEY=$(node -e 'import("./clearkey.mjs").then((m) => console.log(m.CLEARKEY_KEYS[m.CLEARKEY_KID]))')
+rm -rf media/dash-clearkey
+mkdir -p media/dash-clearkey
+ffmpeg -y -i media/short.mp4 \
+  -map 0:v -map 0:a -c copy \
+  -f dash -seg_duration 2 -use_template 1 -use_timeline 0 \
+  -init_seg_name 'init-$RepresentationID$.mp4' \
+  -media_seg_name 'seg-$RepresentationID$-$Number%03d$.m4s' \
+  -format_options "encryption_scheme=cenc-aes-ctr:encryption_key=${CLEARKEY_KEY}:encryption_kid=${CLEARKEY_KID}" \
+  media/dash-clearkey/manifest.mpd
+node dash-clearkey.mjs
+
 echo "Fixtures written to $(pwd)/media"
 ls -laR media
 

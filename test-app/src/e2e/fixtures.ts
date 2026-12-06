@@ -60,6 +60,10 @@ export const LIMIT_TOKENS = {
 };
 export type LimitPhase = keyof typeof LIMIT_TOKENS;
 
+// dash-clearkey: a token per app launch on the license URL, so the fixture server counts this
+// source's license requests (`/__requests?token=`).
+export const DRM_TOKEN = Math.random().toString(36).slice(2);
+
 // mp4-background-loading: the server holds this id until the app releases it.
 export const BACKGROUND_HOLD_ID = Math.random().toString(36).slice(2);
 
@@ -261,6 +265,13 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     headers: { [HEADER_NAME]: HEADER_TOKEN },
   },
   'hls-cmcd': cmcdSource('query', true),
+  // Keys from e2e/fixtures/clearkey.mjs, served by the fixture server at /__clearkey.
+  'dash-clearkey': Object.assign(fixture('dash-clearkey/manifest.mpd'), {
+    drm: {
+      type: 'clearkey',
+      licenseUrl: `${FIXTURE_BASE}/__clearkey?token=${DRM_TOKEN}`,
+    },
+  }),
   'mp4-bg-play': fixture('short.mp4'),
   'mp4-bg-pause': fixture('short.mp4'),
   'mp4-bg-app-pause': fixture('short.mp4'),

@@ -56,6 +56,7 @@ import {
   CACHE_FREE_SOURCE,
   CACHE_NEWER_SOURCE,
   CACHE_TOKEN,
+  DRM_TOKEN,
   FIXTURE_BASE,
   HEADER_TOKEN,
   LIFTED_SOURCE,
@@ -785,6 +786,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
   if (scenario === 'hls-cmcd') runCmcd(player);
+  if (scenario === 'dash-clearkey') runDrmClearKey(player);
   if (scenario === 'timed-metadata') runTimedMetadata(player);
 
   const limitHeight = LIMIT_HEIGHTS[scenario];
@@ -860,6 +862,57 @@ function runCmcd(player: VideoPlayer) {
       })
       .catch((error) => eventLog.log(`cmcd failed: ${String(error)}`));
   });
+}
+
+const DRM_PARTS = ['drm', 'clear', 'drm-again'] as const;
+// How far each part of dash-clearkey plays before the next source.
+const DRM_PART_SECONDS = 1.5;
+
+/**
+ * dash-clearkey: the DRM source plays past DRM_PART_SECONDS, then the clear clip as far, then
+ * the DRM source again from its config: a new source, so a new DRM session and license
+ * request. After each part, the license requests the fixture server has counted for the
+ * scenario's token.
+ */
+function runDrmClearKey(player: VideoPlayer) {
+  let index = 0;
+  let busy = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (busy || index >= DRM_PARTS.length || currentTime <= DRM_PART_SECONDS) {
+      return;
+    }
+    busy = true;
+    const part = DRM_PARTS[index]!;
+    index += 1;
+    const nextPart = DRM_PARTS[index];
+    const next = nextPart
+      ? scenarioSource(nextPart === 'clear' ? 'mp4' : 'dash-clearkey')
+      : null;
+    fetch(`${FIXTURE_BASE}/__requests?token=${DRM_TOKEN}`)
+      .then((res) => res.json())
+      .then(({ count }: { count: number }) => {
+        eventLog.handle({ type: 'drmPart', part, licenseRequests: count });
+        return next ? player.replaceSourceAsync(next) : undefined;
+      })
+      .then(() => {
+        busy = false;
+        if (next) player.play();
+      })
+      .catch((error) => eventLog.log(`drm part failed: ${String(error)}`));
+  });
+}
+
+/**
+ * Turns on @react-native-video/drm for dash-clearkey, before its player and source exist. On
+ * Android only, where the test app links the plugin (react-native.config.js): required, not
+ * imported, as iOS has no native module behind it. The core asks plugins for a DRM manager
+ * only for sources with `drm`, so it staying on changes nothing for the other scenarios.
+ */
+function enableDrmPlugin() {
+  if (Platform.OS !== 'android') return;
+  const drm =
+    require('@react-native-video/drm') as typeof import('@react-native-video/drm');
+  if (!drm.isEnabled) drm.enable();
 }
 
 /**
@@ -2453,6 +2506,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const [viewMounted, setViewMounted] = useState(!lateView);
   const source =
     scenario === 'mp4-required' ? REQUIRED_SOURCE : scenarioSource(scenario);
+  if (scenario === 'dash-clearkey') enableDrmPlugin();
   const player = useVideoPlayer(source, (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);

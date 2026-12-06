@@ -294,6 +294,11 @@ export const MARKER_IDS = [
   'evt-cmcd-header', // mode 'header': every segment had it in headers, with the custom keys
   'evt-cmcd-none', // without cmcd: no segment had it
   'evt-cmcd-wrong', // a source for which it is not so
+  // DASH under ClearKey, then a clear clip, then the DASH source again (dash-clearkey, Android):
+  'evt-drm-played', // the DRM source played past DRM_PART_SECONDS (ScenarioScreen.tsx)
+  'evt-drm-replayed', // ...and, after the clear clip played as far, the DRM source again
+  'evt-drm-licenses-ok', // each DRM load asked the fixture server for a license
+  'evt-drm-licenses-wrong', // a DRM load that played without asking, or none asked at all
   // Request headers seen by the fixture server for the scenario's source (mp4/hls-headers):
   'evt-headers-sent', // every watched request carried the header (and, for HLS, segments were watched)
   'evt-headers-missing',
@@ -427,6 +432,13 @@ export type PlayerEvent =
       segments: number;
       segmentsWithHeader: number;
       expectSegments: boolean;
+    }
+  // dash-clearkey: a part played past DRM_PART_SECONDS, with the license requests the fixture
+  // server had counted for the scenario's token by then.
+  | {
+      type: 'drmPart';
+      part: 'drm' | 'clear' | 'drm-again';
+      licenseRequests: number;
     }
   // What the fixture server saw of a source's CMCD (`/__cmcd`).
   | {
@@ -855,6 +867,8 @@ type State = {
   // timed-metadata: the part that runs and its onTimedMetadata events.
   metadataPart: MetadataPart | null;
   metadataEvents: { position: number; frames: string }[];
+  // dash-clearkey: the parts played so far, in order.
+  drmParts: { part: 'drm' | 'clear' | 'drm-again'; licenseRequests: number }[];
   // player.status was read after onError (statusSettled) and no replacement was requested yet.
   errorSettled: boolean;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
@@ -951,6 +965,7 @@ const initialState = (): State => ({
   surfaceSwitched: false,
   metadataPart: null,
   metadataEvents: [],
+  drmParts: [],
   errorSettled: false,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
@@ -2119,6 +2134,33 @@ function apply(event: PlayerEvent) {
       append(
         `settings after replace: rate=${event.rate} muted=${event.muted} volume=${event.volume} loop=${event.loop}`
       );
+      return;
+    }
+
+    case 'drmPart': {
+      const { part, licenseRequests } = event;
+      append(`drm part ${part} played, ${licenseRequests} license requests`);
+      const previous = state.drmParts.at(-1);
+      state.drmParts.push(event);
+      if (part === 'drm' && previous === undefined) {
+        mark('evt-drm-played');
+        if (licenseRequests < 1) mark('evt-drm-licenses-wrong');
+      } else if (
+        part === 'drm-again' &&
+        previous?.part === 'clear' &&
+        state.drmParts.length === 3
+      ) {
+        mark('evt-drm-replayed');
+        // A new source is a new DRM session: it asks again.
+        const first = state.drmParts[0]!.licenseRequests;
+        mark(
+          first >= 1 && licenseRequests > first
+            ? 'evt-drm-licenses-ok'
+            : 'evt-drm-licenses-wrong'
+        );
+      } else if (part !== 'clear' || previous?.part !== 'drm') {
+        append(`drm part ${part} out of order`);
+      }
       return;
     }
 
