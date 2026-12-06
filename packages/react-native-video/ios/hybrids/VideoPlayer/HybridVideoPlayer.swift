@@ -577,7 +577,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     guard let kept = positionKeptWhileAway, UIApplication.shared.applicationState != .active,
       player.rate == 0, let item = player.currentItem, item === kept.item
     else { return }
-    let moved = abs(item.currentTime().seconds - kept.time.seconds)
+    let moved = (item.currentTime().seconds - kept.time.seconds).magnitude
     guard moved > Self.keptPositionTolerance else { return }
     player.seek(to: kept.time, toleranceBefore: .zero, toleranceAfter: .zero)
   }
