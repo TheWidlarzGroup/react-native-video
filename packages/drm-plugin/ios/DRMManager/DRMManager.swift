@@ -17,7 +17,13 @@ class DRMManager: NSObject, DRMManagerSpec {
 
   let contentKeySession: AVContentKeySession
   weak var source: NativeVideoPlayerSource?
-  
+
+  // The application certificate is the same for every key request of this source (each key
+  // of a stream, every renewal): fetched once, by the first request that needs it. A fetch
+  // that fails is forgotten, so the next request tries again.
+  private let certificateLock = NSLock()
+  private var certificateFetch: (url: String, task: Task<Data, Error>)?
+
   var drmParams: NativeDrmParams? {
     return source?.config.drm
   }
@@ -149,6 +155,37 @@ class DRMManager: NSObject, DRMManagerSpec {
       )
     }
 
+    let task = certificateTask(urlString: urlString, url: url)
+    do {
+      return try await task.value
+    } catch {
+      forgetCertificateTask(task, urlString: urlString)
+      throw error
+    }
+  }
+
+  // Synchronous, so that the lock is never held across a suspension point.
+  private func certificateTask(urlString: String, url: URL) -> Task<Data, Error> {
+    certificateLock.lock()
+    defer { certificateLock.unlock() }
+    if let fetch = certificateFetch, fetch.url == urlString {
+      return fetch.task
+    }
+    let task = Task { try await Self.fetchApplicationCertificate(from: url) }
+    certificateFetch = (urlString, task)
+    return task
+  }
+
+  private func forgetCertificateTask(_ task: Task<Data, Error>, urlString: String) {
+    certificateLock.lock()
+    defer { certificateLock.unlock() }
+    if let fetch = certificateFetch, fetch.url == urlString, fetch.task == task {
+      certificateFetch = nil
+    }
+  }
+
+  private static func fetchApplicationCertificate(from url: URL) async throws -> Data {
+    let urlString = url.absoluteString
     let (data, response) = try await URLSession.shared.data(from: url)
 
     guard let httpResponse = response as? HTTPURLResponse,
