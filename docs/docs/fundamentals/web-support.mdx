@@ -23,7 +23,30 @@ Configure your project for web support:
 - [With Expo](https://docs.expo.dev/workflow/web/)
 - [Without Expo (bare React Native)](https://necolas.github.io/react-native-web/docs/multi-platform/)
 
-React Native Video handles video.js internally - no additional CSS imports or configuration needed beyond standard React Native Web setup.
+React Native Video handles video.js internally - no additional CSS imports or configuration needed beyond standard React Native Web setup. With Metro (Expo) that is all; webpack 5 needs one more rule, below.
+
+### webpack 5
+
+The package's ES module build imports files that have a `.web.js` variant without an extension, so that each bundler picks the file for its platform. webpack 5 requires a full file name in packages marked `"type": "module"`, so without this rule the build fails with `Module not found: Error: Can't resolve './core/VideoPlayer'`:
+
+```js title="webpack.config.js"
+module.exports = {
+  // ...
+  module: {
+    rules: [
+      // ...
+      {
+        test: /\.m?js$/,
+        resolve: { fullySpecified: false },
+      },
+    ],
+  },
+  resolve: {
+    // .web.js first, so the web variants are used
+    extensions: ['.web.js', '.js'],
+  },
+};
+```
 
 ## Usage
 
