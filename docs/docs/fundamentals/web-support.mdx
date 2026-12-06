@@ -23,7 +23,30 @@ Configure your project for web support:
 - [With Expo](https://docs.expo.dev/workflow/web/)
 - [Without Expo (bare React Native)](https://necolas.github.io/react-native-web/docs/multi-platform/)
 
-React Native Video handles video.js internally - no additional CSS imports or configuration needed beyond standard React Native Web setup.
+React Native Video handles video.js internally - no additional CSS imports or configuration needed beyond standard React Native Web setup. With Metro (Expo) that is all; webpack 5 needs one more rule, below.
+
+### webpack 5
+
+The package's ES module build imports files that have a `.web.js` variant without an extension, so that each bundler picks the file for its platform. webpack 5 requires a full file name in packages marked `"type": "module"`, so without this rule the build fails with `Module not found: Error: Can't resolve './core/VideoPlayer'`:
+
+```js title="webpack.config.js"
+module.exports = {
+  // ...
+  module: {
+    rules: [
+      // ...
+      {
+        test: /\.m?js$/,
+        resolve: { fullySpecified: false },
+      },
+    ],
+  },
+  resolve: {
+    // .web.js first, so the web variants are used
+    extensions: ['.web.js', '.js'],
+  },
+};
+```
 
 ## Usage
 
@@ -102,12 +125,16 @@ player.nativeHtmlVideoElement.setAttribute('crossorigin', 'anonymous');
 
 Prefer the player's own API for playback state: changes made on the element bypass the player.
 
+## Server rendering
+
+A screen with `useVideoPlayer` and `VideoView` can be rendered on a server (expo-router's static export, Next.js, `renderToString`). On the server the player has no `<video>` element: it plays nothing, and `status` reads `loading` once a source is set. The browser creates its own player with a real element when the page hydrates.
+
 ## Known limitations
 
 - `mixAudioMode`, `ignoreSilentSwitchMode`, `playInBackground`, `playWhenInactive`, `allowsExternalPlayback`, `usesExternalPlaybackWhileExternalScreenIsActive`, `audioOutput`, `disableAudioSessionManagement` and `initialize()` are no-ops on web
 - These fields of the source are ignored on web: `headers`, `bufferConfig`, `cropStart`, `cropEnd`, `shouldCache` and the [loading options](../player/video-player.md#loading-options)
 - `initializeOnCreation: false` does not delay loading on web
 - These `VideoView` props are ignored on web: `pictureInPicture`, `autoEnterPictureInPicture`, `keepScreenAwake`, `surfaceType`, `controlsStyles`, `subtitleStyle`, `fullscreenOrientation`, `fullscreenAutorotate`
-- `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
+- `onAudioBecomingNoisy`, `onAudioFocusChange`, `onAudioTrackChange`, `onBandwidthUpdate`, `onControlsVisibleChange`, `onExternalPlaybackChange` and `onVideoTrackChange` are not emitted on web
 - Video sources must be URLs (strings) - `require('./video.mp4')` is not supported on web
 - DRM and Ads are not yet supported

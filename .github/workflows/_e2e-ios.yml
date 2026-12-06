@@ -262,6 +262,14 @@ jobs:
           xcrun simctl spawn booted log show --last 110m \
             --predicate 'process CONTAINS "RNVideoE2E" OR process == "ReactTestApp"' > device.log
 
+      # So a rare red flow can be read here, without the artifact (hundreds of MB). Prints
+      # nothing when the leg died for another reason, and never adds a failure of its own.
+      - name: Log of failed flows
+        if: failure()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/e2e/failed-flow-log.mjs e2e-report.xml maestro-debug "$RUNNER_TEMP/fixture-server.log"
+
       - name: Job summary
         if: always()
         run: |

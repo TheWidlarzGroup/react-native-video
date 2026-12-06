@@ -1,0 +1,24 @@
+# getAssetInformationAsync() while the player is still loading (scenario mp4-info-while-loading).
+# The fixture server holds the clip, and the source loads on creation, so the setup callback of
+# useVideoPlayer runs in the middle of the load. Both must finish: the information, and the load
+# (on iOS the call used to cancel it, and neither onLoad nor onError came).
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-info-while-loading
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 30000            # the clip is held for 2 s
+- extendedWaitUntil:
+    visible:
+      id: "evt-asset-information-ok"
+    timeout: 40000
+- assertNotVisible:
+    id: "evt-onError"

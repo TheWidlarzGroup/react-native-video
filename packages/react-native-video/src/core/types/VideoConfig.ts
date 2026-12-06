@@ -126,12 +126,13 @@ export type VideoConfig = {
   /**
    * The stream type, as a file extension, for a uri that does not show it: `'m3u8'` (HLS),
    * `'mpd'` (DASH) or `'ism'` (SmoothStreaming). Any other value means a single media file.
-   * Without it the type is read from the uri.
+   * Without it the type is read from the uri. iOS recognizes a stream by itself and uses the type
+   * only for `externalSubtitles` and `shouldCache`.
    * @example
    * ```ts
    * { uri: 'https://example.com/live/stream?id=42', type: 'm3u8' }
    * ```
-   * @platform android
+   * @platform android, ios
    */
   type?: string;
   /**
@@ -182,7 +183,6 @@ export interface CmcdConfiguration {
   status?: CmcdData;
 }
 
-// @internal
 export interface NativeVideoConfig extends Omit<VideoConfig, 'cmcd'> {
   // The uri should be resolved to string before creating the source
   uri: string;
@@ -191,7 +191,7 @@ export interface NativeVideoConfig extends Omit<VideoConfig, 'cmcd'> {
   cmcd?: NativeCmcdConfiguration;
 }
 
-// @internal Custom keys arrive already formatted as CMCD pairs (`key="text"`, `key=1`).
+// Custom keys arrive already formatted as CMCD pairs (`key="text"`, `key=1`).
 export interface NativeCmcdConfiguration {
   mode: CmcdMode;
   requestData?: string[];

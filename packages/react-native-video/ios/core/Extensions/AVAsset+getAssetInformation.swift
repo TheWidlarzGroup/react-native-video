@@ -30,7 +30,7 @@ extension AVAsset {
     }
 
     if let videoTrack = tracks(withMediaType: .video).first {
-      let size = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
+      let size = videoTrack.naturalSize.turned(by: videoTrack.preferredTransform)
       width = size.width
       height = size.height
 
@@ -46,7 +46,8 @@ extension AVAsset {
       // So we download manifest and try to extract video information from it
 
       let manifestContent = try await HLSManifestParser.downloadManifest(
-        from: url, headers: headers)
+        from: url, headers: headers
+      ).content
       let manifestInfo = try HLSManifestParser.parseM3U8Manifest(manifestContent)
 
       if let videoStream = manifestInfo.streams.first {
