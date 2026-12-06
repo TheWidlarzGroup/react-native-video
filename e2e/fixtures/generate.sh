@@ -258,3 +258,42 @@ for lang in en:English es:Spanish; do
   printf 'WEBVTT\n\n00:00:00.500 --> 00:00:02.500\n%s one\n\n00:00:03.000 --> 00:00:05.000\n%s two\n\n00:00:05.500 --> 00:00:07.500\n%s three\n' \
     "$word" "$word" "$word" > "media/subs-${code}.vtt"
 done
+
+# Thumbnail tracks (loadThumbnailTrackAsync): one sprite of 2x2 tiles, 2 s each, described by a
+# WebVTT storyboard and by an HLS image playlist next to the 8 s clip.
+mkdir -p media/hls-thumbs
+node make-sprite.mjs media/hls-thumbs/sprite.png
+cat > media/hls-thumbs/storyboard.vtt <<'EOF'
+WEBVTT
+
+00:00.000 --> 00:02.000
+sprite.png#xywh=0,0,160,90
+
+00:02.000 --> 00:04.000
+sprite.png#xywh=160,0,160,90
+
+00:04.000 --> 00:06.000
+sprite.png#xywh=0,90,160,90
+
+00:06.000 --> 00:08.000
+sprite.png#xywh=160,90,160,90
+EOF
+cat > media/hls-thumbs/index.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2"
+../hls/index.m3u8
+#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=1000,RESOLUTION=160x90,CODECS="png",URI="images.m3u8"
+EOF
+cat > media/hls-thumbs/images.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:8
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-IMAGES-ONLY
+#EXT-X-TILES:RESOLUTION=160x90,LAYOUT=2x2,DURATION=2
+#EXTINF:8.000000,
+sprite.png
+#EXT-X-ENDLIST
+EOF
