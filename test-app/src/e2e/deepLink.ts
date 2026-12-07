@@ -60,6 +60,7 @@ export const SCENARIO_NAMES = [
   'hls-external-subs', // a master playlist whose variants have a query, with one external track (es)
   'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
   'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-no-ranges', // mp4-external-subs, but the es file's server ignores Range requests
   'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
