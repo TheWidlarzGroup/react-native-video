@@ -61,7 +61,7 @@ export function SharedViewsScreen({
   scenario: SharedViewsScenario;
 }) {
   const swapScenario = scenario === 'mp4-swap-players';
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const clippedScenario = scenario === 'mp4-player-while-clipped';
   const steps: readonly string[] = clippedScenario
     ? CLIPPED_STEPS
