@@ -1,23 +1,12 @@
 {
+  "environment": "react-native",
   "cxxNamespace": ["videodrm"],
-  "ios": {
-    "iosModuleName": "ReactNativeVideoDrm"
+  "apple": {
+    "moduleName": "ReactNativeVideoDrm"
   },
   "android": {
-    "androidNamespace": ["videodrm"],
-    "androidCxxLibName": "ReactNativeVideoDrm"
-  },
-  "autolinking": {
-    "PluginManager": {
-      "ios": {
-        "language": "swift",
-        "implementationClassName": "PluginManager"
-      },
-      "android": {
-        "language": "kotlin",
-        "implementationClassName": "PluginManager"
-      }
-    }
+    "namespace": ["videodrm"],
+    "cxxLibName": "ReactNativeVideoDrm"
   },
   "ignorePaths": ["node_modules"]
 }

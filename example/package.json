@@ -17,9 +17,9 @@
     "@react-native-community/slider": "^5.2.2",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "react-native": "^0.84.0",
+    "react-native": "^0.88.1",
     "react-native-web": "^0.21.0",
-    "react-native-nitro-modules": "0.37.2",
+    "react-native-nitro-modules": "1.0.0-alpha.nightly.138.g43e09c161101",
     "react-native-video": "*",
     "@react-native-video/drm": "*"
   },

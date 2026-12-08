@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -31,24 +30,21 @@ data class TextTrack(
   @Keep
   val selected: Boolean
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is TextTrack) return false
-    return Objects.deepEquals(this.id, other.id)
-      && Objects.deepEquals(this.label, other.label)
-      && Objects.deepEquals(this.language, other.language)
-      && Objects.deepEquals(this.selected, other.selected)
+    return this.id == other.id
+      && this.label == other.label
+      && (this.language == null && other.language == null || this.language != null && other.language != null && this.language == other.language)
+      && this.selected == other.selected
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      id,
-      label,
-      language,
-      selected
-    ).contentDeepHashCode()
+    var result = this.id.hashCode()
+    result = 31 * result + this.label.hashCode()
+    result = 31 * result + (if (this.language != null) this.language.hashCode() else 0)
+    result = 31 * result + this.selected.hashCode()
+    return result
   }
 
   companion object {

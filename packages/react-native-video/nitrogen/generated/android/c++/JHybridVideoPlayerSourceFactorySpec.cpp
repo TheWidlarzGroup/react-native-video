@@ -5,75 +5,35 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoPlayerSourceFactorySpec.hpp"
-
-// Forward declaration of `HybridVideoPlayerSourceSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
-// Forward declaration of `NativeVideoConfig` to properly resolve imports.
-namespace margelo::nitro::video { struct NativeVideoConfig; }
-// Forward declaration of `NativeExternalSubtitle` to properly resolve imports.
-namespace margelo::nitro::video { struct NativeExternalSubtitle; }
-// Forward declaration of `SubtitleType` to properly resolve imports.
-namespace margelo::nitro::video { enum class SubtitleType; }
-// Forward declaration of `NativeDrmParams` to properly resolve imports.
-namespace margelo::nitro::video { struct NativeDrmParams; }
-// Forward declaration of `OnGetLicensePayload` to properly resolve imports.
-namespace margelo::nitro::video { struct OnGetLicensePayload; }
-// Forward declaration of `NativeCmcdConfiguration` to properly resolve imports.
-namespace margelo::nitro::video { struct NativeCmcdConfiguration; }
-// Forward declaration of `CmcdMode` to properly resolve imports.
-namespace margelo::nitro::video { enum class CmcdMode; }
-// Forward declaration of `BufferConfig` to properly resolve imports.
-namespace margelo::nitro::video { struct BufferConfig; }
-// Forward declaration of `LivePlaybackParams` to properly resolve imports.
-namespace margelo::nitro::video { struct LivePlaybackParams; }
-// Forward declaration of `BufferingStrategy` to properly resolve imports.
-namespace margelo::nitro::video { enum class BufferingStrategy; }
-// Forward declaration of `Resolution` to properly resolve imports.
-namespace margelo::nitro::video { struct Resolution; }
-// Forward declaration of `CustomVideoMetadata` to properly resolve imports.
-namespace margelo::nitro::video { struct CustomVideoMetadata; }
-
+#include <ReactNativeVideo/private/JHybridVideoPlayerSourceFactorySpec.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerSourceSpec.hpp>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
+#include <NitroModules/JSIConverter+JHybridObject.hpp>
+#include <NitroModules/JNIConverter+String.hpp>
+#include <NitroModules/JSIConverter+JString.hpp>
+#include <ReactNativeVideo/private/JNativeVideoConfig.hpp>
 #include <memory>
-#include "HybridVideoPlayerSourceSpec.hpp"
-#include "JHybridVideoPlayerSourceSpec.hpp"
-#include <string>
-#include "NativeVideoConfig.hpp"
-#include "JNativeVideoConfig.hpp"
-#include "NativeExternalSubtitle.hpp"
-#include <vector>
-#include <optional>
-#include "JNativeExternalSubtitle.hpp"
-#include "SubtitleType.hpp"
-#include "JSubtitleType.hpp"
-#include "NativeDrmParams.hpp"
-#include "JNativeDrmParams.hpp"
-#include <unordered_map>
-#include <NitroModules/Promise.hpp>
-#include "OnGetLicensePayload.hpp"
-#include <functional>
-#include "JFunc_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload.hpp"
-#include <NitroModules/JNICallable.hpp>
-#include <NitroModules/JPromise.hpp>
-#include "JOnGetLicensePayload.hpp"
-#include "NativeCmcdConfiguration.hpp"
-#include "JNativeCmcdConfiguration.hpp"
-#include "CmcdMode.hpp"
-#include "JCmcdMode.hpp"
-#include "BufferConfig.hpp"
-#include "JBufferConfig.hpp"
-#include "LivePlaybackParams.hpp"
-#include "JLivePlaybackParams.hpp"
-#include "BufferingStrategy.hpp"
-#include "JBufferingStrategy.hpp"
-#include "Resolution.hpp"
-#include "JResolution.hpp"
-#include "CustomVideoMetadata.hpp"
-#include "JCustomVideoMetadata.hpp"
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoPlayerSourceFactorySpec> JHybridVideoPlayerSourceFactorySpec::JavaPart::getJHybridVideoPlayerSourceFactorySpec() {
+  JHybridVideoPlayerSourceFactorySpec::~JHybridVideoPlayerSourceFactorySpec() = default;
+
+  std::shared_ptr<JHybridVideoPlayerSourceFactorySpec> JHybridVideoPlayerSourceFactorySpec::constructor() {
+    static const auto __method = JHybridVideoPlayerSourceFactorySpec::JavaPart::javaClassStatic()->getStaticMethod<jni::local_ref<JHybridVideoPlayerSourceFactorySpecJavaPart>()>("constructor_cxx");
+    auto __result = __method(JHybridVideoPlayerSourceFactorySpec::JavaPart::javaClassStatic());
+    return JNIConverter<std::shared_ptr<JHybridVideoPlayerSourceFactorySpec>, jni::local_ref<JHybridVideoPlayerSourceFactorySpecJavaPart>>::fromJNI(__result);
+  }
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoPlayerSourceFactorySpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridMethod("fromUri", &JHybridVideoPlayerSourceFactorySpec::fromUri);
+      clazz.registerHybridMethod("fromVideoConfig", &JHybridVideoPlayerSourceFactorySpec::fromVideoConfig);
+      clazz.registerHybridConstructor(&JHybridVideoPlayerSourceFactorySpec::constructor);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoPlayerSourceFactorySpec> JHybridVideoPlayerSourceFactorySpecJavaPart::getJHybridVideoPlayerSourceFactorySpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoPlayerSourceFactorySpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -86,7 +46,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoPlayerSourceFactorySpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoPlayerSourceFactorySpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoPlayerSourceFactorySpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoPlayerSourceFactorySpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoPlayerSourceFactorySpec::JavaPart!");
@@ -101,18 +67,18 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  
+
 
   // Methods
-  std::shared_ptr<HybridVideoPlayerSourceSpec> JHybridVideoPlayerSourceFactorySpec::fromUri(const std::string& uri) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoPlayerSourceSpec::JavaPart>(jni::alias_ref<jni::JString> /* uri */)>("fromUri");
-    auto __result = method(_javaPart, jni::make_jstring(uri));
-    return __result->getJHybridVideoPlayerSourceSpec();
+  jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart> JHybridVideoPlayerSourceFactorySpec::fromUri(const jni::local_ref<jni::JString>& uri) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart>(jni::alias_ref<jni::JString> /* uri */)>("fromUri");
+    auto __result = __method(_javaPart, CxxPart::getClass(), uri);
+    return __result;
   }
-  std::shared_ptr<HybridVideoPlayerSourceSpec> JHybridVideoPlayerSourceFactorySpec::fromVideoConfig(const NativeVideoConfig& config) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoPlayerSourceSpec::JavaPart>(jni::alias_ref<JNativeVideoConfig> /* config */)>("fromVideoConfig");
-    auto __result = method(_javaPart, JNativeVideoConfig::fromCpp(config));
-    return __result->getJHybridVideoPlayerSourceSpec();
+  jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart> JHybridVideoPlayerSourceFactorySpec::fromVideoConfig(const jni::local_ref<JNativeVideoConfig>& config) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart>(jni::alias_ref<JNativeVideoConfig> /* config */)>("fromVideoConfig");
+    auto __result = __method(_javaPart, CxxPart::getClass(), config);
+    return __result;
   }
 
 } // namespace margelo::nitro::video

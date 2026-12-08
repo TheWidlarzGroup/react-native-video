@@ -10,9 +10,9 @@ import { join } from 'node:path';
 import { runIfMain } from './is-main.mjs';
 import { FLOOR } from './use-rn-version.mjs';
 
-export const ANDROID_RN = [FLOOR, '0.87'];
+export const ANDROID_RN = [FLOOR, '0.87', '0.88'];
 export const ANDROID_API = ['36', '35', '34'];
-export const IOS_RN = [FLOOR, '0.87'];
+export const IOS_RN = [FLOOR, '0.87', '0.88'];
 export const IOS_DEVICES = [
   { runner: 'macos-26', runtime: '26', sim: 'iPhone 17' },
   { runner: 'macos-15', runtime: '18', sim: 'iPhone 16' },

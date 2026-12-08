@@ -1,8 +1,7 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
-import { NitroModules } from 'react-native-nitro-modules';
 import type { VideoListenerSubscription } from '../../spec/nitro/VideoPlayerEventEmitter.nitro';
-import type {
+import {
   VideoViewViewManager,
   VideoViewViewManagerFactory,
 } from '../../spec/nitro/VideoViewViewManager.nitro';
@@ -25,10 +24,7 @@ import {
 import type { VideoViewProps, VideoViewRef } from './VideoViewProps';
 
 let nitroIdCounter = 1;
-const VideoViewViewManagerFactory =
-  NitroModules.createHybridObject<VideoViewViewManagerFactory>(
-    'VideoViewViewManagerFactory'
-  );
+const VideoViewViewManagerFactoryInstance = new VideoViewViewManagerFactory();
 
 const wrapNativeViewManagerFunction = <T,>(
   manager: VideoViewViewManager | null,
@@ -112,7 +108,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       (id: number) => {
         try {
           nitroViewManager.current =
-            VideoViewViewManagerFactory.createViewManager(id);
+            VideoViewViewManagerFactoryInstance.createViewManager(id);
 
           // Should never happen
           if (!nitroViewManager.current) {

@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -40,30 +39,27 @@ data class SubtitleStyle(
   @Keep
   val bottomPadding: Double?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is SubtitleStyle) return false
-    return Objects.deepEquals(this.fontScale, other.fontScale)
-      && Objects.deepEquals(this.foregroundColor, other.foregroundColor)
-      && Objects.deepEquals(this.backgroundColor, other.backgroundColor)
-      && Objects.deepEquals(this.windowColor, other.windowColor)
-      && Objects.deepEquals(this.edgeType, other.edgeType)
-      && Objects.deepEquals(this.edgeColor, other.edgeColor)
-      && Objects.deepEquals(this.bottomPadding, other.bottomPadding)
+    return (this.fontScale == null && other.fontScale == null || this.fontScale != null && other.fontScale != null && this.fontScale.toBits() == other.fontScale.toBits())
+      && (this.foregroundColor == null && other.foregroundColor == null || this.foregroundColor != null && other.foregroundColor != null && this.foregroundColor == other.foregroundColor)
+      && (this.backgroundColor == null && other.backgroundColor == null || this.backgroundColor != null && other.backgroundColor != null && this.backgroundColor == other.backgroundColor)
+      && (this.windowColor == null && other.windowColor == null || this.windowColor != null && other.windowColor != null && this.windowColor == other.windowColor)
+      && (this.edgeType == null && other.edgeType == null || this.edgeType != null && other.edgeType != null && this.edgeType == other.edgeType)
+      && (this.edgeColor == null && other.edgeColor == null || this.edgeColor != null && other.edgeColor != null && this.edgeColor == other.edgeColor)
+      && (this.bottomPadding == null && other.bottomPadding == null || this.bottomPadding != null && other.bottomPadding != null && this.bottomPadding.toBits() == other.bottomPadding.toBits())
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      fontScale,
-      foregroundColor,
-      backgroundColor,
-      windowColor,
-      edgeType,
-      edgeColor,
-      bottomPadding
-    ).contentDeepHashCode()
+    var result = (if (this.fontScale != null) this.fontScale.hashCode() else 0)
+    result = 31 * result + (if (this.foregroundColor != null) this.foregroundColor.hashCode() else 0)
+    result = 31 * result + (if (this.backgroundColor != null) this.backgroundColor.hashCode() else 0)
+    result = 31 * result + (if (this.windowColor != null) this.windowColor.hashCode() else 0)
+    result = 31 * result + (if (this.edgeType != null) this.edgeType.hashCode() else 0)
+    result = 31 * result + (if (this.edgeColor != null) this.edgeColor.hashCode() else 0)
+    result = 31 * result + (if (this.bottomPadding != null) this.bottomPadding.hashCode() else 0)
+    return result
   }
 
   companion object {

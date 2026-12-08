@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -28,22 +27,19 @@ data class BandwidthData(
   @Keep
   val height: Double?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is BandwidthData) return false
-    return Objects.deepEquals(this.bitrate, other.bitrate)
-      && Objects.deepEquals(this.width, other.width)
-      && Objects.deepEquals(this.height, other.height)
+    return this.bitrate.toBits() == other.bitrate.toBits()
+      && (this.width == null && other.width == null || this.width != null && other.width != null && this.width.toBits() == other.width.toBits())
+      && (this.height == null && other.height == null || this.height != null && other.height != null && this.height.toBits() == other.height.toBits())
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      bitrate,
-      width,
-      height
-    ).contentDeepHashCode()
+    var result = this.bitrate.hashCode()
+    result = 31 * result + (if (this.width != null) this.width.hashCode() else 0)
+    result = 31 * result + (if (this.height != null) this.height.hashCode() else 0)
+    return result
   }
 
   companion object {

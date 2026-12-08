@@ -5,61 +5,84 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoPlayerSpec.hpp"
-
-// Forward declaration of `HybridVideoPlayerSourceSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
-// Forward declaration of `HybridVideoPlayerEventEmitterSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerEventEmitterSpec; }
-// Forward declaration of `VideoPlayerStatus` to properly resolve imports.
-namespace margelo::nitro::video { enum class VideoPlayerStatus; }
-// Forward declaration of `MixAudioMode` to properly resolve imports.
-namespace margelo::nitro::video { enum class MixAudioMode; }
-// Forward declaration of `IgnoreSilentSwitchMode` to properly resolve imports.
-namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
-// Forward declaration of `AudioOutput` to properly resolve imports.
-namespace margelo::nitro::video { enum class AudioOutput; }
-// Forward declaration of `TextTrack` to properly resolve imports.
-namespace margelo::nitro::video { struct TextTrack; }
-// Forward declaration of `VideoTrack` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoTrack; }
-// Forward declaration of `AudioTrack` to properly resolve imports.
-namespace margelo::nitro::video { struct AudioTrack; }
-
-#include <memory>
-#include "HybridVideoPlayerSourceSpec.hpp"
-#include "JHybridVideoPlayerSourceSpec.hpp"
-#include "HybridVideoPlayerEventEmitterSpec.hpp"
-#include "JHybridVideoPlayerEventEmitterSpec.hpp"
-#include "VideoPlayerStatus.hpp"
-#include "JVideoPlayerStatus.hpp"
-#include "MixAudioMode.hpp"
-#include "JMixAudioMode.hpp"
-#include "IgnoreSilentSwitchMode.hpp"
-#include "JIgnoreSilentSwitchMode.hpp"
-#include "AudioOutput.hpp"
-#include "JAudioOutput.hpp"
-#include "TextTrack.hpp"
-#include <optional>
-#include "JTextTrack.hpp"
-#include <string>
-#include <NitroModules/Promise.hpp>
-#include <NitroModules/JPromise.hpp>
-#include <NitroModules/JUnit.hpp>
-#include <vector>
-#include "VideoTrack.hpp"
-#include "JVideoTrack.hpp"
-#include "AudioTrack.hpp"
-#include "JAudioTrack.hpp"
+#include <ReactNativeVideo/private/JHybridVideoPlayerSpec.hpp>
+#include <ReactNativeVideo/private/JVideoPlayerStatus.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
+#include <ReactNativeVideo/private/JMixAudioMode.hpp>
+#include <ReactNativeVideo/private/JIgnoreSilentSwitchMode.hpp>
+#include <ReactNativeVideo/private/JAudioOutput.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerSourceSpec.hpp>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
+#include <NitroModules/JSIConverter+JHybridObject.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerEventEmitterSpec.hpp>
+#include <ReactNativeVideo/private/JTextTrack.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
+#include <NitroModules/JNIConverter+String.hpp>
+#include <NitroModules/JSIConverter+JString.hpp>
+#include <NitroModules/JNIConverter+Promise.hpp>
+#include <NitroModules/JSIConverter+JTypedPromise.hpp>
+#include <NitroModules/JNIConverter+Array.hpp>
+#include <NitroModules/JSIConverter+JArrayClass.hpp>
+#include <ReactNativeVideo/private/JVideoTrack.hpp>
+#include <ReactNativeVideo/private/JAudioTrack.hpp>
+#include <ReactNativeVideo/private/JVariant_HybridVideoPlayerSourceSpec_NullType.hpp>
 #include <NitroModules/Null.hpp>
-#include <variant>
-#include "JVariant_HybridVideoPlayerSourceSpec_NullType.hpp"
-#include <NitroModules/JNull.hpp>
-#include "JVariant_NullType_TextTrack.hpp"
+#include <NitroModules/JNIConverter+Null.hpp>
+#include <NitroModules/JSIConverter+JNull.hpp>
+#include <ReactNativeVideo/private/JVariant_NullType_TextTrack.hpp>
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoPlayerSpec> JHybridVideoPlayerSpec::JavaPart::getJHybridVideoPlayerSpec() {
+  JHybridVideoPlayerSpec::~JHybridVideoPlayerSpec() = default;
+
+
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoPlayerSpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridProperty("status", &JHybridVideoPlayerSpec::getStatus);
+      clazz.registerHybridProperty("duration", &JHybridVideoPlayerSpec::getDuration);
+      clazz.registerHybridProperty("volume", &JHybridVideoPlayerSpec::getVolume, &JHybridVideoPlayerSpec::setVolume);
+      clazz.registerHybridProperty("currentTime", &JHybridVideoPlayerSpec::getCurrentTime, &JHybridVideoPlayerSpec::setCurrentTime);
+      clazz.registerHybridProperty("muted", &JHybridVideoPlayerSpec::getMuted, &JHybridVideoPlayerSpec::setMuted);
+      clazz.registerHybridProperty("loop", &JHybridVideoPlayerSpec::getLoop, &JHybridVideoPlayerSpec::setLoop);
+      clazz.registerHybridProperty("rate", &JHybridVideoPlayerSpec::getRate, &JHybridVideoPlayerSpec::setRate);
+      clazz.registerHybridProperty("mixAudioMode", &JHybridVideoPlayerSpec::getMixAudioMode, &JHybridVideoPlayerSpec::setMixAudioMode);
+      clazz.registerHybridProperty("ignoreSilentSwitchMode", &JHybridVideoPlayerSpec::getIgnoreSilentSwitchMode, &JHybridVideoPlayerSpec::setIgnoreSilentSwitchMode);
+      clazz.registerHybridProperty("playInBackground", &JHybridVideoPlayerSpec::getPlayInBackground, &JHybridVideoPlayerSpec::setPlayInBackground);
+      clazz.registerHybridProperty("playWhenInactive", &JHybridVideoPlayerSpec::getPlayWhenInactive, &JHybridVideoPlayerSpec::setPlayWhenInactive);
+      clazz.registerHybridProperty("progressUpdateInterval", &JHybridVideoPlayerSpec::getProgressUpdateInterval, &JHybridVideoPlayerSpec::setProgressUpdateInterval);
+      clazz.registerHybridProperty("disableAudioSessionManagement", &JHybridVideoPlayerSpec::getDisableAudioSessionManagement, &JHybridVideoPlayerSpec::setDisableAudioSessionManagement);
+      clazz.registerHybridProperty("usesExternalPlaybackWhileExternalScreenIsActive", &JHybridVideoPlayerSpec::getUsesExternalPlaybackWhileExternalScreenIsActive, &JHybridVideoPlayerSpec::setUsesExternalPlaybackWhileExternalScreenIsActive);
+      clazz.registerHybridProperty("allowsExternalPlayback", &JHybridVideoPlayerSpec::getAllowsExternalPlayback, &JHybridVideoPlayerSpec::setAllowsExternalPlayback);
+      clazz.registerHybridProperty("audioOutput", &JHybridVideoPlayerSpec::getAudioOutput, &JHybridVideoPlayerSpec::setAudioOutput);
+      clazz.registerHybridProperty("isPlaying", &JHybridVideoPlayerSpec::getIsPlaying);
+      clazz.registerHybridProperty("source", &JHybridVideoPlayerSpec::getSource);
+      clazz.registerHybridProperty("eventEmitter", &JHybridVideoPlayerSpec::getEventEmitter);
+      clazz.registerHybridProperty("showNotificationControls", &JHybridVideoPlayerSpec::getShowNotificationControls, &JHybridVideoPlayerSpec::setShowNotificationControls);
+      clazz.registerHybridProperty("selectedTrack", &JHybridVideoPlayerSpec::getSelectedTrack);
+      clazz.registerHybridProperty("selectedVideoTrackId", &JHybridVideoPlayerSpec::getSelectedVideoTrackId);
+      clazz.registerHybridProperty("selectedAudioTrackId", &JHybridVideoPlayerSpec::getSelectedAudioTrackId);
+      clazz.registerHybridMethod("initialize", &JHybridVideoPlayerSpec::initialize);
+      clazz.registerHybridMethod("preload", &JHybridVideoPlayerSpec::preload);
+      clazz.registerHybridMethod("play", &JHybridVideoPlayerSpec::play);
+      clazz.registerHybridMethod("pause", &JHybridVideoPlayerSpec::pause);
+      clazz.registerHybridMethod("seekBy", &JHybridVideoPlayerSpec::seekBy);
+      clazz.registerHybridMethod("seekTo", &JHybridVideoPlayerSpec::seekTo);
+      clazz.registerHybridMethod("replaceSourceAsync", &JHybridVideoPlayerSpec::replaceSourceAsync);
+      clazz.registerHybridMethod("getAvailableTextTracks", &JHybridVideoPlayerSpec::getAvailableTextTracks);
+      clazz.registerHybridMethod("selectTextTrack", &JHybridVideoPlayerSpec::selectTextTrack);
+      clazz.registerHybridMethod("getAvailableVideoTracks", &JHybridVideoPlayerSpec::getAvailableVideoTracks);
+      clazz.registerHybridMethod("selectVideoTrack", &JHybridVideoPlayerSpec::selectVideoTrack);
+      clazz.registerHybridMethod("getAvailableAudioTracks", &JHybridVideoPlayerSpec::getAvailableAudioTracks);
+      clazz.registerHybridMethod("selectAudioTrack", &JHybridVideoPlayerSpec::selectAudioTrack);
+      clazz.registerHybridMethod("release", &JHybridVideoPlayerSpec::release);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoPlayerSpec> JHybridVideoPlayerSpecJavaPart::getJHybridVideoPlayerSpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoPlayerSpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -72,7 +95,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoPlayerSpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoPlayerSpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoPlayerSpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoPlayerSpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoPlayerSpec::JavaPart!");
@@ -87,301 +116,244 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  std::shared_ptr<HybridVideoPlayerSourceSpec> JHybridVideoPlayerSpec::getSource() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoPlayerSourceSpec::JavaPart>()>("getSource");
-    auto __result = method(_javaPart);
-    return __result->getJHybridVideoPlayerSourceSpec();
-  }
-  std::shared_ptr<HybridVideoPlayerEventEmitterSpec> JHybridVideoPlayerSpec::getEventEmitter() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoPlayerEventEmitterSpec::JavaPart>()>("getEventEmitter");
-    auto __result = method(_javaPart);
-    return __result->getJHybridVideoPlayerEventEmitterSpec();
-  }
-  bool JHybridVideoPlayerSpec::getShowNotificationControls() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getShowNotificationControls");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
-  }
-  void JHybridVideoPlayerSpec::setShowNotificationControls(bool showNotificationControls) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* showNotificationControls */)>("setShowNotificationControls");
-    method(_javaPart, showNotificationControls);
-  }
-  VideoPlayerStatus JHybridVideoPlayerSpec::getStatus() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoPlayerStatus>()>("getStatus");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
-  }
-  double JHybridVideoPlayerSpec::getDuration() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getDuration");
-    auto __result = method(_javaPart);
+  jni::local_ref<JVideoPlayerStatus> JHybridVideoPlayerSpec::getStatus() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoPlayerStatus>()>("getStatus");
+    auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }
-  double JHybridVideoPlayerSpec::getVolume() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getVolume");
-    auto __result = method(_javaPart);
+  jdouble JHybridVideoPlayerSpec::getDuration() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getDuration");
+    auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }
-  void JHybridVideoPlayerSpec::setVolume(double volume) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* volume */)>("setVolume");
-    method(_javaPart, volume);
-  }
-  double JHybridVideoPlayerSpec::getCurrentTime() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getCurrentTime");
-    auto __result = method(_javaPart);
+  jdouble JHybridVideoPlayerSpec::getVolume() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getVolume");
+    auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }
-  void JHybridVideoPlayerSpec::setCurrentTime(double currentTime) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* currentTime */)>("setCurrentTime");
-    method(_javaPart, currentTime);
+  void JHybridVideoPlayerSpec::setVolume(jdouble volume) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* volume */)>("setVolume");
+    __method(_javaPart, CxxPart::getClass(), volume);
   }
-  bool JHybridVideoPlayerSpec::getMuted() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getMuted");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
-  }
-  void JHybridVideoPlayerSpec::setMuted(bool muted) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* muted */)>("setMuted");
-    method(_javaPart, muted);
-  }
-  bool JHybridVideoPlayerSpec::getLoop() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getLoop");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
-  }
-  void JHybridVideoPlayerSpec::setLoop(bool loop) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* loop */)>("setLoop");
-    method(_javaPart, loop);
-  }
-  double JHybridVideoPlayerSpec::getRate() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getRate");
-    auto __result = method(_javaPart);
+  jdouble JHybridVideoPlayerSpec::getCurrentTime() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getCurrentTime");
+    auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }
-  void JHybridVideoPlayerSpec::setRate(double rate) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* rate */)>("setRate");
-    method(_javaPart, rate);
+  void JHybridVideoPlayerSpec::setCurrentTime(jdouble currentTime) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* currentTime */)>("setCurrentTime");
+    __method(_javaPart, CxxPart::getClass(), currentTime);
   }
-  MixAudioMode JHybridVideoPlayerSpec::getMixAudioMode() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JMixAudioMode>()>("getMixAudioMode");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
-  }
-  void JHybridVideoPlayerSpec::setMixAudioMode(MixAudioMode mixAudioMode) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JMixAudioMode> /* mixAudioMode */)>("setMixAudioMode");
-    method(_javaPart, JMixAudioMode::fromCpp(mixAudioMode));
-  }
-  IgnoreSilentSwitchMode JHybridVideoPlayerSpec::getIgnoreSilentSwitchMode() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JIgnoreSilentSwitchMode>()>("getIgnoreSilentSwitchMode");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
-  }
-  void JHybridVideoPlayerSpec::setIgnoreSilentSwitchMode(IgnoreSilentSwitchMode ignoreSilentSwitchMode) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JIgnoreSilentSwitchMode> /* ignoreSilentSwitchMode */)>("setIgnoreSilentSwitchMode");
-    method(_javaPart, JIgnoreSilentSwitchMode::fromCpp(ignoreSilentSwitchMode));
-  }
-  bool JHybridVideoPlayerSpec::getPlayInBackground() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getPlayInBackground");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
-  }
-  void JHybridVideoPlayerSpec::setPlayInBackground(bool playInBackground) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* playInBackground */)>("setPlayInBackground");
-    method(_javaPart, playInBackground);
-  }
-  bool JHybridVideoPlayerSpec::getPlayWhenInactive() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getPlayWhenInactive");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
-  }
-  void JHybridVideoPlayerSpec::setPlayWhenInactive(bool playWhenInactive) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* playWhenInactive */)>("setPlayWhenInactive");
-    method(_javaPart, playWhenInactive);
-  }
-  double JHybridVideoPlayerSpec::getProgressUpdateInterval() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getProgressUpdateInterval");
-    auto __result = method(_javaPart);
+  jboolean JHybridVideoPlayerSpec::getMuted() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getMuted");
+    auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }
-  void JHybridVideoPlayerSpec::setProgressUpdateInterval(double progressUpdateInterval) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* progressUpdateInterval */)>("setProgressUpdateInterval");
-    method(_javaPart, progressUpdateInterval);
+  void JHybridVideoPlayerSpec::setMuted(jboolean muted) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* muted */)>("setMuted");
+    __method(_javaPart, CxxPart::getClass(), muted);
   }
-  bool JHybridVideoPlayerSpec::getDisableAudioSessionManagement() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getDisableAudioSessionManagement");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoPlayerSpec::getLoop() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getLoop");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoPlayerSpec::setDisableAudioSessionManagement(bool disableAudioSessionManagement) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* disableAudioSessionManagement */)>("setDisableAudioSessionManagement");
-    method(_javaPart, disableAudioSessionManagement);
+  void JHybridVideoPlayerSpec::setLoop(jboolean loop) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* loop */)>("setLoop");
+    __method(_javaPart, CxxPart::getClass(), loop);
   }
-  bool JHybridVideoPlayerSpec::getUsesExternalPlaybackWhileExternalScreenIsActive() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getUsesExternalPlaybackWhileExternalScreenIsActive");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jdouble JHybridVideoPlayerSpec::getRate() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getRate");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoPlayerSpec::setUsesExternalPlaybackWhileExternalScreenIsActive(bool usesExternalPlaybackWhileExternalScreenIsActive) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* usesExternalPlaybackWhileExternalScreenIsActive */)>("setUsesExternalPlaybackWhileExternalScreenIsActive");
-    method(_javaPart, usesExternalPlaybackWhileExternalScreenIsActive);
+  void JHybridVideoPlayerSpec::setRate(jdouble rate) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* rate */)>("setRate");
+    __method(_javaPart, CxxPart::getClass(), rate);
   }
-  bool JHybridVideoPlayerSpec::getAllowsExternalPlayback() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getAllowsExternalPlayback");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jni::local_ref<JMixAudioMode> JHybridVideoPlayerSpec::getMixAudioMode() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JMixAudioMode>()>("getMixAudioMode");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoPlayerSpec::setAllowsExternalPlayback(bool allowsExternalPlayback) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* allowsExternalPlayback */)>("setAllowsExternalPlayback");
-    method(_javaPart, allowsExternalPlayback);
+  void JHybridVideoPlayerSpec::setMixAudioMode(const jni::local_ref<JMixAudioMode>& mixAudioMode) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JMixAudioMode> /* mixAudioMode */)>("setMixAudioMode");
+    __method(_javaPart, CxxPart::getClass(), mixAudioMode);
   }
-  AudioOutput JHybridVideoPlayerSpec::getAudioOutput() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JAudioOutput>()>("getAudioOutput");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
+  jni::local_ref<JIgnoreSilentSwitchMode> JHybridVideoPlayerSpec::getIgnoreSilentSwitchMode() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JIgnoreSilentSwitchMode>()>("getIgnoreSilentSwitchMode");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoPlayerSpec::setAudioOutput(AudioOutput audioOutput) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JAudioOutput> /* audioOutput */)>("setAudioOutput");
-    method(_javaPart, JAudioOutput::fromCpp(audioOutput));
+  void JHybridVideoPlayerSpec::setIgnoreSilentSwitchMode(const jni::local_ref<JIgnoreSilentSwitchMode>& ignoreSilentSwitchMode) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JIgnoreSilentSwitchMode> /* ignoreSilentSwitchMode */)>("setIgnoreSilentSwitchMode");
+    __method(_javaPart, CxxPart::getClass(), ignoreSilentSwitchMode);
   }
-  bool JHybridVideoPlayerSpec::getIsPlaying() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("isPlaying");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoPlayerSpec::getPlayInBackground() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getPlayInBackground");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  std::optional<TextTrack> JHybridVideoPlayerSpec::getSelectedTrack() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JTextTrack>()>("getSelectedTrack");
-    auto __result = method(_javaPart);
-    return __result != nullptr ? std::make_optional(__result->toCpp()) : std::nullopt;
+  void JHybridVideoPlayerSpec::setPlayInBackground(jboolean playInBackground) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* playInBackground */)>("setPlayInBackground");
+    __method(_javaPart, CxxPart::getClass(), playInBackground);
   }
-  std::optional<std::string> JHybridVideoPlayerSpec::getSelectedVideoTrackId() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JString>()>("getSelectedVideoTrackId");
-    auto __result = method(_javaPart);
-    return __result != nullptr ? std::make_optional(__result->toStdString()) : std::nullopt;
+  jboolean JHybridVideoPlayerSpec::getPlayWhenInactive() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getPlayWhenInactive");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  std::optional<std::string> JHybridVideoPlayerSpec::getSelectedAudioTrackId() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JString>()>("getSelectedAudioTrackId");
-    auto __result = method(_javaPart);
-    return __result != nullptr ? std::make_optional(__result->toStdString()) : std::nullopt;
+  void JHybridVideoPlayerSpec::setPlayWhenInactive(jboolean playWhenInactive) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* playWhenInactive */)>("setPlayWhenInactive");
+    __method(_javaPart, CxxPart::getClass(), playWhenInactive);
+  }
+  jdouble JHybridVideoPlayerSpec::getProgressUpdateInterval() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getProgressUpdateInterval");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::setProgressUpdateInterval(jdouble progressUpdateInterval) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* progressUpdateInterval */)>("setProgressUpdateInterval");
+    __method(_javaPart, CxxPart::getClass(), progressUpdateInterval);
+  }
+  jboolean JHybridVideoPlayerSpec::getDisableAudioSessionManagement() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getDisableAudioSessionManagement");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::setDisableAudioSessionManagement(jboolean disableAudioSessionManagement) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* disableAudioSessionManagement */)>("setDisableAudioSessionManagement");
+    __method(_javaPart, CxxPart::getClass(), disableAudioSessionManagement);
+  }
+  jboolean JHybridVideoPlayerSpec::getUsesExternalPlaybackWhileExternalScreenIsActive() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getUsesExternalPlaybackWhileExternalScreenIsActive");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::setUsesExternalPlaybackWhileExternalScreenIsActive(jboolean usesExternalPlaybackWhileExternalScreenIsActive) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* usesExternalPlaybackWhileExternalScreenIsActive */)>("setUsesExternalPlaybackWhileExternalScreenIsActive");
+    __method(_javaPart, CxxPart::getClass(), usesExternalPlaybackWhileExternalScreenIsActive);
+  }
+  jboolean JHybridVideoPlayerSpec::getAllowsExternalPlayback() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getAllowsExternalPlayback");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::setAllowsExternalPlayback(jboolean allowsExternalPlayback) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* allowsExternalPlayback */)>("setAllowsExternalPlayback");
+    __method(_javaPart, CxxPart::getClass(), allowsExternalPlayback);
+  }
+  jni::local_ref<JAudioOutput> JHybridVideoPlayerSpec::getAudioOutput() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JAudioOutput>()>("getAudioOutput");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::setAudioOutput(const jni::local_ref<JAudioOutput>& audioOutput) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JAudioOutput> /* audioOutput */)>("setAudioOutput");
+    __method(_javaPart, CxxPart::getClass(), audioOutput);
+  }
+  jboolean JHybridVideoPlayerSpec::getIsPlaying() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("isPlaying");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart> JHybridVideoPlayerSpec::getSource() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart>()>("getSource");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  jni::local_ref<JHybridVideoPlayerEventEmitterSpecJavaPart> JHybridVideoPlayerSpec::getEventEmitter() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JHybridVideoPlayerEventEmitterSpecJavaPart>()>("getEventEmitter");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  jboolean JHybridVideoPlayerSpec::getShowNotificationControls() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getShowNotificationControls");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::setShowNotificationControls(jboolean showNotificationControls) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* showNotificationControls */)>("setShowNotificationControls");
+    __method(_javaPart, CxxPart::getClass(), showNotificationControls);
+  }
+  jni::local_ref<JOptional<JTextTrack>> JHybridVideoPlayerSpec::getSelectedTrack() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JOptional<JTextTrack>>()>("getSelectedTrack");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  jni::local_ref<JOptional<jni::JString>> JHybridVideoPlayerSpec::getSelectedVideoTrackId() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JOptional<jni::JString>>()>("getSelectedVideoTrackId");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  jni::local_ref<JOptional<jni::JString>> JHybridVideoPlayerSpec::getSelectedAudioTrackId() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JOptional<jni::JString>>()>("getSelectedAudioTrackId");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
 
   // Methods
-  std::shared_ptr<Promise<void>> JHybridVideoPlayerSpec::replaceSourceAsync(const std::optional<std::variant<std::shared_ptr<HybridVideoPlayerSourceSpec>, nitro::NullType>>& source) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<JVariant_HybridVideoPlayerSourceSpec_NullType> /* source */)>("replaceSourceAsync");
-    auto __result = method(_javaPart, source.has_value() ? JVariant_HybridVideoPlayerSourceSpec_NullType::fromCpp(source.value()) : nullptr);
-    return [&]() {
-      auto __promise = Promise<void>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& /* unit */) {
-        __promise->resolve();
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
+  jni::local_ref<JTypedPromise<void>> JHybridVideoPlayerSpec::initialize() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>()>("initialize");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  std::vector<TextTrack> JHybridVideoPlayerSpec::getAvailableTextTracks() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JTextTrack>>()>("getAvailableTextTracks");
-    auto __result = method(_javaPart);
-    return [&](auto&& __input) {
-      size_t __size = __input->size();
-      std::vector<TextTrack> __vector;
-      __vector.reserve(__size);
-      for (size_t __i = 0; __i < __size; __i++) {
-        auto __element = __input->getElement(__i);
-        __vector.push_back(__element->toCpp());
-      }
-      return __vector;
-    }(__result);
-  }
-  void JHybridVideoPlayerSpec::selectTextTrack(const std::optional<std::variant<nitro::NullType, TextTrack>>& textTrack) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JVariant_NullType_TextTrack> /* textTrack */)>("selectTextTrack");
-    method(_javaPart, textTrack.has_value() ? JVariant_NullType_TextTrack::fromCpp(textTrack.value()) : nullptr);
-  }
-  void JHybridVideoPlayerSpec::release() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("release");
-    method(_javaPart);
-  }
-  std::shared_ptr<Promise<void>> JHybridVideoPlayerSpec::initialize() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("initialize");
-    auto __result = method(_javaPart);
-    return [&]() {
-      auto __promise = Promise<void>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& /* unit */) {
-        __promise->resolve();
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
-  }
-  std::shared_ptr<Promise<void>> JHybridVideoPlayerSpec::preload() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("preload");
-    auto __result = method(_javaPart);
-    return [&]() {
-      auto __promise = Promise<void>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& /* unit */) {
-        __promise->resolve();
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
+  jni::local_ref<JTypedPromise<void>> JHybridVideoPlayerSpec::preload() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>()>("preload");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
   void JHybridVideoPlayerSpec::play() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("play");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("play");
+    __method(_javaPart, CxxPart::getClass());
   }
   void JHybridVideoPlayerSpec::pause() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("pause");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("pause");
+    __method(_javaPart, CxxPart::getClass());
   }
-  void JHybridVideoPlayerSpec::seekBy(double time) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* time */)>("seekBy");
-    method(_javaPart, time);
+  void JHybridVideoPlayerSpec::seekBy(jdouble time) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* time */)>("seekBy");
+    __method(_javaPart, CxxPart::getClass(), time);
   }
-  void JHybridVideoPlayerSpec::seekTo(double time) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* time */)>("seekTo");
-    method(_javaPart, time);
+  void JHybridVideoPlayerSpec::seekTo(jdouble time) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* time */)>("seekTo");
+    __method(_javaPart, CxxPart::getClass(), time);
   }
-  std::vector<VideoTrack> JHybridVideoPlayerSpec::getAvailableVideoTracks() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JVideoTrack>>()>("getAvailableVideoTracks");
-    auto __result = method(_javaPart);
-    return [&](auto&& __input) {
-      size_t __size = __input->size();
-      std::vector<VideoTrack> __vector;
-      __vector.reserve(__size);
-      for (size_t __i = 0; __i < __size; __i++) {
-        auto __element = __input->getElement(__i);
-        __vector.push_back(__element->toCpp());
-      }
-      return __vector;
-    }(__result);
+  jni::local_ref<JTypedPromise<void>> JHybridVideoPlayerSpec::replaceSourceAsync(const jni::local_ref<JVariant_HybridVideoPlayerSourceSpec_NullType>& source) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jni::alias_ref<JVariant_HybridVideoPlayerSourceSpec_NullType> /* source */)>("replaceSourceAsync");
+    auto __result = __method(_javaPart, CxxPart::getClass(), source);
+    return __result;
   }
-  void JHybridVideoPlayerSpec::selectVideoTrack(const std::optional<std::string>& trackId) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JString> /* trackId */)>("selectVideoTrack");
-    method(_javaPart, trackId.has_value() ? jni::make_jstring(trackId.value()) : nullptr);
+  jni::local_ref<jni::JArrayClass<JTextTrack>> JHybridVideoPlayerSpec::getAvailableTextTracks() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<jni::JArrayClass<JTextTrack>>()>("getAvailableTextTracks");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  std::vector<AudioTrack> JHybridVideoPlayerSpec::getAvailableAudioTracks() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JAudioTrack>>()>("getAvailableAudioTracks");
-    auto __result = method(_javaPart);
-    return [&](auto&& __input) {
-      size_t __size = __input->size();
-      std::vector<AudioTrack> __vector;
-      __vector.reserve(__size);
-      for (size_t __i = 0; __i < __size; __i++) {
-        auto __element = __input->getElement(__i);
-        __vector.push_back(__element->toCpp());
-      }
-      return __vector;
-    }(__result);
+  void JHybridVideoPlayerSpec::selectTextTrack(const jni::local_ref<JVariant_NullType_TextTrack>& textTrack) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JVariant_NullType_TextTrack> /* textTrack */)>("selectTextTrack");
+    __method(_javaPart, CxxPart::getClass(), textTrack);
   }
-  void JHybridVideoPlayerSpec::selectAudioTrack(const std::optional<std::string>& trackId) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JString> /* trackId */)>("selectAudioTrack");
-    method(_javaPart, trackId.has_value() ? jni::make_jstring(trackId.value()) : nullptr);
+  jni::local_ref<jni::JArrayClass<JVideoTrack>> JHybridVideoPlayerSpec::getAvailableVideoTracks() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<jni::JArrayClass<JVideoTrack>>()>("getAvailableVideoTracks");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::selectVideoTrack(const jni::local_ref<JOptional<jni::JString>>& trackId) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JOptional<jni::JString>> /* trackId */)>("selectVideoTrack");
+    __method(_javaPart, CxxPart::getClass(), trackId);
+  }
+  jni::local_ref<jni::JArrayClass<JAudioTrack>> JHybridVideoPlayerSpec::getAvailableAudioTracks() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<jni::JArrayClass<JAudioTrack>>()>("getAvailableAudioTracks");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridVideoPlayerSpec::selectAudioTrack(const jni::local_ref<JOptional<jni::JString>>& trackId) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JOptional<jni::JString>> /* trackId */)>("selectAudioTrack");
+    __method(_javaPart, CxxPart::getClass(), trackId);
+  }
+  void JHybridVideoPlayerSpec::release() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("release");
+    __method(_javaPart, CxxPart::getClass());
   }
 
 } // namespace margelo::nitro::video

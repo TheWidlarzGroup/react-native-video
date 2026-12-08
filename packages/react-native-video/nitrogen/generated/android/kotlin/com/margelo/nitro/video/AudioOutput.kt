@@ -19,5 +19,28 @@ enum class AudioOutput(@DoNotStrip @Keep val value: Int) {
   SPEAKER(0),
   EARPIECE(1);
 
-  companion object
+  /**
+   * Get the String value this AudioOutput represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        SPEAKER -> "speaker"
+        EARPIECE -> "earpiece"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a AudioOutput for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): AudioOutput? =
+      when (value) {
+        "speaker" -> SPEAKER
+        "earpiece" -> EARPIECE
+        else -> null
+      }
+  }
 }

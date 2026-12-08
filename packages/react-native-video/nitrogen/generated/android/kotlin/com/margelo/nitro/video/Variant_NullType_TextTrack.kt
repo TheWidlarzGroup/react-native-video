@@ -15,11 +15,11 @@ import com.margelo.nitro.core.NullType
  */
 @Suppress("ClassName")
 @DoNotStrip
-sealed class Variant_NullType_TextTrack {
+sealed class Variant_NullType_TextTrack private constructor(@DoNotStrip private val index: Int) {
   @DoNotStrip
-  data class First(@DoNotStrip val value: NullType): Variant_NullType_TextTrack()
+  data class First(@DoNotStrip val value: NullType): Variant_NullType_TextTrack(0)
   @DoNotStrip
-  data class Second(@DoNotStrip val value: TextTrack): Variant_NullType_TextTrack()
+  data class Second(@DoNotStrip val value: TextTrack): Variant_NullType_TextTrack(1)
 
   inline fun <reified T> asType(): T? {
     return when (this) {
@@ -53,9 +53,11 @@ sealed class Variant_NullType_TextTrack {
 
   companion object {
     @JvmStatic
+    @JvmName("createFirst")
     @DoNotStrip
     fun create(value: NullType): Variant_NullType_TextTrack = First(value)
     @JvmStatic
+    @JvmName("createSecond")
     @DoNotStrip
     fun create(value: TextTrack): Variant_NullType_TextTrack = Second(value)
   }

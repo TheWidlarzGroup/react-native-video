@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -34,26 +33,23 @@ data class onLoadData(
   @Keep
   val orientation: VideoOrientation
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is onLoadData) return false
-    return Objects.deepEquals(this.currentTime, other.currentTime)
-      && Objects.deepEquals(this.duration, other.duration)
-      && Objects.deepEquals(this.height, other.height)
-      && Objects.deepEquals(this.width, other.width)
-      && Objects.deepEquals(this.orientation, other.orientation)
+    return this.currentTime.toBits() == other.currentTime.toBits()
+      && this.duration.toBits() == other.duration.toBits()
+      && this.height.toBits() == other.height.toBits()
+      && this.width.toBits() == other.width.toBits()
+      && this.orientation == other.orientation
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      currentTime,
-      duration,
-      height,
-      width,
-      orientation
-    ).contentDeepHashCode()
+    var result = this.currentTime.hashCode()
+    result = 31 * result + this.duration.hashCode()
+    result = 31 * result + this.height.hashCode()
+    result = 31 * result + this.width.hashCode()
+    result = 31 * result + this.orientation.hashCode()
+    return result
   }
 
   companion object {

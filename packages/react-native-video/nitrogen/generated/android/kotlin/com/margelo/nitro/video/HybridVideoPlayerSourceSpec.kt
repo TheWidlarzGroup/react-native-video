@@ -12,6 +12,7 @@ import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
 import com.margelo.nitro.core.Promise
+import com.margelo.nitro.video.HybridVideoPlayerSource
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -30,7 +31,7 @@ abstract class HybridVideoPlayerSourceSpec: HybridObject() {
   @get:DoNotStrip
   @get:Keep
   abstract val uri: String
-  
+
   @get:DoNotStrip
   @get:Keep
   abstract val config: NativeVideoConfig
@@ -52,12 +53,30 @@ abstract class HybridVideoPlayerSourceSpec: HybridObject() {
     // C++ JHybridVideoPlayerSourceSpec::CxxPart::initHybrid(...)
     @FastNative
     external override fun initHybrid(): HybridData
+
+    companion object {
+      @DoNotStrip
+      @Keep
+      @JvmField
+      val implementationClass_cxx: Class<out HybridVideoPlayerSourceSpec> = HybridVideoPlayerSource::class.java
+    }
   }
   override fun createCxxPart(): CxxPart {
     return CxxPart(this)
   }
 
-  companion object {
+  interface Companion {
+    // Static Properties
+
+
+    // Static Methods
+
+  }
+
+  protected companion object Bridge {
     protected const val TAG = "HybridVideoPlayerSourceSpec"
+
+    private val implementationCompanion: Companion
+      get() = HybridVideoPlayerSource
   }
 }

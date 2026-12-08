@@ -20,5 +20,30 @@ enum class BufferingStrategy(@DoNotStrip @Keep val value: Int) {
   DISABLEBUFFERING(1),
   DEPENDINGONMEMORY(2);
 
-  companion object
+  /**
+   * Get the String value this BufferingStrategy represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        DEFAULT -> "default"
+        DISABLEBUFFERING -> "disableBuffering"
+        DEPENDINGONMEMORY -> "dependingOnMemory"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a BufferingStrategy for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): BufferingStrategy? =
+      when (value) {
+        "default" -> DEFAULT
+        "disableBuffering" -> DISABLEBUFFERING
+        "dependingOnMemory" -> DEPENDINGONMEMORY
+        else -> null
+      }
+  }
 }

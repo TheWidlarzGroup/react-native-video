@@ -5,15 +5,33 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridPluginManagerSpec.hpp"
-
-
-
-
+#include <ReactNativeVideoDrm/private/JHybridPluginManagerSpec.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
+#include <memory>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
 
 namespace margelo::nitro::videodrm {
 
-  std::shared_ptr<JHybridPluginManagerSpec> JHybridPluginManagerSpec::JavaPart::getJHybridPluginManagerSpec() {
+  JHybridPluginManagerSpec::~JHybridPluginManagerSpec() = default;
+
+  std::shared_ptr<JHybridPluginManagerSpec> JHybridPluginManagerSpec::constructor() {
+    static const auto __method = JHybridPluginManagerSpec::JavaPart::javaClassStatic()->getStaticMethod<jni::local_ref<JHybridPluginManagerSpecJavaPart>()>("constructor_cxx");
+    auto __result = __method(JHybridPluginManagerSpec::JavaPart::javaClassStatic());
+    return JNIConverter<std::shared_ptr<JHybridPluginManagerSpec>, jni::local_ref<JHybridPluginManagerSpecJavaPart>>::fromJNI(__result);
+  }
+
+  const std::shared_ptr<const HybridClass>& JHybridPluginManagerSpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridProperty("isEnabled", &JHybridPluginManagerSpec::getIsEnabled);
+      clazz.registerHybridMethod("enable", &JHybridPluginManagerSpec::enable);
+      clazz.registerHybridMethod("disable", &JHybridPluginManagerSpec::disable);
+      clazz.registerHybridConstructor(&JHybridPluginManagerSpec::constructor);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridPluginManagerSpec> JHybridPluginManagerSpecJavaPart::getJHybridPluginManagerSpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridPluginManagerSpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -26,7 +44,13 @@ namespace margelo::nitro::videodrm {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridPluginManagerSpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridPluginManagerSpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridPluginManagerSpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridPluginManagerSpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridPluginManagerSpec::JavaPart!");
@@ -41,20 +65,20 @@ namespace margelo::nitro::videodrm {
   }
 
   // Properties
-  bool JHybridPluginManagerSpec::getIsEnabled() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("isEnabled");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridPluginManagerSpec::getIsEnabled() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("isEnabled");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
 
   // Methods
   void JHybridPluginManagerSpec::enable() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("enable");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("enable");
+    __method(_javaPart, CxxPart::getClass());
   }
   void JHybridPluginManagerSpec::disable() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("disable");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("disable");
+    __method(_javaPart, CxxPart::getClass());
   }
 
 } // namespace margelo::nitro::videodrm
