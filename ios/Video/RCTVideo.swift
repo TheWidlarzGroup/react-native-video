@@ -102,6 +102,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         private var _imaVideoDisplay: IMAAVPlayerVideoDisplay?
     #endif
     private var _didRequestAds = false
+    private var _waitingForAds = false
     private var _adPlaying = false
 
     private lazy var _drmManager: DRMManagerSpec? = ReactNativeVideoManager.shared.getDRMManager()
@@ -440,10 +441,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     // MARK: - Progress
 
     func sendProgressUpdate(didEnd: Bool = false) {
-        #if !USE_GOOGLE_IMA
-            // If we dont use Ads and onVideoProgress is not defined we dont need to run this code
-            guard onVideoProgress != nil else { return }
-        #endif
+        guard onVideoProgress != nil else { return }
 
         if let video = _player?.currentItem,
            video.status != AVPlayerItem.Status.readyToPlay {
@@ -468,12 +466,6 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         }
 
         if currentTimeSecs >= 0 {
-            #if USE_GOOGLE_IMA
-                if !_didRequestAds && currentTimeSecs >= 0.0001 && _source?.adParams.isCSAI == true {
-                    _imaAdsManager.requestAds()
-                    _didRequestAds = true
-                }
-            #endif
             onVideoProgress?([
                 "currentTime": currentTimeSecs,
                 "playableDuration": RCTVideoUtils.calculatePlayableDuration(_player, withSource: _source),
@@ -655,6 +647,15 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             NowPlayingInfoCenterManager.shared.updateNowPlayingInfo()
         }
 
+        #if USE_GOOGLE_IMA
+            if _source?.adParams.isCSAI == true {
+                _contentPlayhead = IMAAVPlayerContentPlayhead(avPlayer: _player!)
+                await MainActor.run {
+                    _imaAdsManager.setUpAdsLoader()
+                }
+            }
+        #endif
+
         _playerObserver.player = _player
         applyModifiers()
         _player?.actionAtItemEnd = .none
@@ -662,13 +663,6 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         if #available(iOS 10.0, *) {
             setAutomaticallyWaitsToMinimizeStalling(_automaticallyWaitsToMinimizeStalling)
         }
-
-        #if USE_GOOGLE_IMA
-            if _source?.adParams.isCSAI == true {
-                _contentPlayhead = IMAAVPlayerContentPlayhead(avPlayer: _player!)
-                _imaAdsManager.setUpAdsLoader()
-            }
-        #endif
         isSetSourceOngoing = false
         applyNextSource()
     }
@@ -688,6 +682,12 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
         let initializeSource = {
             guard self.shouldProcessSourceRequest(requestId) else { return }
+            self._didRequestAds = false
+            self._waitingForAds = false
+            self._adPlaying = false
+            #if USE_GOOGLE_IMA
+                self._contentPlayhead = nil
+            #endif
             self._source = VideoSource(source)
 
             #if USE_GOOGLE_IMA
@@ -711,6 +711,9 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
             // Ensure UI operations are performed on main thread
             DispatchQueue.main.sync {
+                #if USE_GOOGLE_IMA
+                    self._imaAdsManager.releaseAds()
+                #endif
                 self.removePlayerLayer()
             }
             self._playerObserver.player = nil
@@ -922,6 +925,30 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 _imaAdsManager.getAdsManager()?.resume()
             #endif
         } else {
+            #if USE_GOOGLE_IMA
+                if _source?.adParams.isCSAI == true {
+                    if _waitingForAds {
+                        _paused = paused
+                        AudioSessionManager.shared.playerPropertiesChanged(view: self)
+                        return
+                    }
+                    if !_didRequestAds {
+                        guard let item = _player?.currentItem,
+                              item.status == .readyToPlay,
+                              _contentPlayhead != nil else {
+                            _paused = paused
+                            AudioSessionManager.shared.playerPropertiesChanged(view: self)
+                            return
+                        }
+                        _didRequestAds = true
+                        _waitingForAds = true
+                        _paused = paused
+                        AudioSessionManager.shared.playerPropertiesChanged(view: self)
+                        requestCSAIAds()
+                        return
+                    }
+                }
+            #endif
             if #available(iOS 10.0, *), !_automaticallyWaitsToMinimizeStalling {
                 _player?.playImmediately(atRate: _rate)
             } else {
@@ -1454,6 +1481,32 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         func getContentPlayhead() -> IMAAVPlayerContentPlayhead? {
             return _contentPlayhead
         }
+
+        private func requestCSAIAds() {
+            let startRequest = { [weak self] in
+                guard let self, self._waitingForAds else { return }
+                if !self._imaAdsManager.requestAds() {
+                    self.finishWaitingForAds()
+                }
+            }
+            if Thread.isMainThread {
+                startRequest()
+            } else {
+                DispatchQueue.main.async(execute: startRequest)
+            }
+        }
+
+        func clearWaitingForAds() {
+            _waitingForAds = false
+        }
+
+        func finishWaitingForAds() {
+            guard _waitingForAds else { return }
+            _waitingForAds = false
+            if !_adPlaying {
+                applyPaused(_paused)
+            }
+        }
     #endif
     func setAdPlaying(_ adPlaying: Bool) {
         _adPlaying = adPlaying
@@ -1516,6 +1569,8 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         // isSetSourceOngoing is false.
         isSetSourceOngoing = false
         nextSource = nil
+        _didRequestAds = false
+        _waitingForAds = false
         #if USE_GOOGLE_IMA
             // Stop ads together with the rest of playback (#3722, #4866). The manager itself is kept,
             // because other code paths still call into it after removal (#3911).
