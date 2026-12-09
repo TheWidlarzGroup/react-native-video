@@ -12,6 +12,8 @@
         private var adsManager: IMAAdsManager!
         /** References the stream manager from the IMA DAI SDK after successfully loading the DAI stream. */
         private var streamManager: IMAStreamManager?
+        /** Ad container view for CSAI - stored so it can be removed when ads are released */
+        private var csaiAdContainerView: UIView?
         /** Ad container view for DAI - stored to ensure proper z-ordering */
         private var daiAdContainerView: UIView?
         /** Picture-in-Picture proxy for DAI - stored to ensure proper Picture-in-Picture support */
@@ -51,31 +53,37 @@
         }
 
         func requestAds() {
-            guard let _video else { return }
-            // fixes RCTVideo --> RCTIMAAdsManager --> IMAAdsLoader --> IMAAdDisplayContainer --> RCTVideo memory leak.
-            let adContainerView = UIView()
-            adContainerView.backgroundColor = .clear
-            _video.addSubview(adContainerView)
+            let execute = { [weak self] in
+                guard let self, let _video = self._video, !self.isReleased else { return }
+                let adTagUrl = _video.getAdTagUrl()
+                let contentPlayhead = _video.getContentPlayhead()
 
-            // Enable Auto Layout to ensure the ad container resizes with the video view.
-            adContainerView.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                adContainerView.topAnchor.constraint(equalTo: _video.topAnchor),
-                adContainerView.bottomAnchor.constraint(equalTo: _video.bottomAnchor),
-                adContainerView.leadingAnchor.constraint(equalTo: _video.leadingAnchor),
-                adContainerView.trailingAnchor.constraint(equalTo: _video.trailingAnchor),
-            ])
+                guard let adTagUrl, let contentPlayhead, let adsLoader = self.adsLoader else {
+                    return
+                }
 
-            // Create ad display container for ad rendering.
-            let adDisplayContainer = IMAAdDisplayContainer(adContainer: adContainerView, viewController: _video.reactViewController())
+                // fixes RCTVideo --> RCTIMAAdsManager --> IMAAdsLoader --> IMAAdDisplayContainer --> RCTVideo memory leak.
+                self.csaiAdContainerView?.removeFromSuperview()
+                let adContainerView = UIView()
+                adContainerView.backgroundColor = .clear
+                _video.addSubview(adContainerView)
+                self.csaiAdContainerView = adContainerView
 
-            let adTagUrl = _video.getAdTagUrl()
-            let contentPlayhead = _video.getContentPlayhead()
+                // Enable Auto Layout to ensure the ad container resizes with the video view.
+                adContainerView.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    adContainerView.topAnchor.constraint(equalTo: _video.topAnchor),
+                    adContainerView.bottomAnchor.constraint(equalTo: _video.bottomAnchor),
+                    adContainerView.leadingAnchor.constraint(equalTo: _video.leadingAnchor),
+                    adContainerView.trailingAnchor.constraint(equalTo: _video.trailingAnchor),
+                ])
 
-            if adTagUrl != nil && contentPlayhead != nil {
+                // Create ad display container for ad rendering.
+                let adDisplayContainer = IMAAdDisplayContainer(adContainer: adContainerView, viewController: _video.reactViewController())
+
                 // Create an ad request with our ad tag, display container, and optional user context.
                 let request = IMAAdsRequest(
-                    adTagUrl: adTagUrl!,
+                    adTagUrl: adTagUrl,
                     adDisplayContainer: adDisplayContainer,
                     contentPlayhead: contentPlayhead,
                     userContext: nil
@@ -83,11 +91,18 @@
 
                 adsLoader.requestAds(with: request)
             }
+
+            if Thread.isMainThread {
+                execute()
+            } else {
+                DispatchQueue.main.async(execute: execute)
+            }
         }
 
         func requestDaiStream() {
             guard let _video else { return }
             // fixes RCTVideo --> RCTIMAAdsManager --> IMAAdsLoader --> IMAAdDisplayContainer --> RCTVideo memory leak.
+            daiAdContainerView?.removeFromSuperview()
             let adContainerView = UIView(frame: _video.bounds)
             adContainerView.backgroundColor = .clear
             _video.addSubview(adContainerView)
@@ -149,23 +164,38 @@
 
         func releaseAds() {
             isReleased = true
-            // CSAI
-            if let adsManager {
-                // Destroy AdsManager may be delayed for a few milliseconds
-                // But what we want is it stopped producing sound immediately
-                // Issue found on tvOS 17, or iOS if view detach & STARTED event happen at the same moment
-                adsManager.volume = 0
-                adsManager.pause()
-                adsManager.destroy()
-                self.adsManager = nil
+            let currentAdsManager = adsManager
+            adsManager = nil
+            let currentStreamManager = streamManager
+            streamManager = nil
+            let currentCsaiAdContainer = csaiAdContainerView
+            csaiAdContainerView = nil
+            let currentDaiAdContainer = daiAdContainerView
+            daiAdContainerView = nil
+
+            let teardown = {
+                // CSAI
+                if let currentAdsManager {
+                    // Destroy AdsManager may be delayed for a few milliseconds
+                    // But what we want is it stopped producing sound immediately
+                    // Issue found on tvOS 17, or iOS if view detach & STARTED event happen at the same moment
+                    currentAdsManager.volume = 0
+                    currentAdsManager.pause()
+                    currentAdsManager.destroy()
+                }
+                currentCsaiAdContainer?.removeFromSuperview()
+
+                // DAI
+                if let currentStreamManager {
+                    currentStreamManager.destroy()
+                }
+                currentDaiAdContainer?.removeFromSuperview()
             }
 
-            // DAI
-            if let streamManager {
-                streamManager.destroy()
-                self.streamManager = nil
-
-                daiAdContainerView = nil
+            if Thread.isMainThread {
+                teardown()
+            } else {
+                DispatchQueue.main.async(execute: teardown)
             }
         }
 
