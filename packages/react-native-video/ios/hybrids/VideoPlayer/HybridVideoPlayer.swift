@@ -1021,6 +1021,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     var selectedAudioTrackId: String?
     /// Same as `pendingVideoSelections`, for `selectAudioTrack`.
     var pendingAudioSelections = 0
+
+    /// The current item's `presentationSize`, from its KVO observer. Zero without an item.
+    var presentationSize: CGSize = .zero
   }
 
   private let publishedTracksLock = NSLock()
@@ -1946,6 +1949,24 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     videoQualityRecheckWorkItem = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+  }
+
+  /// The size reported with `onBandwidthUpdate`. Any thread: the event does not wait for the
+  /// main thread, so it reads the copies published here, not the item.
+  func videoSize(indicatedBitrate: Double) -> CGSize? {
+    let (renditions, presentationSize) = withPublishedTracks {
+      ($0.videoRenditions, $0.presentationSize)
+    }
+    return VideoTrackUtils.videoSize(
+      indicatedBitrate: indicatedBitrate,
+      renditions: renditions,
+      presentationSize: presentationSize
+    )
+  }
+
+  /// From the item's KVO observer (VideoPlayerObserver).
+  func onPresentationSizeChanged(size: CGSize) {
+    withPublishedTracks { $0.presentationSize = size }
   }
 
   /// Parallel hop off the access log that already feeds `onBandwidthUpdate`.
