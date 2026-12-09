@@ -61,18 +61,29 @@ object BufferingStrategyLoadControl {
     return Proxy.newProxyInstance(
       LoadControl::class.java.classLoader,
       arrayOf(LoadControl::class.java)
-    ) { _, method, args ->
-      if (method == shouldContinueLoading) {
+    ) { proxy, method, args ->
+      when {
         // Called on every loading step, so without reflection: this method is the same in
         // every release.
-        val parameters = args[0] as LoadControl.Parameters
-        return@newProxyInstance !policy.stopsLoading(parameters) &&
-          loadControl.shouldContinueLoading(parameters)
-      }
-      try {
-        method.invoke(loadControl, *(args ?: emptyArray()))
-      } catch (e: InvocationTargetException) {
-        throw e.targetException
+        method == shouldContinueLoading -> {
+          val parameters = args[0] as LoadControl.Parameters
+          if (policy.stopsLoading(parameters)) {
+            false
+          } else {
+            loadControl.shouldContinueLoading(parameters)
+          }
+        }
+        // The proxy is an object of its own, not the load control it calls.
+        method.declaringClass == Any::class.java -> when (method.name) {
+          "equals" -> proxy === args?.get(0)
+          "hashCode" -> System.identityHashCode(proxy)
+          else -> "BufferingStrategyLoadControl($strategy)"
+        }
+        else -> try {
+          method.invoke(loadControl, *(args ?: emptyArray()))
+        } catch (e: InvocationTargetException) {
+          throw e.targetException
+        }
       }
     } as LoadControl
   }
