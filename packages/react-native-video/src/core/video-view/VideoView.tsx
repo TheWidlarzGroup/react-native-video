@@ -371,6 +371,7 @@ const VideoView = React.forwardRef<VideoViewRef, VideoViewProps>(
       <VideoViewOverlayHost
         style={props.style}
         onLayout={props.onLayout}
+        pointerEvents={props.pointerEvents}
         hasOverlay={hasVideoViewOverlay(overlayProps)}
         renderVideo={(layoutProps) => (
           <NativeVideoView
