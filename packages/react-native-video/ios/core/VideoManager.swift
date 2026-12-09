@@ -268,6 +268,12 @@ class VideoManager {
     }
   }
 
+  private var isAnyPlayerAudible: Bool {
+    players.allObjects.contains { hybridPlayer in
+      hybridPlayer.player.isMuted == false && hybridPlayer.player.rate != 0
+    }
+  }
+
   private func updateAudioSessionConfiguration() {
     if isAudioSessionManagementDisabled {
       return
@@ -278,10 +284,8 @@ class VideoManager {
       return
     }
 
-    let isAnyPlayerPlaying = players.allObjects.contains { hybridPlayer in
-      hybridPlayer.player.isMuted == false && hybridPlayer.player.rate != 0
-    }
-    
+    let isAnyPlayerPlaying = isAnyPlayerAudible
+
     let anyPlayerNeedsNotMixWithOthers = players.allObjects.contains { player in
       player.mixAudioMode == .donotmix
     }
@@ -580,7 +584,10 @@ class VideoManager {
         }
         self.updateAudioSessionConfiguration()
       case .categoryChange, .override, .wakeFromSleep, .newDeviceAvailable:
-        // Reconfigure audio session when route changes
+        // Take the session back only while one of our players is audible. Otherwise the change
+        // comes from another part of the app, e.g. a recorder that switched to playAndRecord:
+        // setting playback again would stop its microphone input.
+        guard self.isAnyPlayerAudible else { return }
         self.updateAudioSessionConfiguration()
       default:
         break
