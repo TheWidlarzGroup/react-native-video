@@ -171,6 +171,11 @@ export const MARKER_IDS = [
   'evt-replacement-start-before-load', // ...and it came before the replacement's first onLoad
   'evt-replacement-load-start-repeated', // a second onLoadStart for the one replacement
   'evt-replacement-loaded', // onLoad after replaceSourceAsync(source) was requested
+  // core.replace-source-keeps-player: the player and view given a new source keep working
+  'evt-replacement-ready', // status readyToPlay after the replacement's onLoadStart
+  'evt-replacement-frame', // onReadyToDisplay after the replacement's onLoadStart
+  'evt-replacement-source-current', // player.source is the new source once replaceSourceAsync resolved
+  'evt-replacement-source-stale', // ...or still the old one; must not appear
   'evt-reloaded-from-start', // first onProgress after that onLoad is < RELOAD_START_SECONDS
   'evt-ended-after-replace', // onEnd after replaceSourceAsync(source) was requested
   'evt-idle-after-release', // player.status read as 'idle' once replaceSourceAsync(null) resolved
@@ -529,6 +534,8 @@ export type PlayerEvent =
         | 'cache'
         | 'held'
         | 'poster';
+      // 'resolved': whether player.source is the source just given (core.replace-source-keeps-player)
+      sourceIsNew?: boolean;
     }
   // mp4-cache-manage: what the cache functions reported. `size` is getVideoCacheSizeAsync()
   // right after the step; `bytes` is the limit for 'limited'.
@@ -1293,6 +1300,9 @@ function apply(event: PlayerEvent) {
       state.readyToDisplayOfSource += 1;
       if (state.readyToDisplayOfSource > 1)
         mark('evt-onReadyToDisplay-repeated');
+      // The same view shows the new source's first frame (core.replace-source-keeps-player)
+      if (state.markers.has('evt-replacement-load-started'))
+        mark('evt-replacement-frame');
       append(`onReadyToDisplay (#${state.readyToDisplayOfSource})`);
       return;
 
@@ -1539,6 +1549,13 @@ function apply(event: PlayerEvent) {
         ) {
           mark('evt-loading-after-error');
         }
+      }
+      // ...and the same player gets ready again for it
+      if (
+        event.status === 'readyToPlay' &&
+        state.markers.has('evt-replacement-load-started')
+      ) {
+        mark('evt-replacement-ready');
       }
       if (event.status === 'readyToPlay' && !state.readySeen) {
         state.readySeen = true;
@@ -1802,6 +1819,13 @@ function apply(event: PlayerEvent) {
         state.loadsOfSource = 0;
       }
       if (event.phase === 'resolved') mark('evt-replace-resolved');
+      if (event.phase === 'resolved' && event.sourceIsNew !== undefined) {
+        mark(
+          event.sourceIsNew
+            ? 'evt-replacement-source-current'
+            : 'evt-replacement-source-stale'
+        );
+      }
       if (event.phase === 'rejected') mark('evt-replace-rejected');
       append(`replaceSource(${event.source}) ${event.phase}`);
       return;

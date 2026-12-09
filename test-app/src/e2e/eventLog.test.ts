@@ -3674,3 +3674,42 @@ describe('the app pauses the player on leaving (W318)', () => {
     expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
   });
 });
+
+describe('replace source keeps the player (core-10)', () => {
+  const replaceAndLoad = (sourceIsNew?: boolean) =>
+    feed(
+      { type: 'onLoad', duration: 8 },
+      { type: 'replaceSource', phase: 'requested', source: 'hls' },
+      { type: 'onLoadStart' },
+      { type: 'replaceSource', phase: 'resolved', source: 'hls', sourceIsNew },
+      { type: 'onLoad', duration: 8 }
+    );
+
+  test('ready, a frame and the new source after the replacement', () => {
+    replaceAndLoad(true);
+    feed(
+      { type: 'onStatusChange', status: 'readyToPlay' },
+      { type: 'onReadyToDisplay' }
+    );
+    expect(markers()).toContain('evt-replacement-source-current');
+    expect(markers()).toContain('evt-replacement-ready');
+    expect(markers()).toContain('evt-replacement-frame');
+    expect(markers()).not.toContain('evt-replacement-source-stale');
+  });
+
+  test('the old source after the replacement is stale', () => {
+    replaceAndLoad(false);
+    expect(markers()).toContain('evt-replacement-source-stale');
+    expect(markers()).not.toContain('evt-replacement-source-current');
+  });
+
+  test('ready and a frame of the first source say nothing about a replacement', () => {
+    feed(
+      { type: 'onLoadStart' },
+      { type: 'onStatusChange', status: 'readyToPlay' },
+      { type: 'onReadyToDisplay' }
+    );
+    expect(markers()).not.toContain('evt-replacement-ready');
+    expect(markers()).not.toContain('evt-replacement-frame');
+  });
+});

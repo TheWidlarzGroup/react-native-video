@@ -85,38 +85,51 @@ function replaceSource(
   player: VideoPlayer,
   target: 'hls' | 'mp4' | 'null' | 'audio-tracks' | 'cache' | 'held' | 'poster'
 ) {
-  const report = (phase: 'requested' | 'resolved' | 'rejected') =>
-    eventLog.handle({ type: 'replaceSource', phase, source: target });
+  const report = (
+    phase: 'requested' | 'resolved' | 'rejected',
+    sourceIsNew?: boolean
+  ) =>
+    eventLog.handle({
+      type: 'replaceSource',
+      phase,
+      source: target,
+      sourceIsNew,
+    });
   report('requested');
-  player
-    .replaceSourceAsync(
-      target === 'null'
-        ? null
-        : target === 'audio-tracks'
-          ? AUDIO_REPLACEMENT_SOURCE
-          : target === 'cache'
-            ? SCENARIO_SOURCES['mp4-cache']
-            : target === 'held'
-              ? HELD_REPLACEMENT_SOURCE
-              : target === 'poster'
-                ? POSTER_NEXT_SOURCE
-                : scenarioSource(target)
-    )
-    .then(
-      () => {
-        report('resolved');
-        if (target === 'null') {
-          reportStatusAfterRelease(player);
-        } else {
-          try {
-            player.play();
-          } catch (error) {
-            eventLog.log(`play after replace threw: ${String(error)}`);
-          }
+  const next =
+    target === 'null'
+      ? null
+      : target === 'audio-tracks'
+        ? AUDIO_REPLACEMENT_SOURCE
+        : target === 'cache'
+          ? SCENARIO_SOURCES['mp4-cache']
+          : target === 'held'
+            ? HELD_REPLACEMENT_SOURCE
+            : target === 'poster'
+              ? POSTER_NEXT_SOURCE
+              : scenarioSource(target);
+  player.replaceSourceAsync(next).then(
+    () => {
+      let sourceIsNew: boolean | undefined;
+      try {
+        sourceIsNew =
+          next === null ? undefined : player.source?.uri === next.uri;
+      } catch (error) {
+        eventLog.log(`player.source threw: ${String(error)}`);
+      }
+      report('resolved', sourceIsNew);
+      if (target === 'null') {
+        reportStatusAfterRelease(player);
+      } else {
+        try {
+          player.play();
+        } catch (error) {
+          eventLog.log(`play after replace threw: ${String(error)}`);
         }
-      },
-      () => report('rejected')
-    );
+      }
+    },
+    () => report('rejected')
+  );
 }
 
 // Scenarios with the native controls (#5272; controlsStyles is Android only), and what each
