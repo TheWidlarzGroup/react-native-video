@@ -27,6 +27,8 @@ tags: [review]
       id: "e2e-never-rendered-sleep"
     timeout: 8000
     optional: true
+# The home screen with the PiP window, if there is one.
+- takeScreenshot: auto-pip-away
 - launchApp:
     appId: ${APP_ID}
     stopApp: false
