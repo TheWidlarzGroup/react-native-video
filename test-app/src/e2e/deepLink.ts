@@ -31,6 +31,8 @@ export const SCENARIO_NAMES = [
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a redirect without an extension, with type: 'm3u8' and an external track
+  // the same HLS VOD with an image playlist: loadThumbnailTrackAsync() reads it and a WebVTT storyboard
+  'hls-thumbnail-track',
   'error-404',
   'error-404-loader', // the same missing source, with VideoView's renderLoader
   'error-404-loader-retry', // the same, then replaceSourceAsync() with the mp4 after onError

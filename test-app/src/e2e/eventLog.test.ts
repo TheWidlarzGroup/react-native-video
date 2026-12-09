@@ -1435,6 +1435,68 @@ describe('audio focus', () => {
   });
 });
 
+describe('thumbnail track (hls-thumbnail-track)', () => {
+  const tiles = () =>
+    [
+      [0, 0],
+      [160, 0],
+      [0, 90],
+      [160, 90],
+    ].map(([x, y], i) => ({
+      start: i * 2,
+      end: i * 2 + 2,
+      uri: 'http://localhost:8090/hls-thumbs/sprite.png',
+      region: { x: x!, y: y!, width: 160, height: 90 },
+    }));
+
+  test('the four tiles mark the source they came from', () => {
+    feed({ type: 'thumbnailTrack', from: 'vtt', tiles: tiles() });
+    expect(markers()).toContain('evt-thumbnail-track-vtt');
+    expect(markers()).not.toContain('evt-thumbnail-track-hls');
+    feed({ type: 'thumbnailTrack', from: 'hls', tiles: tiles() });
+    expect(markers()).toContain('evt-thumbnail-track-hls');
+  });
+
+  const wrong: [string, ReturnType<typeof tiles> | null][] = [
+    ['a missing tile', tiles().slice(1)],
+    ['tiles out of order', tiles().reverse()],
+    [
+      'another image',
+      tiles().map((tile) => ({ ...tile, uri: 'http://x/b.png' })),
+    ],
+    [
+      'another region',
+      tiles().map((tile) => ({ ...tile, region: { ...tile.region, x: 1 } })),
+    ],
+    ['other times', tiles().map((tile) => ({ ...tile, end: tile.end + 0.5 }))],
+    ['null', null],
+  ];
+  for (const [name, result] of wrong) {
+    test(`${name} does not`, () => {
+      feed({ type: 'thumbnailTrack', from: 'vtt', tiles: result });
+      expect(markers()).not.toContain('evt-thumbnail-track-vtt');
+    });
+  }
+
+  test('only null marks a playlist without images', () => {
+    feed({ type: 'thumbnailTrack', from: 'no-images', tiles: tiles() });
+    expect(markers()).not.toContain('evt-thumbnail-track-none');
+    feed({ type: 'thumbnailTrack', from: 'no-images', tiles: null });
+    expect(markers()).toContain('evt-thumbnail-track-none');
+  });
+
+  test('a rejection, an abort and a loaded image are told apart', () => {
+    feed({ type: 'thumbnailTrackAborted' });
+    expect(markers()).toContain('evt-thumbnail-track-aborted');
+    expect(markers()).not.toContain('evt-thumbnail-track-failed');
+    feed({ type: 'thumbnailTrackImage' });
+    expect(markers()).toContain('evt-thumbnail-track-image');
+    expect(markers()).not.toContain('evt-thumbnail-track-failed');
+    feed({ type: 'thumbnailTrackFailed', message: '404' });
+    expect(markers()).toContain('evt-thumbnail-track-failed');
+  });
+});
+
 describe('request count', () => {
   test('the first request and one retry mark evt-retried-once', () => {
     feed({ type: 'requestCount', count: RETRIED_ONCE_REQUESTS });
