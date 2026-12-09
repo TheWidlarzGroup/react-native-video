@@ -8,11 +8,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -21,12 +24,15 @@ import androidx.media3.session.MediaStyleNotificationHelper
 import androidx.media3.session.SessionCommand
 import com.brentvatne.common.toolbox.DebugLog
 import com.brentvatne.react.R
+import com.google.common.util.concurrent.ListenableFuture
 import java.util.Collections
 
 class PlaybackServiceBinder(val service: VideoPlaybackService) : Binder()
 
 class VideoPlaybackService : MediaSessionService() {
     private var mediaSessionsList = mutableMapOf<ExoPlayer, MediaSession>()
+    private val pendingArtworkLoads = mutableMapOf<MediaSession, Pair<Uri, ListenableFuture<Bitmap>>>()
+    private val loadedArtwork = mutableMapOf<MediaSession, Pair<Uri, Bitmap>>()
     private var binder = PlaybackServiceBinder(this)
     private var sourceActivity: Class<Activity>? = null
 
@@ -72,7 +78,11 @@ class VideoPlaybackService : MediaSessionService() {
     fun unregisterPlayer(player: ExoPlayer) {
         hidePlayerNotification(player)
         val session = mediaSessionsList.remove(player)
-        session?.release()
+        session?.let {
+            cancelArtworkLoad(it)
+            loadedArtwork.remove(it)
+            it.release()
+        }
         if (mediaSessionsList.isEmpty()) {
             cleanup()
             stopSelf()
@@ -203,10 +213,71 @@ class VideoPlaybackService : MediaSessionService() {
                 .setContentTitle(session.player.mediaMetadata.title)
                 .setContentText(session.player.mediaMetadata.description)
                 .setContentIntent(PendingIntent.getActivity(this, 0, returnToPlayer, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-                .setLargeIcon(session.player.mediaMetadata.artworkUri?.let { session.bitmapLoader.loadBitmap(it).get() })
+                .setLargeIcon(resolveNotificationArtwork(session))
                 .setOngoing(true)
                 .build()
         }
+    }
+
+    private fun resolveNotificationArtwork(session: MediaSession): Bitmap? {
+        val artworkUri = session.player.mediaMetadata.artworkUri
+        if (artworkUri == null) {
+            cancelArtworkLoad(session)
+            loadedArtwork.remove(session)
+            return null
+        }
+
+        loadedArtwork[session]?.let { (cachedUri, bitmap) ->
+            if (cachedUri == artworkUri) {
+                return bitmap
+            }
+            loadedArtwork.remove(session)
+        }
+
+        val pending = pendingArtworkLoads[session]
+        if (pending?.first == artworkUri) {
+            return null
+        }
+
+        pending?.second?.cancel(false)
+        val future = session.bitmapLoader.loadBitmap(artworkUri)
+        if (future.isDone && !future.isCancelled) {
+            pendingArtworkLoads.remove(session)
+            return try {
+                val bitmap = future.get()
+                loadedArtwork[session] = artworkUri to bitmap
+                bitmap
+            } catch (e: Exception) {
+                DebugLog.w(TAG, "Failed to load notification artwork: ${e.message}")
+                null
+            }
+        }
+
+        pendingArtworkLoads[session] = artworkUri to future
+        future.addListener(
+            {
+                if (pendingArtworkLoads[session]?.second !== future) {
+                    return@addListener
+                }
+                pendingArtworkLoads.remove(session)
+                if (future.isCancelled || !mediaSessionsList.containsValue(session)) {
+                    return@addListener
+                }
+                try {
+                    val bitmap = future.get()
+                    loadedArtwork[session] = artworkUri to bitmap
+                    createSessionNotification(session)
+                } catch (e: Exception) {
+                    DebugLog.w(TAG, "Failed to load notification artwork: ${e.message}")
+                }
+            },
+            ContextCompat.getMainExecutor(this)
+        )
+        return null
+    }
+
+    private fun cancelArtworkLoad(session: MediaSession) {
+        pendingArtworkLoads.remove(session)?.second?.cancel(false)
     }
 
     private fun hidePlayerNotification(player: ExoPlayer) {
@@ -221,6 +292,11 @@ class VideoPlaybackService : MediaSessionService() {
 
     private fun cleanup() {
         hideAllNotifications()
+        pendingArtworkLoads.values.forEach { (_, future) ->
+            future.cancel(false)
+        }
+        pendingArtworkLoads.clear()
+        loadedArtwork.clear()
         mediaSessionsList.forEach { (_, session) ->
             session.release()
         }
