@@ -37,9 +37,9 @@ function sniffType(file) {
   return head.toString('latin1') === '#EXTM3U' ? TYPES['.m3u8'] : 'application/octet-stream';
 }
 
-// How long ?stallSegment holds its segment: longer than the two segments before it play (4 s),
-// shorter than ExoPlayer's 8 s read timeout, so the player waits and then goes on.
-const STALL_SEGMENT_MS = 7000;
+// How long ?stallSegment holds its segment, from the playlist request: segment 2 is due after 4 s
+// of playback, and ExoPlayer, which asks for it at once, reads for up to 8 s before it gives up.
+const STALL_SEGMENT_MS = 6500;
 
 /** A media playlist with its n-th segment uri (counted from 0) given `query` (404, or a hold). */
 function markSegment(playlist, n, query) {
@@ -439,7 +439,7 @@ function respond(req, res) {
       res.writeHead(404).end();
       return;
     }
-    // `?stallSegment=<n>` holds segment n back for STALL_SEGMENT_MS from its first request, so
+    // `?stallSegment=<n>` holds segment n back until STALL_SEGMENT_MS after the playlist request, so
     // playback stalls there and has to recover on its own (core-12, stream.hls-stall-buffering-state).
     const stallSegment = url.searchParams.get('stallSegment');
     const failSegment = url.searchParams.get('failSegment');
@@ -450,10 +450,14 @@ function respond(req, res) {
         res.writeHead(400).end('expected ?failSegment=<segment index> or ?stallSegment=<segment index>');
         return;
       }
-      const mark =
-        failSegment !== null
-          ? 'segment404'
-          : `hold=${STALL_SEGMENT_MS}&holdId=stall-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+      let mark = 'segment404';
+      if (failSegment === null) {
+        // The hold counts from this playlist request, not from the segment's, so the player has
+        // the segments before it, starts, and runs out of them while this one is still held.
+        const id = `stall-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+        holdDeadlines.set(id, Date.now() + STALL_SEGMENT_MS);
+        mark = `hold=${STALL_SEGMENT_MS}&holdId=${id}`;
+      }
       const body = markSegment(readFileSync(file, 'utf8'), n, mark);
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) });
       res.end(body);

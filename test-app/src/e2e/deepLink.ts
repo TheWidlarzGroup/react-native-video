@@ -39,7 +39,7 @@ export const SCENARIO_NAMES = [
   'error-503-retry-offline', // the same with disableDisconnectError: a 503 is not a lost connection
   'broken-manifest',
   'error-mid-playback',
-  'hls-stall', // the hls VOD with segment 1 (2-4 s) held back 7 s by the fixture server (core-12)
+  'hls-stall', // the hls VOD with segment 2 (4-6 s) held 6.5 s from the start by the fixture server (core-12)
   'hls-segment-404', // the hls VOD with its third segment (4-6 s) answered 404 by the fixture server (C3)
   'video-tracks',
   'timed-metadata', // the hls clip with a timed ID3 track: tags at 1, 3 and 5 s (onTimedMetadata)

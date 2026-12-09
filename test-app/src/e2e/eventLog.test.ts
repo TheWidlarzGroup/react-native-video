@@ -3732,7 +3732,7 @@ describe('a stall and its recovery (core-12)', () => {
     );
     expect(markers()).toContain('evt-stall-buffer-cleared');
     expect(markers()).not.toContain('evt-stall-recovered');
-    feed({ type: 'onProgress', currentTime: 5, bufferDuration: 2 });
+    feed({ type: 'onProgress', currentTime: 5.5, bufferDuration: 2 });
     expect(markers()).toContain('evt-stall-recovered');
   });
 

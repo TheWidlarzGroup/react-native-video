@@ -1,10 +1,10 @@
 # A stall in the middle of an HLS VOD and the recovery from it (core-12,
-# stream.hls-stall-buffering-state). Scenario hls-stall: the fixture server holds segment 1 (2-4 s)
-# back for 7 s from its first request (`?stallSegment=1`), so playback stops when it runs out of
-# segment 0, reports buffering, and goes on by itself once the segment arrives:
+# stream.hls-stall-buffering-state). Scenario hls-stall: the fixture server holds segment 2 (4-6 s)
+# until 6.5 s after the playlist was asked for (`?stallSegment=2`), so playback stops when it runs
+# out of segments 0 and 1, reports buffering, and goes on by itself once the segment arrives:
 # - evt-stall-buffering: onBuffer(true) after 1 s of playback;
 # - evt-stall-buffer-cleared: onBuffer(false) after that;
-# - evt-stall-recovered: progress past 4.5 s, i.e. past the held segment;
+# - evt-stall-recovered: progress past 5 s, into the held segment;
 # - no onError: a slow segment is not a failure (the hold is shorter than ExoPlayer's 8 s
 #   read timeout).
 appId: ${APP_ID}
@@ -26,7 +26,7 @@ tags: [smoke]
 - extendedWaitUntil:
     visible:
       id: "evt-stall-buffer-cleared"
-    timeout: 55000            # the hold is 7 s from the segment's first request
+    timeout: 55000            # the hold ends 6.5 s after the playlist request
 - extendedWaitUntil:
     visible:
       id: "evt-stall-recovered"
