@@ -1,0 +1,25 @@
+# A rate change on a paused player keeps it paused, and play() then starts it at that rate
+# (scenario mp4-rate-paused, #4507). iOS used to start playback: the rate went to AVPlayer's
+# rate, and any rate other than 0 plays there.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-rate-paused
+- extendedWaitUntil:
+    visible:
+      id: "evt-rate-paused-held"
+    timeout: 40000            # load, 2 s of playback, then about 5 s of steps
+- extendedWaitUntil:
+    visible:
+      id: "evt-rate-paused-resumed"
+    timeout: 45000
+- assertNotVisible:
+    id: "evt-rate-paused-failed"
+- assertNotVisible:
+    id: "evt-onError"

@@ -31,6 +31,9 @@ import {
   type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
+  RATE_PAUSED_RATE,
+  RATE_PAUSED_STEP_MS,
+  RATE_PAUSED_WATCH_MS,
   RATE_ZERO_BEFORE,
   RATE_ZERO_STEP_MS,
   SETTINGS_FOR_REPLACE,
@@ -507,6 +510,7 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   if (scenario === 'mp4-non-finite') runNonFiniteWrites(player);
   if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
   if (scenario === 'mp4-rate-zero') runRateZero(player);
+  if (scenario === 'mp4-rate-paused') runRatePaused(player);
   if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
   if (
     scenario === 'mp4-seek-before-load' ||
@@ -1239,6 +1243,41 @@ function runNonFiniteWrites(player: VideoPlayer) {
         }),
       1000
     );
+  });
+}
+
+/**
+ * mp4-rate-paused (#4507): once the clip has played past PROGRESS_MARKER_SECONDS, pause() it
+ * and set the rate to RATE_PAUSED_RATE. The player must stay paused for RATE_PAUSED_WATCH_MS
+ * (position and isPlaying), and play() must then start it at that rate. A rate change is not
+ * a play request: on iOS it used to set AVPlayer's rate, which starts playback.
+ */
+function runRatePaused(player: VideoPlayer) {
+  let started = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (started || currentTime <= PROGRESS_MARKER_SECONDS) return;
+    started = true;
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    (async () => {
+      player.pause();
+      await wait(500);
+      const paused = player.currentTime;
+      player.rate = RATE_PAUSED_RATE;
+      await wait(RATE_PAUSED_WATCH_MS);
+      const held = player.currentTime;
+      const playingAfterRate = player.isPlaying;
+      player.play();
+      await wait(RATE_PAUSED_STEP_MS);
+      eventLog.handle({
+        type: 'ratePausedCheck',
+        paused,
+        held,
+        playingAfterRate,
+        resumed: player.currentTime,
+        rate: player.rate,
+      });
+    })();
   });
 }
 

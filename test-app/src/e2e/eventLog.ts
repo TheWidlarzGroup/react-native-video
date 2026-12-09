@@ -221,6 +221,10 @@ export const MARKER_IDS = [
   'evt-rate-zero-paused', // the position stood after rate 0
   'evt-rate-zero-resumed', // ...and moved on after play(), at the rate from before
   'evt-rate-zero-failed',
+  // pause(), then a rate other than 0 from JS, then play() (mp4-rate-paused, #4507)
+  'evt-rate-paused-held', // the position stood and isPlaying stayed false after the rate change
+  'evt-rate-paused-resumed', // ...and play() moved it on, at that rate
+  'evt-rate-paused-failed',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -479,6 +483,16 @@ export type PlayerEvent =
       type: 'rateZeroCheck';
       paused: number;
       held: number;
+      resumed: number;
+      rate: number;
+    }
+  // mp4-rate-paused: the position after pause(), after the rate change (with isPlaying then),
+  // and a step after play(), with the rate read then.
+  | {
+      type: 'ratePausedCheck';
+      paused: number;
+      held: number;
+      playingAfterRate: boolean;
       resumed: number;
       rate: number;
     }
@@ -812,6 +826,16 @@ export const RATE_ZERO_BEFORE = 1.25;
 export const RATE_ZERO_STEP_MS = 1500;
 export const RATE_ZERO_HELD_SECONDS = 0.1;
 export const RATE_ZERO_MOVED_SECONDS = 0.5;
+
+// mp4-rate-paused (#4507): the rate set on the paused player, how long it must stay paused
+// after that, the time play() gets, and how far each may move. A paused player does not move
+// at all; the tolerance is about one frame of the 30 fps clip, so a few frames of playback
+// ("briefly unpauses" in the issue) already fail.
+export const RATE_PAUSED_RATE = 1.5;
+export const RATE_PAUSED_WATCH_MS = 3000;
+export const RATE_PAUSED_STEP_MS = 1500;
+export const RATE_PAUSED_HELD_SECONDS = 0.04;
+export const RATE_PAUSED_MOVED_SECONDS = 0.5;
 
 const MAX_ENTRIES = 50;
 
@@ -1705,6 +1729,23 @@ function apply(event: PlayerEvent) {
       else mark('evt-rate-zero-failed');
       append(
         `rate zero: ${event.paused.toFixed(2)} -> ${event.held.toFixed(2)} -> ${event.resumed.toFixed(2)}, rate ${event.rate}`
+      );
+      return;
+    }
+
+    case 'ratePausedCheck': {
+      const held =
+        Math.abs(event.held - event.paused) <= RATE_PAUSED_HELD_SECONDS &&
+        !event.playingAfterRate;
+      const resumed =
+        event.resumed - event.held >= RATE_PAUSED_MOVED_SECONDS &&
+        Math.abs(event.rate - RATE_PAUSED_RATE) < 0.01;
+      if (held) mark('evt-rate-paused-held');
+      if (held && resumed) mark('evt-rate-paused-resumed');
+      else mark('evt-rate-paused-failed');
+      append(
+        `rate while paused: ${event.paused.toFixed(2)} -> ${event.held.toFixed(2)}` +
+          `${event.playingAfterRate ? ' (playing)' : ''} -> ${event.resumed.toFixed(2)}, rate ${event.rate}`
       );
       return;
     }
