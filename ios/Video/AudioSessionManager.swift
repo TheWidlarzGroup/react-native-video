@@ -87,6 +87,10 @@ class AudioSessionManager {
     }
 
     func updateAudioSessionConfiguration() {
+        if isAudioSessionManagementDisabled {
+            return
+        }
+
         // Activate audio session if needed
         let isAnyPlayerPlaying = managedViews.contains { view in
             return !view.isMuted() && view._player != nil && view._player?.rate != 0
@@ -101,20 +105,21 @@ class AudioSessionManager {
 
     /// Handle remote control events from NowPlayingInfoCenterManager
     func setRemoteControlEventsActive(_ active: Bool) {
-        if isAudioSessionManagementDisabled {
+        remoteControlEventsActive = active
+
+        if isAudioSessionManagementForcedDisabled {
             // AUDIO SESSION MANAGEMENT DISABLED BY USER
             return
         }
 
-        remoteControlEventsActive = active
-
         if active {
+            guard !managedViews.isEmpty else { return }
             // Force playback category and activate session when remote control events are active
             configureForRemoteControlEvents()
         } else {
             // If no active players, we can deactivate the session
             if !managedViews.contains(where: { view in
-                return view._player != nil && view._player?.rate != 0
+                return !view.isMuted() && view._player != nil && view._player?.rate != 0
             }) {
                 deactivateAudioSession()
             } else {
