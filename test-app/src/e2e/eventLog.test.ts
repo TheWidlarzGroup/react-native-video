@@ -4,6 +4,7 @@ import {
   BG_HELD_MAX_SECONDS,
   BG_LOOP_STEP_BACK_SECONDS,
   readAppState,
+  waitForSeekEvent,
   eventLog,
   LOOP_WRAP_FROM_SECONDS,
   LOOP_WRAP_TO_SECONDS,
@@ -3672,5 +3673,33 @@ describe('the app pauses the player on leaving (W318)', () => {
     eventLog.reset();
     feed(check(false, BG_APP_PAUSE_MAX_SECONDS + 0.01));
     expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
+  });
+});
+
+describe('a seek step waits for its onSeek', () => {
+  // A clock that only moves when the step waits; onSeek arrives at `arrives` ms after the seek.
+  const step = async (arrives: number | null) => {
+    let clock = 0;
+    await waitForSeekEvent(
+      () => (arrives !== null && clock >= arrives ? arrives : null),
+      { minMs: 700, maxMs: 3000, pollMs: 100 },
+      async (ms) => {
+        clock += ms;
+      },
+      () => clock
+    );
+    return clock;
+  };
+
+  test('an onSeek within the delay is read at the delay, as before', async () => {
+    expect(await step(120)).toBe(700);
+  });
+
+  test('a later onSeek is waited for and read at the next poll', async () => {
+    expect(await step(746)).toBe(800);
+  });
+
+  test('a missing onSeek gives up at the limit', async () => {
+    expect(await step(null)).toBe(3000);
   });
 });
