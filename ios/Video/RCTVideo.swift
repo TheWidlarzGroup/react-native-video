@@ -1454,6 +1454,18 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         func getContentPlayhead() -> IMAAVPlayerContentPlayhead? {
             return _contentPlayhead
         }
+
+        func pauseContentForAd() {
+            _player?.pause()
+            _player?.rate = 0.0
+            _adPlaying = true
+            AudioSessionManager.shared.playerPropertiesChanged(view: self)
+        }
+
+        func resumeContentAfterAd() {
+            _adPlaying = false
+            applyPaused(_paused)
+        }
     #endif
     func setAdPlaying(_ adPlaying: Bool) {
         _adPlaying = adPlaying

@@ -310,19 +310,17 @@
             }
 
             // Fall back to playing content
-            _video.setPaused(false)
+            _video.resumeContentAfterAd()
         }
 
         func adsManagerDidRequestContentPause(_: IMAAdsManager) {
-            // Pause the content for the SDK to play ads.
-            _video?.setPaused(true)
-            _video?.setAdPlaying(true)
+            // Pause the content for the SDK to play ads without mutating the JS paused prop state.
+            _video?.pauseContentForAd()
         }
 
         func adsManagerDidRequestContentResume(_: IMAAdsManager) {
-            // Resume the content since the SDK is done playing ads (at least for now).
-            _video?.setAdPlaying(false)
-            _video?.setPaused(false)
+            // Resume content playback according to the current JS paused prop state.
+            _video?.resumeContentAfterAd()
         }
 
         // MARK: - IMAStreamManagerDelegate
