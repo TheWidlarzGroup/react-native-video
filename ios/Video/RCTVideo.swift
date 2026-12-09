@@ -632,13 +632,17 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 if #available(iOS 16.0, macCatalyst 18.0, *) {
                     // This feature caused crashes, if the app was put in bg, before the source change
                     // https://github.com/TheWidlarzGroup/react-native-video/issues/3900
-                    self._playerViewController?.allowsVideoFrameAnalysis = false
+                    await MainActor.run {
+                        self._playerViewController?.allowsVideoFrameAnalysis = false
+                    }
                 }
             #endif
             _player?.replaceCurrentItem(with: playerItem)
             #if !os(tvOS) && !os(visionOS)
                 if #available(iOS 16.0, macCatalyst 18.0, *) {
-                    self._playerViewController?.allowsVideoFrameAnalysis = true
+                    await MainActor.run {
+                        self._playerViewController?.allowsVideoFrameAnalysis = true
+                    }
                 }
             #endif
 
@@ -666,7 +670,9 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         #if USE_GOOGLE_IMA
             if _source?.adParams.isCSAI == true {
                 _contentPlayhead = IMAAVPlayerContentPlayhead(avPlayer: _player!)
-                _imaAdsManager.setUpAdsLoader()
+                await MainActor.run {
+                    _imaAdsManager.setUpAdsLoader()
+                }
             }
         #endif
         isSetSourceOngoing = false
@@ -829,13 +835,21 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             resizeMode = .resizeAspect
         }
 
-        if _controls {
-            _playerViewController?.videoGravity = resizeMode
-        } else {
-            _playerLayer?.videoGravity = resizeMode
-        }
-
         _resizeMode = mode
+
+        let applyGravity = { [weak self] in
+            guard let self else { return }
+            if self._controls {
+                self._playerViewController?.videoGravity = resizeMode
+            } else {
+                self._playerLayer?.videoGravity = resizeMode
+            }
+        }
+        if Thread.isMainThread {
+            applyGravity()
+        } else {
+            DispatchQueue.main.async(execute: applyGravity)
+        }
     }
 
     @objc
@@ -1809,14 +1823,19 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     }
 
     func handleViewControllerOverlayViewFrameChange(overlayView _: UIView, change: NSKeyValueObservedChange<CGRect>) {
-        let oldRect = change.oldValue
-        let newRect = change.newValue
+        guard let oldRect = change.oldValue, let newRect = change.newValue, !oldRect.equalTo(newRect) else { return }
 
-        guard let bounds = RCTVideoUtils.getCurrentWindow()?.bounds else { return }
-
-        if !oldRect!.equalTo(newRect!), let reactVC = self.reactViewController() {
+        let updateFrame = { [weak self] in
+            guard let self,
+                  let bounds = RCTVideoUtils.getCurrentWindow()?.bounds,
+                  let reactVC = self.reactViewController() else { return }
             reactVC.view.frame = bounds
             reactVC.view.setNeedsLayout()
+        }
+        if Thread.isMainThread {
+            updateFrame()
+        } else {
+            DispatchQueue.main.async(execute: updateFrame)
         }
     }
 
@@ -1891,7 +1910,14 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         onVideoEnd?(["target": reactTag as Any])
         #if USE_GOOGLE_IMA
             if notification.object as? AVPlayerItem == _player?.currentItem {
-                _imaAdsManager.getAdsLoader()?.contentComplete()
+                let notifyContentComplete = { [weak self] in
+                    self?._imaAdsManager.getAdsLoader()?.contentComplete()
+                }
+                if Thread.isMainThread {
+                    notifyContentComplete()
+                } else {
+                    DispatchQueue.main.async(execute: notifyContentComplete)
+                }
             }
         #endif
         if _repeat {
@@ -1902,8 +1928,9 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 toleranceBefore: CMTime.zero,
                 toleranceAfter: CMTime.zero,
                 completionHandler: { [weak self] _ in
-                    guard let self else { return }
-                    self.applyModifiers()
+                    DispatchQueue.main.async {
+                        self?.applyModifiers()
+                    }
                 }
             )
         } else {
@@ -2139,8 +2166,10 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
             #if !os(tvOS) && !os(visionOS)
                 if #available(iOS 16.0, macCatalyst 18.0, *) {
-                    self._playerViewController?.allowsVideoFrameAnalysis = false
-                    self._playerViewController?.allowsVideoFrameAnalysis = true
+                    await MainActor.run {
+                        self._playerViewController?.allowsVideoFrameAnalysis = false
+                        self._playerViewController?.allowsVideoFrameAnalysis = true
+                    }
                 }
             #endif
 
