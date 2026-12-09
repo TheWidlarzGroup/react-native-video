@@ -322,8 +322,10 @@ public class ReactExoplayerView extends FrameLayout implements
         public void handleMessage(Message msg) {
             if (msg.what == SHOW_PROGRESS) {
                 updateProgress();
-                msg = obtainMessage(SHOW_PROGRESS);
-                sendMessageDelayed(msg, Math.round(mProgressUpdateInterval));
+                if (player != null && player.getPlaybackState() != Player.STATE_ENDED) {
+                    msg = obtainMessage(SHOW_PROGRESS);
+                    sendMessageDelayed(msg, Math.round(mProgressUpdateInterval));
+                }
             }
         }
     };
@@ -1555,6 +1557,7 @@ public class ReactExoplayerView extends FrameLayout implements
                 case Player.STATE_ENDED:
                     text += "ended";
                     updateProgress();
+                    clearProgressMessageHandler();
                     if (!hasVideoEnded) {
                         hasVideoEnded = true;
                         eventEmitter.onVideoEnd.invoke();
