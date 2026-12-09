@@ -1662,7 +1662,8 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             }
 
             if onVideoLoad != nil, self._videoLoadStarted {
-                var duration = Float(CMTimeGetSeconds(_playerItem.asset.duration))
+                let assetDuration = await RCTVideoAssetsUtils.getDuration(asset: _playerItem.asset)
+                var duration = Float(CMTimeGetSeconds(assetDuration))
 
                 if duration.isNaN || duration == 0 {
                     // This is a safety check for live video.
@@ -1683,7 +1684,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                     width = Float(presentationSize.width)
                     height = Float(presentationSize.height)
                 } else if let videoTrack = tracks?.first {
-                    let naturalSize = videoTrack.naturalSize
+                    let naturalSize = await RCTVideoAssetsUtils.getNaturalSize(track: videoTrack)
                     width = Float(naturalSize.width)
                     height = Float(naturalSize.height)
                 }
