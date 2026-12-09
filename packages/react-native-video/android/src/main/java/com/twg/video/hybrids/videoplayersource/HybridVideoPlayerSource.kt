@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
 import com.twg.video.core.LibraryError
+import com.twg.video.core.ads.AdsMediaSourceWrapper
 import com.twg.video.core.player.DRMManagerSpec
 import com.twg.video.core.player.buildMediaSource
 import com.twg.video.core.player.clipMediaSource
@@ -62,6 +63,24 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
   /** The MediaSource for a player to set: the one built with the source first, then new ones. */
   internal fun mediaSourceForPlayer(): MediaSource =
     if (mediaSourceTaken.compareAndSet(false, true)) mediaSource else buildClippedMediaSource()
+
+  /**
+   * Rebuilds this source's [MediaSource] wrapped in an `AdsMediaSource` (Google IMA).
+   *
+   * Used by `HybridVideoPlayer.activateAds()`: the eagerly-built [mediaSource] is the plain
+   * content source (ads can't be wired up at construction time - no `ExoPlayer` or
+   * `PlayerView` exists yet), so the ads-wrapped source is built on activation from exactly
+   * the same inputs. Wrapping is deliberately the last step: factory selection, DRM, every
+   * `PluginsRegistry` override and the `cropStart`/`cropEnd` clipping all apply to the
+   * content first, so ad cue points are positions in the clipped content. The ad creatives
+   * are played by a separate, DRM-free factory owned by the ads controller.
+   *
+   * Always a new MediaSource, so it can never collide with the one [mediaSourceForPlayer]
+   * hands to a player.
+   */
+  @UnstableApi
+  internal fun createMediaSource(adsMediaSourceWrapper: AdsMediaSourceWrapper): MediaSource =
+    adsMediaSourceWrapper.wrap(buildClippedMediaSource(), mediaItem)
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {
     return Promise.async {

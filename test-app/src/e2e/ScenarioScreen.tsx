@@ -207,6 +207,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.progressUpdateInterval = Number.MAX_VALUE;
     player.progressUpdateInterval = 1000;
   }
+  // Muted before the ad is requested, as a muted autoplay feed is. The ad must not be
+  // audible (#5136 review); the volume itself can't be asserted, the log shows the mute.
+  if (scenario === 'ads-preroll-muted') {
+    player.muted = true;
+  }
 
   // play() before a load that fails without an item: on iOS AVPlayer waits for the item and
   // reports buffering, which must end with the failure.
@@ -1808,6 +1813,234 @@ function useReleaseAndReuse(enabled: boolean, first: VideoPlayer): VideoPlayer {
   return second ?? first;
 }
 
+/**
+ * View-lifecycle and ad scenarios drive themselves from JS: each reacts to a trigger
+ * (an event) with one action, optionally after a delay. A trigger fires its action once
+ * per scenario. No taps, so nothing depends on when Maestro delivers one (e2e/CONTEXT.md),
+ * and the flows only assert markers.
+ */
+type Trigger =
+  | 'progress' // content passed PROGRESS_MARKER_SECONDS outside an ad break
+  | 'fullscreenEntered'
+  | 'pipEntered'
+  | 'adStart'
+  | 'adProgress' // the first onAdProgress of the ad
+  | 'adBreakEnd';
+type Action =
+  | 'enterFullscreen'
+  | 'exitFullscreen'
+  | 'enterPictureInPicture'
+  | 'exitPictureInPicture'
+  | 'unmountView'
+  | 'pauseAd' // player.pause() while an ad plays
+  | 'checkAdPaused' // did the ad's clock stand still since pauseAd
+  | 'resumeAd' // player.play()
+  | 'checkAdResumed' // did the ad's clock move since resumeAd
+  | 'skipAd'
+  | 'replaceSource' // replaceSourceAsync(a source without ads)
+  | 'releaseSource' // replaceSourceAsync(null)
+  | 'readAdFlag' // player.isPlayingAd, while the ad is on screen
+  | 'readAdFlagAfter'; // ...and after the break ended
+// `then` runs `delayMs` after this action ran, so a scenario can script a sequence.
+type Reaction = { action: Action; delayMs: number; then?: Reaction };
+
+// The ad's own clock as onAdProgress reports it, for the pause/resume checks. The clock
+// must have moved by more than this between two readings to count as running.
+const AD_CLOCK_MOVED_SECONDS = 1;
+const adClock = { latest: 0, atPause: 0, atResume: 0 };
+
+const REACTIONS: Partial<
+  Record<ScenarioName, Partial<Record<Trigger, Reaction>>>
+> = {
+  'mp4-unmount-fullscreen': {
+    progress: { action: 'enterFullscreen', delayMs: 0 },
+    fullscreenEntered: { action: 'unmountView', delayMs: 1000 },
+  },
+  'mp4-unmount-pip': {
+    progress: { action: 'enterPictureInPicture', delayMs: 0 },
+    pipEntered: { action: 'unmountView', delayMs: 1000 },
+  },
+  'mp4-pip-restore': {
+    progress: { action: 'enterPictureInPicture', delayMs: 0 },
+    pipEntered: { action: 'exitPictureInPicture', delayMs: 2000 },
+  },
+  'ads-preroll-fullscreen': {
+    adStart: { action: 'enterFullscreen', delayMs: 1000 },
+    adBreakEnd: { action: 'exitFullscreen', delayMs: 2000 },
+  },
+  // PiP requested during the ad must be refused (evt-pip-entered-during-ad stays off);
+  // requested again after the break it must work, and is then left again.
+  'ads-preroll-pip': {
+    adStart: { action: 'enterPictureInPicture', delayMs: 1000 },
+    adBreakEnd: { action: 'enterPictureInPicture', delayMs: 1000 },
+    pipEntered: { action: 'exitPictureInPicture', delayMs: 2000 },
+  },
+  'ads-preroll-unmount': {
+    adStart: { action: 'unmountView', delayMs: 2000 },
+  },
+  // Fullscreen 1 s into the ad, then the VideoView unmounts 2 s after fullscreen was
+  // entered, with the ad still on screen: the unmount exit must not crash (iOS ad
+  // container) and the ad break must still end.
+  'ads-preroll-fullscreen-unmount': {
+    adStart: { action: 'enterFullscreen', delayMs: 1000 },
+    fullscreenEntered: { action: 'unmountView', delayMs: 2000 },
+  },
+  // The ad's playback state getters, read while it plays and after it ended.
+  'ads-preroll': {
+    adProgress: { action: 'readAdFlag', delayMs: 0 },
+    adBreakEnd: { action: 'readAdFlagAfter', delayMs: 500 },
+  },
+  // pause() during the ad stops the ad (its clock stands still), play() continues it.
+  'ads-preroll-pause': {
+    adStart: {
+      action: 'pauseAd',
+      delayMs: 3000,
+      then: {
+        action: 'checkAdPaused',
+        delayMs: 3000,
+        then: {
+          action: 'resumeAd',
+          delayMs: 0,
+          then: { action: 'checkAdResumed', delayMs: 3000 },
+        },
+      },
+    },
+  },
+  // The sample ad is skippable after 5 s and lasts about 7 s: skipAd() at 5.5 s ends it early.
+  'ads-preroll-skip': {
+    adStart: { action: 'skipAd', delayMs: 5500 },
+  },
+  // The source is replaced / released while the ad is on screen.
+  'ads-preroll-replace': {
+    adStart: { action: 'replaceSource', delayMs: 3000 },
+  },
+  'ads-preroll-release': {
+    adStart: { action: 'releaseSource', delayMs: 3000 },
+  },
+};
+
+const PIP_SCENARIOS: readonly ScenarioName[] = [
+  'mp4-unmount-pip',
+  'mp4-pip-restore',
+  'ads-preroll-pip',
+];
+
+/**
+ * Runs a scenario's REACTIONS. `trigger` is stable across renders (listeners attached in
+ * the setup callback keep calling the first one), so it reads the view and the unmount
+ * setter through refs.
+ */
+function useReactions(
+  scenario: ScenarioName,
+  view: React.RefObject<VideoViewRef | null>,
+  unmountView: () => void,
+  playerRef: React.RefObject<VideoPlayer | null>
+) {
+  const fired = useRef(new Set<Trigger>());
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const unmountRef = useRef(unmountView);
+  unmountRef.current = unmountView;
+
+  const run = (action: Action) => {
+    if (action === 'unmountView') {
+      unmountRef.current();
+      eventLog.handle({ type: 'viewUnmounted' });
+      return;
+    }
+    const player = playerRef.current;
+    if (
+      player &&
+      (action === 'pauseAd' ||
+        action === 'checkAdPaused' ||
+        action === 'resumeAd' ||
+        action === 'checkAdResumed' ||
+        action === 'skipAd' ||
+        action === 'replaceSource' ||
+        action === 'releaseSource' ||
+        action === 'readAdFlag' ||
+        action === 'readAdFlagAfter')
+    ) {
+      try {
+        if (action === 'pauseAd') {
+          adClock.atPause = adClock.latest;
+          player.pause();
+        } else if (action === 'checkAdPaused') {
+          eventLog.handle({
+            type: 'adPauseCheck',
+            advanced: adClock.latest - adClock.atPause > AD_CLOCK_MOVED_SECONDS,
+          });
+        } else if (action === 'resumeAd') {
+          adClock.atResume = adClock.latest;
+          player.play();
+        } else if (action === 'checkAdResumed') {
+          eventLog.handle({
+            type: 'adResumeCheck',
+            advanced:
+              adClock.latest - adClock.atResume > AD_CLOCK_MOVED_SECONDS,
+          });
+        } else if (action === 'skipAd') {
+          player.skipAd();
+        } else if (action === 'replaceSource') {
+          replaceSource(player, 'hls');
+        } else if (action === 'releaseSource') {
+          replaceSource(player, 'null');
+        } else {
+          eventLog.handle({
+            type: 'adPlaybackRead',
+            isPlayingAd: player.isPlayingAd,
+            during: action === 'readAdFlag',
+          });
+        }
+      } catch (e) {
+        eventLog.log(`${action} threw: ${String(e)}`);
+      }
+      return;
+    }
+    // What is left are the VideoView ref calls.
+    if (
+      action !== 'enterFullscreen' &&
+      action !== 'exitFullscreen' &&
+      action !== 'enterPictureInPicture' &&
+      action !== 'exitPictureInPicture'
+    ) {
+      return;
+    }
+    try {
+      view.current?.[action]();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      eventLog.handle(
+        action === 'enterFullscreen' || action === 'exitFullscreen'
+          ? { type: 'fullscreenCallFailed', call: action, message }
+          : { type: 'pipCallFailed', call: action, message }
+      );
+    }
+  };
+
+  const trigger = useRef((name: Trigger) => {
+    const reaction = REACTIONS[scenario]?.[name];
+    if (!reaction || fired.current.has(name)) return;
+    fired.current.add(name);
+    const schedule = (step: Reaction) => {
+      eventLog.log(`${name} -> ${step.action} in ${step.delayMs} ms`);
+      timers.current.push(
+        setTimeout(() => {
+          run(step.action);
+          if (step.then) schedule(step.then);
+        }, step.delayMs)
+      );
+    };
+    schedule(reaction);
+  }).current;
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
+
+  return trigger;
+}
+
 const REMOUNT_AFTER_MS = 1500;
 const CONTROLS_STEP_MS = 1000;
 
@@ -2262,11 +2495,48 @@ function startExternalSubtitle(scenario: ScenarioName, player: VideoPlayer) {
 }
 
 // Marker derivation lives in eventLog.handle(); this only maps payloads.
-function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
+function logPlayerEvents(
+  player: VideoPlayer,
+  scenario: ScenarioName,
+  // Scenarios without REACTIONS (e.g. the external-subtitle ones) have nothing to trigger.
+  trigger: (t: Trigger) => void = () => {}
+) {
   // Bound to this scenario: events of a player whose screen is gone are dropped.
   const handle = eventLog.forSession();
   const expectedLanguages = SCENARIO_TEXT_LANGUAGES[scenario];
   let textTracksReported = false;
+  let inAdBreak = false;
+  player.addEventListener('onAdsResolved', () =>
+    handle({ type: 'onAdsResolved' })
+  );
+  player.addEventListener('onAdBreakStart', () => {
+    inAdBreak = true;
+    handle({ type: 'onAdBreakStart' });
+  });
+  player.addEventListener('onAdStart', ({ skippable }) => {
+    handle({ type: 'onAdStart', skippable });
+    trigger('adStart');
+  });
+  player.addEventListener('onAdProgress', ({ currentTime }) => {
+    adClock.latest = currentTime;
+    handle({ type: 'onAdProgress', currentTime });
+    trigger('adProgress');
+  });
+  player.addEventListener('onAdComplete', () =>
+    handle({ type: 'onAdComplete' })
+  );
+  player.addEventListener('onAdSkipped', () => handle({ type: 'onAdSkipped' }));
+  player.addEventListener('onAdBreakEnd', () => {
+    inAdBreak = false;
+    handle({ type: 'onAdBreakEnd' });
+    trigger('adBreakEnd');
+  });
+  player.addEventListener('onAdError', ({ code, message }) =>
+    handle({ type: 'onAdError', message: `${code} ${message}` })
+  );
+  player.addEventListener('onAdStateChange', (adState) =>
+    handle({ type: 'onAdStateChange', state: adState })
+  );
   player.addEventListener('onLoadStart', ({ sourceType }) =>
     handle({ type: 'onLoadStart', sourceType })
   );
@@ -2299,9 +2569,11 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
       selectedId,
     });
   });
-  player.addEventListener('onProgress', ({ currentTime, bufferDuration }) =>
-    handle({ type: 'onProgress', currentTime, bufferDuration })
-  );
+  player.addEventListener('onProgress', ({ currentTime, bufferDuration }) => {
+    handle({ type: 'onProgress', currentTime, bufferDuration });
+    if (!inAdBreak && currentTime > PROGRESS_MARKER_SECONDS)
+      trigger('progress');
+  });
   player.addEventListener('onEnd', () => {
     handle({ type: 'onEnd' });
     reportStatusSettled(player, 'end');
@@ -2435,6 +2707,27 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   // error-404-loader-late (#5321): the VideoView mounts only once the load has failed.
   const lateView = scenario === 'error-404-loader-late';
   const [viewMounted, setViewMounted] = useState(!lateView);
+  // Unmounting removes only the VideoView; the player lives on with this screen, the way
+  // an app's player outlives a view that scrolls away or a screen that closes.
+  const [viewRemoved, setViewRemoved] = useState(false);
+  const playerRef = useRef<VideoPlayer | null>(null);
+  // iPhone simulators cannot enter Picture in Picture, so a PiP scenario there would wait for
+  // a PiP that never starts. Say so, and the flow ends instead of timing out.
+  useEffect(() => {
+    if (
+      PIP_SCENARIOS.includes(scenario) &&
+      Platform.OS === 'ios' &&
+      !Platform.isPad
+    ) {
+      eventLog.handle({ type: 'pipUnsupportedDevice' });
+    }
+  }, [scenario]);
+  const trigger = useReactions(
+    scenario,
+    viewRef,
+    () => setViewRemoved(true),
+    playerRef
+  );
   const source =
     scenario === 'mp4-required' ? REQUIRED_SOURCE : scenarioSource(scenario);
   const player = useVideoPlayer(source, (p) => {
@@ -2447,7 +2740,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
       startExternalSubtitle(scenario, p);
       return;
     }
-    logPlayerEvents(p, scenario);
+    logPlayerEvents(p, scenario, trigger);
     if (lateView) {
       p.addEventListener('onError', () => {
         setTimeout(() => setViewMounted(true), 500);
@@ -2455,6 +2748,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     }
     startScenario(scenario, p);
   });
+  playerRef.current = player;
   // A child's effects run first: a loader the new view mounts is logged before this.
   useEffect(() => {
     if (lateView && viewMounted) eventLog.handle({ type: 'lateViewMounted' });
@@ -2491,6 +2785,12 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const onFullscreenChange = (isFullscreen: boolean) => {
     eventLog.handle({ type: 'onFullscreenChange', fullscreen: isFullscreen });
     setFullscreen(isFullscreen);
+    if (isFullscreen) trigger('fullscreenEntered');
+  };
+
+  const onPictureInPictureChange = (active: boolean) => {
+    eventLog.handle({ type: 'onPictureInPictureChange', active });
+    if (active) trigger('pipEntered');
   };
 
   const willEnterFullscreen = useCallback(
@@ -2523,7 +2823,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
-      {viewShown && mainMounted ? (
+      {viewShown && mainMounted && !viewRemoved ? (
         <VideoView
           ref={viewRef}
           player={shownPlayer}
@@ -2553,11 +2853,18 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           shutterColor={poster ? '#202020' : undefined}
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
-          pictureInPicture={scenario === 'hls-subtitles-example'}
+          pictureInPicture={
+            scenario === 'hls-subtitles-example' ||
+            PIP_SCENARIOS.includes(scenario)
+          }
           autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
+          onPictureInPictureChange={onPictureInPictureChange}
         />
       ) : (
-        <View style={styles.video} />
+        <View
+          style={styles.video}
+          testID={viewRemoved ? 'video-view-unmounted' : undefined}
+        />
       )}
       {secondMounted ? (
         <VideoView

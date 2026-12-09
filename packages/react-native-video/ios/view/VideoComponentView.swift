@@ -226,6 +226,9 @@ import UIKit
       if let existingController = self.playerViewController,
         existingController.player === player
       {
+        // The controller may have been built before the player's ad session
+        // was configured (or before a source swap re-armed it).
+        self.attachAdContainer(to: existingController)
         return
       }
 
@@ -286,9 +289,51 @@ import UIKit
         playerView.addSubview(controller.view)
         controller.didMove(toParent: parentVC)
         self.playerViewController = controller
+
+        // The IMA ad UI (skip button, countdown, click-through) has to live in
+        // AVKit's contentOverlayView rather than a sibling view, so that it
+        // travels with AVKit's fullscreen re-parenting.
+        self.attachAdContainer(to: controller)
       }
     }
   }
+
+  /// Hands the current player's ad container to this AVPlayerViewController.
+  /// Safe to call repeatedly.
+  func attachAdContainer(to controller: AVPlayerViewController) {
+    guard let player = player as? HybridVideoPlayer else { return }
+    player.adController?.attach(to: controller)
+  }
+
+  /// Attaches the player's ad container to the controller this view already has, for an ad
+  /// controller that was created after the controller was built.
+  func attachAdContainerToCurrentController() {
+    guard let controller = playerViewController else { return }
+    attachAdContainer(to: controller)
+  }
+
+  /// AVKit can rebuild `contentOverlayView`'s subtree across fullscreen and
+  /// PiP transitions, so the ad container is re-asserted afterwards.
+  func reassertAdContainer() {
+    guard let player = player as? HybridVideoPlayer else { return }
+    player.adController?.reassertAdContainer()
+  }
+
+  /// AVKit crashes (UIKit hierarchy check) if IMA's child view controller is still attached
+  /// to the old parent when a fullscreen transition moves the ad container, and it only
+  /// reports `willBeginFullScreenPresentation` after that point. So the child is detached
+  /// before every transition request. Returns whether there was one to detach: without an ad
+  /// on screen nothing changes, so fullscreen without ads behaves exactly as before.
+  private func detachAdContainerForTransition() -> Bool {
+    (player as? HybridVideoPlayer)?.adController?.prepareAdContainerForTransition() ?? false
+  }
+
+  /// Delay between detaching the ad container and the fullscreen request: AVKit declines a
+  /// request that arrives in the same run-loop turn as the change.
+  private static let adTransitionDelaySeconds = 0.25
+  /// A request AVKit ignores (already in that state) runs no completion, which would leave
+  /// the ad container detached. Re-asserting is idempotent, so it is always done after this.
+  private static let adContainerReassertSeconds = 1.5
 
   // Helper to find nearest UIViewController
   private func findViewController() -> UIViewController? {
@@ -356,6 +401,11 @@ import UIKit
     else { return }
     let player = playerViewController.player
     let wasPlaying = player.map { $0.timeControlStatus != .paused } ?? false
+    // The dismissal below moves the ad container like any fullscreen exit, so IMA's child view
+    // controller must not be attached to the fullscreen controller then (an ad on screen when
+    // the view unmounts). The ad controller re-attaches it to the next view that hosts this
+    // player (VideoManager.refreshAdContainers).
+    _ = detachAdContainerForTransition()
     // AVKit pauses the player when it leaves native fullscreen. After a normal exit the observer
     // resumes it, but this view and its observer are going away, so resume it here once the
     // dismissal is done. In v7 the player outlives the view, and an unmount outside fullscreen
@@ -433,7 +483,28 @@ import UIKit
     observer.queuedFullscreenTarget = nil
     guard observer.isFullscreen != target else { return }
 
+    // Marks the request pending before any delay below, so a request made meanwhile is
+    // queued instead of starting a second transition.
     observer.fullscreenRequestWillStart()
+
+    guard detachAdContainerForTransition() else {
+      performFullscreenRequest(target, on: playerViewController)
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.adTransitionDelaySeconds) {
+      [weak self] in
+      guard let self, let playerViewController = self.playerViewController else { return }
+      self.performFullscreenRequest(target, on: playerViewController)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.adContainerReassertSeconds) {
+      [weak self] in
+      self?.reassertAdContainer()
+    }
+  }
+
+  private func performFullscreenRequest(
+    _ target: Bool, on playerViewController: AVPlayerViewController
+  ) {
     if target {
       playerViewController.enterFullscreen(animated: true)
     } else {
@@ -441,7 +512,7 @@ import UIKit
       // `perform(_:with:with:)` with a nil handler, AVKit on iOS 18 left fullscreen without
       // calling the delegate: `onFullscreenChange(false)` never came, and the next
       // `enterFullscreen()` was dropped (or, before the request queue, showed a black screen).
-      playerViewController.exitFullscreen(animated: true) { [weak observer] in
+      playerViewController.exitFullscreen(animated: true) { [weak observer = self.observer] in
         DispatchQueue.main.async {
           observer?.fullscreenExitRequestDidComplete()
         }

@@ -12,7 +12,7 @@
  * it is unit-tested without React Native (eventLog.test.ts). ScenarioScreen only maps the
  * player's listener payloads onto `PlayerEvent`s.
  */
-import type { VideoPlayerStatus } from 'react-native-video';
+import type { VideoAdState, VideoPlayerStatus } from 'react-native-video';
 
 // Every marker, in the order EventLogPanel renders them.
 export const MARKER_IDS = [
@@ -279,7 +279,8 @@ export const MARKER_IDS = [
   // RELEASED_PLAYER_ERROR_CODE, not be accepted and not fail with something else.
   'evt-released-call-rejected',
   'evt-released-call-accepted',
-  // A VideoView taken off the screen while its player plays (mp4-two-views, mp4-view-remount):
+  // A VideoView taken off the screen while its player plays (mp4-two-views, mp4-view-remount,
+  // and the unmount-in-fullscreen / -in-PiP / ad scenarios):
   'evt-view-unmounted',
   'evt-played-on-after-unmount', // progress went PLAYED_ON_SECONDS past the position at unmount, no pause between
   'evt-paused-after-unmount', // isPlaying went false after a view was unmounted, before playback went on
@@ -314,6 +315,40 @@ export const MARKER_IDS = [
   'evt-text-track-report-mismatch', // ...or the last onTrackChange said something else (W121)
   'evt-text-track-data', // onTextTrackDataChanged with text (#5303)
   'evt-text-track-data-first-cue', // ...the first cue's text, FIRST_CUE_TEXT
+  // Picture in Picture (VideoView's onPictureInPictureChange) and view lifecycle.
+  'evt-pip-entered',
+  'evt-pip-exited',
+  'evt-pip-call-failed', // enterPictureInPicture()/exitPictureInPicture() threw
+  'evt-pip-entered-during-ad', // PiP started inside an ad break: PiP must stay off during ads
+  'evt-pip-unsupported-device', // a PiP scenario on an iOS device that is not an iPad (the simulators of iPhones cannot enter PiP)
+  // Ads (ads-* scenarios). The ad state machine itself is native; these only record what
+  // reached JS.
+  'evt-ads-resolved', // onAdsResolved: the ad decision is known (ad or no ad)
+  'evt-ad-break-started',
+  'evt-ad-started', // an ad creative actually started (onAdStart)
+  'evt-ad-break-ended',
+  'evt-ad-error',
+  'evt-ad-state-failed', // onAdStateChange('failed'): the gate opened fail-open
+  'evt-ad-state-content', // onAdStateChange('content'): the gate opened normally
+  // Content time moved past CONTENT_DURING_AD_SECONDS inside an ad break: the gate let
+  // content play under the ad. Must never be visible.
+  'evt-content-advanced-during-ad',
+  'evt-content-progress-after-ad', // content progress > 2 s after the ad break ended
+  // Ad playback itself (real ads, e2e/ads-network):
+  'evt-ad-state-playing', // onAdStateChange('playing')
+  'evt-ad-progress', // onAdProgress arrived
+  'evt-ad-progress-advanced', // the ad's own clock moved by AD_PROGRESS_ADVANCED_SECONDS
+  'evt-ad-complete', // onAdComplete: the ad played to its end
+  'evt-ad-skippable', // onAdStart said the ad can be skipped
+  'evt-ad-skipped', // onAdSkipped: skipAd() ended the ad
+  'evt-is-playing-ad-true', // player.isPlayingAd read true while an ad was on screen
+  'evt-is-playing-ad-false-after', // ...and false shortly after the break ended
+  'evt-ad-paused-held', // pause() during an ad: the ad's clock stood still
+  'evt-ad-pause-leaked', // ...or kept running while paused (must never be visible)
+  'evt-ad-resumed-advanced', // play() after that: the ad's clock moved again
+  'evt-ad-break-after-end', // an ad break started after the content ended (post-roll)
+  'evt-replaced-during-ad', // replaceSourceAsync(source) while an ad was on screen
+  'evt-released-during-ad', // replaceSourceAsync(null) while an ad was on screen
   // External subtitles (hls-subs-offset, hls-zero-subs-offset; W124). Each cue of the fixture
   // names its interval ("cue 2-4"); onTextTrackDataChanged is compared with the position then.
   'evt-subtitle-shown', // a cue of the subtitle file came through onTextTrackDataChanged
@@ -633,6 +668,30 @@ export type PlayerEvent =
   | { type: 'onTextTrackDataChanged'; texts: readonly string[] }
   // The scenario called selectTextTrack(null) while a subtitle was shown.
   | { type: 'textTrackOff' }
+  // VideoView's onPictureInPictureChange (a view event, not a player event).
+  | { type: 'onPictureInPictureChange'; active: boolean }
+  | {
+      type: 'pipCallFailed';
+      call: 'enterPictureInPicture' | 'exitPictureInPicture';
+      message: string;
+    }
+  | { type: 'viewUnmounted' }
+  | { type: 'pipUnsupportedDevice' }
+  | { type: 'onAdsResolved' }
+  | { type: 'onAdBreakStart' }
+  | { type: 'onAdStart'; skippable?: boolean }
+  | { type: 'onAdProgress'; currentTime: number }
+  | { type: 'onAdComplete' }
+  | { type: 'onAdSkipped' }
+  // player.isPlayingAd read by the scenario: `during` while an ad is on screen, else after
+  // the break ended.
+  | { type: 'adPlaybackRead'; isPlayingAd: boolean; during: boolean }
+  // Did the ad's clock advance since the last check, while paused / after resuming.
+  | { type: 'adPauseCheck'; advanced: boolean }
+  | { type: 'adResumeCheck'; advanced: boolean }
+  | { type: 'onAdBreakEnd' }
+  | { type: 'onAdError'; message: string }
+  | { type: 'onAdStateChange'; state: VideoAdState }
   // hls-subs-offset, hls-zero-subs-offset: onTrackChange reported none after selectTextTrack.
   | { type: 'subtitleSelectionLost' }
   // hls-external-subtitles-select, -off: the chosen track went off though the scenario did not ask.
@@ -773,6 +832,13 @@ export const LOOP_TOGGLE_DROP_SECONDS = 4;
 export const LOOP_OFF_SETTLE_MS = 2000;
 // Every value of the ResizeMode type; evt-resize-modes-cycled needs each applied once.
 export const RESIZE_MODES = ['contain', 'cover', 'stretch', 'none'] as const;
+// The ad's own clock must move this far for evt-ad-progress-advanced (a 10 s sample ad).
+export const AD_PROGRESS_ADVANCED_SECONDS = 2;
+// Content time inside an ad break above this means content played under the ad. Not 0:
+// both platforms may report the content's start position (0 or a few ms) during a break.
+// 2.5 s: Android closes a break up to 1 s after the content resumed when the ads SDK reports
+// its end late (slow device), and a real leak runs for the whole 7-10 s ad.
+export const CONTENT_DURING_AD_SECONDS = 2.5;
 // Set when the player reports an error status without a code (see handle).
 export const STATUS_ERROR_CODE = 'status/error';
 // mp4-two-views: how far playback must go past the unmount for the marker.
@@ -924,6 +990,11 @@ type State = {
   textShown: boolean | null;
   // selectTextTrack(null) was called: the next [] is the one turning it off caused.
   textOffRequested: boolean;
+  // Between onAdBreakStart and onAdBreakEnd.
+  inAdBreak: boolean;
+  adBreakEnded: boolean;
+  // The first onAdProgress time of the current ad, null before it.
+  firstAdProgress: number | null;
 };
 
 type SeekByTarget = {
@@ -990,6 +1061,9 @@ const initialState = (): State => ({
   loopToggle: 'unset',
   textShown: null,
   textOffRequested: false,
+  inAdBreak: false,
+  adBreakEnded: false,
+  firstAdProgress: null,
 });
 
 let state = initialState();
@@ -1153,9 +1227,20 @@ function apply(event: PlayerEvent) {
       mark('evt-onProgress');
       if (state.errorSettled) mark('evt-played-after-error');
       const t = event.currentTime;
+      // During an ad break both platforms report the CONTENT's time (where it will
+      // resume), never the ad's own clock, so content moving here means the gate leaked.
+      if (state.inAdBreak) {
+        if (t > CONTENT_DURING_AD_SECONDS) {
+          mark('evt-content-advanced-during-ad');
+        }
+        return;
+      }
       followBackground(t);
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
+      if (state.adBreakEnded && t > PROGRESS_MARKER_SECONDS) {
+        mark('evt-content-progress-after-ad');
+      }
       // Only in a scenario that read its properties after initialize() (propsRead): there
       // nothing taps, so a restart after the end can only be loop's. iOS reports an onEnd
       // for the pass; Android wraps silently, so there the jump back is the only trace.
@@ -1470,6 +1555,112 @@ function apply(event: PlayerEvent) {
     case 'fullscreenCallFailed':
       mark('evt-fullscreen-call-failed');
       append(`${event.call}() threw: ${event.message}`);
+      return;
+
+    case 'onPictureInPictureChange':
+      if (event.active) {
+        mark('evt-pip-entered');
+        if (state.inAdBreak) mark('evt-pip-entered-during-ad');
+      } else if (state.markers.has('evt-pip-entered')) {
+        mark('evt-pip-exited');
+      }
+      append(`pip:${event.active}`);
+      return;
+
+    case 'pipCallFailed':
+      mark('evt-pip-call-failed');
+      append(`${event.call}() threw: ${event.message}`);
+      return;
+
+    case 'pipUnsupportedDevice':
+      mark('evt-pip-unsupported-device');
+      append('picture in picture is not available on this device');
+      return;
+
+    case 'viewUnmounted':
+      mark('evt-view-unmounted');
+      append('view unmounted');
+      return;
+
+    case 'onAdsResolved':
+      mark('evt-ads-resolved');
+      append('onAdsResolved');
+      return;
+
+    case 'onAdBreakStart':
+      mark('evt-ad-break-started');
+      // A break that begins once the content has ended is a post-roll.
+      if (state.endCount > 0) mark('evt-ad-break-after-end');
+      state.firstAdProgress = null;
+      state.inAdBreak = true;
+      append('onAdBreakStart');
+      return;
+
+    case 'onAdStart':
+      mark('evt-ad-started');
+      if (event.skippable) mark('evt-ad-skippable');
+      append(`onAdStart skippable=${event.skippable ?? false}`);
+      return;
+
+    case 'onAdProgress':
+      mark('evt-ad-progress');
+      if (state.firstAdProgress === null) {
+        state.firstAdProgress = event.currentTime;
+      } else if (
+        event.currentTime - state.firstAdProgress >=
+        AD_PROGRESS_ADVANCED_SECONDS
+      ) {
+        mark('evt-ad-progress-advanced');
+      }
+      return;
+
+    case 'onAdComplete':
+      mark('evt-ad-complete');
+      append('onAdComplete');
+      return;
+
+    case 'onAdSkipped':
+      mark('evt-ad-skipped');
+      append('onAdSkipped');
+      return;
+
+    case 'adPlaybackRead':
+      if (event.during && event.isPlayingAd) mark('evt-is-playing-ad-true');
+      if (!event.during && !event.isPlayingAd) {
+        mark('evt-is-playing-ad-false-after');
+      }
+      append(
+        `isPlayingAd=${event.isPlayingAd} (${event.during ? 'during' : 'after'})`
+      );
+      return;
+
+    case 'adPauseCheck':
+      mark(event.advanced ? 'evt-ad-pause-leaked' : 'evt-ad-paused-held');
+      append(`ad clock while paused: ${event.advanced ? 'ran' : 'held'}`);
+      return;
+
+    case 'adResumeCheck':
+      if (event.advanced) mark('evt-ad-resumed-advanced');
+      append(`ad clock after resume: ${event.advanced ? 'ran' : 'held'}`);
+      return;
+
+    case 'onAdBreakEnd':
+      mark('evt-ad-break-ended');
+      state.inAdBreak = false;
+      state.adBreakEnded = true;
+      append('onAdBreakEnd');
+      return;
+
+    case 'onAdError':
+      mark('evt-ad-error');
+      append(`onAdError ${event.message}`);
+      return;
+
+    case 'onAdStateChange':
+      if (event.state === 'failed') mark('evt-ad-state-failed');
+      if (event.state === 'content') mark('evt-ad-state-content');
+      if (event.state === 'playing') mark('evt-ad-state-playing');
+      append(`adState:${event.state}`);
       return;
 
     case 'onError':
@@ -1800,6 +1991,16 @@ function apply(event: PlayerEvent) {
         state.replaceRequested = true;
         state.errorSettled = false;
         state.loadsOfSource = 0;
+      }
+      // The new source (or nothing) replaces what the ad was in front of: whatever plays
+      // next is not under an ad break, and a release sends no onAdBreakEnd.
+      if (event.phase === 'requested' && state.inAdBreak) {
+        mark(
+          event.source === 'null'
+            ? 'evt-released-during-ad'
+            : 'evt-replaced-during-ad'
+        );
+        state.inAdBreak = false;
       }
       if (event.phase === 'resolved') mark('evt-replace-resolved');
       if (event.phase === 'rejected') mark('evt-replace-rejected');
