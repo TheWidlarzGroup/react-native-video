@@ -249,9 +249,9 @@ class VideoComponentViewObserver: NSObject, AVPlayerViewControllerDelegate {
     delegate?.willExitPictureInPicture()
   }
 
-  func playerViewControllerRestoreUserInterfaceForPictureInPictureStop(
+  func playerViewController(
     _ playerViewController: AVPlayerViewController,
-    completionHandler: @escaping (Bool) -> Void
+    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
   ) {
     let isViewAttached = view?.window != nil
     completionHandler(isViewAttached)
