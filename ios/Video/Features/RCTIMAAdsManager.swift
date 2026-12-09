@@ -50,8 +50,14 @@
             isReleased = false
         }
 
-        func requestAds() {
-            guard let _video else { return }
+        @discardableResult
+        func requestAds() -> Bool {
+            guard let _video,
+                  let adsLoader,
+                  let adTagUrl = _video.getAdTagUrl(),
+                  let contentPlayhead = _video.getContentPlayhead() else {
+                return false
+            }
             // fixes RCTVideo --> RCTIMAAdsManager --> IMAAdsLoader --> IMAAdDisplayContainer --> RCTVideo memory leak.
             let adContainerView = UIView()
             adContainerView.backgroundColor = .clear
@@ -69,20 +75,16 @@
             // Create ad display container for ad rendering.
             let adDisplayContainer = IMAAdDisplayContainer(adContainer: adContainerView, viewController: _video.reactViewController())
 
-            let adTagUrl = _video.getAdTagUrl()
-            let contentPlayhead = _video.getContentPlayhead()
+            // Create an ad request with our ad tag, display container, and optional user context.
+            let request = IMAAdsRequest(
+                adTagUrl: adTagUrl,
+                adDisplayContainer: adDisplayContainer,
+                contentPlayhead: contentPlayhead,
+                userContext: nil
+            )
 
-            if adTagUrl != nil && contentPlayhead != nil {
-                // Create an ad request with our ad tag, display container, and optional user context.
-                let request = IMAAdsRequest(
-                    adTagUrl: adTagUrl!,
-                    adDisplayContainer: adDisplayContainer,
-                    contentPlayhead: contentPlayhead,
-                    userContext: nil
-                )
-
-                adsLoader.requestAds(with: request)
-            }
+            adsLoader.requestAds(with: request)
+            return true
         }
 
         func requestDaiStream() {
@@ -208,7 +210,11 @@
                 self.streamManager?.initialize(with: nil)
             } else {
                 // CSAI: Client-side ad insertion - ads are inserted by the client app
-                self.adsManager = adsLoadedData.adsManager
+                guard let loadedAdsManager = adsLoadedData.adsManager else {
+                    _video.finishWaitingForAds()
+                    return
+                }
+                self.adsManager = loadedAdsManager
                 self.adsManager?.delegate = self
 
                 // Create ads rendering settings and tell the SDK to use the in-app browser.
@@ -228,8 +234,13 @@
             }
 
             // CSAI
-            if adsManager != nil {
-                _video.setPaused(false)
+            if !_video.isDaiSource() {
+                if adsManager != nil {
+                    _video.clearWaitingForAds()
+                    _video.setPaused(false)
+                } else {
+                    _video.finishWaitingForAds()
+                }
             }
 
             // DAI
@@ -267,9 +278,12 @@
             // Play each ad once it has been loaded
             if event.type == IMAAdEventType.LOADED {
                 if _isPictureInPictureActive() {
+                    _video.finishWaitingForAds()
                     return
                 }
                 adsManager.start()
+            } else if event.type == IMAAdEventType.ALL_ADS_COMPLETED {
+                _video.finishWaitingForAds()
             }
 
             if _video.onReceiveAdEvent != nil {
@@ -310,17 +324,20 @@
             }
 
             // Fall back to playing content
+            _video.clearWaitingForAds()
             _video.setPaused(false)
         }
 
         func adsManagerDidRequestContentPause(_: IMAAdsManager) {
             // Pause the content for the SDK to play ads.
+            _video?.clearWaitingForAds()
             _video?.setPaused(true)
             _video?.setAdPlaying(true)
         }
 
         func adsManagerDidRequestContentResume(_: IMAAdsManager) {
             // Resume the content since the SDK is done playing ads (at least for now).
+            _video?.clearWaitingForAds()
             _video?.setAdPlaying(false)
             _video?.setPaused(false)
         }
