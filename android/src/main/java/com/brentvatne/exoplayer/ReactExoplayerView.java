@@ -2031,14 +2031,13 @@ public class ReactExoplayerView extends FrameLayout implements
             selectTrackWhenReady = true;
         }
         // When repeat is turned on, reaching the end of the video will not cause a state change
-        // so we need to explicitly detect it.
+        // so we need to explicitly detect it. Do not latch hasVideoEnded here because STATE_READY
+        // will not fire again between loops to reset it.
         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                && player != null
                 && player.getRepeatMode() == Player.REPEAT_MODE_ONE) {
             updateProgress();
-            if (!hasVideoEnded) {
-                hasVideoEnded = true;
-                eventEmitter.onVideoEnd.invoke();
-            }
+            eventEmitter.onVideoEnd.invoke();
         }
     }
 
