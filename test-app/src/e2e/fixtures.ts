@@ -203,6 +203,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-controls': fixture('short.mp4'),
   'mp4-controls-styles': fixture('short.mp4'),
   'mp4-controls-no-play-pause': fixture('short.mp4'),
+  'mp4-keep-awake': fixture('short.mp4'),
+  'mp4-keep-awake-mixed': fixture('short.mp4'),
   'mp4-surface-type': fixture('short.mp4'),
   'mp4-controls-visible': fixture('short.mp4'),
   'mp4-surface-type-fullscreen': fixture('short.mp4'),

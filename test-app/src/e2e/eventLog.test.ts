@@ -1106,6 +1106,38 @@ describe('progress interval', () => {
   });
 });
 
+describe('keep awake', () => {
+  test('is told per number of views', () => {
+    feed({ type: 'keepAwake', views: 2, awake: true });
+    expect(markers()).toEqual(['evt-awake-two-views']);
+    feed({ type: 'keepAwake', views: 1, awake: true });
+    expect(markers()).toEqual(['evt-awake-one-view', 'evt-awake-two-views']);
+  });
+
+  test('false is lost, and no view to ask is nothing', () => {
+    feed({ type: 'keepAwake', views: 1, awake: null });
+    expect(markers()).toEqual([]);
+    feed({ type: 'keepAwake', views: 1, awake: false });
+    expect(markers()).toEqual(['evt-awake-lost']);
+  });
+});
+
+describe('keep awake, mixed views', () => {
+  test('on with both views, off once the view that asked for it has gone', () => {
+    feed({ type: 'keepAwakeMixed', step: 'both', awake: true });
+    expect(markers()).toEqual(['evt-awake-mixed-both']);
+    feed({ type: 'keepAwakeMixed', step: 'on-view-left', awake: false });
+    expect(markers()).toEqual(['evt-awake-mixed-both', 'evt-awake-mixed-off']);
+  });
+
+  test('still on after it has gone is held, and no view to ask is nothing', () => {
+    feed({ type: 'keepAwakeMixed', step: 'on-view-left', awake: null });
+    expect(markers()).toEqual([]);
+    feed({ type: 'keepAwakeMixed', step: 'on-view-left', awake: true });
+    expect(markers()).toEqual(['evt-awake-mixed-held']);
+  });
+});
+
 describe('the shape in onLoad', () => {
   test('a wide video is landscape-right', () => {
     feed({
