@@ -556,8 +556,15 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             applyNextSource()
             throw NSError(domain: "", code: 0, userInfo: nil)
         }
-        if let startPosition = _source?.startPosition {
-            _startPosition = startPosition / 1000
+        if let startPosition = _source?.startPosition, startPosition >= 0 {
+            let cropStartOffset = Float64(max(0, _source?.cropStart ?? 0))
+            var targetPositionMs = cropStartOffset + startPosition
+            if let cropEnd = _source?.cropEnd {
+                targetPositionMs = min(targetPositionMs, Float64(cropEnd))
+            }
+            _startPosition = targetPositionMs / 1000
+        } else {
+            _startPosition = -1
         }
 
         #if USE_VIDEO_CACHING
@@ -1056,8 +1063,10 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         if let cropStart {
             let start = CMTimeMake(value: cropStart, timescale: 1000)
             item.reversePlaybackEndTime = start
-            _pendingSeekTime = Float(CMTimeGetSeconds(start))
-            _pendingSeek = true
+            if _startPosition < 0 {
+                _pendingSeekTime = Float(CMTimeGetSeconds(start))
+                _pendingSeek = true
+            }
         }
         if let cropEnd {
             item.forwardPlaybackEndTime = CMTimeMake(value: cropEnd, timescale: 1000)
