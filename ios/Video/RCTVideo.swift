@@ -599,6 +599,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         }
 
         _player?.pause()
+        _lastBitrate = -2.0
         _playerItem = playerItem
         _playerObserver.playerItem = _playerItem
         setPreferredForwardBufferDuration(_preferredForwardBufferDuration)
@@ -1711,6 +1712,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
 
             self._videoLoadStarted = false
             self._playerObserver.attachPlayerEventListeners()
+            self.emitBandwidthUpdate(from: _playerItem)
             self.applyModifiers()
         }
     }
@@ -1912,13 +1914,28 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         }
     }
 
+    private func emitBandwidthUpdate(from playerItem: AVPlayerItem) {
+        guard onVideoBandwidthUpdate != nil,
+              let accessLog = playerItem.accessLog(),
+              let lastEvent = accessLog.events.last else { return }
+        let bitrate = lastEvent.indicatedBitrate > 0
+            ? lastEvent.indicatedBitrate
+            : (lastEvent.observedBitrate > 0 ? lastEvent.observedBitrate : lastEvent.indicatedBitrate)
+        if bitrate != _lastBitrate {
+            _lastBitrate = bitrate
+            onVideoBandwidthUpdate?(["bitrate": _lastBitrate, "target": reactTag as Any])
+        }
+    }
+
     @objc
     func handleAVPlayerAccess(notification: NSNotification!) {
-        guard onVideoBandwidthUpdate != nil, let accessLog = (notification.object as? AVPlayerItem)?.accessLog(),
-              let lastEvent = accessLog.events.last else { return }
-        if lastEvent.indicatedBitrate != _lastBitrate {
-            _lastBitrate = lastEvent.indicatedBitrate
-            onVideoBandwidthUpdate?(["bitrate": _lastBitrate, "target": reactTag as Any])
+        guard let playerItem = notification.object as? AVPlayerItem else { return }
+        if Thread.isMainThread {
+            emitBandwidthUpdate(from: playerItem)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.emitBandwidthUpdate(from: playerItem)
+            }
         }
     }
 
@@ -2125,6 +2142,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 throw NSError(domain: "RCTVideo", code: -1, userInfo: [NSLocalizedDescriptionKey: "Player not initialized. Call preparePlayerForDai() first."])
             }
 
+            _lastBitrate = -2.0
             _playerItem = playerItem
             _playerObserver.playerItem = _playerItem
 

@@ -179,9 +179,22 @@ class RCTPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVPla
             options: [.new, .old],
             changeHandler: _handlers.handleTracksChange
         )
+
+        // Observe access log entries as soon as the item is attached so early
+        // HLS manifest/segment entries (fired before readyToPlay) are not missed.
+        NotificationCenter.default.removeObserver(_handlers, name: AVPlayerItem.newAccessLogEntryNotification, object: playerItem)
+        NotificationCenter.default.addObserver(
+            _handlers,
+            selector: #selector(RCTPlayerObserverHandlerObjc.handleAVPlayerAccess(notification:)),
+            name: AVPlayerItem.newAccessLogEntryNotification,
+            object: playerItem
+        )
     }
 
     func removePlayerItemObservers() {
+        if let _handlers, let playerItem {
+            NotificationCenter.default.removeObserver(_handlers, name: AVPlayerItem.newAccessLogEntryNotification, object: playerItem)
+        }
         _playerItemStatusObserver?.invalidate()
         _playerPlaybackBufferEmptyObserver?.invalidate()
         _playerPlaybackLikelyToKeepUpObserver?.invalidate()
