@@ -200,16 +200,31 @@ class NowPlayingInfoCenterManager {
     }
 
     private func invalidateCommandTargets() {
-        remoteCommandCenter.playCommand.removeTarget(playTarget)
-        remoteCommandCenter.pauseCommand.removeTarget(pauseTarget)
-        remoteCommandCenter.skipForwardCommand.removeTarget(skipForwardTarget)
-        remoteCommandCenter.skipBackwardCommand.removeTarget(skipBackwardTarget)
-        remoteCommandCenter.changePlaybackPositionCommand.removeTarget(playbackPositionTarget)
-        remoteCommandCenter.togglePlayPauseCommand.removeTarget(togglePlayPauseTarget)
+        // removeTarget(nil) removes every target on a command, including the host app's own handlers,
+        // so only remove targets registered by this manager.
+        if let playTarget { remoteCommandCenter.playCommand.removeTarget(playTarget) }
+        if let pauseTarget { remoteCommandCenter.pauseCommand.removeTarget(pauseTarget) }
+        if let skipForwardTarget { remoteCommandCenter.skipForwardCommand.removeTarget(skipForwardTarget) }
+        if let skipBackwardTarget { remoteCommandCenter.skipBackwardCommand.removeTarget(skipBackwardTarget) }
+        if let playbackPositionTarget { remoteCommandCenter.changePlaybackPositionCommand.removeTarget(playbackPositionTarget) }
+        if let togglePlayPauseTarget { remoteCommandCenter.togglePlayPauseCommand.removeTarget(togglePlayPauseTarget) }
+
+        playTarget = nil
+        pauseTarget = nil
+        skipForwardTarget = nil
+        skipBackwardTarget = nil
+        playbackPositionTarget = nil
+        togglePlayPauseTarget = nil
     }
 
     func updateNowPlayingInfo() {
-        guard let player = currentPlayer, let currentItem = player.currentItem else {
+        // No player is registered with notification controls: leave the app's now-playing info intact.
+        guard let player = currentPlayer else {
+            invalidateCommandTargets()
+            return
+        }
+
+        guard let currentItem = player.currentItem else {
             invalidateCommandTargets()
             MPNowPlayingInfoCenter.default().nowPlayingInfo = [:]
             return
