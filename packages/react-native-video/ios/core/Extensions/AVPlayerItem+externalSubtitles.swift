@@ -29,6 +29,13 @@ extension AVPlayerItem {
         for: urlAsset, config: config)
     }
 
+    if let urlAsset = asset as? AVURLAsset,
+      let playerItem = await ExternalSubtitlesUtils.createItemWithSubtitleTracks(
+        for: urlAsset, config: config)
+    {
+      return playerItem
+    }
+
     return try await ExternalSubtitlesUtils.createCompositionWithExternalSubtitles(
       for: asset, config: config)
   }

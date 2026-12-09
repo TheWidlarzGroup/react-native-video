@@ -2487,6 +2487,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const [fullscreen, setFullscreen] = useState(false);
   const landscapeLocked = scenario === 'mp4-fullscreen-landscape';
   useFullscreenLandscape(landscapeLocked, player, viewRef, fullscreen);
+  // smoke-external-subtitles picks a subtitle in the native controls on iOS (#4824).
+  const subtitlesMenu =
+    Platform.OS === 'ios' && scenario === 'mp4-external-subs';
 
   const onFullscreenChange = (isFullscreen: boolean) => {
     eventLog.handle({ type: 'onFullscreenChange', fullscreen: isFullscreen });
@@ -2534,6 +2537,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           controls={
             scenario === 'mp4-fullscreen-rotate' ||
             scenario === 'hls-subtitles-controls' ||
+            subtitlesMenu ||
             scenario in CONTROLS_STYLES
           }
           // Android only (#5272): the smoke-controls-* flows check the native controls.
@@ -2553,7 +2557,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           shutterColor={poster ? '#202020' : undefined}
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
-          pictureInPicture={scenario === 'hls-subtitles-example'}
+          pictureInPicture={
+            scenario === 'hls-subtitles-example' || subtitlesMenu
+          }
           autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
         />
       ) : (
