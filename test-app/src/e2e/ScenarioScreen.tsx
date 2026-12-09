@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
@@ -58,6 +58,7 @@ import {
   CACHE_NEWER_SOURCE,
   CACHE_TOKEN,
   FIXTURE_BASE,
+  FULLSCREEN_SWAP_SOURCE,
   HEADER_TOKEN,
   LIFTED_SOURCE,
   LIMITED_SOURCE,
@@ -1597,6 +1598,94 @@ function useFullscreenCycle(
 }
 
 /**
+ * mp4-fullscreen-swap: fullscreen belongs to the view, so it stays when the view gets another
+ * player (the next video of a list). The second player is loaded before, and is given to the
+ * view FULLSCREEN_SWAP_STEP_MS after fullscreen was reported; exitFullscreen() follows later.
+ */
+const FULLSCREEN_SWAP_STEP_MS = 3000;
+const FULLSCREEN_SWAP_EXIT_MS = 4000;
+const FULLSCREEN_SWAP_PLAYED_SECONDS = 1;
+const FullscreenSwapView = memo(function FullscreenSwapView({
+  first,
+}: {
+  first: VideoPlayer;
+}) {
+  const view = useRef<VideoViewRef>(null);
+  const [second, setSecond] = useState<VideoPlayer | null>(null);
+  const [swapped, setSwapped] = useState(false);
+  const [inFullscreen, setInFullscreen] = useState(false);
+  const handle = eventLog.handle;
+
+  useEffect(() => {
+    const player = new VideoPlayerClass(FULLSCREEN_SWAP_SOURCE);
+    const sub = first.addEventListener('onLoad', () => {
+      player.initialize().then(
+        () => {
+          setSecond(player);
+          callFullscreen('enterFullscreen', view);
+        },
+        (error) => eventLog.log(`second player failed: ${String(error)}`)
+      );
+    });
+    return () => {
+      sub.remove();
+      player.release();
+    };
+  }, [first]);
+
+  useEffect(() => {
+    if (!inFullscreen || second === null) return;
+    let timer = setTimeout(() => {
+      let reported = false;
+      second.addEventListener('onProgress', ({ currentTime }) => {
+        if (reported || currentTime < FULLSCREEN_SWAP_PLAYED_SECONDS) return;
+        reported = true;
+        handle({ type: 'fullscreenSwap', step: 'playing' });
+      });
+      handle({ type: 'fullscreenSwap', step: 'swapped' });
+      first.pause();
+      setSwapped(true);
+      second.play();
+      timer = setTimeout(() => {
+        handle({ type: 'fullscreenSwap', step: 'exitCalled' });
+        callFullscreen('exitFullscreen', view);
+      }, FULLSCREEN_SWAP_EXIT_MS);
+    }, FULLSCREEN_SWAP_STEP_MS);
+    return () => clearTimeout(timer);
+    // Once: what happens to fullscreen later must not start it over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inFullscreen, second]);
+
+  return (
+    <VideoView
+      ref={view}
+      player={swapped && second !== null ? second : first}
+      style={styles.video}
+      onFullscreenChange={(fullscreen) => {
+        handle({ type: 'onFullscreenChange', fullscreen });
+        if (fullscreen) setInFullscreen(true);
+      }}
+    />
+  );
+});
+
+function callFullscreen(
+  call: 'enterFullscreen' | 'exitFullscreen',
+  view: React.RefObject<VideoViewRef | null>
+) {
+  eventLog.log(`call ${call}`);
+  try {
+    view.current?.[call]();
+  } catch (e) {
+    eventLog.handle({
+      type: 'fullscreenCallFailed',
+      call,
+      message: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
+/**
  * mp4-surface-type (Android): the view starts with a texture view, and surfaceType makes it
  * a surface view while the clip plays; a source that is loaded after that has to show its
  * first frame too. Each change makes a new native view for the same player.
@@ -2515,6 +2604,16 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
         ) : (
           <View style={styles.video} />
         )}
+        <EventLogPanel />
+      </View>
+    );
+  }
+
+  if (scenario === 'mp4-fullscreen-swap') {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        <FullscreenSwapView first={player} />
         <EventLogPanel />
       </View>
     );

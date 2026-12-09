@@ -1106,6 +1106,34 @@ describe('progress interval', () => {
   });
 });
 
+describe('another player in fullscreen', () => {
+  const entered = { type: 'onFullscreenChange', fullscreen: true } as const;
+  const exited = { type: 'onFullscreenChange', fullscreen: false } as const;
+  const step = (name: 'swapped' | 'playing' | 'exitCalled') =>
+    ({ type: 'fullscreenSwap', step: name }) as const;
+
+  test('fullscreen stays until exitFullscreen()', () => {
+    feed(entered, step('swapped'), step('playing'), step('exitCalled'));
+    expect(markers()).not.toContain('evt-fullscreen-exit-after-swap');
+    feed(exited);
+    expect(markers()).toContain('evt-fullscreen-swapped');
+    expect(markers()).toContain('evt-fullscreen-swap-playing');
+    expect(markers()).toContain('evt-fullscreen-exit-after-swap');
+    expect(markers()).not.toContain('evt-fullscreen-lost-on-swap');
+  });
+
+  test('an end before exitFullscreen() is a lost fullscreen', () => {
+    feed(entered, step('swapped'), exited, step('exitCalled'));
+    expect(markers()).toContain('evt-fullscreen-lost-on-swap');
+    expect(markers()).not.toContain('evt-fullscreen-exit-after-swap');
+  });
+
+  test('a swap outside fullscreen does not count', () => {
+    feed(step('swapped'));
+    expect(markers()).not.toContain('evt-fullscreen-swapped');
+  });
+});
+
 describe('the shape in onLoad', () => {
   test('a wide video is landscape-right', () => {
     feed({

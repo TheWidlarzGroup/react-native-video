@@ -28,6 +28,7 @@ export const SCENARIO_NAMES = [
   'mp4-surface-type-fullscreen', // same clip; surfaceType changes while fullscreen is open, then a new source loads there (Android)
   'mp4-controls-visible', // same clip, looping; native controls shown and hidden by pause and play, then the view unmounts
   'mp4-fullscreen-cycle', // same clip; enter, exit, enter and exit fullscreen from JS, 3 s apart, then enter+exit at once
+  'mp4-fullscreen-swap', // same clip; another player is given to the VideoView in fullscreen, exitFullscreen() 4 s later
   'hls',
   'hls-no-resolution', // the same HLS VOD behind a protected master playlist without RESOLUTION
   'hls-type', // the same HLS VOD behind a redirect without an extension, with type: 'm3u8' and an external track
