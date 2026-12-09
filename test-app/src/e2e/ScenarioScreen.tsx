@@ -778,7 +778,8 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   if (
     scenario === 'mp4-bg-play' ||
     scenario === 'mp4-bg-pause' ||
-    scenario === 'mp4-bg-app-pause'
+    scenario === 'mp4-bg-app-pause' ||
+    scenario === 'mp4-bg-auto-pip'
   ) {
     player.loop = true;
     player.playInBackground = scenario === 'mp4-bg-play';
@@ -2479,7 +2480,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   );
   const { mainMounted, secondMounted } = useViewSteps(scenario, player);
   useAppStateLog(
-    scenario === 'mp4-bg-play' || scenario === 'mp4-bg-pause',
+    scenario === 'mp4-bg-play' ||
+      scenario === 'mp4-bg-pause' ||
+      scenario === 'mp4-bg-auto-pip',
     player
   );
   useAppPauseOnLeave(scenario === 'mp4-bg-app-pause', player);
@@ -2553,8 +2556,14 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           shutterColor={poster ? '#202020' : undefined}
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
-          pictureInPicture={scenario === 'hls-subtitles-example'}
-          autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
+          pictureInPicture={
+            scenario === 'hls-subtitles-example' ||
+            scenario === 'mp4-bg-auto-pip'
+          }
+          autoEnterPictureInPicture={
+            scenario === 'hls-subtitles-example' ||
+            scenario === 'mp4-bg-auto-pip'
+          }
         />
       ) : (
         <View style={styles.video} />
