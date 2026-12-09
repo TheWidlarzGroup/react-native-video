@@ -223,6 +223,15 @@ class VideoManager {
     }
   }
 
+  // AVKit starts PiP from an inline view for a video that is playing as the app is left, so pausing
+  // it here first can keep PiP from starting. The player plays on while the app is inactive; if
+  // PiP does not start, entering the background pauses it.
+  private func mayEnterPictureInPictureAutomatically(_ player: HybridVideoPlayer) -> Bool {
+    videoView.allObjects.contains { view in
+      view.mayStartPictureInPictureAutomatically && (view.player as AnyObject?) === player
+    }
+  }
+
   private func isInPictureInPicture(_ player: HybridVideoPlayer) -> Bool {
     videoView.allObjects.contains { view in
       view.isPictureInPictureActive && (view.player as AnyObject?) === player
@@ -594,7 +603,7 @@ class VideoManager {
       // Pause all players when the app is about to become inactive
       for player in self.players.allObjects {
         if player.playInBackground || player.playWhenInactive || !player.isPlaying || player.player.isExternalPlaybackActive == true
-          || self.isInPictureInPicture(player) {
+          || self.isInPictureInPicture(player) || self.mayEnterPictureInPictureAutomatically(player) {
           continue
         }
 

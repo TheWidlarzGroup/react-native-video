@@ -474,6 +474,13 @@ import UIKit
     }
   }
 
+  /// PiP is allowed and set to start on its own when the app is left, from a view on screen.
+  /// AVKit starts it only for a video that is still playing at that moment.
+  var mayStartPictureInPictureAutomatically: Bool {
+    allowsPictureInPicturePlayback && autoEnterPictureInPicture && window != nil
+      && AVPictureInPictureController.isPictureInPictureSupported()
+  }
+
   public func stopPictureInPicture() throws {
     guard let playerViewController else {
       throw VideoViewError.viewIsDeallocated.error()
