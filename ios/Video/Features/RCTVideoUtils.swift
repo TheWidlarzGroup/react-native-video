@@ -34,6 +34,38 @@ enum RCTVideoAssetsUtils {
             #endif
         }
     }
+
+    static func getDuration(asset: AVAsset) async -> CMTime {
+        if #available(iOS 15, tvOS 15, visionOS 1.0, *) {
+            return (try? await asset.load(.duration)) ?? .indefinite
+        } else {
+            #if !os(visionOS)
+                return await withCheckedContinuation { continuation in
+                    asset.loadValuesAsynchronously(forKeys: ["duration"]) {
+                        var error: NSError?
+                        let status = asset.statusOfValue(forKey: "duration", error: &error)
+                        continuation.resume(returning: status == .loaded ? asset.duration : .indefinite)
+                    }
+                }
+            #endif
+        }
+    }
+
+    static func getNaturalSize(track: AVAssetTrack) async -> CGSize {
+        if #available(iOS 15, tvOS 15, visionOS 1.0, *) {
+            return (try? await track.load(.naturalSize)) ?? .zero
+        } else {
+            #if !os(visionOS)
+                return await withCheckedContinuation { continuation in
+                    track.loadValuesAsynchronously(forKeys: ["naturalSize"]) {
+                        var error: NSError?
+                        let status = track.statusOfValue(forKey: "naturalSize", error: &error)
+                        continuation.resume(returning: status == .loaded ? track.naturalSize : .zero)
+                    }
+                }
+            #endif
+        }
+    }
 }
 
 // MARK: - RCTVideoUtils
