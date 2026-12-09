@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
@@ -124,6 +124,7 @@ function replaceSource(
 // there, so a hidden one in the other flows means hidden, not a wrong id.
 const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
   'mp4-controls': {},
+  'mp4-controls-texture': {},
   'mp4-controls-styles': {
     hideSeekBar: true,
     hidePosition: true,
@@ -1597,6 +1598,64 @@ function useFullscreenCycle(
 }
 
 /**
+ * mp4-fullscreen-controls(-render): the VideoView without native controls, in fullscreen until
+ * the flow presses the native exit button. It is memoized with its own state, so nothing
+ * renders it (a rotation, the screen's own fullscreen state) but the timer of the second
+ * scenario. The clip loops until fullscreen opens, so the flow has time to see the screen
+ * before it is covered, and then plays to its end in fullscreen.
+ */
+const FULLSCREEN_CONTROLS_ENTER_MS = 10_000;
+const FULLSCREEN_CONTROLS_RENDER_MS = 1000;
+const FullscreenControlsView = memo(function FullscreenControlsView({
+  player,
+  rendersAgain,
+}: {
+  player: VideoPlayer;
+  rendersAgain: boolean;
+}) {
+  const view = useRef<VideoViewRef>(null);
+  const [renders, setRenders] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addEventListener('onLoad', () => {
+      if (timer) return;
+      player.loop = true;
+      timer = setTimeout(() => {
+        player.loop = false;
+        try {
+          view.current?.enterFullscreen();
+        } catch (e) {
+          eventLog.handle({
+            type: 'fullscreenCallFailed',
+            call: 'enterFullscreen',
+            message: e instanceof Error ? e.message : String(e),
+          });
+        }
+        if (!rendersAgain) return;
+        timer = setTimeout(() => setRenders(1), FULLSCREEN_CONTROLS_RENDER_MS);
+      }, FULLSCREEN_CONTROLS_ENTER_MS);
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [player, rendersAgain]);
+  useEffect(() => {
+    if (renders > 0) eventLog.handle({ type: 'fullscreenRendered' });
+  }, [renders]);
+  return (
+    <VideoView
+      ref={view}
+      player={player}
+      style={styles.video}
+      onFullscreenChange={(fullscreen) =>
+        eventLog.handle({ type: 'onFullscreenChange', fullscreen })
+      }
+    />
+  );
+});
+
+/**
  * mp4-surface-type (Android): the view starts with a texture view, and surfaceType makes it
  * a surface view while the clip plays; a source that is loaded after that has to show its
  * first frame too. Each change makes a new native view for the same player.
@@ -2520,6 +2579,22 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     );
   }
 
+  if (
+    scenario === 'mp4-fullscreen-controls' ||
+    scenario === 'mp4-fullscreen-controls-render'
+  ) {
+    return (
+      <View style={styles.screen} testID={`scenario-${scenario}`}>
+        <Text>scenario:{scenario}</Text>
+        <FullscreenControlsView
+          player={player}
+          rendersAgain={scenario === 'mp4-fullscreen-controls-render'}
+        />
+        <EventLogPanel />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
@@ -2538,11 +2613,13 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           }
           // Android only (#5272): the smoke-controls-* flows check the native controls.
           controlsStyles={CONTROLS_STYLES[scenario]}
+          // Android only. Undefined: the default, a surface view.
+          surfaceType={
+            scenario === 'mp4-controls-texture' ? 'texture' : surfaceType
+          }
           onFullscreenChange={onFullscreenChange}
           willEnterFullscreen={willEnterFullscreen}
           willExitFullscreen={willExitFullscreen}
-          // Android only. Undefined: the default, a surface view.
-          surfaceType={surfaceType}
           renderLoader={
             scenario === 'mp4-loader' ||
             scenario.startsWith('error-404-loader') ? (
