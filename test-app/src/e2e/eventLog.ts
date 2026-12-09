@@ -49,6 +49,10 @@ export const MARKER_IDS = [
   // ready state and the end of the clip with false. The marker is here so the same flow can
   // assert it once Android reports changes only.
   'evt-onBuffer-false-repeated',
+  // hls-stall (core-12, stream.hls-stall-buffering-state): segment 1 is held back for 7 s.
+  'evt-stall-buffering', // onBuffer(true) after playback had passed STALL_AFTER_SECONDS
+  'evt-stall-buffer-cleared', // onBuffer(false) after that
+  'evt-stall-recovered', // progress past STALL_RECOVERED_SECONDS after the stall
   // onPlaybackStateChange with the same isPlaying and isBuffering as the one before it: the
   // event is meant for changes only. iOS re-sent it on every state recomputation, also every
   // few seconds of steady playback (smoke-playback-state-once.yaml).
@@ -696,6 +700,10 @@ export const PROGRESS_SPARSE_GAPS = 3;
 export const RETRIED_ONCE_REQUESTS = 2;
 export const SEEK_FORWARD_LANDED_SECONDS = 4;
 export const SEEK_BACK_LANDED_SECONDS = 2;
+// hls-stall: segment 1 (2-4 s) is held, so buffering after 1 s of playback is the stall, and
+// progress past the held segment is the recovery.
+export const STALL_AFTER_SECONDS = 1;
+export const STALL_RECOVERED_SECONDS = 4.5;
 // The mp4-start-position source starts at 5 s; natural playback starts near 0.
 export const START_POSITION_LANDED_SECONDS = 4;
 // mp4-crop plays 2 s to 5 s of the 8 s clip.
@@ -1163,6 +1171,12 @@ function apply(event: PlayerEvent) {
       followBackground(t);
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
+      if (
+        state.markers.has('evt-stall-buffering') &&
+        t > STALL_RECOVERED_SECONDS
+      ) {
+        mark('evt-stall-recovered');
+      }
       // Only in a scenario that read its properties after initialize() (propsRead): there
       // nothing taps, so a restart after the end can only be loop's. iOS reports an onEnd
       // for the pass; Android wraps silently, so there the jump back is the only trace.
@@ -1603,6 +1617,13 @@ function apply(event: PlayerEvent) {
       return;
 
     case 'onBuffer':
+      // hls-stall (core-12): buffering again once playback was under way, then playing on.
+      if (event.buffering && (state.lastProgress ?? 0) > STALL_AFTER_SECONDS) {
+        mark('evt-stall-buffering');
+      }
+      if (!event.buffering && state.markers.has('evt-stall-buffering')) {
+        mark('evt-stall-buffer-cleared');
+      }
       if (event.buffering) {
         mark('evt-onBuffer');
         if (state.errorSettled) mark('evt-buffering-after-error');

@@ -3713,3 +3713,36 @@ describe('replace source keeps the player (core-10)', () => {
     expect(markers()).not.toContain('evt-replacement-frame');
   });
 });
+
+describe('a stall and its recovery (core-12)', () => {
+  test('buffering after playback started, then cleared, then past the held segment', () => {
+    feed(
+      { type: 'onBuffer', buffering: true },
+      { type: 'onBuffer', buffering: false },
+      { type: 'onProgress', currentTime: 1.8, bufferDuration: 0.2 }
+    );
+    // the start's own buffering is not the stall
+    expect(markers()).not.toContain('evt-stall-buffering');
+    feed({ type: 'onBuffer', buffering: true });
+    expect(markers()).toContain('evt-stall-buffering');
+    expect(markers()).not.toContain('evt-stall-buffer-cleared');
+    feed(
+      { type: 'onBuffer', buffering: false },
+      { type: 'onProgress', currentTime: 3, bufferDuration: 2 }
+    );
+    expect(markers()).toContain('evt-stall-buffer-cleared');
+    expect(markers()).not.toContain('evt-stall-recovered');
+    feed({ type: 'onProgress', currentTime: 5, bufferDuration: 2 });
+    expect(markers()).toContain('evt-stall-recovered');
+  });
+
+  test('a stall that never clears is not a recovery', () => {
+    feed(
+      { type: 'onProgress', currentTime: 1.8, bufferDuration: 0.2 },
+      { type: 'onBuffer', buffering: true }
+    );
+    expect(markers()).toContain('evt-stall-buffering');
+    expect(markers()).not.toContain('evt-stall-buffer-cleared');
+    expect(markers()).not.toContain('evt-stall-recovered');
+  });
+});

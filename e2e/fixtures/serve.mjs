@@ -37,8 +37,12 @@ function sniffType(file) {
   return head.toString('latin1') === '#EXTM3U' ? TYPES['.m3u8'] : 'application/octet-stream';
 }
 
-/** A media playlist with its n-th segment uri (counted from 0) marked to fail with 404. */
-function markFailingSegment(playlist, n) {
+// How long ?stallSegment holds its segment: longer than the two segments before it play (4 s),
+// shorter than ExoPlayer's 8 s read timeout, so the player waits and then goes on.
+const STALL_SEGMENT_MS = 7000;
+
+/** A media playlist with its n-th segment uri (counted from 0) given `query` (404, or a hold). */
+function markSegment(playlist, n, query) {
   let index = -1;
   return playlist
     .split('\n')
@@ -46,7 +50,7 @@ function markFailingSegment(playlist, n) {
       if (line.trim() === '' || line.startsWith('#')) return line;
       index += 1;
       if (index !== n) return line;
-      return `${line}${line.includes('?') ? '&' : '?'}segment404`;
+      return `${line}${line.includes('?') ? '&' : '?'}${query}`;
     })
     .join('\n');
 }
@@ -435,14 +439,22 @@ function respond(req, res) {
       res.writeHead(404).end();
       return;
     }
+    // `?stallSegment=<n>` holds segment n back for STALL_SEGMENT_MS from its first request, so
+    // playback stalls there and has to recover on its own (core-12, stream.hls-stall-buffering-state).
+    const stallSegment = url.searchParams.get('stallSegment');
     const failSegment = url.searchParams.get('failSegment');
-    if (failSegment !== null && type === TYPES['.m3u8']) {
-      const n = /^\d{1,4}$/.test(failSegment) ? Number(failSegment) : NaN;
+    if ((failSegment !== null || stallSegment !== null) && type === TYPES['.m3u8']) {
+      const given = failSegment ?? stallSegment;
+      const n = /^\d{1,4}$/.test(given) ? Number(given) : NaN;
       if (Number.isNaN(n)) {
-        res.writeHead(400).end('expected ?failSegment=<segment index>');
+        res.writeHead(400).end('expected ?failSegment=<segment index> or ?stallSegment=<segment index>');
         return;
       }
-      const body = markFailingSegment(readFileSync(file, 'utf8'), n);
+      const mark =
+        failSegment !== null
+          ? 'segment404'
+          : `hold=${STALL_SEGMENT_MS}&holdId=stall-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+      const body = markSegment(readFileSync(file, 'utf8'), n, mark);
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) });
       res.end(body);
       return;

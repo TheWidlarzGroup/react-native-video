@@ -235,6 +235,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   },
   'broken-manifest': fixture('broken/index.m3u8'),
   'error-mid-playback': fixture('missing-segment/index.m3u8'), // 2 segments, then a 404
+  'hls-stall': fixture('hls/index.m3u8?stallSegment=1'), // segment 1 of 4 held back 7 s
   'hls-segment-404': fixture('hls/index.m3u8?failSegment=2'), // segment 2 of 4 answers 404
   'video-tracks': fixture('hls-quality/index.m3u8'), // HLS, 3 video renditions (360p/180p/90p)
   'hls-max-resolution': limitSource('limited', LIMIT_RESOLUTION),
