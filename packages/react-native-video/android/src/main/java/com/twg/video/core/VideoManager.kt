@@ -13,6 +13,7 @@ import com.margelo.nitro.NitroModules
 import com.margelo.nitro.video.HybridVideoPlayer
 import com.margelo.nitro.video.MixAudioMode
 import com.twg.video.core.plugins.PluginsRegistry
+import com.twg.video.core.recivers.AudioBecomingNoisyReceiver
 import com.twg.video.core.utils.PictureInPictureUtils
 import com.twg.video.core.utils.Threading.runOnMainThreadSync
 import com.twg.video.view.VideoView
@@ -37,6 +38,11 @@ object VideoManager : LifecycleEventListener {
   private var currentPipVideoView: WeakReference<VideoView>? = null
 
   var audioFocusManager = AudioFocusManager()
+
+  // One receiver for all players, registered while there is any.
+  private val audioBecomingNoisyReceiver = AudioBecomingNoisyReceiver {
+    playersSnapshot().forEach { player -> player.eventEmitter.onAudioBecomingNoisy() }
+  }
 
   private var lastPlayedNitroId: Int? = null
 
@@ -191,6 +197,7 @@ object VideoManager : LifecycleEventListener {
       }
       players[player] = mutableListOf()
       audioFocusManager.registerPlayer(player)
+      audioBecomingNoisyReceiver.register()
       PluginsRegistry.shared.notifyPlayerCreated(WeakReference(player))
     }
   }
@@ -199,10 +206,22 @@ object VideoManager : LifecycleEventListener {
     runOnMainThreadSync {
       val nitroIds = players.remove(player) ?: return@runOnMainThreadSync
       audioFocusManager.unregisterPlayer(player)
+      if (players.isEmpty()) {
+        audioBecomingNoisyReceiver.unregister()
+      }
       PluginsRegistry.shared.notifyPlayerDestroyed(WeakReference(player))
       nitroIds.mapNotNull { views[it]?.get() }.forEach { view ->
         view.hybridPlayer = null
       }
+    }
+  }
+
+  // A player that JS dropped was collected: it left `players` without unregisterPlayer().
+  @MainThread
+  fun onPlayerDropped() {
+    audioFocusManager.onPlayerDropped()
+    if (players.isEmpty()) {
+      audioBecomingNoisyReceiver.unregister()
     }
   }
 
