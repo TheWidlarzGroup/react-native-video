@@ -576,7 +576,8 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
                 drmParams: source.drm,
                 reactTag: reactTag,
                 onVideoError: onVideoError,
-                onGetLicense: onGetLicense
+                // JS always sets onGetLicense; the source's drm says whether it has a getLicense
+                onGetLicense: source.drm.useExternalGetLicense ? onGetLicense : nil
             )
         }
 
@@ -747,7 +748,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     }
 
     func playerItemPrepareText(source: VideoSource, asset: AVAsset!, assetOptions: NSDictionary?, uri: String) async -> AVPlayerItem {
-        if source.textTracks.isEmpty == true || uri.hasSuffix(".m3u8") {
+        if source.textTracks.isEmpty == true || RCTVideoUtils.isHLS(uri: uri, type: source.type) {
             return await self.playerItemPropegateMetadata(AVPlayerItem(asset: asset))
         }
 
@@ -1395,6 +1396,12 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
             // before applyModifiers(), which may create the next controller
             handleDidExitFullScreen()
             self.applyModifiers()
+
+            // A new inline controller draws nothing for a video that has already ended until the player seeks.
+            if _controls, _seeksInFlight == 0, let _player, let item = _player.currentItem, item.duration.isNumeric,
+               item.currentTime() >= item.duration {
+                _player.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
         }
     }
 
@@ -1780,7 +1787,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     func handleVolumeChange(player: AVPlayer, change: NSKeyValueObservedChange<Float>) {
         guard let _player, onVolumeChange != nil else { return }
 
-        if player.rate == change.oldValue && change.oldValue != nil {
+        if player.volume == change.oldValue && change.oldValue != nil {
             return
         }
 
@@ -1832,11 +1839,18 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     }
 
     func handleFullScreenTransitionCancelled() {
-        // back to where the transition started, so the next one is reported in full
+        // UIKit may leave the window of a cancelled transition without user interaction
+        if let window = _playerViewController?.view.window, !window.isUserInteractionEnabled {
+            window.isUserInteractionEnabled = true
+        }
+
+        // JS was told that a transition started: tell it that the player is back where it was
         if _fullscreenState == .presenting {
-            _fullscreenState = .inline
+            handleWillExitFullScreen()
+            handleDidExitFullScreen()
         } else if _fullscreenState == .dismissing {
-            _fullscreenState = .presented
+            handleWillEnterFullScreen()
+            handleDidEnterFullScreen()
         }
     }
 

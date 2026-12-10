@@ -1,5 +1,6 @@
 import React, {
   useState,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -52,6 +53,7 @@ import type {
   OnReceiveAdEventData,
   ReactVideoProps,
   CmcdData,
+  Drm,
   ReactVideoSource,
   AdConfig,
   AdConfigDAIVod,
@@ -249,8 +251,8 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
             };
 
         let _cmcd: NativeCmcdConfiguration | undefined;
-        if (Platform.OS === 'android' && sourceObject?.cmcd) {
-          const cmcd = sourceObject.cmcd;
+        if (Platform.OS === 'android' && _sourceObject?.cmcd) {
+          const cmcd = _sourceObject.cmcd;
 
           if (typeof cmcd === 'boolean') {
             _cmcd = cmcd ? {mode: CmcdMode.MODE_QUERY_PARAMETER} : undefined;
@@ -273,12 +275,12 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
         }
 
         const selectedContentStartTime =
-          _sourceObject?.contentStartTime || contentStartTime;
+          _sourceObject?.contentStartTime ?? contentStartTime;
 
         const _ad = normalizeAdConfig(_sourceObject?.ad, adTagUrl, adLanguage);
 
         const _minLoadRetryCount =
-          _sourceObject?.minLoadRetryCount || minLoadRetryCount;
+          _sourceObject?.minLoadRetryCount ?? minLoadRetryCount;
 
         const _bufferConfig = _sourceObject?.bufferConfig || bufferConfig;
         return {
@@ -313,7 +315,6 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
         drm,
         localSourceEncryptionKeyScheme,
         minLoadRetryCount,
-        sourceObject?.cmcd,
         textTracks,
         bufferConfig,
       ],
@@ -443,14 +444,43 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
       );
     }, []);
 
+    const selectedDrm = sourceObject?.drm || drm;
+    // DRM of the source the player loads last: from the props, or from the
+    // last setSource() call. onGetLicense calls its getLicense.
+    const currentDrmRef = useRef<Drm | undefined>(selectedDrm);
+    // Set by setSource() until the props source changes: the drm that call
+    // passed, or none to follow the drm prop. A re-render with an equal
+    // source object (inline props) does not load the source again, so the
+    // setSource() source keeps playing, and its getLicense with it.
+    const setSourceDrmRef = useRef<{drm?: Drm} | null>(null);
+    // Functions are dropped, so a new getLicense closure alone is no change.
+    const srcKey = useMemo(() => JSON.stringify(src ?? null), [src]);
+    const lastSrcKeyRef = useRef(srcKey);
+
+    // A layout effect, so it runs before a parent's layout effects: a
+    // setSource() called from one of them is not undone after it.
+    useLayoutEffect(() => {
+      if (srcKey !== lastSrcKeyRef.current) {
+        lastSrcKeyRef.current = srcKey;
+        setSourceDrmRef.current = null;
+      }
+      const fromSetSource = setSourceDrmRef.current;
+      currentDrmRef.current = fromSetSource
+        ? fromSetSource.drm || drm
+        : selectedDrm;
+    }, [srcKey, selectedDrm, drm]);
+
     const setSource = useCallback(
       (_source?: ReactVideoSource) => {
+        const _sourceObject = typeof _source === 'object' ? _source : undefined;
+        setSourceDrmRef.current = {drm: _sourceObject?.drm};
+        currentDrmRef.current = _sourceObject?.drm || drm;
         return NativeVideoManager.setSourceCmd(
           getReactTag(nativeRef),
           sourceToUnternalSource(_source),
         );
       },
-      [sourceToUnternalSource],
+      [sourceToUnternalSource, drm],
     );
 
     const presentFullscreenPlayer = useCallback(
@@ -684,12 +714,10 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
       [onControlsVisibilityChange],
     );
 
-    const selectedDrm = sourceObject?.drm || drm;
-    const usingExternalGetLicense = selectedDrm?.getLicense instanceof Function;
-
     const onGetLicense = useCallback(
       async (event: NativeSyntheticEvent<OnGetLicenseData>) => {
-        if (!usingExternalGetLicense) {
+        const currentDrm = currentDrmRef.current;
+        if (!(currentDrm?.getLicense instanceof Function)) {
           return;
         }
         const data = event.nativeEvent;
@@ -699,7 +727,7 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
           }
           // Handles both scenarios, getLicenseOverride being a promise and not.
           const license = await Promise.resolve(
-            selectedDrm.getLicense(
+            currentDrm.getLicense(
               data.spcBase64,
               data.contentId,
               data.licenseUrl,
@@ -729,7 +757,7 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
           }
         }
       },
-      [selectedDrm, usingExternalGetLicense],
+      [],
     );
 
     useImperativeHandle(
@@ -888,7 +916,7 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
           selectedAudioTrack={_selectedAudioTrack}
           selectedVideoTrack={_selectedVideoTrack}
           shutterColor={_shutterColor}
-          onGetLicense={usingExternalGetLicense ? onGetLicense : undefined}
+          onGetLicense={onGetLicense}
           onVideoLoad={
             onLoad || hasPoster
               ? (onVideoLoad as (e: NativeSyntheticEvent<object>) => void)

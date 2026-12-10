@@ -12,6 +12,8 @@ on:
       - '*.podspec'
       - 'examples/bare/ios/**'
   pull_request:
+    # The default three, plus the moment a draft becomes ready: the builds start then.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/build-ios.yml'
       - '.github/actions/setup-node/**'
@@ -19,9 +21,16 @@ on:
       - '*.podspec'
       - 'examples/bare/ios/**'
 
+# A new push to a pull request replaces the builds of the one before it.
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: Build iOS Example App
+    # A draft takes no Mac: these three jobs are three of the five an account can use at once.
+    if: github.event.pull_request.draft != true
     runs-on: macos-latest
     defaults:
       run:
@@ -86,6 +95,7 @@ jobs:
 
   build-with-ads:
     name: Build iOS Example App With Ads
+    if: github.event.pull_request.draft != true
     runs-on: macos-latest
     defaults:
       run:
@@ -150,6 +160,7 @@ jobs:
 
   build-with-caching:
     name: Build iOS Example App With Caching
+    if: github.event.pull_request.draft != true
     runs-on: macos-latest
     defaults:
       run:
