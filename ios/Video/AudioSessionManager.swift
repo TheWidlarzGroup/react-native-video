@@ -95,6 +95,8 @@ class AudioSessionManager {
         if isAnyPlayerPlaying || remoteControlEventsActive {
             configureAudioSession()
             activateAudioSession()
+        } else if isAudioSessionActive {
+            configureAudioSession()
         }
     }
 
