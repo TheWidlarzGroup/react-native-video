@@ -93,10 +93,11 @@ class AudioSessionManager {
         }
 
         if isAnyPlayerPlaying || remoteControlEventsActive {
+            configureAudioSession()
             activateAudioSession()
+        } else if isAudioSessionActive {
+            configureAudioSession()
         }
-
-        configureAudioSession()
     }
 
     /// Handle remote control events from NowPlayingInfoCenterManager
