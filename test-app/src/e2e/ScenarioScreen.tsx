@@ -44,6 +44,7 @@ import {
   METADATA_SEEK_TO_SECONDS,
   type MetadataPart,
   BG_APP_PAUSE_CHECK_MS,
+  readAppState,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -1918,31 +1919,9 @@ function useAppStateLog(enabled: boolean, player: VideoPlayer) {
       if (next !== 'inactive' && next !== 'background' && next !== 'active') {
         return;
       }
-      eventLog.handle({
-        type: 'appState',
-        state: next,
-        at: Date.now(),
-        currentTime: player.currentTime,
-        isPlaying: player.isPlaying,
-      });
+      eventLog.handle(readAppState(next, player));
     });
-    const playback = player.addEventListener(
-      'onPlaybackStateChange',
-      ({ isPlaying }) =>
-        eventLog.handle({
-          type: 'backgroundPlayback',
-          isPlaying,
-          at: Date.now(),
-        })
-    );
-    return () => {
-      sub.remove();
-      try {
-        playback.remove();
-      } catch {
-        // The player was released first (the screen is going away): nothing to remove.
-      }
-    };
+    return () => sub.remove();
   }, [enabled, player]);
 }
 
@@ -2353,7 +2332,12 @@ function logPlayerEvents(player: VideoPlayer, scenario: ScenarioName) {
   player.addEventListener(
     'onPlaybackStateChange',
     ({ isPlaying, isBuffering }) =>
-      handle({ type: 'onPlaybackStateChange', isPlaying, isBuffering })
+      handle({
+        type: 'onPlaybackStateChange',
+        isPlaying,
+        isBuffering,
+        at: Date.now(),
+      })
   );
   player.addEventListener('onBuffer', (buffering) =>
     handle({ type: 'onBuffer', buffering })

@@ -377,7 +377,13 @@ export type PlayerEvent =
   // How many requests the fixture server saw for the scenario's source (error-503-retry*).
   | { type: 'requestCount'; count: number }
   | { type: 'onStatusChange'; status: VideoPlayerStatus }
-  | { type: 'onPlaybackStateChange'; isPlaying: boolean; isBuffering: boolean }
+  // `at` (a millisecond clock reading) when the scenario follows the stops, see `stops`.
+  | {
+      type: 'onPlaybackStateChange';
+      isPlaying: boolean;
+      isBuffering: boolean;
+      at?: number;
+    }
   | { type: 'onBuffer'; buffering: boolean }
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
@@ -441,10 +447,9 @@ export type PlayerEvent =
         Record<'query' | 'object' | 'request' | 'session' | 'status', string>
       >;
     }
-  // AppState left active (inactive or background) or came back to active; `at` is a
-  // millisecond clock reading.
-  | { type: 'backgroundPlayback'; isPlaying: boolean; at: number }
   | { type: 'pictureInPicture'; active: boolean }
+  // AppState left active (inactive or background) or came back to active; `at` is a
+  // millisecond clock reading. Built by readAppState().
   | {
       type: 'appState';
       state: 'inactive' | 'background' | 'active';
@@ -787,10 +792,16 @@ export const SETTINGS_FOR_REPLACE = {
 // mp4-bg-*: the player held if it was stopped for at least this part of the time away...
 export const BG_HELD_MIN_SHARE = 0.75;
 // ...and came back at the position it had: at most this much ahead, not counting what it
-// played between its resume and the moment JS heard that the app is active...
-export const BG_HELD_MAX_SECONDS = 0.5;
+// played between its resume and the moment JS heard that the app is active. On the CI emulators
+// that is up to 1.7 s; what is left after taking it off was at most 0.55 s (JS heard of the resume
+// only after it heard that the app is active). Not seen here: a player that says it is stopped
+// and plays on while the app is away for about the 8 s of the looping clip...
+export const BG_HELD_MAX_SECONDS = 0.75;
 // mp4-bg-app-pause: how long after the return the player is read.
 export const BG_APP_PAUSE_CHECK_MS = 2000;
+// mp4-bg-app-pause: how far the player may have moved by then. The app paused it itself, so
+// there is no late JS to allow for as in BG_HELD_MAX_SECONDS.
+export const BG_APP_PAUSE_MAX_SECONDS = 0.5;
 // ...or back by at most one keyframe interval of the fixture (2 s). iOS 26 rebuilds its
 // pipeline while the app is suspended and puts a paused player on the keyframe before it.
 export const BG_HELD_MAX_BACK_SECONDS = 2;
@@ -1037,6 +1048,17 @@ function endStop(at: number) {
   const last = state.stops[state.stops.length - 1];
   if (last === undefined || last.to !== null) return;
   state.stops = [...state.stops.slice(0, -1), { ...last, to: at }];
+}
+
+// The clock last: reading the player waits for its thread, and what it plays meanwhile is in
+// the position, so a time taken before would miss that playback.
+export function readAppState(
+  next: 'inactive' | 'background' | 'active',
+  player: { readonly currentTime: number; readonly isPlaying: boolean },
+  now: () => number = Date.now
+): PlayerEvent {
+  const { currentTime, isPlaying } = player;
+  return { type: 'appState', state: next, currentTime, isPlaying, at: now() };
 }
 
 // 'en-US', 'en_US' and 'EN' are all 'en': the platforms report language tags differently.
@@ -1560,6 +1582,11 @@ function apply(event: PlayerEvent) {
         }
         state.lastPlaybackState = playbackState;
       }
+      if (event.at !== undefined) {
+        if (event.isPlaying) endStop(event.at);
+        else startStop(event.at);
+        if (event.isPlaying && state.returned) mark('evt-bg-resumed');
+      }
       append(
         `playbackState isPlaying=${event.isPlaying} isBuffering=${event.isBuffering}`
       );
@@ -1665,7 +1692,7 @@ function apply(event: PlayerEvent) {
 
     case 'appPauseCheck':
       mark(
-        !event.isPlaying && event.moved <= BG_HELD_MAX_SECONDS
+        !event.isPlaying && event.moved <= BG_APP_PAUSE_MAX_SECONDS
           ? 'evt-bg-app-pause-held'
           : 'evt-bg-app-pause-resumed'
       );
@@ -2167,12 +2194,6 @@ function apply(event: PlayerEvent) {
       );
       return;
     }
-
-    case 'backgroundPlayback':
-      if (event.isPlaying) endStop(event.at);
-      else startStop(event.at);
-      if (event.isPlaying && state.returned) mark('evt-bg-resumed');
-      return;
 
     case 'pictureInPicture':
       if (event.active) mark('evt-pip-started');
