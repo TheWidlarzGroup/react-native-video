@@ -281,6 +281,26 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
     // we use a ref to prevent triggerring the useEffect when the component rerender with a non-stable `onPlaybackStateChanged`.
     const playbackStateRef = useRef(onPlaybackStateChanged);
     playbackStateRef.current = onPlaybackStateChanged;
+    const lastPlaybackState = useRef<{
+      isPlaying: boolean;
+      isBuffering: boolean;
+    } | null>(null);
+    const hasStartedPlaying = useRef(false);
+    const emitPlaybackStateIfChanged = (
+      isPlaying: boolean,
+      isBuffering: boolean,
+    ) => {
+      const last = lastPlaybackState.current;
+      if (last?.isPlaying === isPlaying && last.isBuffering === isBuffering) {
+        return;
+      }
+      lastPlaybackState.current = {isPlaying, isBuffering};
+      playbackStateRef.current?.({
+        isPlaying,
+        isSeeking: isSeeking.current,
+        isBuffering,
+      });
+    };
     useEffect(() => {
       // Not sure about how to do this but we want to wait for nativeRef to be initialized
       const timeout = setTimeout(() => {
@@ -294,6 +314,7 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
         playbackStateRef.current?.({
           isPlaying: !nativeRef.current.paused,
           isSeeking: isSeeking.current,
+          isBuffering: false,
         });
       }, 500);
       return () => clearTimeout(timeout);
@@ -346,7 +367,21 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
             : poster
         }
         onCanPlay={() => onBuffer?.({isBuffering: false})}
-        onWaiting={() => onBuffer?.({isBuffering: true})}
+        onWaiting={() => {
+          onBuffer?.({isBuffering: true});
+          // Waiting before playback has started (the initial load) isn't a stall.
+          if (hasStartedPlaying.current) {
+            emitPlaybackStateIfChanged(true, true);
+          }
+        }}
+        onPlaying={() => {
+          hasStartedPlaying.current = true;
+          emitPlaybackStateIfChanged(true, false);
+        }}
+        onEmptied={() => {
+          hasStartedPlaying.current = false;
+          lastPlaybackState.current = null;
+        }}
         onRateChange={() => {
           if (!nativeRef.current) {
             return;
@@ -403,18 +438,11 @@ const Video = forwardRef<VideoRef, ReactVideoProps>(
             seek(srcObject.startPosition / 1000);
           }
         }}
-        onPlay={() =>
-          onPlaybackStateChanged?.({
-            isPlaying: true,
-            isSeeking: isSeeking.current,
-          })
-        }
-        onPause={() =>
-          onPlaybackStateChanged?.({
-            isPlaying: false,
-            isSeeking: isSeeking.current,
-          })
-        }
+        onPlay={() => emitPlaybackStateIfChanged(true, false)}
+        onPause={() => {
+          hasStartedPlaying.current = false;
+          emitPlaybackStateIfChanged(false, false);
+        }}
         onSeeking={() => (isSeeking.current = true)}
         onSeeked={() => {
           // only trigger this if it's from UI seek.

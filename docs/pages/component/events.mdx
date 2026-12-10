@@ -315,12 +315,16 @@ Triggered when playback state changes.
 |----------|--------|-------------------------------------|
 | isPlaying | boolean | `true` if media is playing        |
 | isSeeking | boolean | `true` if seeking is in progress |
+| isBuffering | boolean | `true` if playback is stalled waiting for data |
+
+A pause is `!isPlaying && !isBuffering`. During a stall, Android reports `isPlaying: false`; iOS and web report `isPlaying: true`. No event is sent for the initial buffering before playback starts.
 
 **Example:**
 ```javascript
 {
   isPlaying: true,
-  isSeeking: false
+  isSeeking: false,
+  isBuffering: false
 }
 ```
 
