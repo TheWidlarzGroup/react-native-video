@@ -25,6 +25,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.text.TextUtils;
+import android.util.Pair;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -246,6 +247,9 @@ public class ReactExoplayerView extends FrameLayout implements
     private boolean isSeeking = false;
     private long seekPosition = -1;
     private boolean hasVideoEnded = false;
+
+    @Nullable
+    private Pair<Boolean, Boolean> lastPlaybackState = null;
 
     // Props from React
     // volatile: RNVLoadControl.shouldContinueLoading reads this from the playback thread while the
@@ -1567,7 +1571,29 @@ public class ReactExoplayerView extends FrameLayout implements
                     break;
             }
             DebugLog.d(TAG, text);
+
+            // A pause during a stall doesn't change isPlaying, so onIsPlayingChanged never reports it.
+            if (wasLastPlaybackStateAStall()) {
+                emitPlaybackStateIfChanged(player.isPlaying(), isStalled(player));
+            }
         }
+    }
+
+    private boolean wasLastPlaybackStateAStall() {
+        return lastPlaybackState != null && !lastPlaybackState.first && lastPlaybackState.second;
+    }
+
+    private static boolean isStalled(@Nullable Player player) {
+        return player != null
+                && player.getPlaybackState() == Player.STATE_BUFFERING
+                && player.getPlayWhenReady();
+    }
+
+    private void emitPlaybackStateIfChanged(boolean isPlaying, boolean isBuffering) {
+        Pair<Boolean, Boolean> state = Pair.create(isPlaying, isBuffering);
+        if (state.equals(lastPlaybackState)) return;
+        lastPlaybackState = state;
+        eventEmitter.onVideoPlaybackStateChanged.invoke(isPlaying, isSeeking, isBuffering);
     }
 
     private void startProgressHandler() {
@@ -2131,7 +2157,7 @@ public class ReactExoplayerView extends FrameLayout implements
             eventEmitter.onVideoSeek.invoke(player.getCurrentPosition(), seekPosition);
         }
         PictureInPictureUtil.applyPlayingStatus(themedReactContext, pictureInPictureParamsBuilder, pictureInPictureReceiver, !isPlaying);
-        eventEmitter.onVideoPlaybackStateChanged.invoke(isPlaying, isSeeking);
+        emitPlaybackStateIfChanged(isPlaying, isStalled(player));
 
         if (isPlaying) {
             isSeeking = false;
@@ -2250,6 +2276,7 @@ public class ReactExoplayerView extends FrameLayout implements
 
             if (!isSourceEqual) {
                 hasVideoEnded = false;
+                lastPlaybackState = null;
                 playerNeedsSource = true;
                 initializePlayer();
             }

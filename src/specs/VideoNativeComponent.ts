@@ -217,6 +217,7 @@ export type OnSeekData = Readonly<{
 export type OnPlaybackStateChangedData = Readonly<{
   isPlaying: boolean;
   isSeeking: boolean;
+  isBuffering: boolean;
 }>;
 
 export type OnTimedMetadataData = Readonly<{

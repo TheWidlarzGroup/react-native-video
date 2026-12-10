@@ -44,6 +44,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     private var _paused = false
     private var _repeat = false
     private var _isPlaying = false
+    private var lastReportedPlaybackState: (isPlaying: Bool, isBuffering: Bool)?
     private var _allowsExternalPlayback = true
     private var _selectedTextTrackCriteria: SelectedTrackCriteria = .none()
     private var _selectedAudioTrackCriteria: SelectedTrackCriteria = .none()
@@ -677,6 +678,7 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
     func setSrc(_ source: NSDictionary!) {
         sourceRequestId &+= 1
         let requestId = sourceRequestId
+        lastReportedPlaybackState = nil
 
         if self.isSetSourceOngoing || self.nextSource != nil {
             DebugLog("setSrc buffer request")
@@ -1754,17 +1756,35 @@ class RCTVideo: UIView, RCTVideoPlayerViewControllerDelegate, RCTPlayerObserverH
         if player.timeControlStatus == change.oldValue && change.oldValue != nil {
             return
         }
-        guard [.paused, .playing].contains(player.timeControlStatus) else {
+        if player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            // Waiting before playback has started (the initial load) isn't a stall.
+            guard _isPlaying else { return }
+            emitPlaybackStateIfChanged(isPlaying: true, isBuffering: true)
             return
         }
         let isPlaying = player.timeControlStatus == .playing
+        let wasStalled = lastReportedPlaybackState?.isBuffering == true
 
-        guard _isPlaying != isPlaying else { return }
+        guard _isPlaying != isPlaying || wasStalled else { return }
         _isPlaying = isPlaying
         if _controls {
             _paused = !isPlaying
         }
-        onVideoPlaybackStateChanged?(["isPlaying": isPlaying, "isSeeking": self._pendingSeek == true, "target": reactTag as Any])
+        emitPlaybackStateIfChanged(isPlaying: isPlaying, isBuffering: false)
+    }
+
+    private func emitPlaybackStateIfChanged(isPlaying: Bool, isBuffering: Bool) {
+        if let last = lastReportedPlaybackState, last.isPlaying == isPlaying,
+           last.isBuffering == isBuffering {
+            return
+        }
+        lastReportedPlaybackState = (isPlaying, isBuffering)
+        onVideoPlaybackStateChanged?([
+            "isPlaying": isPlaying,
+            "isSeeking": self._pendingSeek == true,
+            "isBuffering": isBuffering,
+            "target": reactTag as Any,
+        ])
     }
 
     func handlePlaybackRateChange(player: AVPlayer, change: NSKeyValueObservedChange<Float>) {
