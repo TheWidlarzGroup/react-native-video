@@ -5,22 +5,35 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoPlayerFactorySpec.hpp"
-
-// Forward declaration of `HybridVideoPlayerSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerSpec; }
-// Forward declaration of `HybridVideoPlayerSourceSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
-
+#include <ReactNativeVideo/private/JHybridVideoPlayerFactorySpec.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerSpec.hpp>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
+#include <NitroModules/JSIConverter+JHybridObject.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerSourceSpec.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 #include <memory>
-#include "HybridVideoPlayerSpec.hpp"
-#include "JHybridVideoPlayerSpec.hpp"
-#include "HybridVideoPlayerSourceSpec.hpp"
-#include "JHybridVideoPlayerSourceSpec.hpp"
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoPlayerFactorySpec> JHybridVideoPlayerFactorySpec::JavaPart::getJHybridVideoPlayerFactorySpec() {
+  JHybridVideoPlayerFactorySpec::~JHybridVideoPlayerFactorySpec() = default;
+
+  std::shared_ptr<JHybridVideoPlayerFactorySpec> JHybridVideoPlayerFactorySpec::constructor() {
+    static const auto __method = JHybridVideoPlayerFactorySpec::JavaPart::javaClassStatic()->getStaticMethod<jni::local_ref<JHybridVideoPlayerFactorySpecJavaPart>()>("constructor_cxx");
+    auto __result = __method(JHybridVideoPlayerFactorySpec::JavaPart::javaClassStatic());
+    return JNIConverter<std::shared_ptr<JHybridVideoPlayerFactorySpec>, jni::local_ref<JHybridVideoPlayerFactorySpecJavaPart>>::fromJNI(__result);
+  }
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoPlayerFactorySpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridMethod("createPlayer", &JHybridVideoPlayerFactorySpec::createPlayer);
+      clazz.registerHybridMethod("setAudioSessionManagementDisabled", &JHybridVideoPlayerFactorySpec::setAudioSessionManagementDisabled);
+      clazz.registerHybridConstructor(&JHybridVideoPlayerFactorySpec::constructor);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoPlayerFactorySpec> JHybridVideoPlayerFactorySpecJavaPart::getJHybridVideoPlayerFactorySpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoPlayerFactorySpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -33,7 +46,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoPlayerFactorySpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoPlayerFactorySpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoPlayerFactorySpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoPlayerFactorySpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoPlayerFactorySpec::JavaPart!");
@@ -48,17 +67,17 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  
+
 
   // Methods
-  std::shared_ptr<HybridVideoPlayerSpec> JHybridVideoPlayerFactorySpec::createPlayer(const std::shared_ptr<HybridVideoPlayerSourceSpec>& source) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoPlayerSpec::JavaPart>(jni::alias_ref<JHybridVideoPlayerSourceSpec::JavaPart> /* source */)>("createPlayer");
-    auto __result = method(_javaPart, std::dynamic_pointer_cast<JHybridVideoPlayerSourceSpec>(source)->getJavaPart());
-    return __result->getJHybridVideoPlayerSpec();
+  jni::local_ref<JHybridVideoPlayerSpecJavaPart> JHybridVideoPlayerFactorySpec::createPlayer(const jni::local_ref<JHybridVideoPlayerSourceSpecJavaPart>& source) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JHybridVideoPlayerSpecJavaPart>(jni::alias_ref<JHybridVideoPlayerSourceSpecJavaPart> /* source */)>("createPlayer");
+    auto __result = __method(_javaPart, CxxPart::getClass(), source);
+    return __result;
   }
-  void JHybridVideoPlayerFactorySpec::setAudioSessionManagementDisabled(bool disabled) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* disabled */)>("setAudioSessionManagementDisabled");
-    method(_javaPart, disabled);
+  void JHybridVideoPlayerFactorySpec::setAudioSessionManagementDisabled(jboolean disabled) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* disabled */)>("setAudioSessionManagementDisabled");
+    __method(_javaPart, CxxPart::getClass(), disabled);
   }
 
 } // namespace margelo::nitro::video

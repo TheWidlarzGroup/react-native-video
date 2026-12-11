@@ -5,22 +5,39 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JVariant_HybridVideoPlayerSourceSpec_NullType.hpp"
+#include <ReactNativeVideo/private/JVariant_HybridVideoPlayerSourceSpec_NullType.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerSourceSpec.hpp>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
+#include <NitroModules/JSIConverter+JHybridObject.hpp>
+#include <NitroModules/Null.hpp>
+#include <NitroModules/JNIConverter+Null.hpp>
+#include <NitroModules/JSIConverter+JNull.hpp>
 
 namespace margelo::nitro::video {
-  /**
-   * Converts JVariant_HybridVideoPlayerSourceSpec_NullType to std::variant<std::shared_ptr<HybridVideoPlayerSourceSpec>, nitro::NullType>
-   */
-  std::variant<std::shared_ptr<HybridVideoPlayerSourceSpec>, nitro::NullType> JVariant_HybridVideoPlayerSourceSpec_NullType::toCpp() const {
-    if (isInstanceOf(JVariant_HybridVideoPlayerSourceSpec_NullType_impl::First::javaClassStatic())) {
-      // It's a `std::shared_ptr<HybridVideoPlayerSourceSpec>`
-      auto jniValue = static_cast<const JVariant_HybridVideoPlayerSourceSpec_NullType_impl::First*>(this)->getValue();
-      return jniValue->getJHybridVideoPlayerSourceSpec();
-    } else if (isInstanceOf(JVariant_HybridVideoPlayerSourceSpec_NullType_impl::Second::javaClassStatic())) {
-      // It's a `nitro::NullType`
-      auto jniValue = static_cast<const JVariant_HybridVideoPlayerSourceSpec_NullType_impl::Second*>(this)->getValue();
-      return nitro::null;
-    }
-    throw std::invalid_argument("Variant is unknown Kotlin instance!");
+
+  size_t JVariant_HybridVideoPlayerSourceSpec_NullType::getIndex() const {
+    static const auto field = javaClassStatic()->getField<jint>("index");
+    return static_cast<size_t>(getFieldValue(field));
   }
+
+  jni::local_ref<JVariant_HybridVideoPlayerSourceSpec_NullType> JVariant_HybridVideoPlayerSourceSpec_NullType_impl::First::create(jni::alias_ref<JHybridVideoPlayerSourceSpecJavaPart> value) {
+    static const auto method = JVariant_HybridVideoPlayerSourceSpec_NullType::javaClassStatic()->getStaticMethod<jni::local_ref<JVariant_HybridVideoPlayerSourceSpec_NullType>(jni::alias_ref<JHybridVideoPlayerSourceSpecJavaPart>)>("createFirst");
+    return method(JVariant_HybridVideoPlayerSourceSpec_NullType::javaClassStatic(), value);
+  }
+
+  JVariant_HybridVideoPlayerSourceSpec_NullType_impl::First::Value JVariant_HybridVideoPlayerSourceSpec_NullType_impl::First::getValue() const {
+    static const auto field = javaClassStatic()->getField<JHybridVideoPlayerSourceSpecJavaPart>("value");
+    return getFieldValue(field);
+  }
+
+  jni::local_ref<JVariant_HybridVideoPlayerSourceSpec_NullType> JVariant_HybridVideoPlayerSourceSpec_NullType_impl::Second::create(jni::alias_ref<JNull> value) {
+    static const auto method = JVariant_HybridVideoPlayerSourceSpec_NullType::javaClassStatic()->getStaticMethod<jni::local_ref<JVariant_HybridVideoPlayerSourceSpec_NullType>(jni::alias_ref<JNull>)>("createSecond");
+    return method(JVariant_HybridVideoPlayerSourceSpec_NullType::javaClassStatic(), value);
+  }
+
+  JVariant_HybridVideoPlayerSourceSpec_NullType_impl::Second::Value JVariant_HybridVideoPlayerSourceSpec_NullType_impl::Second::getValue() const {
+    static const auto field = javaClassStatic()->getField<JNull>("value");
+    return getFieldValue(field);
+  }
+
 } // namespace margelo::nitro::video

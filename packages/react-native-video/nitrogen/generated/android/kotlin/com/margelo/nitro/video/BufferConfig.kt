@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -64,46 +63,43 @@ data class BufferConfig(
   @Keep
   val automaticallyWaitsToMinimizeStalling: Boolean?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is BufferConfig) return false
-    return Objects.deepEquals(this.livePlayback, other.livePlayback)
-      && Objects.deepEquals(this.minBufferMs, other.minBufferMs)
-      && Objects.deepEquals(this.maxBufferMs, other.maxBufferMs)
-      && Objects.deepEquals(this.bufferForPlaybackMs, other.bufferForPlaybackMs)
-      && Objects.deepEquals(this.bufferForPlaybackAfterRebufferMs, other.bufferForPlaybackAfterRebufferMs)
-      && Objects.deepEquals(this.backBufferDurationMs, other.backBufferDurationMs)
-      && Objects.deepEquals(this.bufferingStrategy, other.bufferingStrategy)
-      && Objects.deepEquals(this.maxHeapAllocationPercent, other.maxHeapAllocationPercent)
-      && Objects.deepEquals(this.minBufferMemoryReservePercent, other.minBufferMemoryReservePercent)
-      && Objects.deepEquals(this.preferredForwardBufferDurationMs, other.preferredForwardBufferDurationMs)
-      && Objects.deepEquals(this.preferredPeakBitRate, other.preferredPeakBitRate)
-      && Objects.deepEquals(this.preferredMaximumResolution, other.preferredMaximumResolution)
-      && Objects.deepEquals(this.preferredPeakBitRateForExpensiveNetworks, other.preferredPeakBitRateForExpensiveNetworks)
-      && Objects.deepEquals(this.preferredMaximumResolutionForExpensiveNetworks, other.preferredMaximumResolutionForExpensiveNetworks)
-      && Objects.deepEquals(this.automaticallyWaitsToMinimizeStalling, other.automaticallyWaitsToMinimizeStalling)
+    return (this.livePlayback == null && other.livePlayback == null || this.livePlayback != null && other.livePlayback != null && this.livePlayback == other.livePlayback)
+      && (this.minBufferMs == null && other.minBufferMs == null || this.minBufferMs != null && other.minBufferMs != null && this.minBufferMs.toBits() == other.minBufferMs.toBits())
+      && (this.maxBufferMs == null && other.maxBufferMs == null || this.maxBufferMs != null && other.maxBufferMs != null && this.maxBufferMs.toBits() == other.maxBufferMs.toBits())
+      && (this.bufferForPlaybackMs == null && other.bufferForPlaybackMs == null || this.bufferForPlaybackMs != null && other.bufferForPlaybackMs != null && this.bufferForPlaybackMs.toBits() == other.bufferForPlaybackMs.toBits())
+      && (this.bufferForPlaybackAfterRebufferMs == null && other.bufferForPlaybackAfterRebufferMs == null || this.bufferForPlaybackAfterRebufferMs != null && other.bufferForPlaybackAfterRebufferMs != null && this.bufferForPlaybackAfterRebufferMs.toBits() == other.bufferForPlaybackAfterRebufferMs.toBits())
+      && (this.backBufferDurationMs == null && other.backBufferDurationMs == null || this.backBufferDurationMs != null && other.backBufferDurationMs != null && this.backBufferDurationMs.toBits() == other.backBufferDurationMs.toBits())
+      && (this.bufferingStrategy == null && other.bufferingStrategy == null || this.bufferingStrategy != null && other.bufferingStrategy != null && this.bufferingStrategy == other.bufferingStrategy)
+      && (this.maxHeapAllocationPercent == null && other.maxHeapAllocationPercent == null || this.maxHeapAllocationPercent != null && other.maxHeapAllocationPercent != null && this.maxHeapAllocationPercent.toBits() == other.maxHeapAllocationPercent.toBits())
+      && (this.minBufferMemoryReservePercent == null && other.minBufferMemoryReservePercent == null || this.minBufferMemoryReservePercent != null && other.minBufferMemoryReservePercent != null && this.minBufferMemoryReservePercent.toBits() == other.minBufferMemoryReservePercent.toBits())
+      && (this.preferredForwardBufferDurationMs == null && other.preferredForwardBufferDurationMs == null || this.preferredForwardBufferDurationMs != null && other.preferredForwardBufferDurationMs != null && this.preferredForwardBufferDurationMs.toBits() == other.preferredForwardBufferDurationMs.toBits())
+      && (this.preferredPeakBitRate == null && other.preferredPeakBitRate == null || this.preferredPeakBitRate != null && other.preferredPeakBitRate != null && this.preferredPeakBitRate.toBits() == other.preferredPeakBitRate.toBits())
+      && (this.preferredMaximumResolution == null && other.preferredMaximumResolution == null || this.preferredMaximumResolution != null && other.preferredMaximumResolution != null && this.preferredMaximumResolution == other.preferredMaximumResolution)
+      && (this.preferredPeakBitRateForExpensiveNetworks == null && other.preferredPeakBitRateForExpensiveNetworks == null || this.preferredPeakBitRateForExpensiveNetworks != null && other.preferredPeakBitRateForExpensiveNetworks != null && this.preferredPeakBitRateForExpensiveNetworks.toBits() == other.preferredPeakBitRateForExpensiveNetworks.toBits())
+      && (this.preferredMaximumResolutionForExpensiveNetworks == null && other.preferredMaximumResolutionForExpensiveNetworks == null || this.preferredMaximumResolutionForExpensiveNetworks != null && other.preferredMaximumResolutionForExpensiveNetworks != null && this.preferredMaximumResolutionForExpensiveNetworks == other.preferredMaximumResolutionForExpensiveNetworks)
+      && (this.automaticallyWaitsToMinimizeStalling == null && other.automaticallyWaitsToMinimizeStalling == null || this.automaticallyWaitsToMinimizeStalling != null && other.automaticallyWaitsToMinimizeStalling != null && this.automaticallyWaitsToMinimizeStalling == other.automaticallyWaitsToMinimizeStalling)
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      livePlayback,
-      minBufferMs,
-      maxBufferMs,
-      bufferForPlaybackMs,
-      bufferForPlaybackAfterRebufferMs,
-      backBufferDurationMs,
-      bufferingStrategy,
-      maxHeapAllocationPercent,
-      minBufferMemoryReservePercent,
-      preferredForwardBufferDurationMs,
-      preferredPeakBitRate,
-      preferredMaximumResolution,
-      preferredPeakBitRateForExpensiveNetworks,
-      preferredMaximumResolutionForExpensiveNetworks,
-      automaticallyWaitsToMinimizeStalling
-    ).contentDeepHashCode()
+    var result = (if (this.livePlayback != null) this.livePlayback.hashCode() else 0)
+    result = 31 * result + (if (this.minBufferMs != null) this.minBufferMs.hashCode() else 0)
+    result = 31 * result + (if (this.maxBufferMs != null) this.maxBufferMs.hashCode() else 0)
+    result = 31 * result + (if (this.bufferForPlaybackMs != null) this.bufferForPlaybackMs.hashCode() else 0)
+    result = 31 * result + (if (this.bufferForPlaybackAfterRebufferMs != null) this.bufferForPlaybackAfterRebufferMs.hashCode() else 0)
+    result = 31 * result + (if (this.backBufferDurationMs != null) this.backBufferDurationMs.hashCode() else 0)
+    result = 31 * result + (if (this.bufferingStrategy != null) this.bufferingStrategy.hashCode() else 0)
+    result = 31 * result + (if (this.maxHeapAllocationPercent != null) this.maxHeapAllocationPercent.hashCode() else 0)
+    result = 31 * result + (if (this.minBufferMemoryReservePercent != null) this.minBufferMemoryReservePercent.hashCode() else 0)
+    result = 31 * result + (if (this.preferredForwardBufferDurationMs != null) this.preferredForwardBufferDurationMs.hashCode() else 0)
+    result = 31 * result + (if (this.preferredPeakBitRate != null) this.preferredPeakBitRate.hashCode() else 0)
+    result = 31 * result + (if (this.preferredMaximumResolution != null) this.preferredMaximumResolution.hashCode() else 0)
+    result = 31 * result + (if (this.preferredPeakBitRateForExpensiveNetworks != null) this.preferredPeakBitRateForExpensiveNetworks.hashCode() else 0)
+    result = 31 * result + (if (this.preferredMaximumResolutionForExpensiveNetworks != null) this.preferredMaximumResolutionForExpensiveNetworks.hashCode() else 0)
+    result = 31 * result + (if (this.automaticallyWaitsToMinimizeStalling != null) this.automaticallyWaitsToMinimizeStalling.hashCode() else 0)
+    return result
   }
 
   companion object {

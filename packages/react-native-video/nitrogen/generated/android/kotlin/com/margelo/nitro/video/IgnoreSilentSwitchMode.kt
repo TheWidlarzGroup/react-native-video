@@ -20,5 +20,30 @@ enum class IgnoreSilentSwitchMode(@DoNotStrip @Keep val value: Int) {
   IGNORE(1),
   OBEY(2);
 
-  companion object
+  /**
+   * Get the String value this IgnoreSilentSwitchMode represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        AUTO -> "auto"
+        IGNORE -> "ignore"
+        OBEY -> "obey"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a IgnoreSilentSwitchMode for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): IgnoreSilentSwitchMode? =
+      when (value) {
+        "auto" -> AUTO
+        "ignore" -> IGNORE
+        "obey" -> OBEY
+        else -> null
+      }
+  }
 }

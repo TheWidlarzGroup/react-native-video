@@ -35,7 +35,7 @@
     "@types/react": "^19.2.0",
     "eslint": "^8.19.0",
     "react-native-test-app": "^5.4.9",
-    "typescript": "5.0.4"
+    "typescript": "5.9.3"
   },
   "engines": {
     "node": ">=22.11.0"

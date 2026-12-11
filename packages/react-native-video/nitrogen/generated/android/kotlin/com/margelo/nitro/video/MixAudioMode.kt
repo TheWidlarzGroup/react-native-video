@@ -21,5 +21,32 @@ enum class MixAudioMode(@DoNotStrip @Keep val value: Int) {
   DUCKOTHERS(2),
   AUTO(3);
 
-  companion object
+  /**
+   * Get the String value this MixAudioMode represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        MIXWITHOTHERS -> "mixWithOthers"
+        DONOTMIX -> "doNotMix"
+        DUCKOTHERS -> "duckOthers"
+        AUTO -> "auto"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a MixAudioMode for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): MixAudioMode? =
+      when (value) {
+        "mixWithOthers" -> MIXWITHOTHERS
+        "doNotMix" -> DONOTMIX
+        "duckOthers" -> DUCKOTHERS
+        "auto" -> AUTO
+        else -> null
+      }
+  }
 }

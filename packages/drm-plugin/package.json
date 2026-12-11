@@ -12,6 +12,9 @@
     },
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
   "files": [
     "src",
     "lib",
@@ -21,6 +24,7 @@
     "nitrogen",
     "nitro.json",
     "*.podspec",
+    "Package.swift",
     "react-native.config.js",
     "!ios/build",
     "!android/build",
@@ -71,20 +75,20 @@
     "eslint": "^8.51.0",
     "eslint-config-prettier": "9.0.0",
     "eslint-plugin-prettier": "^5.0.1",
-    "nitrogen": "0.37.2",
+    "nitrogen": "1.0.0-alpha.nightly.138.g43e09c161101",
     "prettier": "^3.0.3",
     "react": "19.2.3",
-    "react-native": "^0.84.0",
+    "react-native": "^0.88.1",
     "react-native-builder-bob": "^0.40.13",
-    "react-native-nitro-modules": "0.37.2",
+    "react-native-nitro-modules": "1.0.0-alpha.nightly.138.g43e09c161101",
     "typescript": "^5.8.3",
     "react-native-video": "*"
   },
   "peerDependencies": {
     "react": "*",
-    "react-native": ">=0.84.0",
+    "react-native": ">=0.88.0",
     "react-native-video": ">=7.0.0-alpha.3",
-    "react-native-nitro-modules": ">=0.37.2"
+    "react-native-nitro-modules": ">=1.0.0-alpha.nightly.138.g43e09c161101"
   },
   "jest": {
     "preset": "react-native",
@@ -134,5 +138,9 @@
     "languages": "kotlin-swift",
     "type": "nitro-module",
     "version": "0.52.0"
+  },
+  "swiftpmConfig": {
+    "name": "ReactNativeVideoDrm",
+    "dependencies": ["react-native-nitro-modules", "react-native-video"]
   }
 }

@@ -20,5 +20,30 @@ enum class SurfaceType(@DoNotStrip @Keep val value: Int) {
   TEXTURE(1),
   SECURESURFACE(2);
 
-  companion object
+  /**
+   * Get the String value this SurfaceType represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        SURFACE -> "surface"
+        TEXTURE -> "texture"
+        SECURESURFACE -> "secureSurface"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a SurfaceType for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): SurfaceType? =
+      when (value) {
+        "surface" -> SURFACE
+        "texture" -> TEXTURE
+        "secureSurface" -> SECURESURFACE
+        else -> null
+      }
+  }
 }

@@ -33,7 +33,7 @@
     "@eslint/js": "^9.10.0",
     "@evilmartians/lefthook": "^1.5.0",
     "@octokit/rest": "22.0.1",
-    "@react-native/eslint-config": "^0.84.0",
+    "@react-native/eslint-config": "^0.88.1",
     "@release-it/bumper": "^7.0.6",
     "@release-it/conventional-changelog": "^11.0.1",
     "@tsconfig/react-native": "^2.0.2",
@@ -47,7 +47,7 @@
     "patch-package": "^8.0.0",
     "prettier": "^3.0.3",
     "react": "19.2.3",
-    "react-native": "^0.84.0",
+    "react-native": "^0.88.1",
     "release-it": "^20.2.0",
     "typescript": "^5.2.2",
     "typescript-eslint": "^8.13.0"

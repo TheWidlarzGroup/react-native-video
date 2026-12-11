@@ -35,6 +35,7 @@ permissions:
 # suite has a green streak (e2e/CONTEXT.md, "Practical rules"); nothing is required yet:
 #   android (0.84) / maestro
 #   android (0.87) / maestro
+#   android (0.88) / maestro
 #   ios / maestro
 # GitHub composes them as "<caller job name here> / <callee job name>", where the
 # callee job is `maestro` in _e2e-android.yml / _e2e-ios.yml. Renaming either side
@@ -50,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rn: ['0.84', '0.87']
+        rn: ['0.84', '0.87', '0.88']
     uses: ./.github/workflows/_e2e-android.yml
     with:
       rn-version: ${{ matrix.rn }}
@@ -97,6 +98,6 @@ jobs:
     uses: ./.github/workflows/_e2e-ios.yml
     with:
       enabled: ${{ needs.changes.outputs.ios != 'false' }}
-      rn-version: '0.87'
+      rn-version: '0.88'
       runner: 'macos-26'
       ios-runtime: '26'

@@ -1,4 +1,4 @@
-import type { HybridObject } from 'react-native-nitro-modules';
+import { Apple, Android, type HybridObject } from 'react-native-nitro-modules';
 import type {
   AudioTrackChangeData,
   BandwidthData,
@@ -17,6 +17,8 @@ import type { VideoPlayerStatus } from '../../core/types/VideoPlayerStatus';
 import type { VideoPlayerEvents } from '../../core/types/Events';
 
 import type { VideoPlayerSource } from './VideoPlayerSource.nitro';
+
+export * from '#nitro/VideoPlayerEventEmitter';
 
 // Nitrogen names the generated structs (and their files, `onLoadData.hpp`, `JonLoadData.hpp`)
 // after the interface. The public types are PascalCase (`OnLoadData`); these keep the
@@ -54,10 +56,15 @@ export interface PlayerErrorEvent {
   message: string;
 }
 
-export interface VideoPlayerEventEmitter extends HybridObject<{
-  ios: 'swift';
-  android: 'kotlin';
-}> {
+@Apple({
+  language: 'swift',
+  implementation: { className: 'HybridVideoPlayerEventEmitter' },
+})
+@Android({
+  language: 'kotlin',
+  implementation: { className: 'HybridVideoPlayerEventEmitter' },
+})
+export declare class VideoPlayerEventEmitter extends HybridObject {
   /**
    * Adds a listener for the `onAudioBecomingNoisy` event.
    * @see {@link VideoPlayerEvents.onAudioBecomingNoisy}

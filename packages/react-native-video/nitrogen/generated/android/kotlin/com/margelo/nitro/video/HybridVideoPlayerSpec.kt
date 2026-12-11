@@ -13,6 +13,7 @@ import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.NullType
+import com.margelo.nitro.video.HybridVideoPlayer
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -30,122 +31,122 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   // Properties
   @get:DoNotStrip
   @get:Keep
-  abstract val source: HybridVideoPlayerSourceSpec
-  
-  @get:DoNotStrip
-  @get:Keep
-  abstract val eventEmitter: HybridVideoPlayerEventEmitterSpec
-  
-  @get:DoNotStrip
-  @get:Keep
-  @set:DoNotStrip
-  @set:Keep
-  abstract var showNotificationControls: Boolean
-  
-  @get:DoNotStrip
-  @get:Keep
   abstract val status: VideoPlayerStatus
-  
+
   @get:DoNotStrip
   @get:Keep
   abstract val duration: Double
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var volume: Double
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var currentTime: Double
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var muted: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var loop: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var rate: Double
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var mixAudioMode: MixAudioMode
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var ignoreSilentSwitchMode: IgnoreSilentSwitchMode
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var playInBackground: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var playWhenInactive: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var progressUpdateInterval: Double
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var disableAudioSessionManagement: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var usesExternalPlaybackWhileExternalScreenIsActive: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var allowsExternalPlayback: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var audioOutput: AudioOutput
-  
+
   @get:DoNotStrip
   @get:Keep
   abstract val isPlaying: Boolean
-  
+
+  @get:DoNotStrip
+  @get:Keep
+  abstract val source: HybridVideoPlayerSourceSpec
+
+  @get:DoNotStrip
+  @get:Keep
+  abstract val eventEmitter: HybridVideoPlayerEventEmitterSpec
+
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var showNotificationControls: Boolean
+
   @get:DoNotStrip
   @get:Keep
   abstract val selectedTrack: TextTrack?
-  
+
   @get:DoNotStrip
   @get:Keep
   abstract val selectedVideoTrackId: String?
-  
+
   @get:DoNotStrip
   @get:Keep
   abstract val selectedAudioTrackId: String?
@@ -153,59 +154,59 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   // Methods
   @DoNotStrip
   @Keep
-  abstract fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType?): Promise<Unit>
-  
-  @DoNotStrip
-  @Keep
-  abstract fun getAvailableTextTracks(): Array<TextTrack>
-  
-  @DoNotStrip
-  @Keep
-  abstract fun selectTextTrack(textTrack: Variant_NullType_TextTrack?): Unit
-  
-  @DoNotStrip
-  @Keep
-  abstract fun release(): Unit
-  
-  @DoNotStrip
-  @Keep
   abstract fun initialize(): Promise<Unit>
-  
+
   @DoNotStrip
   @Keep
   abstract fun preload(): Promise<Unit>
-  
+
   @DoNotStrip
   @Keep
   abstract fun play(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun pause(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun seekBy(time: Double): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun seekTo(time: Double): Unit
-  
+
+  @DoNotStrip
+  @Keep
+  abstract fun replaceSourceAsync(source: Variant_HybridVideoPlayerSourceSpec_NullType): Promise<Unit>
+
+  @DoNotStrip
+  @Keep
+  abstract fun getAvailableTextTracks(): Array<TextTrack>
+
+  @DoNotStrip
+  @Keep
+  abstract fun selectTextTrack(textTrack: Variant_NullType_TextTrack): Unit
+
   @DoNotStrip
   @Keep
   abstract fun getAvailableVideoTracks(): Array<VideoTrack>
-  
+
   @DoNotStrip
   @Keep
   abstract fun selectVideoTrack(trackId: String?): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun getAvailableAudioTracks(): Array<AudioTrack>
-  
+
   @DoNotStrip
   @Keep
   abstract fun selectAudioTrack(trackId: String?): Unit
+
+  @DoNotStrip
+  @Keep
+  abstract fun release(): Unit
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {
@@ -219,12 +220,30 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
     // C++ JHybridVideoPlayerSpec::CxxPart::initHybrid(...)
     @FastNative
     external override fun initHybrid(): HybridData
+
+    companion object {
+      @DoNotStrip
+      @Keep
+      @JvmField
+      val implementationClass_cxx: Class<out HybridVideoPlayerSpec> = HybridVideoPlayer::class.java
+    }
   }
   override fun createCxxPart(): CxxPart {
     return CxxPart(this)
   }
 
-  companion object {
+  interface Companion {
+    // Static Properties
+
+
+    // Static Methods
+
+  }
+
+  protected companion object Bridge {
     protected const val TAG = "HybridVideoPlayerSpec"
+
+    private val implementationCompanion: Companion
+      get() = HybridVideoPlayer
   }
 }

@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -25,20 +24,17 @@ data class AudioTrackChangeData(
   @Keep
   val selectedTrackId: String?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is AudioTrackChangeData) return false
-    return Objects.deepEquals(this.availableTracks, other.availableTracks)
-      && Objects.deepEquals(this.selectedTrackId, other.selectedTrackId)
+    return this.availableTracks.contentDeepEquals(other.availableTracks)
+      && (this.selectedTrackId == null && other.selectedTrackId == null || this.selectedTrackId != null && other.selectedTrackId != null && this.selectedTrackId == other.selectedTrackId)
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      availableTracks,
-      selectedTrackId
-    ).contentDeepHashCode()
+    var result = this.availableTracks.contentDeepHashCode()
+    result = 31 * result + (if (this.selectedTrackId != null) this.selectedTrackId.hashCode() else 0)
+    return result
   }
 
   companion object {

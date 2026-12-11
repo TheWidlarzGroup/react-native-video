@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -34,26 +33,23 @@ data class CustomVideoMetadata(
   @Keep
   val imageUri: String?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is CustomVideoMetadata) return false
-    return Objects.deepEquals(this.title, other.title)
-      && Objects.deepEquals(this.subtitle, other.subtitle)
-      && Objects.deepEquals(this.description, other.description)
-      && Objects.deepEquals(this.artist, other.artist)
-      && Objects.deepEquals(this.imageUri, other.imageUri)
+    return (this.title == null && other.title == null || this.title != null && other.title != null && this.title == other.title)
+      && (this.subtitle == null && other.subtitle == null || this.subtitle != null && other.subtitle != null && this.subtitle == other.subtitle)
+      && (this.description == null && other.description == null || this.description != null && other.description != null && this.description == other.description)
+      && (this.artist == null && other.artist == null || this.artist != null && other.artist != null && this.artist == other.artist)
+      && (this.imageUri == null && other.imageUri == null || this.imageUri != null && other.imageUri != null && this.imageUri == other.imageUri)
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      title,
-      subtitle,
-      description,
-      artist,
-      imageUri
-    ).contentDeepHashCode()
+    var result = (if (this.title != null) this.title.hashCode() else 0)
+    result = 31 * result + (if (this.subtitle != null) this.subtitle.hashCode() else 0)
+    result = 31 * result + (if (this.description != null) this.description.hashCode() else 0)
+    result = 31 * result + (if (this.artist != null) this.artist.hashCode() else 0)
+    result = 31 * result + (if (this.imageUri != null) this.imageUri.hashCode() else 0)
+    return result
   }
 
   companion object {

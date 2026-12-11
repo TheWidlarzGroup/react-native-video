@@ -15,11 +15,11 @@ import com.margelo.nitro.core.NullType
  */
 @Suppress("ClassName")
 @DoNotStrip
-sealed class Variant_HybridVideoPlayerSourceSpec_NullType {
+sealed class Variant_HybridVideoPlayerSourceSpec_NullType private constructor(@DoNotStrip private val index: Int) {
   @DoNotStrip
-  data class First(@DoNotStrip val value: HybridVideoPlayerSourceSpec): Variant_HybridVideoPlayerSourceSpec_NullType()
+  data class First(@DoNotStrip val value: HybridVideoPlayerSourceSpec): Variant_HybridVideoPlayerSourceSpec_NullType(0)
   @DoNotStrip
-  data class Second(@DoNotStrip val value: NullType): Variant_HybridVideoPlayerSourceSpec_NullType()
+  data class Second(@DoNotStrip val value: NullType): Variant_HybridVideoPlayerSourceSpec_NullType(1)
 
   inline fun <reified T> asType(): T? {
     return when (this) {
@@ -53,9 +53,11 @@ sealed class Variant_HybridVideoPlayerSourceSpec_NullType {
 
   companion object {
     @JvmStatic
+    @JvmName("createFirst")
     @DoNotStrip
     fun create(value: HybridVideoPlayerSourceSpec): Variant_HybridVideoPlayerSourceSpec_NullType = First(value)
     @JvmStatic
+    @JvmName("createSecond")
     @DoNotStrip
     fun create(value: NullType): Variant_HybridVideoPlayerSourceSpec_NullType = Second(value)
   }

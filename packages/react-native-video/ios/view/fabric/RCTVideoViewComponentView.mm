@@ -1,27 +1,32 @@
 #import "RCTVideoViewComponentView.h"
 
+#if __has_include(<react/renderer/components/RNCVideoViewSpec/ComponentDescriptors.h>)
 #import <react/renderer/components/RNCVideoViewSpec/ComponentDescriptors.h>
 #import <react/renderer/components/RNCVideoViewSpec/EventEmitters.h>
 #import <react/renderer/components/RNCVideoViewSpec/Props.h>
 #import <react/renderer/components/RNCVideoViewSpec/RCTComponentViewHelpers.h>
+#else
+#import <RNCVideoViewSpec/ComponentDescriptors.h>
+#import <RNCVideoViewSpec/EventEmitters.h>
+#import <RNCVideoViewSpec/Props.h>
+#import <RNCVideoViewSpec/RCTComponentViewHelpers.h>
+#endif
 
 #import <React/RCTFabricComponentsPlugins.h>
-
-#import "ReactNativeVideo-Swift-Cxx-Umbrella.hpp"
-
-#if __has_include("ReactNativeVideo/ReactNativeVideo-Swift.h")
-#import "ReactNativeVideo/ReactNativeVideo-Swift.h"
-#else
-#import "ReactNativeVideo-Swift.h"
-#endif
+#import <objc/runtime.h>
 
 using namespace facebook::react;
 
 @interface RCTVideoViewComponentView () <RCTRNCVideoViewViewProtocol>
 @end
 
+@protocol RCTVideoComponentViewProtocol <NSObject>
+- (instancetype)initWithFrame:(CGRect)frame;
+- (void)setNitroId:(NSNumber *)nitroId;
+@end
+
 @implementation RCTVideoViewComponentView {
-  VideoComponentView *_view;
+  UIView<RCTVideoComponentViewProtocol> *_view;
   int _nitroId;
 }
 
@@ -31,7 +36,11 @@ using namespace facebook::react;
         std::make_shared<const RNCVideoViewProps>();
     _props = defaultProps;
 
-    _view = [[VideoComponentView alloc] initWithFrame:frame];
+    Class viewClass = NSClassFromString(@"ReactNativeVideo.VideoComponentView");
+    if (viewClass == nil) {
+      viewClass = NSClassFromString(@"VideoComponentView");
+    }
+    _view = [(UIView<RCTVideoComponentViewProtocol> *)[viewClass alloc] initWithFrame:frame];
 
     self.contentView = _view;
   }

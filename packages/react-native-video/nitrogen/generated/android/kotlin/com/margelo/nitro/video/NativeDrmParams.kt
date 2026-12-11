@@ -9,8 +9,8 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 import com.margelo.nitro.core.Promise
+import com.margelo.nitro.core.Callback
 
 /**
  * Represents the JavaScript object/struct "NativeDrmParams".
@@ -38,36 +38,29 @@ data class NativeDrmParams(
   val multiSession: Boolean?,
   @DoNotStrip
   @Keep
-  val getLicense: Func_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload?
+  val getLicense: Callback<(payload: OnGetLicensePayload) -> Promise<String>>?
 ) {
-  /**
-   * Create a new instance of NativeDrmParams from Kotlin
-   */
-  constructor(type: String?, licenseUrl: String?, certificateUrl: String?, contentId: String?, licenseHeaders: Map<String, String>?, multiSession: Boolean?, getLicense: ((payload: OnGetLicensePayload) -> Promise<Promise<String>>)?):
-         this(type, licenseUrl, certificateUrl, contentId, licenseHeaders, multiSession, getLicense?.let { Func_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload_java(it) })
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is NativeDrmParams) return false
-    return Objects.deepEquals(this.type, other.type)
-      && Objects.deepEquals(this.licenseUrl, other.licenseUrl)
-      && Objects.deepEquals(this.certificateUrl, other.certificateUrl)
-      && Objects.deepEquals(this.contentId, other.contentId)
-      && Objects.deepEquals(this.licenseHeaders, other.licenseHeaders)
-      && Objects.deepEquals(this.multiSession, other.multiSession)
-      && Objects.deepEquals(this.getLicense, other.getLicense)
+    return (this.type == null && other.type == null || this.type != null && other.type != null && this.type == other.type)
+      && (this.licenseUrl == null && other.licenseUrl == null || this.licenseUrl != null && other.licenseUrl != null && this.licenseUrl == other.licenseUrl)
+      && (this.certificateUrl == null && other.certificateUrl == null || this.certificateUrl != null && other.certificateUrl != null && this.certificateUrl == other.certificateUrl)
+      && (this.contentId == null && other.contentId == null || this.contentId != null && other.contentId != null && this.contentId == other.contentId)
+      && (this.licenseHeaders == null && other.licenseHeaders == null || this.licenseHeaders != null && other.licenseHeaders != null && this.licenseHeaders == other.licenseHeaders)
+      && (this.multiSession == null && other.multiSession == null || this.multiSession != null && other.multiSession != null && this.multiSession == other.multiSession)
+      && (this.getLicense == null && other.getLicense == null || this.getLicense != null && other.getLicense != null && this.getLicense == other.getLicense)
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      type,
-      licenseUrl,
-      certificateUrl,
-      contentId,
-      licenseHeaders,
-      multiSession,
-      getLicense
-    ).contentDeepHashCode()
+    var result = (if (this.type != null) this.type.hashCode() else 0)
+    result = 31 * result + (if (this.licenseUrl != null) this.licenseUrl.hashCode() else 0)
+    result = 31 * result + (if (this.certificateUrl != null) this.certificateUrl.hashCode() else 0)
+    result = 31 * result + (if (this.contentId != null) this.contentId.hashCode() else 0)
+    result = 31 * result + (if (this.licenseHeaders != null) this.licenseHeaders.hashCode() else 0)
+    result = 31 * result + (if (this.multiSession != null) this.multiSession.hashCode() else 0)
+    result = 31 * result + (if (this.getLicense != null) this.getLicense.hashCode() else 0)
+    return result
   }
 
   companion object {
@@ -78,7 +71,7 @@ data class NativeDrmParams(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(type: String?, licenseUrl: String?, certificateUrl: String?, contentId: String?, licenseHeaders: Map<String, String>?, multiSession: Boolean?, getLicense: Func_std__shared_ptr_Promise_std__shared_ptr_Promise_std__string_____OnGetLicensePayload?): NativeDrmParams {
+    private fun fromCpp(type: String?, licenseUrl: String?, certificateUrl: String?, contentId: String?, licenseHeaders: Map<String, String>?, multiSession: Boolean?, getLicense: Callback<(payload: OnGetLicensePayload) -> Promise<String>>?): NativeDrmParams {
       return NativeDrmParams(type, licenseUrl, certificateUrl, contentId, licenseHeaders, multiSession, getLicense)
     }
   }

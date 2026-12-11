@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -31,24 +30,21 @@ data class NativeExternalSubtitle(
   @Keep
   val language: String
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is NativeExternalSubtitle) return false
-    return Objects.deepEquals(this.uri, other.uri)
-      && Objects.deepEquals(this.label, other.label)
-      && Objects.deepEquals(this.type, other.type)
-      && Objects.deepEquals(this.language, other.language)
+    return this.uri == other.uri
+      && this.label == other.label
+      && this.type == other.type
+      && this.language == other.language
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      uri,
-      label,
-      type,
-      language
-    ).contentDeepHashCode()
+    var result = this.uri.hashCode()
+    result = 31 * result + this.label.hashCode()
+    result = 31 * result + this.type.hashCode()
+    result = 31 * result + this.language.hashCode()
+    return result
   }
 
   companion object {

@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -22,18 +21,14 @@ data class TimedMetadata(
   @Keep
   val metadata: Array<TimedMetadataObject>
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is TimedMetadata) return false
-    return Objects.deepEquals(this.metadata, other.metadata)
+    return this.metadata.contentDeepEquals(other.metadata)
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      metadata
-    ).contentDeepHashCode()
+    return this.metadata.contentDeepHashCode()
   }
 
   companion object {

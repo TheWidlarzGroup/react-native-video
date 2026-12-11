@@ -5,18 +5,33 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoViewViewManagerFactorySpec.hpp"
-
-// Forward declaration of `HybridVideoViewViewManagerSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoViewViewManagerSpec; }
-
+#include <ReactNativeVideo/private/JHybridVideoViewViewManagerFactorySpec.hpp>
+#include <ReactNativeVideo/private/JHybridVideoViewViewManagerSpec.hpp>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
+#include <NitroModules/JSIConverter+JHybridObject.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 #include <memory>
-#include "HybridVideoViewViewManagerSpec.hpp"
-#include "JHybridVideoViewViewManagerSpec.hpp"
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoViewViewManagerFactorySpec> JHybridVideoViewViewManagerFactorySpec::JavaPart::getJHybridVideoViewViewManagerFactorySpec() {
+  JHybridVideoViewViewManagerFactorySpec::~JHybridVideoViewViewManagerFactorySpec() = default;
+
+  std::shared_ptr<JHybridVideoViewViewManagerFactorySpec> JHybridVideoViewViewManagerFactorySpec::constructor() {
+    static const auto __method = JHybridVideoViewViewManagerFactorySpec::JavaPart::javaClassStatic()->getStaticMethod<jni::local_ref<JHybridVideoViewViewManagerFactorySpecJavaPart>()>("constructor_cxx");
+    auto __result = __method(JHybridVideoViewViewManagerFactorySpec::JavaPart::javaClassStatic());
+    return JNIConverter<std::shared_ptr<JHybridVideoViewViewManagerFactorySpec>, jni::local_ref<JHybridVideoViewViewManagerFactorySpecJavaPart>>::fromJNI(__result);
+  }
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoViewViewManagerFactorySpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridMethod("createViewManager", &JHybridVideoViewViewManagerFactorySpec::createViewManager);
+      clazz.registerHybridConstructor(&JHybridVideoViewViewManagerFactorySpec::constructor);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoViewViewManagerFactorySpec> JHybridVideoViewViewManagerFactorySpecJavaPart::getJHybridVideoViewViewManagerFactorySpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoViewViewManagerFactorySpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -29,7 +44,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoViewViewManagerFactorySpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoViewViewManagerFactorySpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoViewViewManagerFactorySpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoViewViewManagerFactorySpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoViewViewManagerFactorySpec::JavaPart!");
@@ -44,13 +65,13 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  
+
 
   // Methods
-  std::shared_ptr<HybridVideoViewViewManagerSpec> JHybridVideoViewViewManagerFactorySpec::createViewManager(double nitroId) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoViewViewManagerSpec::JavaPart>(double /* nitroId */)>("createViewManager");
-    auto __result = method(_javaPart, nitroId);
-    return __result->getJHybridVideoViewViewManagerSpec();
+  jni::local_ref<JHybridVideoViewViewManagerSpecJavaPart> JHybridVideoViewViewManagerFactorySpec::createViewManager(jdouble nitroId) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JHybridVideoViewViewManagerSpecJavaPart>(jdouble /* nitroId */)>("createViewManager");
+    auto __result = __method(_javaPart, CxxPart::getClass(), nitroId);
+    return __result;
   }
 
 } // namespace margelo::nitro::video
