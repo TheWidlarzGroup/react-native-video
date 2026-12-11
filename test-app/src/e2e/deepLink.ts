@@ -60,6 +60,7 @@ export const SCENARIO_NAMES = [
   'hls-external-subs', // a master playlist whose variants have a query, with one external track (es)
   'mp4-subs-404', // mp4-external-subs, but the es file is a 404: plays with the en track only
   'mp4-subs-closed-port', // mp4-external-subs, but the es file is on a closed port (9)
+  'mp4-subs-no-ranges', // mp4-external-subs, but the es file's server ignores Range requests
   'mp4-subs-main-404', // a 404 video with both external tracks: fails before the item exists
   // short.mp4 held back by the fixture server; replaceSourceAsync(hls) while it still loads
   'mp4-replace-while-loading',
@@ -79,6 +80,10 @@ export const SCENARIO_NAMES = [
   'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
+  // mp4-bg-play/-pause with pictureInPicture and no autoEnterPictureInPicture on a view that fills
+  // the window, which iOS takes for fullscreen: leaving the app must not start PiP
+  'mp4-bg-pip-play',
+  'mp4-bg-pip-pause',
   'mp4-bg-app-pause', // the same, and the app pauses the player itself when it is left (W318)
   // HLS with an English WebVTT rendition marked DEFAULT=YES in the manifest:
   'hls-subtitles', // play() at the first readyToPlay, selectedTrack read 3 s later (#5302)

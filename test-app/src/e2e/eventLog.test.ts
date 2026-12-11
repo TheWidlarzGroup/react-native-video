@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import {
+  BG_APP_PAUSE_MAX_SECONDS,
+  BG_HELD_MAX_SECONDS,
   BG_LOOP_STEP_BACK_SECONDS,
+  readAppState,
   eventLog,
   LOOP_WRAP_FROM_SECONDS,
   LOOP_WRAP_TO_SECONDS,
@@ -2423,6 +2426,43 @@ describe('request headers', () => {
 });
 
 describe('background and back', () => {
+  const playbackAt = (isPlaying: boolean, at: number): PlayerEvent => ({
+    type: 'onPlaybackStateChange',
+    isPlaying,
+    isBuffering: false,
+    at,
+  });
+
+  test('a player stopped while away and playing again after the return resumed', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 3,
+        isPlaying: false,
+      },
+      playbackAt(false, 0),
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_000,
+        currentTime: 3,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-resumed');
+    feed(playbackAt(true, 5_100));
+    expect(markers()).toContain('evt-bg-resumed');
+  });
+
+  test('picture in picture shows as evt-pip-started, only when it starts', () => {
+    feed({ type: 'pictureInPicture', active: false });
+    expect(markers()).not.toContain('evt-pip-started');
+    feed({ type: 'pictureInPicture', active: true });
+    expect(markers()).toContain('evt-pip-started');
+  });
+
   test('playback that advanced at least half the time away kept playing', () => {
     feed(
       {
@@ -2440,7 +2480,7 @@ describe('background and back', () => {
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-kept-playing']);
+    expect(markers()).toEqual(['evt-bg-kept-playing', 'evt-bg-resumed']);
   });
 
   test('a loop wrap while away still counts as playing', () => {
@@ -2460,7 +2500,7 @@ describe('background and back', () => {
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-kept-playing']);
+    expect(markers()).toEqual(['evt-bg-kept-playing', 'evt-bg-resumed']);
   });
 
   // The flow is away for about 10 s and the clip is 8 s: the positions at the two ends alone
@@ -2505,7 +2545,7 @@ describe('background and back', () => {
         isPlaying: true,
       },
       { type: 'onEnd' },
-      { type: 'backgroundPlayback', isPlaying: false, at: 5000 },
+      playbackAt(false, 5000),
       {
         type: 'appState',
         state: 'active',
@@ -2528,8 +2568,8 @@ describe('background and back', () => {
         isPlaying: true,
       },
       { type: 'onEnd' },
-      { type: 'backgroundPlayback', isPlaying: false, at: 5000 },
-      { type: 'backgroundPlayback', isPlaying: true, at: 5100 },
+      playbackAt(false, 5000),
+      playbackAt(true, 5100),
       {
         type: 'appState',
         state: 'active',
@@ -2569,12 +2609,7 @@ describe('background and back', () => {
 
   test('a player paused in the background, with no progress, is not playing', () => {
     const [left, back] = away([]) as [PlayerEvent, PlayerEvent];
-    feed(
-      left,
-      { type: 'backgroundPlayback', isPlaying: false, at: 50 },
-      { type: 'backgroundPlayback', isPlaying: true, at: 9900 },
-      back
-    );
+    feed(left, playbackAt(false, 50), playbackAt(true, 9900), back);
     expect(markers()).toContain('evt-bg-paused');
     expect(markers()).not.toContain('evt-bg-kept-playing');
   });
@@ -2588,8 +2623,8 @@ describe('background and back', () => {
         currentTime: 2.2,
         isPlaying: true,
       },
-      { type: 'backgroundPlayback', isPlaying: false, at: 50 },
-      { type: 'backgroundPlayback', isPlaying: true, at: 4900 },
+      playbackAt(false, 50),
+      playbackAt(true, 4900),
       {
         type: 'appState',
         state: 'active',
@@ -2611,8 +2646,8 @@ describe('background and back', () => {
         currentTime: 7.9,
         isPlaying: false,
       },
-      { type: 'backgroundPlayback', isPlaying: false, at: 5 },
-      { type: 'backgroundPlayback', isPlaying: true, at: 6100 },
+      playbackAt(false, 5),
+      playbackAt(true, 6100),
       {
         type: 'appState',
         state: 'active',
@@ -2628,14 +2663,133 @@ describe('background and back', () => {
       'away 6.4 s, stopped 6.1 s, moved 0.30 s from 7.90 s, resumed 0.30 s before, loop passes 1'
     );
     eventLog.reset();
-    // Further than 0.3 s of playback and the tolerance: it did not hold its position.
+    // Further than a late JS explains: it did not hold its position.
     feed(...returned(1.5));
     expect(markers()).not.toContain('evt-bg-paused');
   });
 
+  // The red runs of the CI loop: the player was stopped for the whole time away, and played on
+  // before JS heard that the app is active.
+  const held = (
+    moved: number,
+    resumedAt: number | null,
+    at = 10_000
+  ): PlayerEvent[] => [
+    playbackAt(false, 0),
+    {
+      type: 'appState',
+      state: 'background',
+      at: 250,
+      currentTime: 4,
+      isPlaying: false,
+    },
+    ...(resumedAt === null ? [] : [playbackAt(true, resumedAt)]),
+    {
+      type: 'appState',
+      state: 'active',
+      at,
+      currentTime: 4 + moved,
+      isPlaying: true,
+    },
+  ];
+  const isHeld = (events: PlayerEvent[]) => {
+    eventLog.reset();
+    feed(...events);
+    return markers().includes('evt-bg-paused');
+  };
+
+  test('a late JS after the return is not a move', () => {
+    // The red runs of the CI loop: [moved, ms from the resume JS heard to `app active`].
+    const runs: [number, number][] = [
+      [0.54, 697],
+      [0.79, 819],
+      [0.56, 874],
+      [0.98, 792],
+      [0.74, 549],
+      [0.7, 996],
+      [0.64, 708],
+      [0.76, 821],
+      [0.53, 952],
+      [0.63, 972],
+      [0.55, 600],
+      [0.86, 1205],
+      [1.01, 1619],
+      [0.57, 813],
+    ];
+    for (const [moved, heard] of runs) {
+      expect(isHeld(held(moved, 10_000 - heard))).toBe(true);
+    }
+    // The one where JS heard of the resume only after it heard that the app is active.
+    expect(isHeld(held(0.54, null))).toBe(true);
+    expect(isHeld(held(BG_HELD_MAX_SECONDS, null))).toBe(true);
+  });
+
+  test('a player that moved further than it played after its resume is not paused', () => {
+    const over = BG_HELD_MAX_SECONDS + 0.01;
+    expect(isHeld(held(over, null))).toBe(false);
+    expect(isHeld(held(0.05 + over, 9_950))).toBe(false);
+    expect(isHeld(held(1.6 + over, 8_400))).toBe(false);
+    // A pause that came 1 s late.
+    expect(isHeld(held(1, null))).toBe(false);
+  });
+
+  test('a player that says it is stopped and plays on is not paused', () => {
+    // The clip is 8 s: it is back a pass further, so what is seen is the time away minus 8 s.
+    // An absence of 6 to 8.75 s is too close to the clip to tell.
+    for (const seconds of [9, 9.5, 10, 12, 13.5]) {
+      expect(isHeld(held(seconds - 8, null, 250 + seconds * 1000))).toBe(false);
+    }
+  });
+
+  test('a player that was stopped for less than 75 % of the time away is not paused', () => {
+    // Even at the position it had: 7.3 and 7.4 of the 9.75 s away.
+    expect(isHeld(held(0, 7_550))).toBe(false);
+    expect(isHeld(held(0, 7_650))).toBe(true);
+    // What playback in the background looks like: it resumed soon after the leave.
+    expect(isHeld(held(7, 2_800))).toBe(false);
+    // It stopped late, and is back where it was when the app left.
+    eventLog.reset();
+    const [, left, back] = held(0, null) as [
+      PlayerEvent,
+      PlayerEvent,
+      PlayerEvent,
+    ];
+    feed(left, playbackAt(true, 300), playbackAt(false, 4_000), back);
+    expect(markers()).not.toContain('evt-bg-paused');
+  });
+
+  test('a resume that the log shows counts as heard before the return', () => {
+    feed(...held(0.64, 9_600));
+    expect(lines()).toContain(
+      'away 9.8 s, stopped 9.3 s, moved 0.64 s from 4.00 s, resumed 0.40 s before, loop passes 0'
+    );
+  });
+
+  test('the time of an app state is taken after the position is read', () => {
+    let clock = 1000;
+    // Each read waits for the player's thread.
+    const player = {
+      get currentTime() {
+        clock += 400;
+        return 4.4;
+      },
+      get isPlaying() {
+        clock += 300;
+        return true;
+      },
+    };
+    expect(readAppState('active', player, () => clock)).toEqual({
+      type: 'appState',
+      state: 'active',
+      at: 1700,
+      currentTime: 4.4,
+      isPlaying: true,
+    });
+  });
+
   test('a stop reported before the app state is counted from the leave', () => {
     feed(
-      { type: 'backgroundPlayback', isPlaying: false, at: 9860 },
+      playbackAt(false, 9860),
       {
         type: 'appState',
         state: 'background',
@@ -2643,7 +2797,7 @@ describe('background and back', () => {
         currentTime: 3.28,
         isPlaying: false,
       },
-      { type: 'backgroundPlayback', isPlaying: true, at: 19980 },
+      playbackAt(true, 19980),
       {
         type: 'appState',
         state: 'active',
@@ -2686,7 +2840,7 @@ describe('background and back', () => {
         currentTime: 7.465,
         isPlaying: false,
       },
-      { type: 'backgroundPlayback', isPlaying: true, at: 10600 },
+      playbackAt(true, 10600),
       {
         type: 'appState',
         state: 'active',
@@ -2771,9 +2925,9 @@ describe('background and back', () => {
         currentTime: 6,
         isPlaying: true,
       },
-      { type: 'backgroundPlayback', isPlaying: false, at: 2000 },
+      playbackAt(false, 2000),
       { type: 'onEnd' },
-      { type: 'backgroundPlayback', isPlaying: true, at: 2100 },
+      playbackAt(true, 2100),
       {
         type: 'appState',
         state: 'active',
@@ -2811,7 +2965,7 @@ describe('background and back', () => {
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-kept-playing']);
+    expect(markers()).toEqual(['evt-bg-kept-playing', 'evt-bg-resumed']);
   });
 
   test('two loop wraps while away count as playing for the whole time', () => {
@@ -3538,6 +3692,15 @@ describe('the app pauses the player on leaving (W318)', () => {
 
   test('paused, but it played on for a while', () => {
     feed(check(false, 1.6));
+    expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
+  });
+
+  test('the late JS that mp4-bg-pause allows for does not count here', () => {
+    expect(BG_APP_PAUSE_MAX_SECONDS).toBeLessThan(BG_HELD_MAX_SECONDS);
+    feed(check(false, BG_APP_PAUSE_MAX_SECONDS));
+    expect(markers()).toEqual(['evt-bg-app-pause-held']);
+    eventLog.reset();
+    feed(check(false, BG_APP_PAUSE_MAX_SECONDS + 0.01));
     expect(markers()).toEqual(['evt-bg-app-pause-resumed']);
   });
 });

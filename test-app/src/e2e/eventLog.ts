@@ -300,6 +300,8 @@ export const MARKER_IDS = [
   // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
   'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
   'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
+  'evt-bg-resumed', // playing again after the app came back
+  'evt-pip-started', // onPictureInPictureChange(true): picture in picture started
   // mp4-bg-app-pause: the app paused the player when it was left; read BG_APP_PAUSE_CHECK_MS after
   // the return (W318):
   'evt-bg-app-pause-held', // still paused, where it was
@@ -375,7 +377,13 @@ export type PlayerEvent =
   // How many requests the fixture server saw for the scenario's source (error-503-retry*).
   | { type: 'requestCount'; count: number }
   | { type: 'onStatusChange'; status: VideoPlayerStatus }
-  | { type: 'onPlaybackStateChange'; isPlaying: boolean; isBuffering: boolean }
+  // `at` (a millisecond clock reading) when the scenario follows the stops, see `stops`.
+  | {
+      type: 'onPlaybackStateChange';
+      isPlaying: boolean;
+      isBuffering: boolean;
+      at?: number;
+    }
   | { type: 'onBuffer'; buffering: boolean }
   | { type: 'onSeek'; seekTime: number }
   | { type: 'onVolumeChange'; muted: boolean; volume: number }
@@ -439,9 +447,9 @@ export type PlayerEvent =
         Record<'query' | 'object' | 'request' | 'session' | 'status', string>
       >;
     }
+  | { type: 'pictureInPicture'; active: boolean }
   // AppState left active (inactive or background) or came back to active; `at` is a
-  // millisecond clock reading.
-  | { type: 'backgroundPlayback'; isPlaying: boolean; at: number }
+  // millisecond clock reading. Built by readAppState().
   | {
       type: 'appState';
       state: 'inactive' | 'background' | 'active';
@@ -784,10 +792,16 @@ export const SETTINGS_FOR_REPLACE = {
 // mp4-bg-*: the player held if it was stopped for at least this part of the time away...
 export const BG_HELD_MIN_SHARE = 0.75;
 // ...and came back at the position it had: at most this much ahead, not counting what it
-// played between its resume and the moment JS heard that the app is active...
-export const BG_HELD_MAX_SECONDS = 0.5;
+// played between its resume and the moment JS heard that the app is active. On the CI emulators
+// that is up to 1.7 s; what is left after taking it off was at most 0.55 s (JS heard of the resume
+// only after it heard that the app is active). Not seen here: a player that says it is stopped
+// and plays on while the app is away for about the 8 s of the looping clip...
+export const BG_HELD_MAX_SECONDS = 0.75;
 // mp4-bg-app-pause: how long after the return the player is read.
 export const BG_APP_PAUSE_CHECK_MS = 2000;
+// mp4-bg-app-pause: how far the player may have moved by then. The app paused it itself, so
+// there is no late JS to allow for as in BG_HELD_MAX_SECONDS.
+export const BG_APP_PAUSE_MAX_SECONDS = 0.5;
 // ...or back by at most one keyframe interval of the fixture (2 s). iOS 26 rebuilds its
 // pipeline while the app is suspended and puts a paused player on the keyframe before it.
 export const BG_HELD_MAX_BACK_SECONDS = 2;
@@ -889,6 +903,8 @@ type State = {
   } | null;
   // mp4-bg-*: the stretches in which the player was stopped; `to` is null while one lasts.
   stops: readonly { from: number; to: number | null }[];
+  // mp4-bg-*: the app came back to active at least once.
+  returned: boolean;
   // mp4-seek-events: steps seen and how many matched.
   seekChecks: number;
   seekEventsOk: number;
@@ -964,6 +980,7 @@ const initialState = (): State => ({
   remountPending: false,
   background: null,
   stops: [],
+  returned: false,
   seekChecks: 0,
   seekEventsOk: 0,
   seekPositionsOk: 0,
@@ -1031,6 +1048,17 @@ function endStop(at: number) {
   const last = state.stops[state.stops.length - 1];
   if (last === undefined || last.to !== null) return;
   state.stops = [...state.stops.slice(0, -1), { ...last, to: at }];
+}
+
+// The clock last: reading the player waits for its thread, and what it plays meanwhile is in
+// the position, so a time taken before would miss that playback.
+export function readAppState(
+  next: 'inactive' | 'background' | 'active',
+  player: { readonly currentTime: number; readonly isPlaying: boolean },
+  now: () => number = Date.now
+): PlayerEvent {
+  const { currentTime, isPlaying } = player;
+  return { type: 'appState', state: next, currentTime, isPlaying, at: now() };
 }
 
 // 'en-US', 'en_US' and 'EN' are all 'en': the platforms report language tags differently.
@@ -1554,6 +1582,11 @@ function apply(event: PlayerEvent) {
         }
         state.lastPlaybackState = playbackState;
       }
+      if (event.at !== undefined) {
+        if (event.isPlaying) endStop(event.at);
+        else startStop(event.at);
+        if (event.isPlaying && state.returned) mark('evt-bg-resumed');
+      }
       append(
         `playbackState isPlaying=${event.isPlaying} isBuffering=${event.isBuffering}`
       );
@@ -1659,7 +1692,7 @@ function apply(event: PlayerEvent) {
 
     case 'appPauseCheck':
       mark(
-        !event.isPlaying && event.moved <= BG_HELD_MAX_SECONDS
+        !event.isPlaying && event.moved <= BG_APP_PAUSE_MAX_SECONDS
           ? 'evt-bg-app-pause-held'
           : 'evt-bg-app-pause-resumed'
       );
@@ -2162,9 +2195,9 @@ function apply(event: PlayerEvent) {
       return;
     }
 
-    case 'backgroundPlayback':
-      if (event.isPlaying) endStop(event.at);
-      else startStop(event.at);
+    case 'pictureInPicture':
+      if (event.active) mark('evt-pip-started');
+      append(`pip ${event.active}`);
       return;
 
     case 'appState':
@@ -2230,6 +2263,9 @@ function apply(event: PlayerEvent) {
           `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s from ${leftAt.toFixed(2)} s, resumed ${sinceResume.toFixed(2)} s before, loop passes ${passes}`
         );
         state.background = null;
+        state.returned = true;
+        // Already playing when JS hears of the return
+        if (!stillStopped && event.isPlaying) mark('evt-bg-resumed');
       }
       append(
         `app ${event.state} t=${event.currentTime.toFixed(2)} playing=${event.isPlaying}`

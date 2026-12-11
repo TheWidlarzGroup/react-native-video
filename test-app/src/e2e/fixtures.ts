@@ -150,6 +150,7 @@ export const SCENARIO_TEXT_LANGUAGES: Partial<
   // The es file can't be loaded: the video plays and the list has only en.
   'mp4-subs-404': ['en'],
   'mp4-subs-closed-port': ['en'],
+  'mp4-subs-no-ranges': ['en', 'es'],
   'hls-external-subs': ['es'],
   'hls-type': ['es'],
 };
@@ -263,6 +264,8 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'hls-cmcd': cmcdSource('query', true),
   'mp4-bg-play': fixture('short.mp4'),
   'mp4-bg-pause': fixture('short.mp4'),
+  'mp4-bg-pip-play': fixture('short.mp4'),
+  'mp4-bg-pip-pause': fixture('short.mp4'),
   'mp4-bg-app-pause': fixture('short.mp4'),
   'mp4-seek-events': fixture('short.mp4'),
   'mp4-non-finite': fixture('short.mp4'),
@@ -294,6 +297,18 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
       {
         ...subtitle('es', 'Spanish'),
         uri: `${FIXTURE_BASE.replace(/:\d+$/, ':9')}/subs-es.vtt`,
+      },
+    ],
+  },
+  // The es file comes as from a host without Range support: 200, the whole file, no
+  // Accept-Ranges (`?noRanges`, serve.mjs).
+  'mp4-subs-no-ranges': {
+    ...fixture('short.mp4'),
+    externalSubtitles: [
+      subtitle('en', 'English'),
+      {
+        ...subtitle('es', 'Spanish'),
+        uri: `${FIXTURE_BASE}/subs-es.vtt?noRanges`,
       },
     ],
   },

@@ -183,7 +183,6 @@ export interface CmcdConfiguration {
   status?: CmcdData;
 }
 
-// @internal
 export interface NativeVideoConfig extends Omit<VideoConfig, 'cmcd'> {
   // The uri should be resolved to string before creating the source
   uri: string;
@@ -192,7 +191,7 @@ export interface NativeVideoConfig extends Omit<VideoConfig, 'cmcd'> {
   cmcd?: NativeCmcdConfiguration;
 }
 
-// @internal Custom keys arrive already formatted as CMCD pairs (`key="text"`, `key=1`).
+// Custom keys arrive already formatted as CMCD pairs (`key="text"`, `key=1`).
 export interface NativeCmcdConfiguration {
   mode: CmcdMode;
   requestData?: string[];
