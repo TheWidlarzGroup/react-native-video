@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.metadata.emsg.EventMessage
@@ -86,15 +87,23 @@ internal fun seekPositionMsFor(seconds: Double, durationSeconds: Double): Long? 
   return (target * 1000).toLong()
 }
 
+/** EXACT is ExoPlayer's default (SeekParameters.DEFAULT), so 'exact' keeps today's seeks. */
+internal fun seekParametersFor(tolerance: SeekTolerance): SeekParameters =
+  when (tolerance) {
+    SeekTolerance.KEYFRAME -> SeekParameters.CLOSEST_SYNC
+    SeekTolerance.EXACT -> SeekParameters.EXACT
+  }
+
 // Not setPlaybackSpeed: Player has a member with that name, and a member wins over an extension.
 // That one passes 0 on to PlaybackParameters, which throws for it.
-internal fun Player.applyPlaybackSpeed(speed: Float) {
+// Without [preservesPitch] the pitch follows the speed (higher when faster), as iOS `varispeed`.
+internal fun Player.applyPlaybackSpeed(speed: Float, preservesPitch: Boolean) {
   if (speed <= 0f) {
     pause()
     return
   }
 
-  playbackParameters = playbackParameters.withSpeed(speed)
+  playbackParameters = PlaybackParameters(speed, if (preservesPitch) 1f else speed)
 }
 
 @UnstableApi
@@ -445,7 +454,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         return
       }
       writeOnMain(PlayerStateCache.Field.SPEED, { requestSpeed(speed) }) {
-        player.applyPlaybackSpeed(speed)
+        player.applyPlaybackSpeed(speed, preservesPitch)
       }
     }
 
@@ -490,6 +499,25 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   // iOS only property - no-op on Android
   override var usesExternalPlaybackWhileExternalScreenIsActive: Boolean = false
+
+  // Read from JS as written; the player gets it on the main thread. seekTo, seekBy and setting
+  // currentTime all go through ExoPlayer's seekTo, which uses these parameters.
+  @Volatile
+  override var seekTolerance: SeekTolerance = SeekTolerance.EXACT
+    set(value) {
+      field = value
+      runOnMainThread { player.setSeekParameters(seekParametersFor(value)) }
+    }
+
+  // The pitch is part of PlaybackParameters, so it is written with the current speed; a rate
+  // change keeps the rule (see applyPlaybackSpeed). PlaybackParameters stay with the player
+  // across sources.
+  @Volatile
+  override var preservesPitch: Boolean = true
+    set(value) {
+      field = value
+      runOnMainThread { player.applyPlaybackSpeed(player.playbackParameters.speed, value) }
+    }
 
   override var allowsExternalPlayback: Boolean = true
 
@@ -614,6 +642,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     player.repeatMode = previousPlayer.repeatMode
     player.volume = previousPlayer.volume
     player.playbackParameters = previousPlayer.playbackParameters
+    player.setSeekParameters(previousPlayer.seekParameters)
     trackedPlayer.exoPlayer = player
     // Release the previous player (the placeholder, or an earlier one if initialize() runs again)
     // so it doesn't leak. Remove the listeners first, like completeRelease(), so a release timeout

@@ -4,6 +4,7 @@ import type { VideoPlayer as VideoPlayerImpl } from '../spec/nitro/VideoPlayer.n
 import type { VideoPlayerSource } from '../spec/nitro/VideoPlayerSource.nitro';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
+import type { SeekTolerance } from './types/SeekTolerance';
 import type { AudioTrack } from './types/AudioTrack';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
@@ -228,6 +229,33 @@ class VideoPlayer extends VideoPlayerEvents implements VideoPlayerBase {
   set rate(value: number) {
     if (!acceptFinite('rate', value)) return;
     this.player.rate = value;
+  }
+
+  // Preserves Pitch
+  get preservesPitch(): boolean {
+    return this.player.preservesPitch;
+  }
+
+  set preservesPitch(value: boolean) {
+    this.player.preservesPitch = value;
+  }
+
+  // Seek Tolerance
+  get seekTolerance(): SeekTolerance {
+    return this.player.seekTolerance;
+  }
+
+  set seekTolerance(value: SeekTolerance) {
+    // A value from untyped JS that the native enum cannot hold is ignored, not converted.
+    if (value !== 'exact' && value !== 'keyframe') {
+      if (__DEV__) {
+        console.warn(
+          `seekTolerance must be 'exact' or 'keyframe', got ${String(value)}; ignored`
+        );
+      }
+      return;
+    }
+    this.player.seekTolerance = value;
   }
 
   // Mix Audio Mode
