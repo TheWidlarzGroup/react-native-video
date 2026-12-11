@@ -45,6 +45,7 @@ import {
   type MetadataPart,
   BG_APP_PAUSE_CHECK_MS,
   readAppState,
+  waitForSeekEvent,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
@@ -1295,12 +1296,16 @@ const SEEK_READ_AFTER_MS = 700;
 // than SEEK_READ_AFTER_MS after onLoad. A missing onSeek still fails, after this long.
 const SEEK_EVENT_TIMEOUT_MS = 10_000;
 const SEEK_EVENT_POLL_MS = 100;
+// A step's own onSeek can also come later than SEEK_READ_AFTER_MS on a busy CI machine (746 ms
+// for seekTo(2) on iOS 26), so a step waits for it up to this long after its seek.
+const SEEK_STEP_EVENT_TIMEOUT_MS = 3000;
 
 /**
  * mp4-seek-events: once the clip has loaded and played a second, it is paused and sought
  * from JS, one step every SEEK_STEP_MS. Each step is judged on the onSeek it produced and on
- * the position SEEK_READ_AFTER_MS later. Past the end and before the start the expected time
- * is the clip's end and 0.
+ * the position read once that onSeek has come, never earlier than SEEK_READ_AFTER_MS after the
+ * seek and at most SEEK_STEP_EVENT_TIMEOUT_MS after it; a slow step moves the next ones on. Past
+ * the end and before the start the expected time is the clip's end and 0.
  */
 type SeekStep = [
   string,
@@ -1383,28 +1388,35 @@ function runSeekSteps(player: VideoPlayer, steps: SeekStep[]) {
     if (started) return;
     started = true;
     setTimeout(() => player.pause(), 1000);
-    steps.forEach(([label, run, expected], index) => {
-      const at = 1500 + index * SEEK_STEP_MS;
-      setTimeout(() => {
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    // When every onSeek comes within SEEK_READ_AFTER_MS, the steps run at 1500 + index *
+    // SEEK_STEP_MS as before.
+    (async () => {
+      await wait(1500);
+      for (const [label, run, expected] of steps) {
         lastSeek = null;
         run(player);
-      }, at);
-      setTimeout(
-        () =>
-          eventLog.handle({
-            type: 'seekCheck',
-            label,
-            eventTime: lastSeek,
-            position: player.currentTime,
-            expected: expected(player),
-          }),
-        at + SEEK_READ_AFTER_MS
-      );
-    });
-    setTimeout(
-      () => eventLog.handle({ type: 'seekChecksDone' }),
-      1500 + steps.length * SEEK_STEP_MS
-    );
+        await waitForSeekEvent(
+          () => lastSeek,
+          {
+            minMs: SEEK_READ_AFTER_MS,
+            maxMs: SEEK_STEP_EVENT_TIMEOUT_MS,
+            pollMs: SEEK_EVENT_POLL_MS,
+          },
+          wait
+        );
+        eventLog.handle({
+          type: 'seekCheck',
+          label,
+          eventTime: lastSeek,
+          position: player.currentTime,
+          expected: expected(player),
+        });
+        await wait(SEEK_STEP_MS - SEEK_READ_AFTER_MS);
+      }
+      eventLog.handle({ type: 'seekChecksDone' });
+    })();
   });
 }
 

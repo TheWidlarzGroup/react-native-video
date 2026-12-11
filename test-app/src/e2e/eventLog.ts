@@ -1061,6 +1061,20 @@ export function readAppState(
   return { type: 'appState', state: next, currentTime, isPlaying, at: now() };
 }
 
+// mp4-seek-*: what a step waits for before it is read. Never less than `minMs` after the seek,
+// so the position is read no earlier than with a fixed delay; then until the step's onSeek has
+// come, for at most `maxMs` from the seek, so a missing onSeek still fails, only later.
+export async function waitForSeekEvent(
+  read: () => number | null,
+  { minMs, maxMs, pollMs }: { minMs: number; maxMs: number; pollMs: number },
+  wait: (ms: number) => Promise<void>,
+  now: () => number = Date.now
+): Promise<void> {
+  const giveUpAt = now() + maxMs;
+  await wait(minMs);
+  while (read() === null && now() < giveUpAt) await wait(pollMs);
+}
+
 // 'en-US', 'en_US' and 'EN' are all 'en': the platforms report language tags differently.
 const baseLanguage = (language: string | undefined): string =>
   (language ?? '').toLowerCase().split(/[-_]/)[0] ?? '';
