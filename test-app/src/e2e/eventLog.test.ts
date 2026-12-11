@@ -3644,6 +3644,59 @@ describe('rate 0, then play()', () => {
   });
 });
 
+describe('a rate set before the first play() (#4507)', () => {
+  const check = ({
+    loaded = true,
+    held = 0,
+    playingAfterRate = false,
+    resumed = 2.2,
+    rate = RATE_PAUSED_RATE,
+    error = false,
+  } = {}): PlayerEvent => ({
+    type: 'rateFreshCheck',
+    loaded,
+    held,
+    playingAfterRate,
+    resumed,
+    rate,
+    error,
+  });
+
+  test('stayed at the start, then its first play() ran at that rate', () => {
+    feed(check());
+    expect(markers()).toEqual([
+      'evt-rate-fresh-held',
+      'evt-rate-fresh-resumed',
+    ]);
+  });
+
+  test('a player the rate started fails', () => {
+    // master on iOS: the rate went to AVPlayer, which played from the load on
+    feed(check({ held: 5.1, playingAfterRate: true, resumed: 7.4 }));
+    expect(markers()).toEqual(['evt-rate-fresh-failed']);
+  });
+
+  test('isPlaying true fails even at the start', () => {
+    feed(check({ playingAfterRate: true }));
+    expect(markers()).toEqual(['evt-rate-fresh-failed']);
+  });
+
+  test('a player that had not loaded proves nothing', () => {
+    feed(check({ loaded: false }));
+    expect(markers()).toEqual(['evt-rate-fresh-failed']);
+  });
+
+  test('a first play() at 1.0 fails', () => {
+    feed(check({ resumed: 1.5, rate: 1 }));
+    expect(markers()).toEqual(['evt-rate-fresh-failed', 'evt-rate-fresh-held']);
+  });
+
+  test('an error fails', () => {
+    feed(check({ error: true }));
+    expect(markers()).toEqual(['evt-rate-fresh-failed', 'evt-rate-fresh-held']);
+  });
+});
+
 describe('a rate change while paused, then play() (#4507)', () => {
   const check = (
     paused: number,

@@ -225,6 +225,10 @@ export const MARKER_IDS = [
   'evt-rate-paused-held', // the position stood and isPlaying stayed false after the rate change
   'evt-rate-paused-resumed', // ...and play() moved it on, at that rate
   'evt-rate-paused-failed',
+  // ...and a second player that never played, its rate set before it even loaded (same scenario)
+  'evt-rate-fresh-held', // loaded, still at the start and not playing through the first one's steps
+  'evt-rate-fresh-resumed', // ...then its first play() moved it on, at that rate, with no onError
+  'evt-rate-fresh-failed',
   // External subtitles (smoke-external-subtitles.yaml). The list is read once after onLoad.
   'evt-text-tracks-listed', // getAvailableTextTracks() has as many tracks as the scenario expects
   'evt-text-track-languages-ok', // ...and their languages are exactly the expected ones
@@ -495,6 +499,18 @@ export type PlayerEvent =
       playingAfterRate: boolean;
       resumed: number;
       rate: number;
+    }
+  // mp4-rate-paused: the second player, which had its rate before its first play(): whether it
+  // had loaded by the time the first one's hold was read, its position and isPlaying then, a
+  // step after its play(), the rate read then, and whether it reported an error.
+  | {
+      type: 'rateFreshCheck';
+      loaded: boolean;
+      held: number;
+      playingAfterRate: boolean;
+      resumed: number;
+      rate: number;
+      error: boolean;
     }
   // player.status read synchronously in the setup callback, before any load starts.
   | { type: 'initialStatus'; status: VideoPlayerStatus }
@@ -1746,6 +1762,27 @@ function apply(event: PlayerEvent) {
       append(
         `rate while paused: ${event.paused.toFixed(2)} -> ${event.held.toFixed(2)}` +
           `${event.playingAfterRate ? ' (playing)' : ''} -> ${event.resumed.toFixed(2)}, rate ${event.rate}`
+      );
+      return;
+    }
+
+    case 'rateFreshCheck': {
+      // It never played: its position is the start, within the same one-frame tolerance.
+      const held =
+        event.loaded &&
+        event.held <= RATE_PAUSED_HELD_SECONDS &&
+        !event.playingAfterRate;
+      const resumed =
+        event.resumed - event.held >= RATE_PAUSED_MOVED_SECONDS &&
+        Math.abs(event.rate - RATE_PAUSED_RATE) < 0.01 &&
+        !event.error;
+      if (held) mark('evt-rate-fresh-held');
+      if (held && resumed) mark('evt-rate-fresh-resumed');
+      else mark('evt-rate-fresh-failed');
+      append(
+        `rate before the first play: ${event.loaded ? '' : 'not loaded, '}${event.held.toFixed(2)}` +
+          `${event.playingAfterRate ? ' (playing)' : ''} -> ${event.resumed.toFixed(2)}, rate ${event.rate}` +
+          `${event.error ? ', onError' : ''}`
       );
       return;
     }
