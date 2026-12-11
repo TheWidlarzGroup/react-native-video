@@ -300,6 +300,8 @@ export const MARKER_IDS = [
   // The app went to the background and came back (mp4-bg-play, mp4-bg-pause):
   'evt-bg-kept-playing', // not held, and playback advanced at least half the time away
   'evt-bg-paused', // stopped while the app was away, and back at the position it had (BG_HELD_*)
+  'evt-bg-resumed', // playing again after the app came back
+  'evt-pip-started', // onPictureInPictureChange(true): picture in picture started
   // mp4-bg-app-pause: the app paused the player when it was left; read BG_APP_PAUSE_CHECK_MS after
   // the return (W318):
   'evt-bg-app-pause-held', // still paused, where it was
@@ -445,6 +447,7 @@ export type PlayerEvent =
         Record<'query' | 'object' | 'request' | 'session' | 'status', string>
       >;
     }
+  | { type: 'pictureInPicture'; active: boolean }
   // AppState left active (inactive or background) or came back to active; `at` is a
   // millisecond clock reading. Built by readAppState().
   | {
@@ -900,6 +903,8 @@ type State = {
   } | null;
   // mp4-bg-*: the stretches in which the player was stopped; `to` is null while one lasts.
   stops: readonly { from: number; to: number | null }[];
+  // mp4-bg-*: the app came back to active at least once.
+  returned: boolean;
   // mp4-seek-events: steps seen and how many matched.
   seekChecks: number;
   seekEventsOk: number;
@@ -975,6 +980,7 @@ const initialState = (): State => ({
   remountPending: false,
   background: null,
   stops: [],
+  returned: false,
   seekChecks: 0,
   seekEventsOk: 0,
   seekPositionsOk: 0,
@@ -1579,6 +1585,7 @@ function apply(event: PlayerEvent) {
       if (event.at !== undefined) {
         if (event.isPlaying) endStop(event.at);
         else startStop(event.at);
+        if (event.isPlaying && state.returned) mark('evt-bg-resumed');
       }
       append(
         `playbackState isPlaying=${event.isPlaying} isBuffering=${event.isBuffering}`
@@ -2188,6 +2195,11 @@ function apply(event: PlayerEvent) {
       return;
     }
 
+    case 'pictureInPicture':
+      if (event.active) mark('evt-pip-started');
+      append(`pip ${event.active}`);
+      return;
+
     case 'appState':
       // The first state that leaves active is the moment the app left: iOS reports
       // inactive before background, and JS may not run again until the app is back.
@@ -2251,6 +2263,9 @@ function apply(event: PlayerEvent) {
           `away ${away.toFixed(1)} s, stopped ${stopped.toFixed(1)} s, moved ${moved.toFixed(2)} s from ${leftAt.toFixed(2)} s, resumed ${sinceResume.toFixed(2)} s before, loop passes ${passes}`
         );
         state.background = null;
+        state.returned = true;
+        // Already playing when JS hears of the return
+        if (!stillStopped && event.isPlaying) mark('evt-bg-resumed');
       }
       append(
         `app ${event.state} t=${event.currentTime.toFixed(2)} playing=${event.isPlaying}`

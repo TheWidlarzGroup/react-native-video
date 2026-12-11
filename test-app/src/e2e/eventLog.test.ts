@@ -2433,6 +2433,36 @@ describe('background and back', () => {
     at,
   });
 
+  test('a player stopped while away and playing again after the return resumed', () => {
+    feed(
+      {
+        type: 'appState',
+        state: 'background',
+        at: 0,
+        currentTime: 3,
+        isPlaying: false,
+      },
+      playbackAt(false, 0),
+      {
+        type: 'appState',
+        state: 'active',
+        at: 5_000,
+        currentTime: 3,
+        isPlaying: false,
+      }
+    );
+    expect(markers()).not.toContain('evt-bg-resumed');
+    feed(playbackAt(true, 5_100));
+    expect(markers()).toContain('evt-bg-resumed');
+  });
+
+  test('picture in picture shows as evt-pip-started, only when it starts', () => {
+    feed({ type: 'pictureInPicture', active: false });
+    expect(markers()).not.toContain('evt-pip-started');
+    feed({ type: 'pictureInPicture', active: true });
+    expect(markers()).toContain('evt-pip-started');
+  });
+
   test('playback that advanced at least half the time away kept playing', () => {
     feed(
       {
@@ -2450,7 +2480,7 @@ describe('background and back', () => {
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-kept-playing']);
+    expect(markers()).toEqual(['evt-bg-kept-playing', 'evt-bg-resumed']);
   });
 
   test('a loop wrap while away still counts as playing', () => {
@@ -2470,7 +2500,7 @@ describe('background and back', () => {
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-kept-playing']);
+    expect(markers()).toEqual(['evt-bg-kept-playing', 'evt-bg-resumed']);
   });
 
   // The flow is away for about 10 s and the clip is 8 s: the positions at the two ends alone
@@ -2935,7 +2965,7 @@ describe('background and back', () => {
         isPlaying: true,
       }
     );
-    expect(markers()).toEqual(['evt-bg-kept-playing']);
+    expect(markers()).toEqual(['evt-bg-kept-playing', 'evt-bg-resumed']);
   });
 
   test('two loop wraps while away count as playing for the whole time', () => {
