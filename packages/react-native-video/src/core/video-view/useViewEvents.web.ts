@@ -3,6 +3,7 @@ import type { VideoPlayer } from '../VideoPlayer.web';
 import type { VideoViewEvents } from '../types/Events';
 import type { ListenerSubscription } from '../types/EventEmitter';
 import type { WebEventEmitter } from '../web/WebEventEmitter';
+import { isInPictureInPicture, isViewInFullscreen } from '../web/viewCommands';
 
 function bindViewDOMEvents(
   emitter: WebEventEmitter,
@@ -16,26 +17,42 @@ function bindViewDOMEvents(
     cleanups.push(() => target.removeEventListener(event, handler));
   };
 
+  // Safari fires its own events next to (or instead of) the standard ones: a change is reported
+  // once, whichever event brings it.
+  let isFullscreen = false;
+  let isPictureInPicture = false;
+
+  const setFullscreen = (next: boolean) => {
+    if (next === isFullscreen) return;
+    isFullscreen = next;
+    emitter.__emit(next ? 'willEnterFullscreen' : 'willExitFullscreen');
+    emitter.__emit('onFullscreenChange', next);
+  };
+  const setPictureInPicture = (next: boolean) => {
+    if (next === isPictureInPicture) return;
+    isPictureInPicture = next;
+    emitter.__emit(
+      next ? 'willEnterPictureInPicture' : 'willExitPictureInPicture'
+    );
+    emitter.__emit('onPictureInPictureChange', next);
+  };
+
   if (container) {
-    on(container, 'fullscreenchange', () => {
-      const el = document.fullscreenElement;
-      const isFullscreen = el === container || container.contains(el);
-      emitter.__emit(
-        isFullscreen ? 'willEnterFullscreen' : 'willExitFullscreen'
-      );
-      emitter.__emit('onFullscreenChange', isFullscreen);
-    });
+    const onContainerChange = () =>
+      setFullscreen(isViewInFullscreen(container, video));
+    on(container, 'fullscreenchange', onContainerChange);
+    // Desktop Safari before 16.4.
+    on(container, 'webkitfullscreenchange', onContainerChange);
   }
+  // iPhone Safari: only the video goes fullscreen.
+  on(video, 'webkitbeginfullscreen', () => setFullscreen(true));
+  on(video, 'webkitendfullscreen', () => setFullscreen(false));
 
-  on(video, 'enterpictureinpicture', () => {
-    emitter.__emit('willEnterPictureInPicture');
-    emitter.__emit('onPictureInPictureChange', true);
-  });
-
-  on(video, 'leavepictureinpicture', () => {
-    emitter.__emit('willExitPictureInPicture');
-    emitter.__emit('onPictureInPictureChange', false);
-  });
+  on(video, 'enterpictureinpicture', () => setPictureInPicture(true));
+  on(video, 'leavepictureinpicture', () => setPictureInPicture(false));
+  on(video, 'webkitpresentationmodechanged', () =>
+    setPictureInPicture(isInPictureInPicture(video))
+  );
 
   return () => cleanups.forEach((fn) => fn());
 }
