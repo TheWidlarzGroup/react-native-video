@@ -295,6 +295,20 @@ import UIKit
     // Picture in picture and native fullscreen are run by this controller and may outlive the
     // view. Leave it in place for them.
     if isPictureInPictureActive || controller.presentedViewController != nil {
+      // This view's observer, the controller's delegate, goes with the view, so nothing would
+      // take the controller off its parent after picture in picture. Native fullscreen is not
+      // handed over: exitFullscreenBeforeUnmount() still needs the observer as its delegate.
+      if isPictureInPictureActive, controller.presentedViewController == nil,
+        let videoController = controller as? VideoPlayerViewController
+      {
+        if Thread.isMainThread {
+          videoController.detachFromParentWhenPictureInPictureEnds()
+        } else {
+          DispatchQueue.main.async {
+            videoController.detachFromParentWhenPictureInPictureEnds()
+          }
+        }
+      }
       return
     }
 
