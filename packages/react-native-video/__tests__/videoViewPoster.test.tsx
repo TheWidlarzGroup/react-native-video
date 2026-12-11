@@ -239,3 +239,38 @@ test('shutterColor alone covers the view and hideShutterView removes that cover'
   );
   expect(cover()).toHaveLength(0);
 });
+
+test("the app's pointerEvents reaches the outermost view, also with a poster, a loader or a shutter", () => {
+  const overlays: Record<string, unknown>[] = [
+    {},
+    { poster: POSTER },
+    { renderLoader: () => null },
+    { shutterColor: '#000000' },
+  ];
+  for (const overlay of overlays) {
+    const player = fakePlayer();
+    const r = mount({ player, pointerEvents: 'none', ...overlay });
+    const outer = () => r.toJSON() as TestRenderer.ReactTestRendererJSON;
+
+    expect(outer().props.pointerEvents).toBe('none');
+    expect(nativeView(r).props.pointerEvents).toBe('none');
+
+    // A later change follows, and the outermost view keeps the app's value.
+    act(() =>
+      r.update(view({ player, pointerEvents: 'box-none', ...overlay }))
+    );
+    expect(outer().props.pointerEvents).toBe('box-none');
+    act(() => r.update(view({ player, ...overlay })));
+    expect(outer().props.pointerEvents).toBeUndefined();
+  }
+});
+
+test("a poster added after mount leaves the native view with the app's pointerEvents", () => {
+  const player = fakePlayer();
+  const r = mount({ player, pointerEvents: 'none' });
+  act(() => nativeView(r).props.onLayout(layout(0, 0, 320, 180)));
+  act(() => r.update(view({ player, pointerEvents: 'none', poster: POSTER })));
+
+  expect(posters(r)).toHaveLength(1);
+  expect(nativeView(r).props.pointerEvents).toBe('none');
+});
