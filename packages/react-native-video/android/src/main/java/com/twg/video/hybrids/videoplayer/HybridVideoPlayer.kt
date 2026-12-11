@@ -97,6 +97,27 @@ internal fun Player.applyPlaybackSpeed(speed: Float) {
   playbackParameters = playbackParameters.withSpeed(speed)
 }
 
+// Settings that every ExoPlayer of the library gets, the placeholder too.
+//
+// Media3 1.9 ends a player that looks stuck with an error (`StuckPlayerException`,
+// `ERROR_CODE_TIMEOUT`), which 1.4.1 never did:
+// - 10 minutes of buffering. `disableDisconnectError` waits for the connection for as long as it
+//   takes, and the source can change on a living player;
+// - playing without the position moving (10 s on a device);
+// - still playing 60 s past the declared duration (a file whose metadata has the wrong duration);
+// - suppressed for 10 minutes, other than by a transient loss of audio focus.
+// All four are off, as before 1.9.
+//
+// With any of them off, Media3 also turns its wake lock off unless the wake mode is set, so it is
+// set: the CPU stays awake while the player plays (`WAKE_LOCK`, merged from Media3's manifest).
+@UnstableApi
+private fun ExoPlayer.Builder.withLibraryDefaults(): ExoPlayer.Builder =
+  setStuckBufferingDetectionTimeoutMs(Int.MAX_VALUE)
+    .setStuckPlayingDetectionTimeoutMs(Int.MAX_VALUE)
+    .setStuckPlayingNotEndingTimeoutMs(Int.MAX_VALUE)
+    .setStuckSuppressedDetectionTimeoutMs(Int.MAX_VALUE)
+    .setWakeMode(C.WAKE_MODE_LOCAL)
+
 @UnstableApi
 @DoNotStrip
 class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
@@ -121,7 +142,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
   var player: ExoPlayer = runOnMainThreadSync {
     // Build Temporary player that will be replaced when source is loaded
-    return@runOnMainThreadSync ExoPlayer.Builder(context).build().apply {
+    return@runOnMainThreadSync ExoPlayer.Builder(context).withLibraryDefaults().build().apply {
       // replaceSourceAsync() before initialize() loads the source into this player, which has no
       // playerListener. The copy itself listens: a listener that captures this object would keep
       // a player that JS dropped without release() alive.
@@ -567,29 +588,28 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ) = BufferDurations.from(bufferConfig)
     val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
 
+    val defaultLoadControl = DefaultLoadControl.Builder()
+      .setAllocator(allocator!!)
+      .setBufferDurationsMs(
+        minBufferMs,
+        maxBufferMs,
+        bufferForPlaybackMs,
+        bufferForPlaybackAfterRebufferMs
+      )
+      .setBackBuffer(
+        backBufferDurationMs,
+        false // retainBackBufferFromKeyframe
+      )
+      .build()
     val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {
-      DefaultLoadControl.Builder()
-        .setAllocator(allocator!!)
-        .setBufferDurationsMs(
-          minBufferMs,
-          maxBufferMs,
-          bufferForPlaybackMs,
-          bufferForPlaybackAfterRebufferMs
-        )
-        .setBackBuffer(
-          backBufferDurationMs,
-          false // retainBackBufferFromKeyframe
-        )
-        .build()
+      defaultLoadControl
     } else {
       val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
       BufferingStrategyLoadControl(
+        loadControl = defaultLoadControl,
         bufferAllocator = allocator!!,
-        minBufferMs = minBufferMs,
-        maxBufferMs = maxBufferMs,
         bufferForPlaybackMs = bufferForPlaybackMs,
         bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
-        backBufferDurationMs = backBufferDurationMs,
         strategy = bufferingStrategy,
         maxHeapAllocationPercent = bufferConfig?.maxHeapAllocationPercent
           ?: BufferingStrategyLoadControl.DEFAULT_MAX_HEAP_ALLOCATION_PERCENT,
@@ -609,6 +629,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .setLoadControl(loadControl)
       .setLooper(Looper.getMainLooper())
       .setRenderersFactory(renderersFactory)
+      .withLibraryDefaults()
       .build()
     // loop, volume and rate set before initialize() live on the previous player
     player.repeatMode = previousPlayer.repeatMode
