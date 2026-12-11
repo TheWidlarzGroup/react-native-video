@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Button,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -122,6 +123,20 @@ function replaceSource(
 // Scenarios with the native controls (#5272; controlsStyles is Android only), and what each
 // hides. mp4-controls hides nothing: smoke-controls-default.yaml finds every Media3 view
 // there, so a hidden one in the other flows means hidden, not a wrong id.
+// mp4-bg-*: the app goes to the background and comes back (useAppStateLog)
+const BACKGROUND_SCENARIOS: readonly ScenarioName[] = [
+  'mp4-bg-play',
+  'mp4-bg-pause',
+  'mp4-bg-pip-play',
+  'mp4-bg-pip-pause',
+  'mp4-bg-auto-pip',
+];
+// PiP allowed, auto-enter off, the view fills the window
+const FULL_WINDOW_PIP_SCENARIOS: readonly ScenarioName[] = [
+  'mp4-bg-pip-play',
+  'mp4-bg-pip-pause',
+];
+
 const CONTROLS_STYLES: Partial<Record<ScenarioName, ControlsStyles>> = {
   'mp4-controls': {},
   'mp4-controls-styles': {
@@ -776,13 +791,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
 
   if (
-    scenario === 'mp4-bg-play' ||
-    scenario === 'mp4-bg-pause' ||
-    scenario === 'mp4-bg-app-pause' ||
-    scenario === 'mp4-bg-auto-pip'
+    BACKGROUND_SCENARIOS.includes(scenario) ||
+    scenario === 'mp4-bg-app-pause'
   ) {
     player.loop = true;
-    player.playInBackground = scenario === 'mp4-bg-play';
+    player.playInBackground = scenario.endsWith('-play');
   }
 
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
@@ -2479,12 +2492,8 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     player
   );
   const { mainMounted, secondMounted } = useViewSteps(scenario, player);
-  useAppStateLog(
-    scenario === 'mp4-bg-play' ||
-      scenario === 'mp4-bg-pause' ||
-      scenario === 'mp4-bg-auto-pip',
-    player
-  );
+  useAppStateLog(BACKGROUND_SCENARIOS.includes(scenario), player);
+  const fillsWindow = FULL_WINDOW_PIP_SCENARIOS.includes(scenario);
   useAppPauseOnLeave(scenario === 'mp4-bg-app-pause', player);
 
   const [fullscreen, setFullscreen] = useState(false);
@@ -2523,14 +2532,14 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
     );
   }
 
-  return (
+  const content = (
     <View style={styles.screen} testID={`scenario-${scenario}`}>
       <Text>scenario:{scenario}</Text>
       {viewShown && mainMounted ? (
         <VideoView
           ref={viewRef}
           player={shownPlayer}
-          style={styles.video}
+          style={fillsWindow ? StyleSheet.absoluteFill : styles.video}
           resizeMode={resizeMode}
           // #5152 needs the native controls: exitFullscreen() resets the fullscreen button
           // icon, and only a shown controller makes that touch the view hierarchy.
@@ -2558,11 +2567,15 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           fullscreenAutorotate={landscapeLocked ? false : undefined}
           pictureInPicture={
             scenario === 'hls-subtitles-example' ||
+            fillsWindow ||
             scenario === 'mp4-bg-auto-pip'
           }
           autoEnterPictureInPicture={
             scenario === 'hls-subtitles-example' ||
             scenario === 'mp4-bg-auto-pip'
+          }
+          onPictureInPictureChange={(active) =>
+            eventLog.handle({ type: 'pictureInPicture', active })
           }
         />
       ) : (
@@ -2593,6 +2606,15 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
       {/* Text-surface of player state — everything Maestro asserts on lives here */}
       <EventLogPanel />
     </View>
+  );
+  // A view that fills the window, which iOS takes for fullscreen: inside a full-screen Modal,
+  // since this screen sits below the host's header.
+  return fillsWindow ? (
+    <Modal visible animationType="none" presentationStyle="fullScreen">
+      {content}
+    </Modal>
+  ) : (
+    content
   );
 }
 
