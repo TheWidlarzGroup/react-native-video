@@ -2,8 +2,8 @@
 # mp4-bg-auto-pip: a looping clip on an inline view with pictureInPicture and
 # autoEnterPictureInPicture, without playInBackground. Leaving the app with the Home gesture must
 # start picture in picture with the video playing, so the position moves on while the app is away
-# (evt-bg-kept-playing). Without the fix the player was paused as the app resigned active, before
-# AVKit decided on PiP: evt-bg-paused.
+# (evt-pip-started, evt-bg-kept-playing). Without the fix the player was paused as the app resigned
+# active, before AVKit decided on PiP: evt-bg-paused.
 #
 # Run it on an iPhone (row D on the board). A simulator can show whether the player was left
 # playing, but whether it opens the PiP window on Home is not reliable there (#5418), and without
@@ -36,6 +36,8 @@ tags: [review]
     visible:
       id: "evt-bg-(kept-playing|paused)"
     timeout: 15000
+- assertVisible:
+    id: "evt-pip-started"      # onPictureInPictureChange(true), logged since #5418
 - assertVisible:
     id: "evt-bg-kept-playing"
 - assertNotVisible:
