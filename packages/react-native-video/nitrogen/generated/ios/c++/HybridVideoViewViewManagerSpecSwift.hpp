@@ -152,6 +152,12 @@ namespace margelo::nitro::video {
     inline void setFullscreenAutorotate(bool fullscreenAutorotate) noexcept override {
       _swiftPart.setFullscreenAutorotate(std::forward<decltype(fullscreenAutorotate)>(fullscreenAutorotate));
     }
+    inline bool getRequiresLinearPlayback() noexcept override {
+      return _swiftPart.getRequiresLinearPlayback();
+    }
+    inline void setRequiresLinearPlayback(bool requiresLinearPlayback) noexcept override {
+      _swiftPart.setRequiresLinearPlayback(std::forward<decltype(requiresLinearPlayback)>(requiresLinearPlayback));
+    }
     inline SubtitleStyle getSubtitleStyle() noexcept override {
       return _swiftPart.getSubtitleStyle();
     }
