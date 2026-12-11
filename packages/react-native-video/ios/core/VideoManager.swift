@@ -24,6 +24,14 @@ class VideoManager {
   private var remoteControlEventsActive = false
   private var pendingPauseUpdate: DispatchWorkItem?
   private static let userPauseSettleDelay: TimeInterval = 1
+  private typealias SessionConfiguration = (
+    category: AVAudioSession.Category,
+    mode: AVAudioSession.Mode,
+    options: AVAudioSession.CategoryOptions
+  )
+  // The category, mode and options the library last asked for. A session that differs from it was
+  // set up by the app or another audio library (see isSetUpByOthers).
+  private var ownSessionConfiguration: SessionConfiguration?
 
   /// Global flag to force disable audio session management
   private var isAudioSessionManagementForcedDisabled: Bool = false
@@ -112,7 +120,8 @@ class VideoManager {
     runOnMainThread { [player] in
       self.players.add(player)
       PluginsRegistry.shared.notifyPlayerCreated(player: player)
-      // AVPlayer activates the session on play(), so the category has to be set before (#5140)
+      // AVPlayer activates the session on play(), so the category has to be set before (#5140).
+      // A session the app has set up itself stays until a video is heard.
       self.updateAudioSessionConfiguration()
     }
   }
@@ -289,8 +298,16 @@ class VideoManager {
     let anyPlayerNeedsNotificationControls = players.allObjects.contains { player in
       player.showNotificationControls
     }
-    
-    configureAudioSession()
+
+    // No video is heard, so a session the app or another audio library has set up is not ours to
+    // change. Made mixable, the session of an audio library in the same app can no longer own the
+    // lock screen, and .playback in place of .playAndRecord stops a recording. A video that is
+    // heard takes the session as before.
+    let leavesSessionOfOthers = !isAnyPlayerPlaying && !anyPlayerNeedsNotificationControls
+      && !remoteControlEventsActive
+    guard configureAudioSession(unlessSetUpByOthers: leavesSessionOfOthers) else {
+      return
+    }
 
     if isAnyPlayerPlaying || anyPlayerNeedsNotMixWithOthers || anyPlayerNeedsNotificationControls || remoteControlEventsActive {
       activateAudioSession()
@@ -299,10 +316,11 @@ class VideoManager {
     }
   }
 
-  private func configureAudioSession() {
+  /// Returns false, and changes nothing, when `unlessSetUpByOthers` is set and the session is not
+  /// the library's.
+  private func configureAudioSession(unlessSetUpByOthers: Bool) -> Bool {
     let audioSession = AVAudioSession.sharedInstance()
-    var audioSessionCategoryOptions: AVAudioSession.CategoryOptions = audioSession.categoryOptions
-    
+
     let anyViewNeedsPictureInPicture = videoView.allObjects.contains { view in
       view.allowsPictureInPicturePlayback
     }
@@ -338,7 +356,16 @@ class VideoManager {
     
     let audioMixingMode = determineAudioMixingMode()
 
-  
+    // One read of the session, right before the write. The app can set the session from another
+    // thread while this runs: a check made earlier lets the write below replace what it has just set.
+    let current: SessionConfiguration = (
+      audioSession.category, audioSession.mode, audioSession.categoryOptions
+    )
+    if unlessSetUpByOthers && isSetUpByOthers(current) {
+      return false
+    }
+
+    var audioSessionCategoryOptions = current.options
     audioSessionCategoryOptions.remove(.duckOthers)
     audioSessionCategoryOptions.remove(.mixWithOthers)
 
@@ -358,17 +385,46 @@ class VideoManager {
 
     // setCategory is a relatively expensive IPC and this runs on every audio-session refresh —
     // skip it when nothing changed (category/mode/options are readable, unlike the active state).
-    if audioSession.category == category
-      && audioSession.mode == mode
-      && audioSession.categoryOptions == audioSessionCategoryOptions {
-      return
+    if current.category == category
+      && current.mode == mode
+      && current.options == audioSessionCategoryOptions {
+      ownSessionConfiguration = current
+      return true
     }
 
     do {
       try audioSession.setCategory(category, mode: mode, options: audioSessionCategoryOptions)
+      // What was asked for, not read back: the app may set its session right after this write,
+      // and a read here would take that session for the library's own.
+      ownSessionConfiguration = (category, mode, audioSessionCategoryOptions)
     } catch {
       print("ReactNativeVideo: Failed to set audio session category: \(error.localizedDescription)")
     }
+    return true
+  }
+
+  /// Whether the app or another audio library has set the session up since the library last did.
+  /// The session an app starts with (.soloAmbient, default mode) counts as set up by nobody.
+  private func isSetUpByOthers(_ session: SessionConfiguration) -> Bool {
+    if let own = ownSessionConfiguration,
+       own.category == session.category,
+       own.mode == session.mode,
+       Self.mixesTheSame(own.options, session.options) {
+      return false
+    }
+    return !(session.category == .soloAmbient && session.mode == .default)
+  }
+
+  /// Compares only the options the library decides itself; the system may add or change others.
+  /// .duckOthers also makes the session mixable, so with it .mixWithOthers is not compared.
+  private static func mixesTheSame(
+    _ own: AVAudioSession.CategoryOptions,
+    _ session: AVAudioSession.CategoryOptions
+  ) -> Bool {
+    if own.contains(.duckOthers) || session.contains(.duckOthers) {
+      return own.contains(.duckOthers) == session.contains(.duckOthers)
+    }
+    return own.contains(.mixWithOthers) == session.contains(.mixWithOthers)
   }
   
   private func determineAudioCategory(
