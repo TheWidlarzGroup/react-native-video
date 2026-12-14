@@ -397,3 +397,34 @@ test('E2E_FIXTURE_LOG gets one line per request, without the query', async () =>
   expect(offline).toMatch(/ GET \/__go-offline 200 \d+ms$/);
   expect(dropped).toMatch(/ GET \/subs-en\.vtt no answer \d+ms$/);
 });
+
+test('?failSegment=<n> marks segment n of a playlist, and that segment answers 404', async () => {
+  const res = await fetch(`${BASE}/hls/index.m3u8?failSegment=2`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('application/vnd.apple.mpegurl');
+  const segments = (await res.text()).split('\n').filter((line) => line && !line.startsWith('#'));
+  expect(segments).toEqual(['seg_000.ts', 'seg_001.ts', 'seg_002.ts?segment404', 'seg_003.ts']);
+  expect((await fetch(`${BASE}/hls/seg_002.ts?segment404`)).status).toBe(404);
+  expect((await fetch(`${BASE}/hls/seg_002.ts`)).status).toBe(200);
+  // Not a number, or on something other than a playlist
+  expect((await fetch(`${BASE}/hls/index.m3u8?failSegment=x`)).status).toBe(400);
+  expect((await fetch(`${BASE}/short.mp4?failSegment=1`)).status).toBe(200);
+});
+
+test('?stallSegment=<n> holds segment n back from the playlist request, and only that one', async () => {
+  const res = await fetch(`${BASE}/hls/index.m3u8?stallSegment=1`);
+  expect(res.status).toBe(200);
+  const segments = (await res.text()).split('\n').filter((line) => line && !line.startsWith('#'));
+  expect(segments[0]).toBe('seg_000.ts');
+  expect(segments[1]).toMatch(/^seg_001\.ts\?hold=6500&holdId=stall-\d+-\d+$/);
+  expect(segments.slice(2)).toEqual(['seg_002.ts', 'seg_003.ts']);
+  // The held segment is the hold this server already has: released early by its id, here
+  const id = new URL(segments[1], 'http://x').searchParams.get('holdId');
+  const started = Date.now();
+  const waiting = fetch(`${BASE}/hls/${segments[1]}`);
+  await new Promise((r) => setTimeout(r, 300));
+  expect(Date.now() - started).toBeGreaterThanOrEqual(290);
+  expect((await fetch(`${BASE}/__release?holdId=${id}`)).status).toBe(200);
+  expect((await waiting).status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(5000);
+});
