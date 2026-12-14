@@ -7,6 +7,7 @@ import { join, normalize, extname, resolve } from 'node:path';
 import { openLink, scenarioLink, simulatorDevice } from './open-link.mjs';
 import { gsm, gsmAction, emulatorSerial } from './gsm.mjs';
 import { mediaKey, sendMediaKey } from './media-key.mjs';
+import { clearKeyLicense } from './clearkey.mjs';
 
 const [, , rootArg = 'e2e/fixtures/media', portArg = '8090'] = process.argv;
 const root = resolve(rootArg);
@@ -14,6 +15,8 @@ const port = Number(portArg);
 
 const TYPES = {
   '.mp4': 'video/mp4',
+  '.mpd': 'application/dash+xml',
+  '.m4s': 'video/mp4',
   '.ts': 'video/mp2t',
   '.m3u8': 'application/vnd.apple.mpegurl',
   '.vtt': 'text/vtt',
@@ -174,6 +177,29 @@ async function handleMediaKey(req, res) {
   const result = await sendMediaKey({ key, serial: serial || process.env.E2E_ANDROID_SERIAL || undefined });
   console.log(`[fixtures] media key ${key}: ${JSON.stringify(result)}`);
   return json(result.ok ? 200 : 502, result);
+}
+
+// The ClearKey license server of media/dash-clearkey/ (smoke-drm-clearkey.yaml): Android's
+// ClearKey MediaDrm posts the key ids it needs and gets their keys from clearkey.mjs. A request
+// for any other key, or not one at all, gets 400. Requests with `?token=` are counted like any
+// other (`/__requests`), so a flow can tell how many licenses its source asked for.
+const MAX_LICENSE_REQUEST_BYTES = 64 * 1024;
+async function handleClearKey(req, res) {
+  const json = (status, body) =>
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+
+  if (req.method !== 'POST') return json(405, { error: 'POST only' });
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > MAX_LICENSE_REQUEST_BYTES) return json(413, { error: 'request too large' });
+  }
+  const license = clearKeyLicense(body);
+  if (!license) {
+    console.error(`[fixtures] clearkey: no license for ${body.slice(0, 200)}`);
+    return json(400, { error: 'expected {"kids":[...]} with known key ids' });
+  }
+  return json(200, license);
 }
 
 // `?hold=<ms>` keeps a request waiting that long before it is answered, so a flow can
@@ -371,6 +397,13 @@ function respond(req, res) {
     if (path === '/__media-key') {
       handleMediaKey(req, res).catch((err) => {
         console.error(`[fixtures] media key failed: ${err.message}`);
+        res.destroy();
+      });
+      return;
+    }
+    if (path === '/__clearkey') {
+      handleClearKey(req, res).catch((err) => {
+        console.error(`[fixtures] clearkey failed: ${err.message}`);
         res.destroy();
       });
       return;

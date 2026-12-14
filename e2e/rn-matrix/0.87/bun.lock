@@ -157,6 +157,7 @@
       "name": "RNVideoE2E",
       "version": "0.0.1",
       "dependencies": {
+        "@react-native-video/drm": "*",
         "react": "19.2.3",
         "react-native": "0.87.1",
         "react-native-nitro-modules": "0.37.2",

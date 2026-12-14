@@ -120,6 +120,25 @@ test('moves the external subtitles of a source along with it', () => {
   expect(other.uri).toBe(`${to}/hls/index.m3u8`);
 });
 
+test('moves the license URL of a DRM source with it, once, and leaves another host alone', () => {
+  const from = 'http://localhost:8090';
+  const to = 'http://localhost:8690';
+  const drm = { type: 'clearkey', licenseUrl: `${from}/__clearkey?token=t` };
+  const source = { uri: `${from}/dash-clearkey/manifest.mpd`, drm };
+  const copy = { ...source };
+  const elsewhere = {
+    uri: `${from}/dash-clearkey/manifest.mpd`,
+    drm: { type: 'widevine', licenseUrl: 'https://license.example.com/wv' },
+  };
+
+  rebaseFixtureSources([source, copy, elsewhere], from, to);
+
+  expect(source.uri).toBe(`${to}/dash-clearkey/manifest.mpd`);
+  // Shared by the source and its copy, and moved once.
+  expect(drm.licenseUrl).toBe(`${to}/__clearkey?token=t`);
+  expect(elsewhere.drm.licenseUrl).toBe('https://license.example.com/wv');
+});
+
 test('moves a list of sources to another fixture server in place', () => {
   const from = 'http://localhost:8090';
   const to = 'http://localhost:8690';

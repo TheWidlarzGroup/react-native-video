@@ -1,0 +1,31 @@
+# DRM on Android with ClearKey, which the emulator images have without Widevine: short.mp4 as
+# DASH encrypted with CENC (e2e/fixtures/media/dash-clearkey/), its license from the fixture
+# server (/__clearkey, keys in e2e/fixtures/clearkey.mjs), through @react-native-video/drm.
+# Scenario dash-clearkey plays the DRM source past 1.5 s, replaces it with the clear short.mp4,
+# plays that as far, and replaces it with the DRM source again (a new source from its config,
+# so a new DRM session). Each DRM load must ask for its license, and nothing may fail.
+#
+# Android only: iOS has FairPlay, not ClearKey, and the test app links the plugin on Android
+# alone (test-app/react-native.config.js).
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: dash-clearkey
+- extendedWaitUntil:
+    visible:
+      id: "evt-drm-played"
+    timeout: 20000            # load with the license, 1.5 s of playback
+- extendedWaitUntil:
+    visible:
+      id: "evt-drm-replayed"
+    timeout: 40000            # two replacements, each loaded and played 1.5 s
+- assertVisible:
+    id: "evt-drm-licenses-ok"
+- assertNotVisible:
+    id: "evt-onError"

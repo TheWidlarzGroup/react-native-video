@@ -78,6 +78,7 @@ export const SCENARIO_NAMES = [
   'mp4-headers', // same clip with a request header; the fixture server counts who sent it
   'hls-headers', // the HLS VOD with the same header, for the playlist and every segment
   'hls-cmcd', // the HLS VOD with cmcd: true, then in headers with custom keys, then without
+  'dash-clearkey', // short.mp4 as DASH under ClearKey (Android); then short.mp4, then the DASH source again
   'mp4-bg-play', // same clip, looping, playInBackground: true; the flow sends the app home and back
   'mp4-bg-pause', // the same with playInBackground: false
   // mp4-bg-play/-pause with pictureInPicture and no autoEnterPictureInPicture on a view that fills
@@ -162,22 +163,35 @@ export function rebaseFixtureUri(
 
 /**
  * Points every source in the list at another fixture server, in place, together with its
- * external subtitles (their files are on the same server). A source or subtitle listed
- * twice is moved once, and a `uri` that is not a string (a bundled asset) is left alone.
+ * external subtitles (their files are on the same server) and its DRM license URL. A source,
+ * subtitle or DRM config listed twice is moved once, and a `uri` that is not a string (a
+ * bundled asset) is left alone.
  */
 export function rebaseFixtureSources(
-  sources: { uri: unknown; externalSubtitles?: { uri: unknown }[] }[],
+  sources: {
+    uri: unknown;
+    externalSubtitles?: { uri: unknown }[];
+    drm?: { licenseUrl?: unknown };
+  }[],
   fromBase: string,
   toBase: string
 ): void {
   const all = new Set<{ uri: unknown }>();
+  const drms = new Set<{ licenseUrl?: unknown }>();
   for (const source of sources) {
     all.add(source);
     source.externalSubtitles?.forEach((subtitle) => all.add(subtitle));
+    if (source.drm) drms.add(source.drm);
   }
   for (const entry of all) {
     if (typeof entry.uri === 'string') {
       entry.uri = rebaseFixtureUri(entry.uri, fromBase, toBase);
+    }
+  }
+  // A license server on the fixture server (ClearKey) moves with it.
+  for (const drm of drms) {
+    if (typeof drm.licenseUrl === 'string') {
+      drm.licenseUrl = rebaseFixtureUri(drm.licenseUrl, fromBase, toBase);
     }
   }
 }

@@ -14,6 +14,7 @@
     "pods": "cd ios && bundle exec pod install && cd .."
   },
   "dependencies": {
+    "@react-native-video/drm": "*",
     "react": "19.2.3",
     "react-native": "0.84.1",
     "react-native-nitro-modules": "0.37.2",
