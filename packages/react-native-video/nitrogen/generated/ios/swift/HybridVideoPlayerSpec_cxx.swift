@@ -221,6 +221,17 @@ open class HybridVideoPlayerSpec_cxx {
     }
   }
   
+  public final var preservesPitch: Bool {
+    @inline(__always)
+    get {
+      return self.__implementation.preservesPitch
+    }
+    @inline(__always)
+    set {
+      self.__implementation.preservesPitch = newValue
+    }
+  }
+  
   public final var mixAudioMode: Int32 {
     @inline(__always)
     get {
@@ -324,6 +335,17 @@ open class HybridVideoPlayerSpec_cxx {
     @inline(__always)
     get {
       return self.__implementation.isPlaying
+    }
+  }
+  
+  public final var seekTolerance: Int32 {
+    @inline(__always)
+    get {
+      return self.__implementation.seekTolerance.rawValue
+    }
+    @inline(__always)
+    set {
+      self.__implementation.seekTolerance = margelo.nitro.video.SeekTolerance(rawValue: newValue)!
     }
   }
   

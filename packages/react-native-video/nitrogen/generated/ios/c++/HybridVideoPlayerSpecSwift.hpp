@@ -24,6 +24,8 @@ namespace margelo::nitro::video { enum class MixAudioMode; }
 namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 // Forward declaration of `AudioOutput` to properly resolve imports.
 namespace margelo::nitro::video { enum class AudioOutput; }
+// Forward declaration of `SeekTolerance` to properly resolve imports.
+namespace margelo::nitro::video { enum class SeekTolerance; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
@@ -38,6 +40,7 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include "MixAudioMode.hpp"
 #include "IgnoreSilentSwitchMode.hpp"
 #include "AudioOutput.hpp"
+#include "SeekTolerance.hpp"
 #include "TextTrack.hpp"
 #include <optional>
 #include <string>
@@ -145,6 +148,12 @@ namespace margelo::nitro::video {
     inline void setRate(double rate) noexcept override {
       _swiftPart.setRate(std::forward<decltype(rate)>(rate));
     }
+    inline bool getPreservesPitch() noexcept override {
+      return _swiftPart.getPreservesPitch();
+    }
+    inline void setPreservesPitch(bool preservesPitch) noexcept override {
+      _swiftPart.setPreservesPitch(std::forward<decltype(preservesPitch)>(preservesPitch));
+    }
     inline MixAudioMode getMixAudioMode() noexcept override {
       auto __result = _swiftPart.getMixAudioMode();
       return static_cast<MixAudioMode>(__result);
@@ -204,6 +213,13 @@ namespace margelo::nitro::video {
     }
     inline bool getIsPlaying() noexcept override {
       return _swiftPart.isPlaying();
+    }
+    inline SeekTolerance getSeekTolerance() noexcept override {
+      auto __result = _swiftPart.getSeekTolerance();
+      return static_cast<SeekTolerance>(__result);
+    }
+    inline void setSeekTolerance(SeekTolerance seekTolerance) noexcept override {
+      _swiftPart.setSeekTolerance(static_cast<int>(seekTolerance));
     }
     inline std::optional<TextTrack> getSelectedTrack() noexcept override {
       auto __result = _swiftPart.getSelectedTrack();

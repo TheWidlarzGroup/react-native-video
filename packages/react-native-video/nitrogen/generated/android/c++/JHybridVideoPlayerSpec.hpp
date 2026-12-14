@@ -66,6 +66,8 @@ namespace margelo::nitro::video {
     void setLoop(bool loop) override;
     double getRate() override;
     void setRate(double rate) override;
+    bool getPreservesPitch() override;
+    void setPreservesPitch(bool preservesPitch) override;
     MixAudioMode getMixAudioMode() override;
     void setMixAudioMode(MixAudioMode mixAudioMode) override;
     IgnoreSilentSwitchMode getIgnoreSilentSwitchMode() override;
@@ -85,6 +87,8 @@ namespace margelo::nitro::video {
     AudioOutput getAudioOutput() override;
     void setAudioOutput(AudioOutput audioOutput) override;
     bool getIsPlaying() override;
+    SeekTolerance getSeekTolerance() override;
+    void setSeekTolerance(SeekTolerance seekTolerance) override;
     std::optional<TextTrack> getSelectedTrack() override;
     std::optional<std::string> getSelectedVideoTrackId() override;
     std::optional<std::string> getSelectedAudioTrackId() override;

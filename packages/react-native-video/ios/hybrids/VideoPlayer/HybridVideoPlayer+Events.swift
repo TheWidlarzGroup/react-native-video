@@ -229,6 +229,11 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
 
       playerItem.sideloadedTextTracks?.apply(to: playerItem)
 
+      // AVFoundation resets audioTimePitchAlgorithm when the item becomes ready (seen on
+      // an HLS replacement: varispeed written before replaceCurrentItem read back as
+      // timeDomain here), so the preservesPitch setting is written again.
+      applyPitchAlgorithm(to: playerItem)
+
       let height = playerItem.presentationSize.height
       let width = playerItem.presentationSize.width
       // An HLS asset lists no tracks, so the size it is shown in tells.

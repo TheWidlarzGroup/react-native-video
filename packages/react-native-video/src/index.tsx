@@ -3,6 +3,7 @@ export { useVideoPlayer } from './core/hooks/useVideoPlayer';
 export type * from './core/types/Events';
 export type { IgnoreSilentSwitchMode } from './core/types/IgnoreSilentSwitchMode';
 export type { AudioOutput } from './core/types/AudioOutput';
+export type { SeekTolerance } from './core/types/SeekTolerance';
 export type { MixAudioMode } from './core/types/MixAudioMode';
 export type { ControlsStyles } from './core/types/ControlsStyles';
 export type { FullscreenOrientation } from './core/types/FullscreenOrientation';

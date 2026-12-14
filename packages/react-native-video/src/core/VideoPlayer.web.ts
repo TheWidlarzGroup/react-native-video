@@ -1,6 +1,7 @@
 import type { AudioTrack } from './types/AudioTrack';
 import type { IgnoreSilentSwitchMode } from './types/IgnoreSilentSwitchMode';
 import type { AudioOutput } from './types/AudioOutput';
+import type { SeekTolerance } from './types/SeekTolerance';
 import type { MixAudioMode } from './types/MixAudioMode';
 import type { TextTrack } from './types/TextTrack';
 import type { VideoTrack } from './types/VideoTrack';
@@ -303,6 +304,22 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   set rate(v: number) {
     if (!acceptFinite('rate', v)) return;
     this._media.setPlaybackRate(v);
+  }
+
+  get preservesPitch(): boolean {
+    return this._media.video.preservesPitch;
+  }
+  set preservesPitch(v: boolean) {
+    this._media.video.preservesPitch = v;
+  }
+
+  // The browser always seeks exactly; the value is kept so reading it back works.
+  private _seekTolerance: SeekTolerance = 'exact';
+  get seekTolerance(): SeekTolerance {
+    return this._seekTolerance;
+  }
+  set seekTolerance(v: SeekTolerance) {
+    this._seekTolerance = v;
   }
 
   // --- Unsupported on web (no-op) ---

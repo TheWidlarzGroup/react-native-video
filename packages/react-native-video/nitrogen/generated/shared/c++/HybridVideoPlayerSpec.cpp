@@ -30,6 +30,8 @@ namespace margelo::nitro::video {
       prototype.registerHybridSetter("loop", &HybridVideoPlayerSpec::setLoop);
       prototype.registerHybridGetter("rate", &HybridVideoPlayerSpec::getRate);
       prototype.registerHybridSetter("rate", &HybridVideoPlayerSpec::setRate);
+      prototype.registerHybridGetter("preservesPitch", &HybridVideoPlayerSpec::getPreservesPitch);
+      prototype.registerHybridSetter("preservesPitch", &HybridVideoPlayerSpec::setPreservesPitch);
       prototype.registerHybridGetter("mixAudioMode", &HybridVideoPlayerSpec::getMixAudioMode);
       prototype.registerHybridSetter("mixAudioMode", &HybridVideoPlayerSpec::setMixAudioMode);
       prototype.registerHybridGetter("ignoreSilentSwitchMode", &HybridVideoPlayerSpec::getIgnoreSilentSwitchMode);
@@ -49,6 +51,8 @@ namespace margelo::nitro::video {
       prototype.registerHybridGetter("audioOutput", &HybridVideoPlayerSpec::getAudioOutput);
       prototype.registerHybridSetter("audioOutput", &HybridVideoPlayerSpec::setAudioOutput);
       prototype.registerHybridGetter("isPlaying", &HybridVideoPlayerSpec::getIsPlaying);
+      prototype.registerHybridGetter("seekTolerance", &HybridVideoPlayerSpec::getSeekTolerance);
+      prototype.registerHybridSetter("seekTolerance", &HybridVideoPlayerSpec::setSeekTolerance);
       prototype.registerHybridGetter("selectedTrack", &HybridVideoPlayerSpec::getSelectedTrack);
       prototype.registerHybridGetter("selectedVideoTrackId", &HybridVideoPlayerSpec::getSelectedVideoTrackId);
       prototype.registerHybridGetter("selectedAudioTrackId", &HybridVideoPlayerSpec::getSelectedAudioTrackId);

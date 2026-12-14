@@ -337,10 +337,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
       // the target alone cannot say where the player stops. A seek that a newer one
       // interrupted reports nothing; the newer one reports where the player lands.
+      let tolerance = seekToleranceTime
       player.seek(
         to: CMTime(seconds: target + cropStart, preferredTimescale: 1000),
-        toleranceBefore: .zero,
-        toleranceAfter: .zero
+        toleranceBefore: tolerance,
+        toleranceAfter: tolerance
       ) { [weak self] finished in
         guard finished, let self else { return }
         guard self.player.currentItem?.status == .readyToPlay else {
@@ -465,6 +466,33 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         state.rate = rate
       }
     }
+  }
+
+  var seekTolerance: SeekTolerance = .exact
+
+  // `keyframe` lets AVPlayer land anywhere around the target, which in practice is a keyframe:
+  // it then shows that frame without decoding from the keyframe up to the target.
+  private var seekToleranceTime: CMTime {
+    seekTolerance == .keyframe ? .positiveInfinity : .zero
+  }
+
+  private var requestedPreservesPitch = true
+
+  // Read from the current item when there is one, so the value reports what AVPlayer uses.
+  var preservesPitch: Bool {
+    get {
+      guard let item = player.currentItem else { return requestedPreservesPitch }
+      return item.audioTimePitchAlgorithm != .varispeed
+    }
+    set {
+      requestedPreservesPitch = newValue
+      applyPitchAlgorithm(to: player.currentItem)
+    }
+  }
+
+  // `timeDomain` is the AVPlayerItem default on iOS, so `true` keeps today's sound.
+  func applyPitchAlgorithm(to item: AVPlayerItem?) {
+    item?.audioTimePitchAlgorithm = requestedPreservesPitch ? .timeDomain : .varispeed
   }
 
   var loop: Bool = false {
@@ -1191,6 +1219,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // the item is ready (`applyAudioTrackSelectionIfReady`).
       self.publishAudioTracks([], selectedTrackId: self.requestedAudioTrackId)
 
+      self.applyPitchAlgorithm(to: loadedPlayerItem.item)
       self.player.replaceCurrentItem(with: loadedPlayerItem.item)
       self.releaseAutomaticSelectionHold()
 
