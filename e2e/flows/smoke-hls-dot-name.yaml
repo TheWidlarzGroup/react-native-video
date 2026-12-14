@@ -1,0 +1,31 @@
+# An HLS playlist whose whole name is ".m3u8" (Unified Streaming: .../video.ism/.m3u8), with an
+# external subtitle file that ends at 3 s (#5432). iOS took it for a single file, built it from the
+# subtitle file, and it ended with the last cue. The clip has to keep its own duration, play to its
+# end and list the track.
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-dot-name
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000            # HLS: first load is the slow one
+- assertVisible:
+    id: "evt-duration-fixture"
+- extendedWaitUntil:
+    visible:
+      id: "evt-text-track-languages-present"
+    timeout: 50000            # the list is polled for up to 5 s after onLoad
+- extendedWaitUntil:
+    visible:
+      id: "evt-ended-at-clip-end"
+    timeout: 75000            # the 8 s clip
+- assertNotVisible:
+    id: "evt-onError"

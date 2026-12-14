@@ -55,7 +55,8 @@ final class VideoCache {
     }
     guard config.drm == nil, config.externalSubtitles?.isEmpty != false else { return false }
     let declared = declaredType?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? ""
-    let fileExtension = (declared.isEmpty ? url.pathExtension : declared).lowercased()
+    let fileExtension =
+      declared.isEmpty ? HLSManifestParser.fileExtension(of: url) : declared.lowercased()
     return fileExtension != "m3u8" && fileExtension != "mpd"
   }
 
