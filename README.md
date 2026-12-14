@@ -136,10 +136,6 @@ We see the need for a more feature-rich video player. There is a gap between ope
 
 Contact us at [hi@thewidlarzgroup.com](mailto:hi@thewidlarzgroup.com)
 
-## 🧪 Testing
-
-This project is tested with BrowserStack.
-
 ## 🌍 Social
 
 - 🐦 **X / Twitter** - [follow product & release updates](https://x.com/WidlarzGroup)
