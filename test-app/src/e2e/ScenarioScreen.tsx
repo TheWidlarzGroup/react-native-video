@@ -519,6 +519,9 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
   if (scenario === 'mp4-seek-events') runSeekSteps(player, SEEK_EVENTS_STEPS);
   if (scenario === 'mp4-non-finite') runNonFiniteWrites(player);
+  if (scenario === 'mp4-volume-steps' && Platform.OS === 'ios') {
+    runVolumeSteps(player);
+  }
   if (scenario === 'mp4-seek-edges') runSeekSteps(player, SEEK_EDGES_STEPS);
   if (scenario === 'mp4-rate-zero') runRateZero(player);
   if (scenario === 'mp4-seek-crop') runSeekSteps(player, SEEK_CROP_STEPS);
@@ -1251,6 +1254,53 @@ function runNonFiniteWrites(player: VideoPlayer) {
           volume: player.volume,
         }),
       1000
+    );
+  });
+}
+
+const VOLUME_STEP_MS = 500;
+
+// mp4-volume-steps: [volume, muted] after each write. Each write changes one of the two, and
+// the last one leaves what a new player has (volume 1, not muted).
+const VOLUME_STEPS: [number, boolean][] = [
+  [0.5, false],
+  [0.3, false],
+  [0.8, false],
+  [1, false],
+  [1, true],
+  [0.5, true],
+  [0.3, true],
+  [0.8, true],
+  [1, true],
+  [1, false],
+];
+
+/**
+ * mp4-volume-steps (iOS): once the clip has played past 1 s, one write every VOLUME_STEP_MS:
+ * four volumes, mute, the same four while muted, unmute. Each write must give one
+ * onVolumeChange with what was written. On an iOS 27.0 simulator AVPlayer was seen to
+ * report isMuted true and ~1 ms later false after a volume write alone, which would pass the
+ * volume/muted deduplication as an extra {volume, muted: true}. The writes end at about
+ * 6.5 s of the 8 s clip, before smoke-mute-volume presses anything.
+ *
+ * Not on Android: there a volume write unmutes the player, so the muted half is another
+ * contract.
+ */
+function runVolumeSteps(player: VideoPlayer) {
+  let started = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (started || currentTime <= 1) return;
+    started = true;
+    VOLUME_STEPS.forEach(([volume, muted], i) =>
+      setTimeout(() => {
+        eventLog.handle({ type: 'volumeStep', volume, muted });
+        if (player.muted !== muted) player.muted = muted;
+        else player.volume = volume;
+      }, i * VOLUME_STEP_MS)
+    );
+    setTimeout(
+      () => eventLog.handle({ type: 'volumeStepsDone' }),
+      VOLUME_STEPS.length * VOLUME_STEP_MS + 500
     );
   });
 }

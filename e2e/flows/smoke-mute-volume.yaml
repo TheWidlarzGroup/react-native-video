@@ -1,6 +1,12 @@
 # Mute, unmute, and a numeric volume change — all reported through onVolumeChange (markers
 # derived in eventLog.ts). evt-unmuted only fires after evt-muted, so it proves a real
 # transition rather than the player's initial (unmuted) default.
+#
+# On iOS the scenario also writes volume and mute from JS while the clip plays (four volumes,
+# mute, the same four while muted, unmute; see runVolumeSteps in ScenarioScreen.tsx): each
+# write must give one onVolumeChange with the pair just written. The writes are over before
+# the clip ends, so they cost the flow no time, and the markers of the presses below ignore
+# them.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -8,11 +14,23 @@ tags: [smoke]
 - runFlow:
     file: ../shared/open-scenario.yaml
     env:
-      SCENARIO: mp4
+      SCENARIO: mp4-volume-steps
 - extendedWaitUntil:
     visible:
       id: "evt-onLoad"
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # Since the scenario opened: load, 1 s of playback, ten writes 0.5 s apart. Done
+      # before the end of the clip, so before any press below.
+      - extendedWaitUntil:
+          visible:
+            id: "evt-volume-steps-exact"
+          timeout: 30000
+      - assertNotVisible:
+          id: "evt-volume-steps-wrong"
 # Interact only once the player is idle: the iOS driver defers a tap issued during
 # playback until the app settles, which is the clip's natural end, and a tap landing in
 # the middle of that end transition was lost in CI (right coordinates, no press). Waiting
@@ -48,8 +66,8 @@ tags: [smoke]
     visible:
       id: "evt-volume-low"
     timeout: 5000
-# Each press changes something, and nothing changes the volume before them, so no event may
-# repeat the one before it (or a new player's volume 1, not muted).
+# Each press and each write changes something, and the writes end at a new player's volume 1,
+# not muted, so no event may repeat the one before it (or that starting pair).
 - assertNotVisible:
     id: "evt-volume-change-repeated"
 - assertNotVisible:
