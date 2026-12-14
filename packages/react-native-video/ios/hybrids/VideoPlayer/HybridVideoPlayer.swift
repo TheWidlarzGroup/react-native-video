@@ -370,10 +370,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       let value = Float(newValue)
       sendPlaybackWrite(
         expect: { state in
-          state.rate = value
           // play() starts at the last rate that was not 0 (defaultRate below)
           if value != 0 {
             state.requestedRate = value
+          }
+          // A paused player stays paused: the rate waits for play() (see below)
+          if value == 0 || state.rate != 0 {
+            state.rate = value
           }
         },
         { hybridPlayer in
@@ -382,7 +385,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           if #available(iOS 16.0, tvOS 16.0, *), value != 0 {
             hybridPlayer.player.defaultRate = value
           }
-          hybridPlayer.player.rate = value
+          // Any rate other than 0 starts AVPlayer, so a paused player only keeps the rate for
+          // play(), as on Android (#4507). AVPlayer's rate is not 0 while it plays or waits to.
+          if value == 0 || hybridPlayer.player.rate != 0 {
+            hybridPlayer.player.rate = value
+          }
         }
       )
     }
@@ -1256,15 +1263,16 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   func play() throws {
     sendPlaybackWrite(
-      expect: { state in
-        // play() starts at defaultRate on iOS 16 and later, at 1.0 before (AVPlayer.h)
+      expect: { state in state.rate = state.requestedRate },
+      { hybridPlayer in
+        // play() starts at defaultRate on iOS 16 and later, and at 1.0 before (AVPlayer.h). There
+        // a rate other than 0 is play() at that rate, so a rate set while paused is kept.
         if #available(iOS 16.0, tvOS 16.0, *) {
-          state.rate = state.requestedRate
+          hybridPlayer.player.play()
         } else {
-          state.rate = 1
+          hybridPlayer.player.rate = hybridPlayer.withPublishedPlayback { $0.requestedRate }
         }
-      },
-      { hybridPlayer in hybridPlayer.player.play() }
+      }
     )
   }
 

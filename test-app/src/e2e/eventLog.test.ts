@@ -14,6 +14,7 @@ import {
   PROGRESS_SPARSE_MIN_GAP_SECONDS,
   OPTIONS_BEFORE_INIT,
   PROPS_BEFORE_INIT,
+  RATE_PAUSED_RATE,
   RATE_ZERO_BEFORE,
   RETRIED_ONCE_REQUESTS,
   SEEK_BACK_LANDED_SECONDS,
@@ -3670,6 +3671,62 @@ describe('rate 0, then play()', () => {
   test('a player that rate 0 did not pause fails', () => {
     feed(check(3, 4.5, 6));
     expect(markers()).toEqual(['evt-rate-zero-failed']);
+  });
+});
+
+describe('a rate change while paused, then play() (#4507)', () => {
+  const check = (
+    paused: number,
+    held: number,
+    resumed: number,
+    { playingAfterRate = false, rate = RATE_PAUSED_RATE } = {}
+  ): PlayerEvent => ({
+    type: 'ratePausedCheck',
+    paused,
+    held,
+    playingAfterRate,
+    resumed,
+    rate,
+  });
+
+  test('stayed paused and played on at the new rate', () => {
+    feed(check(2.3, 2.3, 4.5));
+    expect(markers()).toEqual([
+      'evt-rate-paused-held',
+      'evt-rate-paused-resumed',
+    ]);
+  });
+
+  test('a player the rate change started fails', () => {
+    // master on iOS: 3 s at 1.5x, then play() on a player that already plays
+    feed(check(2.3, 6.8, 8, { playingAfterRate: true }));
+    expect(markers()).toEqual(['evt-rate-paused-failed']);
+  });
+
+  test('a few frames of playback fail', () => {
+    feed(check(2.3, 2.4, 4.6));
+    expect(markers()).toEqual(['evt-rate-paused-failed']);
+  });
+
+  test('isPlaying true fails even when the position stood', () => {
+    feed(check(2.3, 2.3, 4.5, { playingAfterRate: true }));
+    expect(markers()).toEqual(['evt-rate-paused-failed']);
+  });
+
+  test('play() at the old rate fails', () => {
+    feed(check(2.3, 2.3, 3.8, { rate: 1 }));
+    expect(markers()).toEqual([
+      'evt-rate-paused-failed',
+      'evt-rate-paused-held',
+    ]);
+  });
+
+  test('play() that does nothing fails', () => {
+    feed(check(2.3, 2.3, 2.3));
+    expect(markers()).toEqual([
+      'evt-rate-paused-failed',
+      'evt-rate-paused-held',
+    ]);
   });
 });
 

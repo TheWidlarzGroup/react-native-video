@@ -52,6 +52,7 @@ export const SCENARIO_NAMES = [
   'mp4-non-finite', // same clip; NaN for rate, volume, seekTo and seekBy while it plays
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
   'mp4-rate-zero', // short.mp4; rate 0 from JS while it plays, then play()
+  'mp4-rate-paused', // short.mp4; paused after it plays, rate 1.5 from JS, then play() (#4507)
   'mp4-seek-crop', // cropStart 2000 and cropEnd 5000; seeks inside and past the cropped part
   'mp4-seek-before-load', // seekTo(100) before onLoad
   'mp4-seek-before-load-held', // the same while the server holds the file: no duration yet
