@@ -129,6 +129,7 @@ const BACKGROUND_SCENARIOS: readonly ScenarioName[] = [
   'mp4-bg-pause',
   'mp4-bg-pip-play',
   'mp4-bg-pip-pause',
+  'mp4-bg-auto-pip',
 ];
 // PiP allowed, auto-enter off, the view fills the window
 const FULL_WINDOW_PIP_SCENARIOS: readonly ScenarioName[] = [
@@ -2564,8 +2565,15 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
           shutterColor={poster ? '#202020' : undefined}
           fullscreenOrientation={landscapeLocked ? 'landscape' : undefined}
           fullscreenAutorotate={landscapeLocked ? false : undefined}
-          pictureInPicture={scenario === 'hls-subtitles-example' || fillsWindow}
-          autoEnterPictureInPicture={scenario === 'hls-subtitles-example'}
+          pictureInPicture={
+            scenario === 'hls-subtitles-example' ||
+            fillsWindow ||
+            scenario === 'mp4-bg-auto-pip'
+          }
+          autoEnterPictureInPicture={
+            scenario === 'hls-subtitles-example' ||
+            scenario === 'mp4-bg-auto-pip'
+          }
           onPictureInPictureChange={(active) =>
             eventLog.handle({ type: 'pictureInPicture', active })
           }
