@@ -1,0 +1,14 @@
+WEBVTT
+X-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000
+
+00:00:00.200 --> 00:00:01.900
+[music] cue one
+
+00:00:02.200 --> 00:00:03.900
+[music] cue two
+
+00:00:04.200 --> 00:00:05.900
+[music] cue three
+
+00:00:06.200 --> 00:00:07.900
+[music] cue four

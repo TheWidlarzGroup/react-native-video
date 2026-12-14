@@ -93,7 +93,7 @@ Tracks the device can't decode are filtered out of `getAvailableAudioTracks()` e
 
 ### iOS
 
-Built on `AVMediaSelectionGroup`/`AVPlayerItem.select(_:in:)` with the `.audible` media characteristic — the same construct text tracks already use, just a different characteristic. Ids are positional (`audio-$index-$displayName-$language`), since nothing on `AVMediaSelectionOption` is both stable and unique (two English options — stereo and 5.1, or original and described — can share a display name and language tag).
+Built on `AVMediaSelectionGroup`/`AVPlayerItem.select(_:in:)` with the `.audible` media characteristic — the same construct text tracks already use, just a different characteristic. Ids are positional (`audio-$index-$name-$language`), since nothing on `AVMediaSelectionOption` is both stable and unique (two English options — stereo and 5.1, or original and described — can share a name and language tag). The name is the one in the stream (HLS `NAME`); a track without one gets the name of its language, in the language of the phone.
 
 :::note
 An audio track id saved by your app (for example as a user preference) is only valid for the same source. Ids can differ between sources, and on iOS they are positional, so after a source change look the track up again with `getAvailableAudioTracks()` (match on `language`/`label`) instead of reusing a stored id.

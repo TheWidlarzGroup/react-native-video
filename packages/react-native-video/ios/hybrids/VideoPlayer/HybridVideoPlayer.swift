@@ -1543,25 +1543,19 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
             in: mediaSelection
           ) == option
 
-        let name =
-          option.commonMetadata.first(where: { $0.commonKey == .commonKeyTitle }
-          )?.stringValue
-          ?? option.displayName
+        let name = option.trackName
 
-        let isExternal =
-          source.config.externalSubtitles?.contains { subtitle in
-            name.contains(subtitle.label)
-          } ?? false
+        let isExternal = isExternalSubtitle(named: name)
 
         let trackId =
           isExternal
           ? "external-\(index)"
-          : "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
+          : builtinTextTrackId(for: option, at: index)
 
         tracks.append(
           TextTrack(
             id: trackId,
-            label: option.displayName,
+            label: name,
             language: option.locale?.identifier,
             selected: isSelected
           )
@@ -1570,6 +1564,21 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     return tracks
+  }
+
+  /// Whether a stream text track is one of the source's external subtitles. HLSSubtitleInjector
+  /// writes each label into the playlist as the rendition's NAME, so the name is the label exactly.
+  /// Not `contains`: a label "English" would also take a stream track "English (SDH)", and an empty
+  /// label every track.
+  private func isExternalSubtitle(named name: String) -> Bool {
+    source.config.externalSubtitles?.contains { subtitle in
+      !subtitle.label.isEmpty && name == subtitle.label
+    } ?? false
+  }
+
+  /// The index tells apart two tracks in the same language, as in `audioTrackId`.
+  private func builtinTextTrackId(for option: AVMediaSelectionOption, at index: Int) -> String {
+    return "builtin-\(index)-\(option.trackName)-\(option.locale?.identifier ?? "unknown")"
   }
 
   func selectTextTrack(textTrack: Variant_NullType_TextTrack?) throws {
@@ -1622,10 +1631,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           emitSelectedTextTrackIfChanged()
         }
       } else if textTrack.id.hasPrefix("builtin-") {
-        for option in mediaSelection.options {
-          let optionId =
-            "builtin-\(option.displayName)-\(option.locale?.identifier ?? "unknown")"
-          if optionId == textTrack.id {
+        for (index, option) in mediaSelection.options.enumerated() {
+          if builtinTextTrackId(for: option, at: index) == textTrack.id {
             selectLegibleOption(option, in: mediaSelection, of: currentItem)
             selectedExternalTrackIndex = nil
             emitSelectedTextTrackIfChanged()
@@ -1710,24 +1717,18 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
 
     // Same rule as getAvailableTextTracks(), so the id matches the one in the list
-    let name =
-      selectedOption.commonMetadata.first(where: { $0.commonKey == .commonKeyTitle })?
-      .stringValue
-      ?? selectedOption.displayName
+    let name = selectedOption.trackName
 
-    let isExternal =
-      source.config.externalSubtitles?.contains { subtitle in
-        name.contains(subtitle.label)
-      } ?? false
+    let isExternal = isExternalSubtitle(named: name)
 
     let trackId =
       isExternal
       ? "external-\(index)"
-      : "builtin-\(selectedOption.displayName)-\(selectedOption.locale?.identifier ?? "unknown")"
+      : builtinTextTrackId(for: selectedOption, at: index)
 
     return TextTrack(
       id: trackId,
-      label: selectedOption.displayName,
+      label: name,
       language: selectedOption.locale?.identifier,
       selected: true
     )
@@ -2086,12 +2087,12 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   /// Positional, like the video-track ids and for the same reason: nothing on
   /// `AVMediaSelectionOption` is both stable and unique (two English options -
-  /// stereo and 5.1, or original and described - share a display name and a
+  /// stereo and 5.1, or original and described - can share a name and a
   /// language tag). The index disambiguates; the rest keeps the id readable and
   /// lets a stale id from another source be recognised as unresolvable.
   private func audioTrackId(for option: AVMediaSelectionOption, at index: Int) -> String {
     let language = option.extendedLanguageTag ?? option.locale?.identifier ?? "unknown"
-    return "audio-\(index)-\(option.displayName)-\(language)"
+    return "audio-\(index)-\(option.trackName)-\(language)"
   }
 
   /// Main thread only.
@@ -2103,7 +2104,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return group.options.enumerated().map { index, option in
       AudioTrack(
         id: audioTrackId(for: option, at: index),
-        label: option.displayName,
+        label: option.trackName,
         language: option.extendedLanguageTag ?? option.locale?.identifier,
         selected: option == selectedOption,
         channels: audioChannelCount(for: option, selectedOption: selectedOption, in: item)
