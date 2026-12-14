@@ -8,6 +8,7 @@ import {
   type LayoutChangeEvent,
   type LayoutRectangle,
   type StyleProp,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import { useEvent } from '../hooks/useEvent';
@@ -197,6 +198,11 @@ interface VideoViewOverlayHostProps {
   /** The style and `onLayout` the app passed to `VideoView`. */
   style?: StyleProp<ViewStyle>;
   onLayout?: (event: LayoutChangeEvent) => void;
+  /**
+   * The app's `pointerEvents`. The wrapper is the outermost view, so it needs it too:
+   * without it, `'none'` would still let the wrapper take touches.
+   */
+  pointerEvents?: ViewProps['pointerEvents'];
   /** Whether an overlay would be drawn for the current props. */
   hasOverlay: boolean;
   /**
@@ -229,6 +235,7 @@ interface VideoViewOverlayHostProps {
 export const VideoViewOverlayHost = ({
   style,
   onLayout,
+  pointerEvents,
   hasOverlay,
   renderVideo,
   renderOverlay,
@@ -276,7 +283,7 @@ export const VideoViewOverlayHost = ({
 
   if (isWrapped) {
     return (
-      <View style={style} onLayout={onLayout}>
+      <View style={style} onLayout={onLayout} pointerEvents={pointerEvents}>
         {renderVideo({ style: StyleSheet.absoluteFill, onLayout: undefined })}
         {hasOverlay ? overlay() : null}
       </View>
