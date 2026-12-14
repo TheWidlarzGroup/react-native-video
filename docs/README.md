@@ -1,4 +1,4 @@
-### Instalation
+### Installation
 
 To install the dependencies, run at the root of the repository:
 

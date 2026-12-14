@@ -99,7 +99,7 @@ Example: "RNV_Plugin_MyCustomDRM"
 
 ## Plugin Internals
 
-Bellow are the internals of the plugin registry, that shows logic for certain methods.
+Below are the internals of the plugin registry, that shows logic for certain methods.
 
 ### Source Processing
 
