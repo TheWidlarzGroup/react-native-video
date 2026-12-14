@@ -1,16 +1,21 @@
 package com.twg.video.core.player
 
 import androidx.annotation.OptIn
-import androidx.media3.common.C
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+import androidx.media3.exoplayer.upstream.Allocator
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import com.margelo.nitro.video.BufferingStrategy
 import kotlin.math.floor
 
 /**
- * [DefaultLoadControl] with `bufferConfig.bufferingStrategy` on top, as in v6:
+ * A [DefaultLoadControl] with `bufferConfig.bufferingStrategy` on top, as in v6:
  * - `disableBuffering` loads only what playback needs to start or resume and nothing ahead
  *   of that. v6 refused every load; with this Media3 that ends in "Playback stuck buffering
  *   and not loading" before the first frame, so the buffer is allowed to reach the
@@ -18,32 +23,21 @@ import kotlin.math.floor
  * - `dependingOnMemory` stops loading while the buffer has reached its share of the heap or
  *   the app is short on free memory, and otherwise behaves like the default.
  *
- * Built with the same values `DefaultLoadControl.Builder` would use, so everything except
- * [shouldContinueLoading] is the stock behaviour.
+ * Everything except [shouldContinueLoading] goes to [loadControl]. It wraps the load control
+ * instead of extending it: the protected constructor of [DefaultLoadControl] changes between
+ * Media3 releases, its builder does not.
  */
 @OptIn(UnstableApi::class)
 class BufferingStrategyLoadControl(
+  private val loadControl: DefaultLoadControl,
   private val bufferAllocator: DefaultAllocator,
-  minBufferMs: Int,
-  maxBufferMs: Int,
   bufferForPlaybackMs: Int,
   bufferForPlaybackAfterRebufferMs: Int,
-  backBufferDurationMs: Int,
   private val strategy: BufferingStrategy,
   maxHeapAllocationPercent: Double,
   private val minBufferMemoryReservePercent: Double,
   memoryClassMb: Int
-) : DefaultLoadControl(
-  bufferAllocator,
-  minBufferMs,
-  maxBufferMs,
-  bufferForPlaybackMs,
-  bufferForPlaybackAfterRebufferMs,
-  C.LENGTH_UNSET, // targetBufferBytes
-  DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS,
-  backBufferDurationMs,
-  false // retainBackBufferFromKeyframe
-) {
+) : LoadControl {
   private val runtime = Runtime.getRuntime()
   private val neededForPlaybackUs =
     maxOf(bufferForPlaybackMs, bufferForPlaybackAfterRebufferMs) * 1000L
@@ -62,8 +56,38 @@ class BufferingStrategyLoadControl(
         }
       BufferingStrategy.DEFAULT -> Unit
     }
-    return super.shouldContinueLoading(parameters)
+    return loadControl.shouldContinueLoading(parameters)
   }
+
+  override fun getAllocator(playerId: PlayerId): Allocator = loadControl.getAllocator(playerId)
+
+  override fun onPrepared(playerId: PlayerId) = loadControl.onPrepared(playerId)
+
+  override fun onTracksSelected(
+    parameters: LoadControl.Parameters,
+    trackGroups: TrackGroupArray,
+    trackSelections: Array<out ExoTrackSelection?>
+  ) = loadControl.onTracksSelected(parameters, trackGroups, trackSelections)
+
+  override fun onStopped(playerId: PlayerId) = loadControl.onStopped(playerId)
+
+  override fun onReleased(playerId: PlayerId) = loadControl.onReleased(playerId)
+
+  override fun getBackBufferDurationUs(playerId: PlayerId): Long =
+    loadControl.getBackBufferDurationUs(playerId)
+
+  override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean =
+    loadControl.retainBackBufferFromKeyframe(playerId)
+
+  override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean =
+    loadControl.shouldStartPlayback(parameters)
+
+  override fun shouldContinuePreloading(
+    playerId: PlayerId,
+    timeline: Timeline,
+    mediaPeriodId: MediaSource.MediaPeriodId,
+    bufferedDurationUs: Long
+  ): Boolean = loadControl.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
 
   private fun isShortOnMemory(parameters: LoadControl.Parameters): Boolean {
     val loadedBytes = bufferAllocator.totalBytesAllocated

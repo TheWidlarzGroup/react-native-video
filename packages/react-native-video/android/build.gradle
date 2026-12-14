@@ -208,6 +208,11 @@ repositories {
 
 def kotlin_version = getExtOrDefault("kotlinVersion")
 def media3_version = getExtOrDefault("media3Version")
+// The library uses API that Media3 has since 1.9 (LoadControl, ExoPlayer.Builder).
+def media3_parts = media3_version =~ /^(\d+)\.(\d+)/
+if (media3_parts.find() && media3_parts.group(1).toInteger() == 1 && media3_parts.group(2).toInteger() < 9) {
+  throw new GradleException("react-native-video needs Media3 1.9 or newer, but media3Version is $media3_version. Remove media3Version (rootProject.ext) or RNVideo_media3Version (gradle.properties), or raise it.")
+}
 def androidxCore_version = getExtOrDefault("androidxCoreVersion")
 def androidxActivity_version = getExtOrDefault("androidxActivityVersion")
 
