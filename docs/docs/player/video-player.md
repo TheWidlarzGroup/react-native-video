@@ -152,7 +152,7 @@ On Android the player takes audio focus when playback starts and gives it up on 
 
 #### Audio session
 
-On iOS the library configures and activates the `AVAudioSession` for its players. When the user pauses with the app in front, it deactivates the session about one second later, so other apps can resume their audio. It keeps the session while lock screen controls or picture-in-picture are active, while the app is in the background, and after a pause the library made itself. When another library needs the session, for example to record audio, switch this off for one player with `player.disableAudioSessionManagement = true`, or for every player with `setAudioSessionManagementDisabled`:
+On iOS the library configures and activates the `AVAudioSession` for its players. When the user pauses with the app in front, it deactivates the session about one second later, so other apps can resume their audio. It keeps the session while lock screen controls or picture-in-picture are active, while the app is in the background, and after a pause the library made itself. While no video can be heard (paused, stopped or muted), it leaves a session that the app or another audio library has set up as it is, so that library keeps its lock screen controls or its recording. A video that is heard takes the session, also when it is unmuted while it plays. When another library needs the session while a video is heard, for example to record audio, switch this off for one player with `player.disableAudioSessionManagement = true`, or for every player with `setAudioSessionManagementDisabled`:
 
 ```tsx
 import { setAudioSessionManagementDisabled } from 'react-native-video';

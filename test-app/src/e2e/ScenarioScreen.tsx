@@ -47,6 +47,7 @@ import {
   readAppState,
 } from './eventLog';
 import { EventLogPanel } from './EventLogPanel';
+import { e2eAudioSession, type AudioSessionState } from './audioSession';
 import { LOOPING_SCENARIOS, type ScenarioName } from './deepLink';
 import {
   CMCD_HEADER_SOURCE,
@@ -797,6 +798,11 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     player.playInBackground = scenario.endsWith('-play');
   }
 
+  if (scenario === 'mp4-muted-app-session') {
+    runMutedAppSession(player);
+    return;
+  }
+
   if (scenario === 'mp4-settings-replace') runSettingsReplace(player);
   if (scenario === 'hls-cmcd') runCmcd(player);
   if (scenario === 'timed-metadata') runTimedMetadata(player);
@@ -843,6 +849,77 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
   }
 
   start().catch(() => {
+    // Surfaced by the onError listener.
+  });
+}
+
+// mp4-muted-app-session: the video is unmuted this far into playback, and the session read
+// again this long after that. The library applies a change on the main thread, at once.
+const SESSION_STEP_MS = 1000;
+
+/**
+ * mp4-muted-app-session (iOS): once the muted clip has loaded, the app sets up its own audio
+ * session (.playback in the default mode, no options, active), as an audio library with lock
+ * screen controls does. A muted video that plays makes no sound, so the library has to leave
+ * that session as it is: made mixable, it could no longer own the lock screen. The scenario then
+ * unmutes the video itself (iOS would defer a tap until the clip has ended), and the session has
+ * to become the library's own, which does not mix, as for any video that is heard. Android has
+ * no such session: the clip only plays muted there.
+ *
+ * After onLoad, because the library configures the session when the player is created. Set at
+ * that same moment, from the module's own queue, the app's session can still be lost: two
+ * writers to one session, and nothing orders them.
+ */
+function runMutedAppSession(player: VideoPlayer) {
+  player.muted = true;
+  const session = e2eAudioSession;
+  if (!session) {
+    player
+      .initialize()
+      .then(() => player.play())
+      .catch(() => {
+        // Surfaced by the onError listener.
+      });
+    return;
+  }
+  const failed = (error: unknown) =>
+    eventLog.log(`audio session failed: ${String(error)}`);
+  const report =
+    (phase: 'app' | 'muted' | 'unmuted') => (state: AudioSessionState) =>
+      eventLog.handle({
+        type: 'audioSession',
+        phase,
+        category: state.category,
+        mode: state.mode,
+        mixWithOthers: state.mixWithOthers,
+      });
+  let unmuted = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (unmuted || currentTime < SESSION_STEP_MS / 1000) return;
+    unmuted = true;
+    session
+      .read()
+      .then(report('muted'))
+      .then(() => {
+        player.muted = false;
+        setTimeout(
+          () => session.read().then(report('unmuted')).catch(failed),
+          SESSION_STEP_MS
+        );
+      })
+      .catch(failed);
+  });
+  let appSessionSet = false;
+  player.addEventListener('onLoad', () => {
+    if (appSessionSet) return;
+    appSessionSet = true;
+    session
+      .setPlayback()
+      .then(report('app'))
+      .then(() => player.play())
+      .catch(failed);
+  });
+  player.initialize().catch(() => {
     // Surfaced by the onError listener.
   });
 }

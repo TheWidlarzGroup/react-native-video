@@ -19,6 +19,7 @@ protocol VideoPlayerObserverDelegate: AnyObject {
   func onPlaybackBufferEmpty()
   func onPlaybackLikelyToKeepUp()
   func onVolumeChanged(volume: Float)
+  func onMutedChanged(muted: Bool)
   func onExternalPlaybackActiveChanged(isActive: Bool)
   func onTimeControlStatusChanged(status: AVPlayer.TimeControlStatus)
   func onPlayerStatusChanged(status: AVPlayer.Status)
@@ -38,6 +39,7 @@ extension VideoPlayerObserverDelegate {
   func onPlaybackBufferEmpty() {}
   func onPlaybackLikelyToKeepUp() {}
   func onVolumeChanged(volume: Float) {}
+  func onMutedChanged(muted: Bool) {}
   func onExternalPlaybackActiveChanged(isActive: Bool) {}
   func onTimeControlStatusChanged(status: AVPlayer.TimeControlStatus) {}
   func onPlayerStatusChanged(status: AVPlayer.Status) {}
@@ -142,9 +144,9 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
       self?.delegate?.onVolumeChanged(volume: volume)
     }
 
-    // The native controls mute the player without the library's `muted` setter.
+    // Also for the native controls, which mute the player without the library's `muted` setter.
     playerMutedObserver = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
-      self?.delegate?.onVolumeChanged(volume: player.volume)
+      self?.delegate?.onMutedChanged(muted: player.isMuted)
     }
     
     playerStatusObserver = player.observe(\.status, options: [.new]) { [weak self] player, _ in

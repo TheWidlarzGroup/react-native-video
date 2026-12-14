@@ -1,0 +1,31 @@
+# The app's own audio session and a muted video (iOS). Once the muted clip has loaded, the app
+# sets up .playback in the default mode with no options, as an audio library with lock screen
+# controls does (evt-session-app-set), then plays the clip. A video that makes no sound must
+# leave that session as it is (evt-session-kept-muted): before the fix the library made it
+# mixable, and a mixable session cannot own the lock screen, so the other library's controls
+# went away. The scenario then unmutes the video itself, 1 s into playback, and the session must
+# become the library's own, which does not mix (evt-session-taken-unmuted): before the fix a
+# change of `muted` did not update the session, so it stayed mixable and other apps kept playing.
+# The lock screen and other apps' audio need a phone; the simulator shows neither.
+appId: ${APP_ID}
+tags: [smoke, ios-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-muted-app-session
+- extendedWaitUntil:
+    visible:
+      id: "evt-session-app-set"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-session-kept-muted"
+    timeout: 25000            # 1 s into playback, after the load
+- extendedWaitUntil:
+    visible:
+      id: "evt-session-taken-unmuted"
+    timeout: 30000            # 1 s after that
+- assertNotVisible:
+    id: "evt-onError"
