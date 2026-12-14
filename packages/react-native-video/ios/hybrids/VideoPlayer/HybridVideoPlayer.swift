@@ -332,6 +332,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // dropped, so an ignored call does not cancel an earlier seek's report.
       guard target.isFinite else { return }
       clearPendingSeek()
+      forgetPositionKeptWhileAway()
       let cropStart = player.currentItem?.cropStartSeconds ?? 0
       // `onSeek` comes once the seek is done, with the position the player is at then, as
       // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
@@ -543,6 +544,57 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
 
   var wasAutoPaused: Bool = false
+
+  // MARK: - Position of a paused player while the app is away
+
+  /// iOS 26 rebuilds the render pipeline of a paused item once the app's window leaves the screen
+  /// in the background, and puts the player on the nearest keyframe: up to half a keyframe
+  /// interval before or after where it was paused (2.5 s became 2.0 s, 3.18 s became 4.0 s with a
+  /// keyframe every 2 s). iOS 27 keeps the position. The library puts the player back where it
+  /// was paused. Main thread only.
+  private var positionKeptWhileAway: (item: AVPlayerItem, time: CMTime)?
+  private var timeJumpWhileAwayObserver: NSObjectProtocol?
+  /// A move smaller than this is not one (positions are read at frame accuracy).
+  private static let keptPositionTolerance: Double = 0.04
+
+  /// Called when the app enters the background: a player paused then keeps its position.
+  func keepPositionWhileAway() {
+    forgetPositionKeptWhileAway()
+    guard player.rate == 0, let item = player.currentItem, item.status == .readyToPlay else {
+      return
+    }
+    positionKeptWhileAway = (item, item.currentTime())
+    timeJumpWhileAwayObserver = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.timeJumpedNotification, object: item, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.restorePositionKeptWhileAway() }
+    }
+  }
+
+  /// Puts a paused player back where it was paused, if iOS moved it while the app was away.
+  /// Only before the app is active again: a jump then may be the user's, in native controls.
+  func restorePositionKeptWhileAway() {
+    guard let kept = positionKeptWhileAway, UIApplication.shared.applicationState != .active,
+      player.rate == 0, let item = player.currentItem, item === kept.item
+    else { return }
+    let moved = (item.currentTime().seconds - kept.time.seconds).magnitude
+    guard moved > Self.keptPositionTolerance else { return }
+    player.seek(to: kept.time, toleranceBefore: .zero, toleranceAfter: .zero)
+  }
+
+  /// A seek, a new source, playback, a release or the return to the app: the kept position is no
+  /// longer where the player should be.
+  func forgetPositionKeptWhileAway() {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in self?.forgetPositionKeptWhileAway() }
+      return
+    }
+    positionKeptWhileAway = nil
+    if let observer = timeJumpWhileAwayObserver {
+      NotificationCenter.default.removeObserver(observer)
+      timeJumpWhileAwayObserver = nil
+    }
+  }
 
   /// Seek state that the `currentTime` setter writes on the JS thread and `.readyToPlay`
   /// reads on the main thread, hence the lock. Use the helpers below.
@@ -1156,6 +1208,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     pendingAutomaticAudioAck?.fallback.cancel()
     pendingAutomaticAudioAck = nil
     publishAudioTracks([], selectedTrackId: nil)
+    forgetPositionKeptWhileAway()
 
     playerObserver?.invalidatePlayerItemObservers()
     playerObserver?.invalidatePlayerObservers()
