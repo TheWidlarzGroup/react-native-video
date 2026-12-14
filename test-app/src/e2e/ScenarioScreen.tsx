@@ -1190,13 +1190,16 @@ const BACKGROUND_MS = 2000;
 
 type BufferConfig = NonNullable<VideoConfig['bufferConfig']>;
 
-// mp4-buffer-config: each on a player of its own, created and released at once.
+// mp4-buffer-config: each on a player of its own, created and released at once. Both
+// strategies other than the default build the load control that crashed when the app ran a
+// newer Media3 (#4895).
 const PARTIAL_BUFFER_CONFIGS: BufferConfig[] = [
   { maxBufferMs: 3000 },
   { minBufferMs: 1500 },
   { bufferForPlaybackAfterRebufferMs: 6000 },
   { minBufferMs: NaN, backBufferDurationMs: -1 },
   { minBufferMs: 15000, bufferingStrategy: 'dependingOnMemory' },
+  { bufferingStrategy: 'disableBuffering' },
 ];
 
 function bufferConfigFailures(): string[] {

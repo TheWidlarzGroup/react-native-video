@@ -567,29 +567,31 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ) = BufferDurations.from(bufferConfig)
     val bufferingStrategy = bufferConfig?.bufferingStrategy ?: BufferingStrategy.DEFAULT
 
+    // Only through the builder: its API is the same in every Media3 release an app may run
+    // (see BufferingStrategyLoadControl).
+    val defaultLoadControl = DefaultLoadControl.Builder()
+      .setAllocator(allocator!!)
+      .setBufferDurationsMs(
+        minBufferMs,
+        maxBufferMs,
+        bufferForPlaybackMs,
+        bufferForPlaybackAfterRebufferMs
+      )
+      .setBackBuffer(
+        backBufferDurationMs,
+        false // retainBackBufferFromKeyframe
+      )
+      .build()
+
     val loadControl: LoadControl = if (bufferingStrategy == BufferingStrategy.DEFAULT) {
-      DefaultLoadControl.Builder()
-        .setAllocator(allocator!!)
-        .setBufferDurationsMs(
-          minBufferMs,
-          maxBufferMs,
-          bufferForPlaybackMs,
-          bufferForPlaybackAfterRebufferMs
-        )
-        .setBackBuffer(
-          backBufferDurationMs,
-          false // retainBackBufferFromKeyframe
-        )
-        .build()
+      defaultLoadControl
     } else {
       val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-      BufferingStrategyLoadControl(
+      BufferingStrategyLoadControl.create(
+        loadControl = defaultLoadControl,
         bufferAllocator = allocator!!,
-        minBufferMs = minBufferMs,
-        maxBufferMs = maxBufferMs,
         bufferForPlaybackMs = bufferForPlaybackMs,
         bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
-        backBufferDurationMs = backBufferDurationMs,
         strategy = bufferingStrategy,
         maxHeapAllocationPercent = bufferConfig?.maxHeapAllocationPercent
           ?: BufferingStrategyLoadControl.DEFAULT_MAX_HEAP_ALLOCATION_PERCENT,

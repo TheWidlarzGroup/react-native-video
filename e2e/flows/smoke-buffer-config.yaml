@@ -1,7 +1,9 @@
 # A bufferConfig with only some of the durations (mp4-buffer-config): the missing ones follow the
 # given ones, where Media3 throws on e.g. a minimum over the default maximum. The clip of a
 # { minBufferMs: 15000 } player loads and plays; other partial configs each make a player, and
-# given values that contradict each other throw player/invalid-buffer-config.
+# given values that contradict each other throw player/invalid-buffer-config. Two of them use
+# bufferingStrategy dependingOnMemory and disableBuffering, whose load control threw
+# NoSuchMethodError when the app ran Media3 1.9 or newer (#4895).
 # Android only: iOS has no such durations.
 appId: ${APP_ID}
 tags: [smoke, android-only]
