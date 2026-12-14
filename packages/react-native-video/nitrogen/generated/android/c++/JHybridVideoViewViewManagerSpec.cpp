@@ -5,52 +5,60 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoViewViewManagerSpec.hpp"
-
-// Forward declaration of `HybridVideoPlayerSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerSpec; }
-// Forward declaration of `VideoResizeMode` to properly resolve imports.
-namespace margelo::nitro::video { enum class VideoResizeMode; }
-// Forward declaration of `SurfaceType` to properly resolve imports.
-namespace margelo::nitro::video { enum class SurfaceType; }
-// Forward declaration of `NativeControlsStyles` to properly resolve imports.
-namespace margelo::nitro::video { struct NativeControlsStyles; }
-// Forward declaration of `FullscreenOrientation` to properly resolve imports.
-namespace margelo::nitro::video { enum class FullscreenOrientation; }
-// Forward declaration of `SubtitleStyle` to properly resolve imports.
-namespace margelo::nitro::video { struct SubtitleStyle; }
-// Forward declaration of `SubtitleEdgeType` to properly resolve imports.
-namespace margelo::nitro::video { enum class SubtitleEdgeType; }
-// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoListenerSubscription; }
-
-#include <memory>
-#include "HybridVideoPlayerSpec.hpp"
-#include <optional>
-#include "JHybridVideoPlayerSpec.hpp"
-#include "VideoResizeMode.hpp"
-#include "JVideoResizeMode.hpp"
-#include "SurfaceType.hpp"
-#include "JSurfaceType.hpp"
-#include "NativeControlsStyles.hpp"
-#include "JNativeControlsStyles.hpp"
-#include "FullscreenOrientation.hpp"
-#include "JFullscreenOrientation.hpp"
-#include "SubtitleStyle.hpp"
-#include "JSubtitleStyle.hpp"
-#include <string>
-#include "SubtitleEdgeType.hpp"
-#include "JSubtitleEdgeType.hpp"
-#include "VideoListenerSubscription.hpp"
-#include "JVideoListenerSubscription.hpp"
-#include <functional>
-#include "JFunc_void.hpp"
-#include <NitroModules/JNICallable.hpp>
-#include "JFunc_void_bool.hpp"
+#include <ReactNativeVideo/private/JHybridVideoViewViewManagerSpec.hpp>
+#include <ReactNativeVideo/private/JHybridVideoPlayerSpec.hpp>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
+#include <NitroModules/JSIConverter+JHybridObject.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
+#include <ReactNativeVideo/private/JVideoResizeMode.hpp>
+#include <ReactNativeVideo/private/JSurfaceType.hpp>
+#include <ReactNativeVideo/private/JNativeControlsStyles.hpp>
+#include <ReactNativeVideo/private/JFullscreenOrientation.hpp>
+#include <ReactNativeVideo/private/JSubtitleStyle.hpp>
+#include <ReactNativeVideo/private/JVideoListenerSubscription.hpp>
+#include <ReactNativeVideo/private/JCallback_void_bool.hpp>
+#include <NitroModules/JNIConverter+Callback.hpp>
+#include <ReactNativeVideo/private/JCallback_void.hpp>
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoViewViewManagerSpec> JHybridVideoViewViewManagerSpec::JavaPart::getJHybridVideoViewViewManagerSpec() {
+  JHybridVideoViewViewManagerSpec::~JHybridVideoViewViewManagerSpec() = default;
+
+
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoViewViewManagerSpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridProperty("player", &JHybridVideoViewViewManagerSpec::getPlayer, &JHybridVideoViewViewManagerSpec::setPlayer);
+      clazz.registerHybridProperty("controls", &JHybridVideoViewViewManagerSpec::getControls, &JHybridVideoViewViewManagerSpec::setControls);
+      clazz.registerHybridProperty("pictureInPicture", &JHybridVideoViewViewManagerSpec::getPictureInPicture, &JHybridVideoViewViewManagerSpec::setPictureInPicture);
+      clazz.registerHybridProperty("autoEnterPictureInPicture", &JHybridVideoViewViewManagerSpec::getAutoEnterPictureInPicture, &JHybridVideoViewViewManagerSpec::setAutoEnterPictureInPicture);
+      clazz.registerHybridProperty("resizeMode", &JHybridVideoViewViewManagerSpec::getResizeMode, &JHybridVideoViewViewManagerSpec::setResizeMode);
+      clazz.registerHybridProperty("keepScreenAwake", &JHybridVideoViewViewManagerSpec::getKeepScreenAwake, &JHybridVideoViewViewManagerSpec::setKeepScreenAwake);
+      clazz.registerHybridProperty("surfaceType", &JHybridVideoViewViewManagerSpec::getSurfaceType, &JHybridVideoViewViewManagerSpec::setSurfaceType);
+      clazz.registerHybridProperty("controlsStyles", &JHybridVideoViewViewManagerSpec::getControlsStyles, &JHybridVideoViewViewManagerSpec::setControlsStyles);
+      clazz.registerHybridProperty("fullscreenOrientation", &JHybridVideoViewViewManagerSpec::getFullscreenOrientation, &JHybridVideoViewViewManagerSpec::setFullscreenOrientation);
+      clazz.registerHybridProperty("fullscreenAutorotate", &JHybridVideoViewViewManagerSpec::getFullscreenAutorotate, &JHybridVideoViewViewManagerSpec::setFullscreenAutorotate);
+      clazz.registerHybridProperty("subtitleStyle", &JHybridVideoViewViewManagerSpec::getSubtitleStyle, &JHybridVideoViewViewManagerSpec::setSubtitleStyle);
+      clazz.registerHybridMethod("enterFullscreen", &JHybridVideoViewViewManagerSpec::enterFullscreen);
+      clazz.registerHybridMethod("exitFullscreen", &JHybridVideoViewViewManagerSpec::exitFullscreen);
+      clazz.registerHybridMethod("enterPictureInPicture", &JHybridVideoViewViewManagerSpec::enterPictureInPicture);
+      clazz.registerHybridMethod("exitPictureInPicture", &JHybridVideoViewViewManagerSpec::exitPictureInPicture);
+      clazz.registerHybridMethod("canEnterPictureInPicture", &JHybridVideoViewViewManagerSpec::canEnterPictureInPicture);
+      clazz.registerHybridMethod("addOnPictureInPictureChangeListener", &JHybridVideoViewViewManagerSpec::addOnPictureInPictureChangeListener);
+      clazz.registerHybridMethod("addOnFullscreenChangeListener", &JHybridVideoViewViewManagerSpec::addOnFullscreenChangeListener);
+      clazz.registerHybridMethod("addWillEnterFullscreenListener", &JHybridVideoViewViewManagerSpec::addWillEnterFullscreenListener);
+      clazz.registerHybridMethod("addWillExitFullscreenListener", &JHybridVideoViewViewManagerSpec::addWillExitFullscreenListener);
+      clazz.registerHybridMethod("addWillEnterPictureInPictureListener", &JHybridVideoViewViewManagerSpec::addWillEnterPictureInPictureListener);
+      clazz.registerHybridMethod("addWillExitPictureInPictureListener", &JHybridVideoViewViewManagerSpec::addWillExitPictureInPictureListener);
+      clazz.registerHybridMethod("clearAllListeners", &JHybridVideoViewViewManagerSpec::clearAllListeners);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoViewViewManagerSpec> JHybridVideoViewViewManagerSpecJavaPart::getJHybridVideoViewViewManagerSpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoViewViewManagerSpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -63,7 +71,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoViewViewManagerSpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoViewViewManagerSpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoViewViewManagerSpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoViewViewManagerSpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoViewViewManagerSpec::JavaPart!");
@@ -78,161 +92,161 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  std::optional<std::shared_ptr<HybridVideoPlayerSpec>> JHybridVideoViewViewManagerSpec::getPlayer() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHybridVideoPlayerSpec::JavaPart>()>("getPlayer");
-    auto __result = method(_javaPart);
-    return __result != nullptr ? std::make_optional(__result->getJHybridVideoPlayerSpec()) : std::nullopt;
+  jni::local_ref<JOptional<JHybridVideoPlayerSpecJavaPart>> JHybridVideoViewViewManagerSpec::getPlayer() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JOptional<JHybridVideoPlayerSpecJavaPart>>()>("getPlayer");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setPlayer(const std::optional<std::shared_ptr<HybridVideoPlayerSpec>>& player) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JHybridVideoPlayerSpec::JavaPart> /* player */)>("setPlayer");
-    method(_javaPart, player.has_value() ? std::dynamic_pointer_cast<JHybridVideoPlayerSpec>(player.value())->getJavaPart() : nullptr);
+  void JHybridVideoViewViewManagerSpec::setPlayer(const jni::local_ref<JOptional<JHybridVideoPlayerSpecJavaPart>>& player) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JOptional<JHybridVideoPlayerSpecJavaPart>> /* player */)>("setPlayer");
+    __method(_javaPart, CxxPart::getClass(), player);
   }
-  bool JHybridVideoViewViewManagerSpec::getControls() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getControls");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoViewViewManagerSpec::getControls() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getControls");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setControls(bool controls) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* controls */)>("setControls");
-    method(_javaPart, controls);
+  void JHybridVideoViewViewManagerSpec::setControls(jboolean controls) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* controls */)>("setControls");
+    __method(_javaPart, CxxPart::getClass(), controls);
   }
-  bool JHybridVideoViewViewManagerSpec::getPictureInPicture() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getPictureInPicture");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoViewViewManagerSpec::getPictureInPicture() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getPictureInPicture");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setPictureInPicture(bool pictureInPicture) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* pictureInPicture */)>("setPictureInPicture");
-    method(_javaPart, pictureInPicture);
+  void JHybridVideoViewViewManagerSpec::setPictureInPicture(jboolean pictureInPicture) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* pictureInPicture */)>("setPictureInPicture");
+    __method(_javaPart, CxxPart::getClass(), pictureInPicture);
   }
-  bool JHybridVideoViewViewManagerSpec::getAutoEnterPictureInPicture() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getAutoEnterPictureInPicture");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoViewViewManagerSpec::getAutoEnterPictureInPicture() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getAutoEnterPictureInPicture");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setAutoEnterPictureInPicture(bool autoEnterPictureInPicture) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* autoEnterPictureInPicture */)>("setAutoEnterPictureInPicture");
-    method(_javaPart, autoEnterPictureInPicture);
+  void JHybridVideoViewViewManagerSpec::setAutoEnterPictureInPicture(jboolean autoEnterPictureInPicture) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* autoEnterPictureInPicture */)>("setAutoEnterPictureInPicture");
+    __method(_javaPart, CxxPart::getClass(), autoEnterPictureInPicture);
   }
-  VideoResizeMode JHybridVideoViewViewManagerSpec::getResizeMode() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoResizeMode>()>("getResizeMode");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
+  jni::local_ref<JVideoResizeMode> JHybridVideoViewViewManagerSpec::getResizeMode() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoResizeMode>()>("getResizeMode");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setResizeMode(VideoResizeMode resizeMode) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JVideoResizeMode> /* resizeMode */)>("setResizeMode");
-    method(_javaPart, JVideoResizeMode::fromCpp(resizeMode));
+  void JHybridVideoViewViewManagerSpec::setResizeMode(const jni::local_ref<JVideoResizeMode>& resizeMode) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JVideoResizeMode> /* resizeMode */)>("setResizeMode");
+    __method(_javaPart, CxxPart::getClass(), resizeMode);
   }
-  bool JHybridVideoViewViewManagerSpec::getKeepScreenAwake() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getKeepScreenAwake");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoViewViewManagerSpec::getKeepScreenAwake() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getKeepScreenAwake");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setKeepScreenAwake(bool keepScreenAwake) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* keepScreenAwake */)>("setKeepScreenAwake");
-    method(_javaPart, keepScreenAwake);
+  void JHybridVideoViewViewManagerSpec::setKeepScreenAwake(jboolean keepScreenAwake) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* keepScreenAwake */)>("setKeepScreenAwake");
+    __method(_javaPart, CxxPart::getClass(), keepScreenAwake);
   }
-  SurfaceType JHybridVideoViewViewManagerSpec::getSurfaceType() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JSurfaceType>()>("getSurfaceType");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
+  jni::local_ref<JSurfaceType> JHybridVideoViewViewManagerSpec::getSurfaceType() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JSurfaceType>()>("getSurfaceType");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setSurfaceType(SurfaceType surfaceType) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JSurfaceType> /* surfaceType */)>("setSurfaceType");
-    method(_javaPart, JSurfaceType::fromCpp(surfaceType));
+  void JHybridVideoViewViewManagerSpec::setSurfaceType(const jni::local_ref<JSurfaceType>& surfaceType) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JSurfaceType> /* surfaceType */)>("setSurfaceType");
+    __method(_javaPart, CxxPart::getClass(), surfaceType);
   }
-  NativeControlsStyles JHybridVideoViewViewManagerSpec::getControlsStyles() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JNativeControlsStyles>()>("getControlsStyles");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
+  jni::local_ref<JNativeControlsStyles> JHybridVideoViewViewManagerSpec::getControlsStyles() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JNativeControlsStyles>()>("getControlsStyles");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setControlsStyles(const NativeControlsStyles& controlsStyles) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JNativeControlsStyles> /* controlsStyles */)>("setControlsStyles");
-    method(_javaPart, JNativeControlsStyles::fromCpp(controlsStyles));
+  void JHybridVideoViewViewManagerSpec::setControlsStyles(const jni::local_ref<JNativeControlsStyles>& controlsStyles) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JNativeControlsStyles> /* controlsStyles */)>("setControlsStyles");
+    __method(_javaPart, CxxPart::getClass(), controlsStyles);
   }
-  FullscreenOrientation JHybridVideoViewViewManagerSpec::getFullscreenOrientation() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JFullscreenOrientation>()>("getFullscreenOrientation");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
+  jni::local_ref<JFullscreenOrientation> JHybridVideoViewViewManagerSpec::getFullscreenOrientation() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JFullscreenOrientation>()>("getFullscreenOrientation");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setFullscreenOrientation(FullscreenOrientation fullscreenOrientation) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JFullscreenOrientation> /* fullscreenOrientation */)>("setFullscreenOrientation");
-    method(_javaPart, JFullscreenOrientation::fromCpp(fullscreenOrientation));
+  void JHybridVideoViewViewManagerSpec::setFullscreenOrientation(const jni::local_ref<JFullscreenOrientation>& fullscreenOrientation) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JFullscreenOrientation> /* fullscreenOrientation */)>("setFullscreenOrientation");
+    __method(_javaPart, CxxPart::getClass(), fullscreenOrientation);
   }
-  bool JHybridVideoViewViewManagerSpec::getFullscreenAutorotate() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getFullscreenAutorotate");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoViewViewManagerSpec::getFullscreenAutorotate() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getFullscreenAutorotate");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setFullscreenAutorotate(bool fullscreenAutorotate) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* fullscreenAutorotate */)>("setFullscreenAutorotate");
-    method(_javaPart, fullscreenAutorotate);
+  void JHybridVideoViewViewManagerSpec::setFullscreenAutorotate(jboolean fullscreenAutorotate) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* fullscreenAutorotate */)>("setFullscreenAutorotate");
+    __method(_javaPart, CxxPart::getClass(), fullscreenAutorotate);
   }
-  SubtitleStyle JHybridVideoViewViewManagerSpec::getSubtitleStyle() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JSubtitleStyle>()>("getSubtitleStyle");
-    auto __result = method(_javaPart);
-    return __result->toCpp();
+  jni::local_ref<JSubtitleStyle> JHybridVideoViewViewManagerSpec::getSubtitleStyle() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JSubtitleStyle>()>("getSubtitleStyle");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  void JHybridVideoViewViewManagerSpec::setSubtitleStyle(const SubtitleStyle& subtitleStyle) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JSubtitleStyle> /* subtitleStyle */)>("setSubtitleStyle");
-    method(_javaPart, JSubtitleStyle::fromCpp(subtitleStyle));
+  void JHybridVideoViewViewManagerSpec::setSubtitleStyle(const jni::local_ref<JSubtitleStyle>& subtitleStyle) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JSubtitleStyle> /* subtitleStyle */)>("setSubtitleStyle");
+    __method(_javaPart, CxxPart::getClass(), subtitleStyle);
   }
 
   // Methods
   void JHybridVideoViewViewManagerSpec::enterFullscreen() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("enterFullscreen");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("enterFullscreen");
+    __method(_javaPart, CxxPart::getClass());
   }
   void JHybridVideoViewViewManagerSpec::exitFullscreen() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("exitFullscreen");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("exitFullscreen");
+    __method(_javaPart, CxxPart::getClass());
   }
   void JHybridVideoViewViewManagerSpec::enterPictureInPicture() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("enterPictureInPicture");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("enterPictureInPicture");
+    __method(_javaPart, CxxPart::getClass());
   }
   void JHybridVideoViewViewManagerSpec::exitPictureInPicture() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("exitPictureInPicture");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("exitPictureInPicture");
+    __method(_javaPart, CxxPart::getClass());
   }
-  bool JHybridVideoViewViewManagerSpec::canEnterPictureInPicture() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("canEnterPictureInPicture");
-    auto __result = method(_javaPart);
-    return static_cast<bool>(__result);
+  jboolean JHybridVideoViewViewManagerSpec::canEnterPictureInPicture() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("canEnterPictureInPicture");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoViewViewManagerSpec::addOnPictureInPictureChangeListener(const std::function<void(bool /* isInPictureInPicture */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_bool::javaobject> /* listener */)>("addOnPictureInPictureChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_bool_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoViewViewManagerSpec::addOnPictureInPictureChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>> /* listener */)>("addOnPictureInPictureChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoViewViewManagerSpec::addOnFullscreenChangeListener(const std::function<void(bool /* fullscreen */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_bool::javaobject> /* listener */)>("addOnFullscreenChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_bool_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoViewViewManagerSpec::addOnFullscreenChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>> /* listener */)>("addOnFullscreenChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoViewViewManagerSpec::addWillEnterFullscreenListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addWillEnterFullscreenListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoViewViewManagerSpec::addWillEnterFullscreenListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addWillEnterFullscreenListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoViewViewManagerSpec::addWillExitFullscreenListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addWillExitFullscreenListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoViewViewManagerSpec::addWillExitFullscreenListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addWillExitFullscreenListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoViewViewManagerSpec::addWillEnterPictureInPictureListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addWillEnterPictureInPictureListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoViewViewManagerSpec::addWillEnterPictureInPictureListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addWillEnterPictureInPictureListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoViewViewManagerSpec::addWillExitPictureInPictureListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addWillExitPictureInPictureListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoViewViewManagerSpec::addWillExitPictureInPictureListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addWillExitPictureInPictureListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
   void JHybridVideoViewViewManagerSpec::clearAllListeners() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("clearAllListeners");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("clearAllListeners");
+    __method(_javaPart, CxxPart::getClass());
   }
 
 } // namespace margelo::nitro::video

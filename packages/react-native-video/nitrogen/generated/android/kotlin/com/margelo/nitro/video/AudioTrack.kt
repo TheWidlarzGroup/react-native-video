@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -34,26 +33,23 @@ data class AudioTrack(
   @Keep
   val channels: Double?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is AudioTrack) return false
-    return Objects.deepEquals(this.id, other.id)
-      && Objects.deepEquals(this.label, other.label)
-      && Objects.deepEquals(this.language, other.language)
-      && Objects.deepEquals(this.selected, other.selected)
-      && Objects.deepEquals(this.channels, other.channels)
+    return this.id == other.id
+      && this.label == other.label
+      && (this.language == null && other.language == null || this.language != null && other.language != null && this.language == other.language)
+      && this.selected == other.selected
+      && (this.channels == null && other.channels == null || this.channels != null && other.channels != null && this.channels.toBits() == other.channels.toBits())
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      id,
-      label,
-      language,
-      selected,
-      channels
-    ).contentDeepHashCode()
+    var result = this.id.hashCode()
+    result = 31 * result + this.label.hashCode()
+    result = 31 * result + (if (this.language != null) this.language.hashCode() else 0)
+    result = 31 * result + this.selected.hashCode()
+    result = 31 * result + (if (this.channels != null) this.channels.hashCode() else 0)
+    return result
   }
 
   companion object {

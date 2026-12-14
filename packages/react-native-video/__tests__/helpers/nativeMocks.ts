@@ -172,127 +172,136 @@ mock.module('react-native/Libraries/Utilities/codegenNativeComponent', () => ({
   default: (name: string) => name,
 }));
 
-mock.module('react-native-nitro-modules', () => ({
-  NitroModules: {
-    updateMemorySize: () => {},
-    createHybridObject: (name: string) => {
-      if (name === 'PluginManager') return drmPluginManager;
-      if (name === 'VideoPlayerSourceFactory') {
-        return {
-          // Like the native factory, the returned source exposes the resolved config
-          // (useVideoPlayer reads `source.config.initializeOnCreation`).
-          fromUri: (uri: string) => {
-            if (sourceFactory.throws) throw sourceFactory.throws;
-            sourceFactory.calls.fromUri.push(uri);
-            return {
-              name: 'VideoPlayerSource',
-              uri,
-              config: { uri, initializeOnCreation: true },
-            };
-          },
-          fromVideoConfig: (config: Record<string, unknown>) => {
-            if (sourceFactory.throws) throw sourceFactory.throws;
-            sourceFactory.calls.fromVideoConfig.push(config);
-            return { name: 'VideoPlayerSource', uri: config.uri, config };
-          },
-        };
-      }
-      if (name === 'VideoPlayerFactory') {
-        return {
-          createPlayer: (source: unknown) => {
-            const fake: FakePlayer = {
-              source,
-              eventEmitter: fakeEmitter(),
-              released: 0,
-              plays: 0,
-              play: () => {
-                if (player.playThrows) throw player.playThrows;
-                fake.plays++;
-              },
-              pause: () => {},
-              initialize: () => {
-                if (player.initializeImpl) return player.initializeImpl();
-                return player.initializeRejects
-                  ? Promise.reject(player.initializeRejects)
-                  : Promise.resolve();
-              },
-              replaceSourceAsync: (nextSource: unknown) => {
-                if (player.replaceSourceRejects) {
-                  return Promise.reject(player.replaceSourceRejects);
-                }
-                fake.source = nextSource;
-                return Promise.resolve();
-              },
-              release: () => {
-                fake.released++;
-                player.released++;
-              },
-            };
-            player.created.push(fake);
-            return fake;
-          },
-        };
-      }
-      if (name === 'VideoCacheManager') {
-        videoCache.created++;
-        const call = (...args: [string, ...unknown[]]) => {
-          if (videoCache.throws) throw videoCache.throws;
-          videoCache.calls.push(args);
-        };
-        return {
-          setMaxSize: (bytes: number) => {
-            call('setMaxSize', bytes);
-            return Promise.resolve();
-          },
-          getSize: () => {
-            call('getSize');
-            return Promise.resolve(videoCache.size);
-          },
-          clear: () => {
-            call('clear');
-            return Promise.resolve();
-          },
-          remove: (uri: string, headers?: Record<string, string>) => {
-            call('remove', uri, headers);
-            return Promise.resolve(videoCache.removed);
-          },
-        };
-      }
-      if (name === 'VideoViewViewManagerFactory') {
-        return {
-          createViewManager: (nitroId: number) => {
-            if (viewManagers.createReturnsNull) return null;
-            // View event listeners added through add<Event>Listener, by method name, so tests
-            // can see what the view subscribed and whether it removed it.
-            const listeners = new Map<
-              string,
-              Set<(...args: unknown[]) => void>
-            >();
-            const target: FakeViewManager = {
-              nitroId,
-              clearAllListeners: () => listeners.clear(),
-              listeners,
-            };
-            const manager = new Proxy(target, {
-              get(object, prop: string) {
-                if (prop in object) return object[prop];
-                if (/^add(On|Will)[A-Za-z]+Listener$/.test(prop)) {
-                  return (fn: (...args: unknown[]) => void) => {
-                    const set = listeners.get(prop) ?? new Set();
-                    listeners.set(prop, set);
-                    set.add(fn);
-                    return { remove: () => set.delete(fn) };
-                  };
-                }
-                return undefined;
-              },
-            });
-            viewManagers.created.push(manager);
-            return manager;
-          },
-        };
-      }
-      throw new Error(`unexpected hybrid object ${name}`);
+mock.module('react-native-nitro-modules', () => {
+  const createHybridObject = (name: string) => {
+    name = name.split('.').pop() ?? name;
+    if (name === 'PluginManager') return drmPluginManager;
+    if (name === 'VideoPlayerSourceFactory') {
+      return {
+        // Like the native factory, the returned source exposes the resolved config
+        // (useVideoPlayer reads `source.config.initializeOnCreation`).
+        fromUri: (uri: string) => {
+          if (sourceFactory.throws) throw sourceFactory.throws;
+          sourceFactory.calls.fromUri.push(uri);
+          return {
+            name: 'VideoPlayerSource',
+            uri,
+            config: { uri, initializeOnCreation: true },
+          };
+        },
+        fromVideoConfig: (config: Record<string, unknown>) => {
+          if (sourceFactory.throws) throw sourceFactory.throws;
+          sourceFactory.calls.fromVideoConfig.push(config);
+          return { name: 'VideoPlayerSource', uri: config.uri, config };
+        },
+      };
+    }
+    if (name === 'VideoPlayerFactory') {
+      return {
+        createPlayer: (source: unknown) => {
+          const fake: FakePlayer = {
+            source,
+            eventEmitter: fakeEmitter(),
+            released: 0,
+            plays: 0,
+            play: () => {
+              if (player.playThrows) throw player.playThrows;
+              fake.plays++;
+            },
+            pause: () => {},
+            initialize: () => {
+              if (player.initializeImpl) return player.initializeImpl();
+              return player.initializeRejects
+                ? Promise.reject(player.initializeRejects)
+                : Promise.resolve();
+            },
+            replaceSourceAsync: (nextSource: unknown) => {
+              if (player.replaceSourceRejects) {
+                return Promise.reject(player.replaceSourceRejects);
+              }
+              fake.source = nextSource;
+              return Promise.resolve();
+            },
+            release: () => {
+              fake.released++;
+              player.released++;
+            },
+          };
+          player.created.push(fake);
+          return fake;
+        },
+      };
+    }
+    if (name === 'VideoCacheManager') {
+      videoCache.created++;
+      const call = (...args: [string, ...unknown[]]) => {
+        if (videoCache.throws) throw videoCache.throws;
+        videoCache.calls.push(args);
+      };
+      return {
+        setMaxSize: (bytes: number) => {
+          call('setMaxSize', bytes);
+          return Promise.resolve();
+        },
+        getSize: () => {
+          call('getSize');
+          return Promise.resolve(videoCache.size);
+        },
+        clear: () => {
+          call('clear');
+          return Promise.resolve();
+        },
+        remove: (uri: string, headers?: Record<string, string>) => {
+          call('remove', uri, headers);
+          return Promise.resolve(videoCache.removed);
+        },
+      };
+    }
+    if (name === 'VideoViewViewManagerFactory') {
+      return {
+        createViewManager: (nitroId: number) => {
+          if (viewManagers.createReturnsNull) return null;
+          // View event listeners added through add<Event>Listener, by method name, so tests
+          // can see what the view subscribed and whether it removed it.
+          const listeners = new Map<
+            string,
+            Set<(...args: unknown[]) => void>
+          >();
+          const target: FakeViewManager = {
+            nitroId,
+            clearAllListeners: () => listeners.clear(),
+            listeners,
+          };
+          const manager = new Proxy(target, {
+            get(object, prop: string) {
+              if (prop in object) return object[prop];
+              if (/^add(On|Will)[A-Za-z]+Listener$/.test(prop)) {
+                return (fn: (...args: unknown[]) => void) => {
+                  const set = listeners.get(prop) ?? new Set();
+                  listeners.set(prop, set);
+                  set.add(fn);
+                  return { remove: () => set.delete(fn) };
+                };
+              }
+              return undefined;
+            },
+          });
+          viewManagers.created.push(manager);
+          return manager;
+        },
+      };
+    }
+    throw new Error(`unexpected hybrid object ${name}`);
+  };
+
+  return {
+    NitroModules: {
+      updateMemorySize: () => {},
+      createHybridObject,
+      getHybridClass: (name: string) =>
+        function () {
+          return createHybridObject(name);
+        },
     },
-  },
-}));
+  };
+});

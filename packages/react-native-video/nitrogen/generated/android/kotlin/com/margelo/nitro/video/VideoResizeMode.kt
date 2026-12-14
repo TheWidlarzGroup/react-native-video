@@ -21,5 +21,32 @@ enum class VideoResizeMode(@DoNotStrip @Keep val value: Int) {
   STRETCH(2),
   NONE(3);
 
-  companion object
+  /**
+   * Get the String value this VideoResizeMode represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        CONTAIN -> "contain"
+        COVER -> "cover"
+        STRETCH -> "stretch"
+        NONE -> "none"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a VideoResizeMode for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): VideoResizeMode? =
+      when (value) {
+        "contain" -> CONTAIN
+        "cover" -> COVER
+        "stretch" -> STRETCH
+        "none" -> NONE
+        else -> null
+      }
+  }
 }

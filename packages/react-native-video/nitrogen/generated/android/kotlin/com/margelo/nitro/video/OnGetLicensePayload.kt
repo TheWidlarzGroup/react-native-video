@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -31,24 +30,21 @@ data class OnGetLicensePayload(
   @Keep
   val spc: String
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is OnGetLicensePayload) return false
-    return Objects.deepEquals(this.contentId, other.contentId)
-      && Objects.deepEquals(this.licenseUrl, other.licenseUrl)
-      && Objects.deepEquals(this.keyUrl, other.keyUrl)
-      && Objects.deepEquals(this.spc, other.spc)
+    return this.contentId == other.contentId
+      && this.licenseUrl == other.licenseUrl
+      && this.keyUrl == other.keyUrl
+      && this.spc == other.spc
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      contentId,
-      licenseUrl,
-      keyUrl,
-      spc
-    ).contentDeepHashCode()
+    var result = this.contentId.hashCode()
+    result = 31 * result + this.licenseUrl.hashCode()
+    result = 31 * result + this.keyUrl.hashCode()
+    result = 31 * result + this.spc.hashCode()
+    return result
   }
 
   companion object {

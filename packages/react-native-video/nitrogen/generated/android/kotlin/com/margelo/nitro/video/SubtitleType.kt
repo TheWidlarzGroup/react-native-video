@@ -22,5 +22,34 @@ enum class SubtitleType(@DoNotStrip @Keep val value: Int) {
   SSA(3),
   ASS(4);
 
-  companion object
+  /**
+   * Get the String value this SubtitleType represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        AUTO -> "auto"
+        VTT -> "vtt"
+        SRT -> "srt"
+        SSA -> "ssa"
+        ASS -> "ass"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a SubtitleType for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): SubtitleType? =
+      when (value) {
+        "auto" -> AUTO
+        "vtt" -> VTT
+        "srt" -> SRT
+        "ssa" -> SSA
+        "ass" -> ASS
+        else -> null
+      }
+  }
 }

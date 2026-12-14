@@ -19,5 +19,28 @@ enum class SourceType(@DoNotStrip @Keep val value: Int) {
   LOCAL(0),
   NETWORK(1);
 
-  companion object
+  /**
+   * Get the String value this SourceType represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        LOCAL -> "local"
+        NETWORK -> "network"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a SourceType for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): SourceType? =
+      when (value) {
+        "local" -> LOCAL
+        "network" -> NETWORK
+        else -> null
+      }
+  }
 }

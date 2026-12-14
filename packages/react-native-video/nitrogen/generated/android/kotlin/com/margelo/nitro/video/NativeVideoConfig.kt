@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -67,48 +66,45 @@ data class NativeVideoConfig(
   @Keep
   val textTracksAllowChunklessPreparation: Boolean?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is NativeVideoConfig) return false
-    return Objects.deepEquals(this.uri, other.uri)
-      && Objects.deepEquals(this.externalSubtitles, other.externalSubtitles)
-      && Objects.deepEquals(this.drm, other.drm)
-      && Objects.deepEquals(this.cmcd, other.cmcd)
-      && Objects.deepEquals(this.headers, other.headers)
-      && Objects.deepEquals(this.bufferConfig, other.bufferConfig)
-      && Objects.deepEquals(this.metadata, other.metadata)
-      && Objects.deepEquals(this.startPosition, other.startPosition)
-      && Objects.deepEquals(this.cropStart, other.cropStart)
-      && Objects.deepEquals(this.cropEnd, other.cropEnd)
-      && Objects.deepEquals(this.initializeOnCreation, other.initializeOnCreation)
-      && Objects.deepEquals(this.shouldCache, other.shouldCache)
-      && Objects.deepEquals(this.minLoadRetryCount, other.minLoadRetryCount)
-      && Objects.deepEquals(this.disableDisconnectError, other.disableDisconnectError)
-      && Objects.deepEquals(this.type, other.type)
-      && Objects.deepEquals(this.textTracksAllowChunklessPreparation, other.textTracksAllowChunklessPreparation)
+    return this.uri == other.uri
+      && (this.externalSubtitles == null && other.externalSubtitles == null || this.externalSubtitles != null && other.externalSubtitles != null && this.externalSubtitles.contentDeepEquals(other.externalSubtitles))
+      && (this.drm == null && other.drm == null || this.drm != null && other.drm != null && this.drm == other.drm)
+      && (this.cmcd == null && other.cmcd == null || this.cmcd != null && other.cmcd != null && this.cmcd == other.cmcd)
+      && (this.headers == null && other.headers == null || this.headers != null && other.headers != null && this.headers == other.headers)
+      && (this.bufferConfig == null && other.bufferConfig == null || this.bufferConfig != null && other.bufferConfig != null && this.bufferConfig == other.bufferConfig)
+      && (this.metadata == null && other.metadata == null || this.metadata != null && other.metadata != null && this.metadata == other.metadata)
+      && (this.startPosition == null && other.startPosition == null || this.startPosition != null && other.startPosition != null && this.startPosition.toBits() == other.startPosition.toBits())
+      && (this.cropStart == null && other.cropStart == null || this.cropStart != null && other.cropStart != null && this.cropStart.toBits() == other.cropStart.toBits())
+      && (this.cropEnd == null && other.cropEnd == null || this.cropEnd != null && other.cropEnd != null && this.cropEnd.toBits() == other.cropEnd.toBits())
+      && (this.initializeOnCreation == null && other.initializeOnCreation == null || this.initializeOnCreation != null && other.initializeOnCreation != null && this.initializeOnCreation == other.initializeOnCreation)
+      && (this.shouldCache == null && other.shouldCache == null || this.shouldCache != null && other.shouldCache != null && this.shouldCache == other.shouldCache)
+      && (this.minLoadRetryCount == null && other.minLoadRetryCount == null || this.minLoadRetryCount != null && other.minLoadRetryCount != null && this.minLoadRetryCount.toBits() == other.minLoadRetryCount.toBits())
+      && (this.disableDisconnectError == null && other.disableDisconnectError == null || this.disableDisconnectError != null && other.disableDisconnectError != null && this.disableDisconnectError == other.disableDisconnectError)
+      && (this.type == null && other.type == null || this.type != null && other.type != null && this.type == other.type)
+      && (this.textTracksAllowChunklessPreparation == null && other.textTracksAllowChunklessPreparation == null || this.textTracksAllowChunklessPreparation != null && other.textTracksAllowChunklessPreparation != null && this.textTracksAllowChunklessPreparation == other.textTracksAllowChunklessPreparation)
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      uri,
-      externalSubtitles,
-      drm,
-      cmcd,
-      headers,
-      bufferConfig,
-      metadata,
-      startPosition,
-      cropStart,
-      cropEnd,
-      initializeOnCreation,
-      shouldCache,
-      minLoadRetryCount,
-      disableDisconnectError,
-      type,
-      textTracksAllowChunklessPreparation
-    ).contentDeepHashCode()
+    var result = this.uri.hashCode()
+    result = 31 * result + (if (this.externalSubtitles != null) this.externalSubtitles.contentDeepHashCode() else 0)
+    result = 31 * result + (if (this.drm != null) this.drm.hashCode() else 0)
+    result = 31 * result + (if (this.cmcd != null) this.cmcd.hashCode() else 0)
+    result = 31 * result + (if (this.headers != null) this.headers.hashCode() else 0)
+    result = 31 * result + (if (this.bufferConfig != null) this.bufferConfig.hashCode() else 0)
+    result = 31 * result + (if (this.metadata != null) this.metadata.hashCode() else 0)
+    result = 31 * result + (if (this.startPosition != null) this.startPosition.hashCode() else 0)
+    result = 31 * result + (if (this.cropStart != null) this.cropStart.hashCode() else 0)
+    result = 31 * result + (if (this.cropEnd != null) this.cropEnd.hashCode() else 0)
+    result = 31 * result + (if (this.initializeOnCreation != null) this.initializeOnCreation.hashCode() else 0)
+    result = 31 * result + (if (this.shouldCache != null) this.shouldCache.hashCode() else 0)
+    result = 31 * result + (if (this.minLoadRetryCount != null) this.minLoadRetryCount.hashCode() else 0)
+    result = 31 * result + (if (this.disableDisconnectError != null) this.disableDisconnectError.hashCode() else 0)
+    result = 31 * result + (if (this.type != null) this.type.hashCode() else 0)
+    result = 31 * result + (if (this.textTracksAllowChunklessPreparation != null) this.textTracksAllowChunklessPreparation.hashCode() else 0)
+    return result
   }
 
   companion object {

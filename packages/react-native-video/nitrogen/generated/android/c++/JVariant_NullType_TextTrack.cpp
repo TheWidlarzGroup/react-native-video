@@ -5,22 +5,37 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JVariant_NullType_TextTrack.hpp"
+#include <ReactNativeVideo/private/JVariant_NullType_TextTrack.hpp>
+#include <NitroModules/Null.hpp>
+#include <NitroModules/JNIConverter+Null.hpp>
+#include <NitroModules/JSIConverter+JNull.hpp>
+#include <ReactNativeVideo/private/JTextTrack.hpp>
 
 namespace margelo::nitro::video {
-  /**
-   * Converts JVariant_NullType_TextTrack to std::variant<nitro::NullType, TextTrack>
-   */
-  std::variant<nitro::NullType, TextTrack> JVariant_NullType_TextTrack::toCpp() const {
-    if (isInstanceOf(JVariant_NullType_TextTrack_impl::First::javaClassStatic())) {
-      // It's a `nitro::NullType`
-      auto jniValue = static_cast<const JVariant_NullType_TextTrack_impl::First*>(this)->getValue();
-      return nitro::null;
-    } else if (isInstanceOf(JVariant_NullType_TextTrack_impl::Second::javaClassStatic())) {
-      // It's a `TextTrack`
-      auto jniValue = static_cast<const JVariant_NullType_TextTrack_impl::Second*>(this)->getValue();
-      return jniValue->toCpp();
-    }
-    throw std::invalid_argument("Variant is unknown Kotlin instance!");
+
+  size_t JVariant_NullType_TextTrack::getIndex() const {
+    static const auto field = javaClassStatic()->getField<jint>("index");
+    return static_cast<size_t>(getFieldValue(field));
   }
+
+  jni::local_ref<JVariant_NullType_TextTrack> JVariant_NullType_TextTrack_impl::First::create(jni::alias_ref<JNull> value) {
+    static const auto method = JVariant_NullType_TextTrack::javaClassStatic()->getStaticMethod<jni::local_ref<JVariant_NullType_TextTrack>(jni::alias_ref<JNull>)>("createFirst");
+    return method(JVariant_NullType_TextTrack::javaClassStatic(), value);
+  }
+
+  JVariant_NullType_TextTrack_impl::First::Value JVariant_NullType_TextTrack_impl::First::getValue() const {
+    static const auto field = javaClassStatic()->getField<JNull>("value");
+    return getFieldValue(field);
+  }
+
+  jni::local_ref<JVariant_NullType_TextTrack> JVariant_NullType_TextTrack_impl::Second::create(jni::alias_ref<JTextTrack> value) {
+    static const auto method = JVariant_NullType_TextTrack::javaClassStatic()->getStaticMethod<jni::local_ref<JVariant_NullType_TextTrack>(jni::alias_ref<JTextTrack>)>("createSecond");
+    return method(JVariant_NullType_TextTrack::javaClassStatic(), value);
+  }
+
+  JVariant_NullType_TextTrack_impl::Second::Value JVariant_NullType_TextTrack_impl::Second::getValue() const {
+    static const auto field = javaClassStatic()->getField<JTextTrack>("value");
+    return getFieldValue(field);
+  }
+
 } // namespace margelo::nitro::video

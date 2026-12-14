@@ -1,8 +1,6 @@
-import { NitroModules } from 'react-native-nitro-modules';
-import type { PluginManager as PluginManagerSpec } from './PluginManager.nitro';
+import { PluginManager } from './PluginManager.nitro';
 
-const PluginManager =
-  NitroModules.createHybridObject<PluginManagerSpec>('PluginManager');
+const pluginManager = new PluginManager();
 
 /**
  * Whether the plugin is registered with react-native-video. On iOS the native side enables it
@@ -10,14 +8,14 @@ const PluginManager =
  * `enable()` and `disable()`, so read it where you need it instead of copying it into a
  * constant at import time.
  */
-export let isEnabled: boolean = PluginManager.isEnabled;
+export let isEnabled: boolean = pluginManager.isEnabled;
 
 export function enable() {
-  PluginManager.enable();
-  isEnabled = PluginManager.isEnabled;
+  pluginManager.enable();
+  isEnabled = pluginManager.isEnabled;
 }
 
 export function disable() {
-  PluginManager.disable();
-  isEnabled = PluginManager.isEnabled;
+  pluginManager.disable();
+  isEnabled = pluginManager.isEnabled;
 }

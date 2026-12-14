@@ -5,115 +5,84 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoPlayerEventEmitterSpec.hpp"
-
-// Forward declaration of `VideoListenerSubscription` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoListenerSubscription; }
-// Forward declaration of `BandwidthData` to properly resolve imports.
-namespace margelo::nitro::video { struct BandwidthData; }
-// Forward declaration of `PlayerErrorEvent` to properly resolve imports.
-namespace margelo::nitro::video { struct PlayerErrorEvent; }
-// Forward declaration of `onLoadData` to properly resolve imports.
-namespace margelo::nitro::video { struct onLoadData; }
-// Forward declaration of `VideoOrientation` to properly resolve imports.
-namespace margelo::nitro::video { enum class VideoOrientation; }
-// Forward declaration of `onLoadStartData` to properly resolve imports.
-namespace margelo::nitro::video { struct onLoadStartData; }
-// Forward declaration of `SourceType` to properly resolve imports.
-namespace margelo::nitro::video { enum class SourceType; }
-// Forward declaration of `HybridVideoPlayerSourceSpec` to properly resolve imports.
-namespace margelo::nitro::video { class HybridVideoPlayerSourceSpec; }
-// Forward declaration of `onPlaybackStateChangeData` to properly resolve imports.
-namespace margelo::nitro::video { struct onPlaybackStateChangeData; }
-// Forward declaration of `onProgressData` to properly resolve imports.
-namespace margelo::nitro::video { struct onProgressData; }
-// Forward declaration of `VideoPlayerStatus` to properly resolve imports.
-namespace margelo::nitro::video { enum class VideoPlayerStatus; }
-// Forward declaration of `TimedMetadata` to properly resolve imports.
-namespace margelo::nitro::video { struct TimedMetadata; }
-// Forward declaration of `TimedMetadataObject` to properly resolve imports.
-namespace margelo::nitro::video { struct TimedMetadataObject; }
-// Forward declaration of `TextTrack` to properly resolve imports.
-namespace margelo::nitro::video { struct TextTrack; }
-// Forward declaration of `VideoTrackChangeData` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoTrackChangeData; }
-// Forward declaration of `VideoTrack` to properly resolve imports.
-namespace margelo::nitro::video { struct VideoTrack; }
-// Forward declaration of `AudioTrackChangeData` to properly resolve imports.
-namespace margelo::nitro::video { struct AudioTrackChangeData; }
-// Forward declaration of `AudioTrack` to properly resolve imports.
-namespace margelo::nitro::video { struct AudioTrack; }
-// Forward declaration of `onVolumeChangeData` to properly resolve imports.
-namespace margelo::nitro::video { struct onVolumeChangeData; }
-
-#include "VideoListenerSubscription.hpp"
-#include "JVideoListenerSubscription.hpp"
-#include <functional>
-#include "JFunc_void.hpp"
-#include <NitroModules/JNICallable.hpp>
-#include "JFunc_void_bool.hpp"
-#include "BandwidthData.hpp"
-#include "JFunc_void_BandwidthData.hpp"
-#include "JBandwidthData.hpp"
-#include <optional>
-#include "PlayerErrorEvent.hpp"
-#include "JFunc_void_PlayerErrorEvent.hpp"
-#include "JPlayerErrorEvent.hpp"
-#include <string>
-#include "onLoadData.hpp"
-#include "JFunc_void_onLoadData.hpp"
-#include "JonLoadData.hpp"
-#include "VideoOrientation.hpp"
-#include "JVideoOrientation.hpp"
-#include "onLoadStartData.hpp"
-#include "JFunc_void_onLoadStartData.hpp"
-#include "JonLoadStartData.hpp"
-#include "SourceType.hpp"
-#include "JSourceType.hpp"
-#include <memory>
-#include "HybridVideoPlayerSourceSpec.hpp"
-#include "JHybridVideoPlayerSourceSpec.hpp"
-#include "onPlaybackStateChangeData.hpp"
-#include "JFunc_void_onPlaybackStateChangeData.hpp"
-#include "JonPlaybackStateChangeData.hpp"
-#include "JFunc_void_double.hpp"
-#include "onProgressData.hpp"
-#include "JFunc_void_onProgressData.hpp"
-#include "JonProgressData.hpp"
-#include "VideoPlayerStatus.hpp"
-#include "JFunc_void_VideoPlayerStatus.hpp"
-#include "JVideoPlayerStatus.hpp"
-#include "TimedMetadata.hpp"
-#include "JFunc_void_TimedMetadata.hpp"
-#include "JTimedMetadata.hpp"
-#include "TimedMetadataObject.hpp"
-#include <vector>
-#include "JTimedMetadataObject.hpp"
-#include "JFunc_void_std__vector_std__string_.hpp"
+#include <ReactNativeVideo/private/JHybridVideoPlayerEventEmitterSpec.hpp>
+#include <ReactNativeVideo/private/JVideoListenerSubscription.hpp>
+#include <ReactNativeVideo/private/JCallback_void.hpp>
+#include <NitroModules/JNIConverter+Callback.hpp>
+#include <ReactNativeVideo/private/JCallback_void_bool.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
+#include <ReactNativeVideo/private/JCallback_void_BandwidthData.hpp>
+#include <ReactNativeVideo/private/JBandwidthData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_PlayerErrorEvent.hpp>
+#include <ReactNativeVideo/private/JPlayerErrorEvent.hpp>
+#include <ReactNativeVideo/private/JCallback_void_onLoadData.hpp>
+#include <ReactNativeVideo/private/JonLoadData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_onLoadStartData.hpp>
+#include <ReactNativeVideo/private/JonLoadStartData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_onPlaybackStateChangeData.hpp>
+#include <ReactNativeVideo/private/JonPlaybackStateChangeData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_double.hpp>
+#include <ReactNativeVideo/private/JCallback_void_onProgressData.hpp>
+#include <ReactNativeVideo/private/JonProgressData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_VideoPlayerStatus.hpp>
+#include <ReactNativeVideo/private/JVideoPlayerStatus.hpp>
+#include <ReactNativeVideo/private/JCallback_void_TimedMetadata.hpp>
+#include <ReactNativeVideo/private/JTimedMetadata.hpp>
+#include <ReactNativeVideo/private/JCallback_void_std__vector_std__string_.hpp>
+#include <NitroModules/JNIConverter+String.hpp>
+#include <NitroModules/JSIConverter+JString.hpp>
+#include <NitroModules/JNIConverter+Array.hpp>
+#include <NitroModules/JSIConverter+JArrayClass.hpp>
+#include <ReactNativeVideo/private/JCallback_void_std__variant_nitro__NullType__TextTrack_.hpp>
+#include <ReactNativeVideo/private/JVariant_NullType_TextTrack.hpp>
 #include <NitroModules/Null.hpp>
-#include "TextTrack.hpp"
-#include <variant>
-#include "JFunc_void_std__optional_std__variant_nitro__NullType__TextTrack__.hpp"
-#include "JVariant_NullType_TextTrack.hpp"
-#include <NitroModules/JNull.hpp>
-#include "JTextTrack.hpp"
-#include "VideoTrackChangeData.hpp"
-#include "JFunc_void_VideoTrackChangeData.hpp"
-#include "JVideoTrackChangeData.hpp"
-#include "VideoTrack.hpp"
-#include "JVideoTrack.hpp"
-#include "AudioTrackChangeData.hpp"
-#include "JFunc_void_AudioTrackChangeData.hpp"
-#include "JAudioTrackChangeData.hpp"
-#include "AudioTrack.hpp"
-#include "JAudioTrack.hpp"
-#include "onVolumeChangeData.hpp"
-#include "JFunc_void_onVolumeChangeData.hpp"
-#include "JonVolumeChangeData.hpp"
+#include <NitroModules/JNIConverter+Null.hpp>
+#include <NitroModules/JSIConverter+JNull.hpp>
+#include <ReactNativeVideo/private/JTextTrack.hpp>
+#include <ReactNativeVideo/private/JCallback_void_VideoTrackChangeData.hpp>
+#include <ReactNativeVideo/private/JVideoTrackChangeData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_AudioTrackChangeData.hpp>
+#include <ReactNativeVideo/private/JAudioTrackChangeData.hpp>
+#include <ReactNativeVideo/private/JCallback_void_onVolumeChangeData.hpp>
+#include <ReactNativeVideo/private/JonVolumeChangeData.hpp>
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoPlayerEventEmitterSpec> JHybridVideoPlayerEventEmitterSpec::JavaPart::getJHybridVideoPlayerEventEmitterSpec() {
+  JHybridVideoPlayerEventEmitterSpec::~JHybridVideoPlayerEventEmitterSpec() = default;
+
+
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoPlayerEventEmitterSpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridMethod("addOnAudioBecomingNoisyListener", &JHybridVideoPlayerEventEmitterSpec::addOnAudioBecomingNoisyListener);
+      clazz.registerHybridMethod("addOnAudioFocusChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnAudioFocusChangeListener);
+      clazz.registerHybridMethod("addOnBandwidthUpdateListener", &JHybridVideoPlayerEventEmitterSpec::addOnBandwidthUpdateListener);
+      clazz.registerHybridMethod("addOnBufferListener", &JHybridVideoPlayerEventEmitterSpec::addOnBufferListener);
+      clazz.registerHybridMethod("addOnControlsVisibleChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnControlsVisibleChangeListener);
+      clazz.registerHybridMethod("addOnEndListener", &JHybridVideoPlayerEventEmitterSpec::addOnEndListener);
+      clazz.registerHybridMethod("addOnErrorListener", &JHybridVideoPlayerEventEmitterSpec::addOnErrorListener);
+      clazz.registerHybridMethod("addOnExternalPlaybackChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnExternalPlaybackChangeListener);
+      clazz.registerHybridMethod("addOnLoadListener", &JHybridVideoPlayerEventEmitterSpec::addOnLoadListener);
+      clazz.registerHybridMethod("addOnLoadStartListener", &JHybridVideoPlayerEventEmitterSpec::addOnLoadStartListener);
+      clazz.registerHybridMethod("addOnPlaybackStateChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnPlaybackStateChangeListener);
+      clazz.registerHybridMethod("addOnPlaybackRateChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnPlaybackRateChangeListener);
+      clazz.registerHybridMethod("addOnProgressListener", &JHybridVideoPlayerEventEmitterSpec::addOnProgressListener);
+      clazz.registerHybridMethod("addOnReadyToDisplayListener", &JHybridVideoPlayerEventEmitterSpec::addOnReadyToDisplayListener);
+      clazz.registerHybridMethod("addOnSeekListener", &JHybridVideoPlayerEventEmitterSpec::addOnSeekListener);
+      clazz.registerHybridMethod("addOnStatusChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnStatusChangeListener);
+      clazz.registerHybridMethod("addOnTimedMetadataListener", &JHybridVideoPlayerEventEmitterSpec::addOnTimedMetadataListener);
+      clazz.registerHybridMethod("addOnTextTrackDataChangedListener", &JHybridVideoPlayerEventEmitterSpec::addOnTextTrackDataChangedListener);
+      clazz.registerHybridMethod("addOnTrackChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnTrackChangeListener);
+      clazz.registerHybridMethod("addOnVideoTrackChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnVideoTrackChangeListener);
+      clazz.registerHybridMethod("addOnAudioTrackChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnAudioTrackChangeListener);
+      clazz.registerHybridMethod("addOnVolumeChangeListener", &JHybridVideoPlayerEventEmitterSpec::addOnVolumeChangeListener);
+      clazz.registerHybridMethod("clearAllListeners", &JHybridVideoPlayerEventEmitterSpec::clearAllListeners);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoPlayerEventEmitterSpec> JHybridVideoPlayerEventEmitterSpecJavaPart::getJHybridVideoPlayerEventEmitterSpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoPlayerEventEmitterSpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -126,7 +95,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoPlayerEventEmitterSpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoPlayerEventEmitterSpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoPlayerEventEmitterSpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoPlayerEventEmitterSpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoPlayerEventEmitterSpec::JavaPart!");
@@ -141,122 +116,122 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  
+
 
   // Methods
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnAudioBecomingNoisyListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addOnAudioBecomingNoisyListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnAudioBecomingNoisyListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addOnAudioBecomingNoisyListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnAudioFocusChangeListener(const std::function<void(bool /* hasAudioFocus */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_bool::javaobject> /* listener */)>("addOnAudioFocusChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_bool_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnAudioFocusChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>> /* listener */)>("addOnAudioFocusChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnBandwidthUpdateListener(const std::function<void(const BandwidthData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_BandwidthData::javaobject> /* listener */)>("addOnBandwidthUpdateListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_BandwidthData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnBandwidthUpdateListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_BandwidthData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_BandwidthData::JavaPart>> /* listener */)>("addOnBandwidthUpdateListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnBufferListener(const std::function<void(bool /* buffering */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_bool::javaobject> /* listener */)>("addOnBufferListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_bool_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnBufferListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>> /* listener */)>("addOnBufferListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnControlsVisibleChangeListener(const std::function<void(bool /* visible */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_bool::javaobject> /* listener */)>("addOnControlsVisibleChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_bool_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnControlsVisibleChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>> /* listener */)>("addOnControlsVisibleChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnEndListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addOnEndListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnEndListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addOnEndListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnErrorListener(const std::function<void(const PlayerErrorEvent& /* error */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_PlayerErrorEvent::javaobject> /* listener */)>("addOnErrorListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_PlayerErrorEvent_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnErrorListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_PlayerErrorEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_PlayerErrorEvent::JavaPart>> /* listener */)>("addOnErrorListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnExternalPlaybackChangeListener(const std::function<void(bool /* externalPlaybackActive */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_bool::javaobject> /* listener */)>("addOnExternalPlaybackChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_bool_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnExternalPlaybackChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_bool::JavaPart>> /* listener */)>("addOnExternalPlaybackChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnLoadListener(const std::function<void(const onLoadData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_onLoadData::javaobject> /* listener */)>("addOnLoadListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_onLoadData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnLoadListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_onLoadData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_onLoadData::JavaPart>> /* listener */)>("addOnLoadListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnLoadStartListener(const std::function<void(const onLoadStartData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_onLoadStartData::javaobject> /* listener */)>("addOnLoadStartListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_onLoadStartData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnLoadStartListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_onLoadStartData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_onLoadStartData::JavaPart>> /* listener */)>("addOnLoadStartListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnPlaybackStateChangeListener(const std::function<void(const onPlaybackStateChangeData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_onPlaybackStateChangeData::javaobject> /* listener */)>("addOnPlaybackStateChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_onPlaybackStateChangeData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnPlaybackStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_onPlaybackStateChangeData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_onPlaybackStateChangeData::JavaPart>> /* listener */)>("addOnPlaybackStateChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnPlaybackRateChangeListener(const std::function<void(double /* rate */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_double::javaobject> /* listener */)>("addOnPlaybackRateChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_double_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnPlaybackRateChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_double::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_double::JavaPart>> /* listener */)>("addOnPlaybackRateChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnProgressListener(const std::function<void(const onProgressData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_onProgressData::javaobject> /* listener */)>("addOnProgressListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_onProgressData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnProgressListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_onProgressData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_onProgressData::JavaPart>> /* listener */)>("addOnProgressListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnReadyToDisplayListener(const std::function<void()>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void::javaobject> /* listener */)>("addOnReadyToDisplayListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnReadyToDisplayListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void::JavaPart>> /* listener */)>("addOnReadyToDisplayListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnSeekListener(const std::function<void(double /* position */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_double::javaobject> /* listener */)>("addOnSeekListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_double_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnSeekListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_double::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_double::JavaPart>> /* listener */)>("addOnSeekListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnStatusChangeListener(const std::function<void(VideoPlayerStatus /* status */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_VideoPlayerStatus::javaobject> /* listener */)>("addOnStatusChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_VideoPlayerStatus_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnStatusChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_VideoPlayerStatus::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_VideoPlayerStatus::JavaPart>> /* listener */)>("addOnStatusChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnTimedMetadataListener(const std::function<void(const TimedMetadata& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_TimedMetadata::javaobject> /* listener */)>("addOnTimedMetadataListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_TimedMetadata_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnTimedMetadataListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_TimedMetadata::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_TimedMetadata::JavaPart>> /* listener */)>("addOnTimedMetadataListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnTextTrackDataChangedListener(const std::function<void(const std::vector<std::string>& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_std__vector_std__string_::javaobject> /* listener */)>("addOnTextTrackDataChangedListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_std__vector_std__string__cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnTextTrackDataChangedListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_std__vector_std__string_::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_std__vector_std__string_::JavaPart>> /* listener */)>("addOnTextTrackDataChangedListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnTrackChangeListener(const std::function<void(const std::optional<std::variant<nitro::NullType, TextTrack>>& /* track */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_std__optional_std__variant_nitro__NullType__TextTrack__::javaobject> /* listener */)>("addOnTrackChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_std__optional_std__variant_nitro__NullType__TextTrack___cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnTrackChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_std__variant_nitro__NullType__TextTrack_::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_std__variant_nitro__NullType__TextTrack_::JavaPart>> /* listener */)>("addOnTrackChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_VideoTrackChangeData::javaobject> /* listener */)>("addOnVideoTrackChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_VideoTrackChangeData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnVideoTrackChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_VideoTrackChangeData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_VideoTrackChangeData::JavaPart>> /* listener */)>("addOnVideoTrackChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_AudioTrackChangeData::javaobject> /* listener */)>("addOnAudioTrackChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_AudioTrackChangeData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnAudioTrackChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_AudioTrackChangeData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_AudioTrackChangeData::JavaPart>> /* listener */)>("addOnAudioTrackChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
-  VideoListenerSubscription JHybridVideoPlayerEventEmitterSpec::addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JFunc_void_onVolumeChangeData::javaobject> /* listener */)>("addOnVolumeChangeListener_cxx");
-    auto __result = method(_javaPart, JFunc_void_onVolumeChangeData_cxx::fromCpp(listener));
-    return __result->toCpp();
+  jni::local_ref<JVideoListenerSubscription> JHybridVideoPlayerEventEmitterSpec::addOnVolumeChangeListener(const jni::local_ref<JCallback<margelo::nitro::video::JCallback_void_onVolumeChangeData::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JVideoListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::video::JCallback_void_onVolumeChangeData::JavaPart>> /* listener */)>("addOnVolumeChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
   }
   void JHybridVideoPlayerEventEmitterSpec::clearAllListeners() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("clearAllListeners");
-    method(_javaPart);
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("clearAllListeners");
+    __method(_javaPart, CxxPart::getClass());
   }
 
 } // namespace margelo::nitro::video

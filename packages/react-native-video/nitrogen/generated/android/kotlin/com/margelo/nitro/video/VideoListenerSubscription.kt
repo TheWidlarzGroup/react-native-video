@@ -9,8 +9,7 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
-
+import com.margelo.nitro.core.Callback
 
 /**
  * Represents the JavaScript object/struct "VideoListenerSubscription".
@@ -20,24 +19,16 @@ import java.util.Objects
 data class VideoListenerSubscription(
   @DoNotStrip
   @Keep
-  val remove: Func_void
+  val remove: Callback<() -> Unit>
 ) {
-  /**
-   * Create a new instance of VideoListenerSubscription from Kotlin
-   */
-  constructor(remove: () -> Unit):
-         this(Func_void_java(remove))
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is VideoListenerSubscription) return false
-    return Objects.deepEquals(this.remove, other.remove)
+    return this.remove == other.remove
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      remove
-    ).contentDeepHashCode()
+    return this.remove.hashCode()
   }
 
   companion object {
@@ -48,7 +39,7 @@ data class VideoListenerSubscription(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(remove: Func_void): VideoListenerSubscription {
+    private fun fromCpp(remove: Callback<() -> Unit>): VideoListenerSubscription {
       return VideoListenerSubscription(remove)
     }
   }

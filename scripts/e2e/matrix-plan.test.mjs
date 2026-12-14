@@ -41,14 +41,14 @@ describe('buildPlan', () => {
     const plan = buildPlan({ hasQuarantine: false });
     expect(plan['android-matrix'].include).toHaveLength(ANDROID_RN.length * ANDROID_API.length);
     expect(plan['ios-matrix'].include).toHaveLength(IOS_RN.length * IOS_DEVICES.length);
-    expect(plan['expected-labels']).toHaveLength(10);
+    expect(plan['expected-labels']).toHaveLength(15);
     expect(plan['quarantine-labels']).toEqual([]);
     expect(plan['has-quarantine']).toBe(false);
   });
 
   test('adds exactly the two quarantine rows, on the floor RN version', () => {
     const plan = buildPlan({ hasQuarantine: true });
-    expect(plan['expected-labels']).toHaveLength(12);
+    expect(plan['expected-labels']).toHaveLength(17);
     expect(plan['quarantine-labels']).toEqual([
       `e2e-android-rn${FLOOR}-api36-include-tags-flaky`,
       `e2e-ios-rn${FLOOR}-ios26-include-tags-flaky`,

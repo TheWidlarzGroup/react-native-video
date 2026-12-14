@@ -1,0 +1,18 @@
+{
+  "dependencies": {
+    "react": "19.2.3",
+    "react-native": "0.88.1",
+    "react-native-nitro-modules": "1.0.0-alpha.nightly.138.g43e09c161101"
+  },
+  "devDependencies": {
+    "@react-native-community/cli": "21.1.0",
+    "@react-native-community/cli-platform-android": "21.1.0",
+    "@react-native-community/cli-platform-ios": "21.1.0",
+    "@react-native/babel-preset": "0.88.1",
+    "@react-native/eslint-config": "0.88.1",
+    "@react-native/metro-config": "0.88.1",
+    "@react-native/typescript-config": "0.88.1",
+    "react-native-test-app": "5.4.17",
+    "@types/react": "^19.2.0"
+  }
+}

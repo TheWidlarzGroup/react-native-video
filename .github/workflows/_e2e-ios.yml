@@ -83,6 +83,17 @@ jobs:
           rn-version: ${{ inputs.rn-version }}
           platform: ios
 
+      - name: Set up Swift Package Manager
+        if: ${{ inputs.rn-version == '0.88' }}
+        run: |
+          set -euo pipefail
+          npx configure-test-app RNVideoE2E -p ios --init --force --package test-app
+          node scripts/e2e/use-rn-version.mjs 0.88
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 15\\.1;/IPHONEOS_DEPLOYMENT_TARGET = 16.0;/g' test-app/ios/RNVideoE2E.xcodeproj/project.pbxproj
+          cd test-app
+          bun install --frozen-lockfile --ignore-scripts
+          npx react-native spm add --deintegrate --yes
+
       # macos-15 carries both iOS 18 and iOS 26 runtimes, so a bare device name is
       # ambiguous there. Resolve device + runtime to a UDID and fail if the requested
       # runtime is absent rather than silently testing (and recording) a different one.
@@ -132,8 +143,13 @@ jobs:
         id: keys
         run: |
           set -euo pipefail
-          pods=$(shasum -a 256 test-app/ios/Podfile.lock | cut -d' ' -f1)
-          inputs=$(shasum -a 256 test-app/ios/Podfile.lock test-app/ios/Podfile test-app/app.json test-app/rnv-e2e-plugin.mjs)
+          if [[ "${{ inputs.rn-version }}" == "0.88" ]]; then
+            pods=$(shasum -a 256 test-app/package.json test-app/ios/RNVideoE2E.xcodeproj/project.pbxproj | cut -d' ' -f1)
+            inputs=$(shasum -a 256 test-app/package.json test-app/app.json test-app/rnv-e2e-plugin.mjs test-app/ios/RNVideoE2E.xcodeproj/project.pbxproj)
+          else
+            pods=$(shasum -a 256 test-app/ios/Podfile.lock | cut -d' ' -f1)
+            inputs=$(shasum -a 256 test-app/ios/Podfile.lock test-app/ios/Podfile test-app/app.json test-app/rnv-e2e-plugin.mjs)
+          fi
           sources=$(git ls-files -s -- packages/react-native-video/ios packages/react-native-video/nitrogen/generated/ios packages/react-native-video/nitrogen/generated/shared packages/react-native-video/cpp)
           test -n "$sources" || { echo "::error::no iOS sources in git's index for the DerivedData key" >&2; exit 1; }
           deriveddata=$(printf '%s\n%s\n' "$inputs" "$sources" | shasum -a 256 | cut -d' ' -f1)
@@ -141,6 +157,7 @@ jobs:
           echo "deriveddata=${deriveddata}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Pods
+        if: ${{ inputs.rn-version != '0.88' }}
         uses: actions/cache@v6
         with:
           path: test-app/ios/Pods
@@ -148,6 +165,7 @@ jobs:
           restore-keys: pods-${{ inputs.runner }}-rn${{ inputs.rn-version }}-
 
       - name: Install pods
+        if: ${{ inputs.rn-version != '0.88' }}
         run: |
           set -euo pipefail
           cd test-app

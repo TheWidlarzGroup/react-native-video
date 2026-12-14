@@ -21,5 +21,32 @@ enum class VideoPlayerStatus(@DoNotStrip @Keep val value: Int) {
   READYTOPLAY(2),
   ERROR(3);
 
-  companion object
+  /**
+   * Get the String value this VideoPlayerStatus represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        IDLE -> "idle"
+        LOADING -> "loading"
+        READYTOPLAY -> "readyToPlay"
+        ERROR -> "error"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a VideoPlayerStatus for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): VideoPlayerStatus? =
+      when (value) {
+        "idle" -> IDLE
+        "loading" -> LOADING
+        "readyToPlay" -> READYTOPLAY
+        "error" -> ERROR
+        else -> null
+      }
+  }
 }

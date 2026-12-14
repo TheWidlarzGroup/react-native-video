@@ -1,6 +1,5 @@
 import { Image, Platform } from 'react-native';
-import { NitroModules } from 'react-native-nitro-modules';
-import type {
+import {
   VideoPlayerSource,
   VideoPlayerSourceFactory,
 } from '../../spec/nitro/VideoPlayerSource.nitro';
@@ -18,10 +17,7 @@ import {
 } from '../types/VideoError';
 import { isVideoPlayerSource } from './sourceUtils';
 
-const VideoPlayerSourceFactory =
-  NitroModules.createHybridObject<VideoPlayerSourceFactory>(
-    'VideoPlayerSourceFactory'
-  );
+const videoPlayerSourceFactory = new VideoPlayerSourceFactory();
 
 /**
  * Creates a `VideoPlayerSource` instance from a URI (string).
@@ -35,7 +31,7 @@ export const createSourceFromUri = (uri: string) => {
   }
 
   try {
-    return VideoPlayerSourceFactory.fromUri(uri);
+    return videoPlayerSourceFactory.fromUri(uri);
   } catch (error) {
     throw tryParseNativeVideoError(error);
   }
@@ -89,7 +85,7 @@ export const createSourceFromVideoConfig = (
   }
 
   try {
-    return VideoPlayerSourceFactory.fromVideoConfig(nativeConfig);
+    return videoPlayerSourceFactory.fromVideoConfig(nativeConfig);
   } catch (error) {
     throw tryParseNativeVideoError(error);
   }

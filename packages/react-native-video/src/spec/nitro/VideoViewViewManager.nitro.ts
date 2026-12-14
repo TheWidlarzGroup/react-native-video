@@ -1,4 +1,4 @@
-import type { HybridObject } from 'react-native-nitro-modules';
+import { Apple, Android, type HybridObject } from 'react-native-nitro-modules';
 import type { NativeControlsStyles } from '../../core/types/ControlsStyles';
 import type { FullscreenOrientation } from '../../core/types/FullscreenOrientation';
 import type { VideoResizeMode } from '../../core/types/ResizeMode';
@@ -6,13 +6,21 @@ import type { SubtitleStyle } from '../../core/types/SubtitleStyle';
 import type { VideoPlayer } from './VideoPlayer.nitro';
 import type { VideoListenerSubscription } from './VideoPlayerEventEmitter.nitro';
 
+export * from '#nitro/VideoViewViewManager';
+export * from '#nitro/VideoViewViewManagerFactory';
+
 export type SurfaceType = 'surface' | 'texture' | 'secureSurface';
 
 // @internal
-export interface VideoViewViewManager extends HybridObject<{
-  ios: 'swift';
-  android: 'kotlin';
-}> {
+@Apple({
+  language: 'swift',
+  implementation: { className: 'HybridVideoViewViewManager' },
+})
+@Android({
+  language: 'kotlin',
+  implementation: { className: 'HybridVideoViewViewManager' },
+})
+export declare class VideoViewViewManager extends HybridObject {
   player?: VideoPlayer;
   controls: boolean;
   pictureInPicture: boolean;
@@ -101,9 +109,16 @@ export interface VideoViewViewManager extends HybridObject<{
 }
 
 // @internal
-export interface VideoViewViewManagerFactory extends HybridObject<{
-  ios: 'swift';
-  android: 'kotlin';
-}> {
+@Apple({
+  language: 'swift',
+  implementation: { className: 'HybridVideoViewViewManagerFactory' },
+})
+@Android({
+  language: 'kotlin',
+  implementation: { className: 'HybridVideoViewViewManagerFactory' },
+})
+export declare class VideoViewViewManagerFactory extends HybridObject {
+  constructor();
+
   createViewManager(nitroId: number): VideoViewViewManager;
 }

@@ -16,9 +16,34 @@ import com.facebook.proguard.annotations.DoNotStrip
 @DoNotStrip
 @Keep
 enum class FullscreenOrientation(@DoNotStrip @Keep val value: Int) {
-  PORTRAIT(0),
+  ALL(0),
   LANDSCAPE(1),
-  ALL(2);
+  PORTRAIT(2);
 
-  companion object
+  /**
+   * Get the String value this FullscreenOrientation represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        ALL -> "all"
+        LANDSCAPE -> "landscape"
+        PORTRAIT -> "portrait"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a FullscreenOrientation for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): FullscreenOrientation? =
+      when (value) {
+        "all" -> ALL
+        "landscape" -> LANDSCAPE
+        "portrait" -> PORTRAIT
+        else -> null
+      }
+  }
 }

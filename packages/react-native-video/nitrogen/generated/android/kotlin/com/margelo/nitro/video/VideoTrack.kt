@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -40,30 +39,27 @@ data class VideoTrack(
   @Keep
   val bitrate: Double?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is VideoTrack) return false
-    return Objects.deepEquals(this.id, other.id)
-      && Objects.deepEquals(this.label, other.label)
-      && Objects.deepEquals(this.language, other.language)
-      && Objects.deepEquals(this.selected, other.selected)
-      && Objects.deepEquals(this.width, other.width)
-      && Objects.deepEquals(this.height, other.height)
-      && Objects.deepEquals(this.bitrate, other.bitrate)
+    return this.id == other.id
+      && this.label == other.label
+      && (this.language == null && other.language == null || this.language != null && other.language != null && this.language == other.language)
+      && this.selected == other.selected
+      && (this.width == null && other.width == null || this.width != null && other.width != null && this.width.toBits() == other.width.toBits())
+      && (this.height == null && other.height == null || this.height != null && other.height != null && this.height.toBits() == other.height.toBits())
+      && (this.bitrate == null && other.bitrate == null || this.bitrate != null && other.bitrate != null && this.bitrate.toBits() == other.bitrate.toBits())
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      id,
-      label,
-      language,
-      selected,
-      width,
-      height,
-      bitrate
-    ).contentDeepHashCode()
+    var result = this.id.hashCode()
+    result = 31 * result + this.label.hashCode()
+    result = 31 * result + (if (this.language != null) this.language.hashCode() else 0)
+    result = 31 * result + this.selected.hashCode()
+    result = 31 * result + (if (this.width != null) this.width.hashCode() else 0)
+    result = 31 * result + (if (this.height != null) this.height.hashCode() else 0)
+    result = 31 * result + (if (this.bitrate != null) this.bitrate.hashCode() else 0)
+    return result
   }
 
   companion object {

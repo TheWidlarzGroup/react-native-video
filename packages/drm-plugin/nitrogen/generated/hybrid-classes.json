@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "classes": {
+    "PluginManager": {
+      "android": {
+        "implementation": {
+          "className": "PluginManager"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "PluginManager"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

@@ -5,20 +5,42 @@
 /// Copyright © Marc Rousavy @ Margelo
 ///
 
-#include "JHybridVideoCacheManagerSpec.hpp"
-
-
-
-#include <NitroModules/Promise.hpp>
-#include <NitroModules/JPromise.hpp>
-#include <NitroModules/JUnit.hpp>
-#include <string>
-#include <unordered_map>
-#include <optional>
+#include <ReactNativeVideo/private/JHybridVideoCacheManagerSpec.hpp>
+#include <NitroModules/JNIConverter+Promise.hpp>
+#include <NitroModules/JSIConverter+JTypedPromise.hpp>
+#include <NitroModules/JNIConverter+Primitives.hpp>
+#include <NitroModules/JSIConverter+JNIPrimitives.hpp>
+#include <NitroModules/JNIConverter+String.hpp>
+#include <NitroModules/JSIConverter+JString.hpp>
+#include <NitroModules/JNIConverter+Map.hpp>
+#include <NitroModules/JSIConverter+JMap.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
+#include <memory>
+#include <NitroModules/JNIConverter+HybridObject.hpp>
 
 namespace margelo::nitro::video {
 
-  std::shared_ptr<JHybridVideoCacheManagerSpec> JHybridVideoCacheManagerSpec::JavaPart::getJHybridVideoCacheManagerSpec() {
+  JHybridVideoCacheManagerSpec::~JHybridVideoCacheManagerSpec() = default;
+
+  std::shared_ptr<JHybridVideoCacheManagerSpec> JHybridVideoCacheManagerSpec::constructor() {
+    static const auto __method = JHybridVideoCacheManagerSpec::JavaPart::javaClassStatic()->getStaticMethod<jni::local_ref<JHybridVideoCacheManagerSpecJavaPart>()>("constructor_cxx");
+    auto __result = __method(JHybridVideoCacheManagerSpec::JavaPart::javaClassStatic());
+    return JNIConverter<std::shared_ptr<JHybridVideoCacheManagerSpec>, jni::local_ref<JHybridVideoCacheManagerSpecJavaPart>>::fromJNI(__result);
+  }
+
+  const std::shared_ptr<const HybridClass>& JHybridVideoCacheManagerSpec::Class::get() {
+    static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+      clazz.registerHybridMethod("setMaxSize", &JHybridVideoCacheManagerSpec::setMaxSize);
+      clazz.registerHybridMethod("getSize", &JHybridVideoCacheManagerSpec::getSize);
+      clazz.registerHybridMethod("clear", &JHybridVideoCacheManagerSpec::clear);
+      clazz.registerHybridMethod("remove", &JHybridVideoCacheManagerSpec::remove);
+      clazz.registerHybridConstructor(&JHybridVideoCacheManagerSpec::constructor);
+    });
+    return hybridClass;
+  }
+
+  std::shared_ptr<JHybridVideoCacheManagerSpec> JHybridVideoCacheManagerSpecJavaPart::getJHybridVideoCacheManagerSpec() {
     auto hybridObject = JHybridObject::JavaPart::getJHybridObject();
     auto castHybridObject = std::dynamic_pointer_cast<JHybridVideoCacheManagerSpec>(hybridObject);
     if (castHybridObject == nullptr) [[unlikely]] {
@@ -31,7 +53,13 @@ namespace margelo::nitro::video {
     return makeCxxInstance(jThis);
   }
 
-  std::shared_ptr<JHybridObject> JHybridVideoCacheManagerSpec::CxxPart::createHybridObject(const jni::local_ref<JHybridObject::JavaPart>& javaPart) {
+  jni::alias_ref<jni::JClass> JHybridVideoCacheManagerSpec::CxxPart::getClass() {
+    static const auto __field = CxxPart::javaClassStatic()->getStaticField<jni::JClass>("implementationClass_cxx");
+    static const auto __class = jni::make_global(CxxPart::javaClassStatic()->getStaticFieldValue(__field));
+    return __class;
+  }
+
+  std::shared_ptr<JHybridObject> JHybridVideoCacheManagerSpec::CxxPart::createHybridObject(jni::alias_ref<JHybridObject::JavaPart> javaPart) {
     auto castJavaPart = jni::dynamic_ref_cast<JHybridVideoCacheManagerSpec::JavaPart>(javaPart);
     if (castJavaPart == nullptr) [[unlikely]] {
       throw std::runtime_error("Failed to cast JHybridObject::JavaPart to JHybridVideoCacheManagerSpec::JavaPart!");
@@ -46,76 +74,28 @@ namespace margelo::nitro::video {
   }
 
   // Properties
-  
+
 
   // Methods
-  std::shared_ptr<Promise<void>> JHybridVideoCacheManagerSpec::setMaxSize(double bytes) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(double /* bytes */)>("setMaxSize");
-    auto __result = method(_javaPart, bytes);
-    return [&]() {
-      auto __promise = Promise<void>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& /* unit */) {
-        __promise->resolve();
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
+  jni::local_ref<JTypedPromise<void>> JHybridVideoCacheManagerSpec::setMaxSize(jdouble bytes) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jdouble /* bytes */)>("setMaxSize");
+    auto __result = __method(_javaPart, CxxPart::getClass(), bytes);
+    return __result;
   }
-  std::shared_ptr<Promise<double>> JHybridVideoCacheManagerSpec::getSize() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("getSize");
-    auto __result = method(_javaPart);
-    return [&]() {
-      auto __promise = Promise<double>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
-        auto __result = jni::static_ref_cast<jni::JDouble>(__boxedResult);
-        __promise->resolve(__result->value());
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
+  jni::local_ref<JTypedPromise<jni::local_ref<jni::JDouble>>> JHybridVideoCacheManagerSpec::getSize() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JDouble>>>()>("getSize");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  std::shared_ptr<Promise<void>> JHybridVideoCacheManagerSpec::clear() {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("clear");
-    auto __result = method(_javaPart);
-    return [&]() {
-      auto __promise = Promise<void>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& /* unit */) {
-        __promise->resolve();
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
+  jni::local_ref<JTypedPromise<void>> JHybridVideoCacheManagerSpec::clear() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>()>("clear");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
   }
-  std::shared_ptr<Promise<bool>> JHybridVideoCacheManagerSpec::remove(const std::string& uri, const std::optional<std::unordered_map<std::string, std::string>>& headers) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JString> /* uri */, jni::alias_ref<jni::JMap<jni::JString, jni::JString>> /* headers */)>("remove");
-    auto __result = method(_javaPart, jni::make_jstring(uri), headers.has_value() ? [&]() -> jni::local_ref<jni::JMap<jni::JString, jni::JString>> {
-      auto __map = jni::JHashMap<jni::JString, jni::JString>::create(headers.value().size());
-      for (const auto& __entry : headers.value()) {
-        __map->put(jni::make_jstring(__entry.first), jni::make_jstring(__entry.second));
-      }
-      return __map;
-    }() : nullptr);
-    return [&]() {
-      auto __promise = Promise<bool>::create();
-      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
-        auto __result = jni::static_ref_cast<jni::JBoolean>(__boxedResult);
-        __promise->resolve(static_cast<bool>(__result->value()));
-      });
-      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
-        jni::JniException __jniError(__throwable);
-        __promise->reject(std::make_exception_ptr(__jniError));
-      });
-      return __promise;
-    }();
+  jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>> JHybridVideoCacheManagerSpec::remove(const jni::local_ref<jni::JString>& uri, const jni::local_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>& headers) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>>(jni::alias_ref<jni::JString> /* uri */, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> /* headers */)>("remove");
+    auto __result = __method(_javaPart, CxxPart::getClass(), uri, headers);
+    return __result;
   }
 
 } // namespace margelo::nitro::video

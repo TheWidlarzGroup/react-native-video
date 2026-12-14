@@ -11,6 +11,7 @@ import androidx.annotation.Keep
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
+import com.margelo.nitro.videodrm.PluginManager
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -34,7 +35,7 @@ abstract class HybridPluginManagerSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun enable(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun disable(): Unit
@@ -51,12 +52,39 @@ abstract class HybridPluginManagerSpec: HybridObject() {
     // C++ JHybridPluginManagerSpec::CxxPart::initHybrid(...)
     @FastNative
     external override fun initHybrid(): HybridData
+
+    companion object {
+      @DoNotStrip
+      @Keep
+      @JvmField
+      val implementationClass_cxx: Class<out HybridPluginManagerSpec> = PluginManager::class.java
+    }
   }
   override fun createCxxPart(): CxxPart {
     return CxxPart(this)
   }
 
-  companion object {
+  interface Companion {
+    // Static Properties
+
+
+    // Static Methods
+    /** Creates an instance for JavaScript's `new PluginManager(...)`. */
+    fun constructor(): PluginManager
+  }
+
+  protected companion object Bridge {
     protected const val TAG = "HybridPluginManagerSpec"
+
+    private val implementationCompanion: Companion
+      get() = PluginManager
+
+    // Constructor
+    @JvmStatic
+    @DoNotStrip
+    @Keep
+    private fun constructor_cxx(): HybridPluginManagerSpec {
+      return PluginManager.constructor()
+    }
   }
 }

@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -25,20 +24,17 @@ data class onLoadStartData(
   @Keep
   val source: HybridVideoPlayerSourceSpec
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is onLoadStartData) return false
-    return Objects.deepEquals(this.sourceType, other.sourceType)
-      && Objects.deepEquals(this.source, other.source)
+    return this.sourceType == other.sourceType
+      && this.source == other.source
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      sourceType,
-      source
-    ).contentDeepHashCode()
+    var result = this.sourceType.hashCode()
+    result = 31 * result + this.source.hashCode()
+    return result
   }
 
   companion object {
