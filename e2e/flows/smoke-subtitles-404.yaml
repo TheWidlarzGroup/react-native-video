@@ -10,31 +10,24 @@
 appId: ${APP_ID}
 tags: [smoke]
 ---
-# iOS only for now: Android still ends this case with onError (player/playback-failed after
-# about 4 s), so a missing subtitle file blocks the video there. The team decided (28.11) that
-# it must not, on both platforms; drop the guard when Android matches.
 - runFlow: ../shared/launch-app.yaml
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      - runFlow:
-          file: ../shared/open-scenario.yaml
-          env:
-            SCENARIO: mp4-subs-404
-      - extendedWaitUntil:
-          visible:
-            id: "evt-onLoad"
-          timeout: 20000
-      - extendedWaitUntil:
-          visible:
-            id: "evt-text-track-languages-ok"
-          timeout: 30000            # the list is polled for up to 5 s after onLoad
-      - runFlow:
-          file: ../shared/wait-for-end.yaml
-          env:
-            END_TIMEOUT: 45000      # 30 s of waits above, plus the 8 s clip
-      - assertNotVisible:
-          id: "evt-onError"
-      - assertNotVisible:
-          id: "evt-status-error"
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-subs-404
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-text-track-languages-ok"
+    timeout: 30000            # the list is polled for up to 5 s after onLoad
+- runFlow:
+    file: ../shared/wait-for-end.yaml
+    env:
+      END_TIMEOUT: 45000      # 30 s of waits above, plus the 8 s clip
+- assertNotVisible:
+    id: "evt-onError"
+- assertNotVisible:
+    id: "evt-status-error"

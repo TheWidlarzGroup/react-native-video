@@ -81,11 +81,14 @@ fun overriddenMimeType(config: NativeVideoConfig): String? {
 
 fun getSubtitlesConfiguration(
   config: NativeVideoConfig,
+  skippedUris: Set<String> = emptySet(),
 ): List<MediaItem.SubtitleConfiguration> {
   val subtitlesConfiguration: MutableList<MediaItem.SubtitleConfiguration> = mutableListOf()
 
   if (config.externalSubtitles != null) {
     for (subtitle in config.externalSubtitles) {
+      // A file that could not be loaded (404, unreachable host) is left out, so the video plays.
+      if (subtitle.uri in skippedUris) continue
       val ext = if (subtitle.type == SubtitleType.AUTO) {
         MimeTypeMap.getFileExtensionFromUrl(subtitle.uri)
       } else {
