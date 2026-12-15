@@ -64,6 +64,14 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   
   @get:DoNotStrip
   @get:Keep
+  abstract val currentOffsetFromLive: Double
+  
+  @get:DoNotStrip
+  @get:Keep
+  abstract val currentLiveTimestamp: Double
+  
+  @get:DoNotStrip
+  @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var muted: Boolean
@@ -190,6 +198,10 @@ abstract class HybridVideoPlayerSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun seekTo(time: Double): Unit
+  
+  @DoNotStrip
+  @Keep
+  abstract fun seekToLiveEdge(): Unit
   
   @DoNotStrip
   @Keep

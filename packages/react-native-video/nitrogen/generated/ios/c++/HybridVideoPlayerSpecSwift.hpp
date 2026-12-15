@@ -127,6 +127,12 @@ namespace margelo::nitro::video {
     inline void setCurrentTime(double currentTime) noexcept override {
       _swiftPart.setCurrentTime(std::forward<decltype(currentTime)>(currentTime));
     }
+    inline double getCurrentOffsetFromLive() noexcept override {
+      return _swiftPart.getCurrentOffsetFromLive();
+    }
+    inline double getCurrentLiveTimestamp() noexcept override {
+      return _swiftPart.getCurrentLiveTimestamp();
+    }
     inline bool getMuted() noexcept override {
       return _swiftPart.getMuted();
     }
@@ -284,6 +290,12 @@ namespace margelo::nitro::video {
     }
     inline void seekTo(double time) override {
       auto __result = _swiftPart.seekTo(std::forward<decltype(time)>(time));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    }
+    inline void seekToLiveEdge() override {
+      auto __result = _swiftPart.seekToLiveEdge();
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

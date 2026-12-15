@@ -17,6 +17,8 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   var duration: Double { get }
   var volume: Double { get set }
   var currentTime: Double { get set }
+  var currentOffsetFromLive: Double { get }
+  var currentLiveTimestamp: Double { get }
   var muted: Bool { get set }
   var loop: Bool { get set }
   var rate: Double { get set }
@@ -45,6 +47,7 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   func pause() throws -> Void
   func seekBy(time: Double) throws -> Void
   func seekTo(time: Double) throws -> Void
+  func seekToLiveEdge() throws -> Void
   func getAvailableVideoTracks() throws -> [VideoTrack]
   func selectVideoTrack(trackId: String?) throws -> Void
   func getAvailableAudioTracks() throws -> [AudioTrack]

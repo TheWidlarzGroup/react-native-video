@@ -134,6 +134,16 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* currentTime */)>("setCurrentTime");
     method(_javaPart, currentTime);
   }
+  double JHybridVideoPlayerSpec::getCurrentOffsetFromLive() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getCurrentOffsetFromLive");
+    auto __result = method(_javaPart);
+    return __result;
+  }
+  double JHybridVideoPlayerSpec::getCurrentLiveTimestamp() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("getCurrentLiveTimestamp");
+    auto __result = method(_javaPart);
+    return __result;
+  }
   bool JHybridVideoPlayerSpec::getMuted() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getMuted");
     auto __result = method(_javaPart);
@@ -346,6 +356,10 @@ namespace margelo::nitro::video {
   void JHybridVideoPlayerSpec::seekTo(double time) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* time */)>("seekTo");
     method(_javaPart, time);
+  }
+  void JHybridVideoPlayerSpec::seekToLiveEdge() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("seekToLiveEdge");
+    method(_javaPart);
   }
   std::vector<VideoTrack> JHybridVideoPlayerSpec::getAvailableVideoTracks() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JVideoTrack>>()>("getAvailableVideoTracks");
