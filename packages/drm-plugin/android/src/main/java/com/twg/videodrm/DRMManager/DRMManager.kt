@@ -75,8 +75,23 @@ class DRMManager(val source: NativeVideoPlayerSource) : DRMManagerSpec {
         mediaDrm.setPropertyString("securityLevel", "L3")
       }
 
+      // The session manager releases the MediaDrm it acquired each time it is released
+      // itself (the media source is released when the source is replaced, on stop or after
+      // an error) and acquires one again on the next prepare. Handing out the instance
+      // created above every time would give it a released MediaDrm on that second prepare,
+      // so it gets the first one once and a new one after that.
+      var unusedMediaDrm: FrameworkMediaDrm? = mediaDrm
+      val useL3 = hasDrmFailed
+
       return DefaultDrmSessionManager.Builder()
-        .setUuidAndExoMediaDrmProvider(uuid) { mediaDrm }
+        .setUuidAndExoMediaDrmProvider(uuid) { requestedUuid ->
+          unusedMediaDrm?.also { unusedMediaDrm = null }
+            ?: FrameworkMediaDrm.newInstance(requestedUuid).also {
+              if (useL3) {
+                it.setPropertyString("securityLevel", "L3")
+              }
+            }
+        }
         .setKeyRequestParameters(null)
         .setMultiSession(drmParams.multiSession == true)
         .build(mediaDrmCallback)
