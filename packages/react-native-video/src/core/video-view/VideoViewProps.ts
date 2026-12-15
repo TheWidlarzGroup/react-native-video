@@ -157,6 +157,18 @@ export interface VideoViewProps
   fullscreenAutorotate?: boolean;
 
   /**
+   * Whether the native controls let the user seek. With `true` they show the
+   * position but do not scrub, and the skip, previous and next buttons are hidden: for courses, ads
+   * or content that must be watched in order. Seeking from JS (`seekTo`,
+   * `currentTime`) still works. Only affects the controls shown with `controls`,
+   * not the lock screen, the media notification or hardware media keys.
+   *
+   * @default false
+   * @platform ios, android
+   */
+  requiresLinearPlayback?: boolean;
+
+  /**
    * Styling applied to the currently selected subtitle/caption track.
    * See {@link SubtitleStyle} for the available fields and their platform support.
    */

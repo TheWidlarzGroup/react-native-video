@@ -117,6 +117,7 @@ const VideoView = forwardRef<VideoViewRef, VideoViewProps>(
       controlsStyles: _controlsStyles,
       fullscreenOrientation: _fullscreenOrientation,
       fullscreenAutorotate: _fullscreenAutorotate,
+      requiresLinearPlayback: _requiresLinearPlayback,
       ...props
     },
     ref

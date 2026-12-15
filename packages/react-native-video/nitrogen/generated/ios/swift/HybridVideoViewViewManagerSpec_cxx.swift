@@ -251,6 +251,17 @@ open class HybridVideoViewViewManagerSpec_cxx {
     }
   }
   
+  public final var requiresLinearPlayback: Bool {
+    @inline(__always)
+    get {
+      return self.__implementation.requiresLinearPlayback
+    }
+    @inline(__always)
+    set {
+      self.__implementation.requiresLinearPlayback = newValue
+    }
+  }
+  
   public final var subtitleStyle: SubtitleStyle {
     @inline(__always)
     get {

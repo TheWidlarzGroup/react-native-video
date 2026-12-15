@@ -165,6 +165,14 @@ class VideoView @JvmOverloads constructor(
   var fullscreenOrientation: FullscreenOrientation = FullscreenOrientation.ALL
   var fullscreenAutorotate: Boolean = true
 
+  // Native controls that show the position but do not let the user seek.
+  var requiresLinearPlayback: Boolean = false
+    set(value) {
+      if (field == value) return
+      field = value
+      runOnMainThread { applyControlsStyles() }
+    }
+
   var resizeMode: VideoResizeMode = VideoResizeMode.NONE
     set(value) {
       field = value
@@ -345,7 +353,7 @@ class VideoView @JvmOverloads constructor(
    * is recreated or leaves fullscreen.
    */
   fun applyControlsStyles() {
-    ControlsStylesUtils.apply(playerView, controlsStyles)
+    ControlsStylesUtils.apply(playerView, controlsStyles, requiresLinearPlayback)
     // In fullscreen the button leaves fullscreen and stays visible; the fragment owns it there.
     if (!isInFullscreen) {
       setupFullscreenButton()

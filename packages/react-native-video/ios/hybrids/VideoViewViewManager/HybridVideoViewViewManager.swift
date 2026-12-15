@@ -169,6 +169,25 @@ class HybridVideoViewViewManager: HybridVideoViewViewManagerSpec {
     }
   }
 
+  var requiresLinearPlayback: Bool {
+    get {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return false
+      }
+
+      return view.requiresLinearPlayback
+    }
+    set {
+      guard let view else {
+        print(DEALOCATED_WARNING)
+        return
+      }
+
+      view.requiresLinearPlayback = newValue
+    }
+  }
+
   var resizeMode: VideoResizeMode {
     get {
       guard let view else {

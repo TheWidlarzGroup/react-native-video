@@ -126,6 +126,12 @@ class HybridVideoViewViewManager(nitroId: Int): HybridVideoViewViewManagerSpec()
       videoView.get()?.fullscreenAutorotate = value
     }
 
+  override var requiresLinearPlayback: Boolean
+    get() = videoView.get()?.requiresLinearPlayback ?: false
+    set(value) {
+      videoView.get()?.requiresLinearPlayback = value
+    }
+
   override var subtitleStyle: SubtitleStyle
     get() = videoView.get()?.subtitleStyle ?: SubtitleStyle(null, null, null, null, null, null, null)
     set(value) {
