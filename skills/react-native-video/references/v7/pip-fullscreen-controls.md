@@ -8,6 +8,18 @@ These live on the **`VideoView`** (props + imperative ref), not the player.
 <VideoView player={player} controls />   // controls defaults to false
 ```
 
+### AirPlay button in your own controls (iOS)
+
+The native controls have an AirPlay button. With custom controls, use `AirPlayButton` (from the release after `7.0.0-rc.0`); it renders nothing on Android and web. It is not tied to a player: the picked route applies to the whole app, and the video goes to the device only with `allowsExternalPlayback` (default `true`).
+
+```tsx
+import { AirPlayButton } from 'react-native-video';
+
+<AirPlayButton tintColor="white" activeTintColor="dodgerblue" />   // 44 × 44 by default
+```
+
+Props: `tintColor`, `activeTintColor`, `prioritizesVideoDevices` (default `true`, `false` for audio), `onWillPresentRoutes`, `onDidDismissRoutes`, plus `View` props. The simulator has no AirPlay devices.
+
 ## Picture-in-Picture
 
 Props:
