@@ -197,6 +197,17 @@ android {
       if (!ExoplayerDependencies.useExoplayerHls) {
         java.srcDirs += ["src/stubs/hls"]
       }
+
+      // AGP 9's built-in Kotlin only compiles kotlin.srcDirs, not extra java.srcDirs.
+      // The stubs are Kotlin, and so are the Nitrogen-generated files that
+      // ReactNativeVideo+autolinking.gradle adds to java.srcDirs.
+      kotlin.srcDirs += ["${project.projectDir}/../nitrogen/generated/android/kotlin"]
+      if (!ExoplayerDependencies.useExoplayerDash) {
+        kotlin.srcDirs += ["src/stubs/dash"]
+      }
+      if (!ExoplayerDependencies.useExoplayerHls) {
+        kotlin.srcDirs += ["src/stubs/hls"]
+      }
     }
   }
 }
