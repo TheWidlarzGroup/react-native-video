@@ -23,6 +23,13 @@ import { VideoSkin } from '@videojs/react/video';
 import '@videojs/react/video/skin.css';
 import { mountVideo } from '../web/mountVideo';
 import { parkVideo } from '../web/parkVideo';
+import {
+  canEnterPictureInPicture,
+  enterFullscreen,
+  enterPictureInPicture,
+  exitFullscreen,
+  exitPictureInPicture,
+} from '../web/viewCommands';
 import type { VideoStore } from '../web/VideoStore';
 import { useViewEvents, addViewEventListener } from './useViewEvents.web';
 
@@ -138,19 +145,19 @@ const VideoView = forwardRef<VideoViewRef, VideoViewProps>(
       ref,
       () => ({
         enterFullscreen: () => {
-          containerRef.current?.requestFullscreen?.();
+          enterFullscreen(containerRef.current, player.__getMedia());
         },
         exitFullscreen: () => {
-          document.exitFullscreen?.();
+          exitFullscreen(containerRef.current, undefined, player.__getMedia());
         },
         enterPictureInPicture: () => {
-          player.__getMedia()?.requestPictureInPicture?.();
+          enterPictureInPicture(player.__getMedia());
         },
         exitPictureInPicture: () => {
-          document.exitPictureInPicture?.();
+          exitPictureInPicture(player.__getMedia());
         },
         canEnterPictureInPicture: () =>
-          document.pictureInPictureEnabled ?? false,
+          canEnterPictureInPicture(player.__getMedia()),
         addEventListener: <Event extends keyof VideoViewEvents>(
           event: Event,
           callback: VideoViewEvents[Event]
