@@ -31,7 +31,7 @@
   "devDependencies": {
     "@commitlint/config-conventional": "^17.0.2",
     "@eslint/js": "^9.10.0",
-    "@evilmartians/lefthook": "^1.5.0",
+    "@evilmartians/lefthook": "^2.0.16",
     "@octokit/rest": "22.0.1",
     "@react-native/eslint-config": "^0.84.0",
     "@release-it/bumper": "^7.0.6",
