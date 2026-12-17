@@ -26,10 +26,10 @@ React Native Video uses a plugin architecture. DRM support is provided by the `@
 1) Install dependencies in your app:
 
 ```sh
-npm install @react-native-video/drm@next
+npm install @react-native-video/drm
 ```
 
-Install it with the `@next` tag, the same as `react-native-video@next`, so both packages come from the same release.
+Keep it on the same version as `react-native-video`, so both packages come from the same release.
 
 2) Enable the plugin at app startup (before creating any players):
 

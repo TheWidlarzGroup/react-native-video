@@ -17,7 +17,7 @@ Version 7 splits the v6 `<Video>` component in two:
 
 A player exists without a view, so you can create and preload it before anything is on screen.
 
-This page maps the whole v6 API to v7 and lists what v7 does not have yet. It describes `7.0.0-rc.0` and marks the API that came after `7.0.0-beta.15`. Every later change is in the [release notes](https://github.com/TheWidlarzGroup/react-native-video/releases).
+This page maps the whole v6 API to v7 and lists what v7 does not have yet. It describes `7.0.0` and marks the API that came after `7.0.0-beta.15`. Every later change is in the [release notes](https://github.com/TheWidlarzGroup/react-native-video/releases).
 
 :::tip Migrate faster with an AI assistant
 Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWidlarzGroup/react-native-video` and let your editor rewrite `Video` calls into the `useVideoPlayer` + `VideoView` model. See [Build with AI](./build-with-ai/overview.mdx).
@@ -25,7 +25,7 @@ Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWi
 
 ### Before you start
 
-*   Read [Not in v7 yet](#not-in-v7-yet) first. Subtitle styling, start position and trimming, caching, the loading and buffering options, the poster props, `controlsStyles`, the fullscreen orientation props, audio output and secure output, and `progressUpdateInterval` need `7.0.0-rc.0` or later. Ads and TV platforms are planned after v7 stable. A few v6 props are removed for good. v6 is still maintained, so you can stay on it until the feature you need lands.
+*   Read [Not in v7 yet](#not-in-v7-yet) first. Subtitle styling, start position and trimming, caching, the loading and buffering options, the poster props, `controlsStyles`, the fullscreen orientation props, audio output and secure output, and `progressUpdateInterval` need `7.0.0-rc.0` or later. Ads and TV platforms are planned. A few v6 props are removed for good. v6 is still maintained, so you can stay on it until the feature you need lands.
 *   v7 needs React Native 0.84 or newer, iOS 15.1 or newer and Android 7.0 or newer. Unlike v6, it does not run on the Old Architecture: React Native 0.84 only has the New Architecture. If your app is on an older React Native, upgrade React Native first or stay on v6. See [Installation](./fundamentals/installation.md) for all requirements.
 *   v7 needs Xcode 16.4 or newer to build for iOS, the minimum of [Nitro Modules](https://nitro.margelo.com/docs/minimum-requirements); v6 also built with older Xcode versions. An older Xcode can build Debug and still fail in Release (Xcode 16.1 does), so update Xcode, and the Xcode your CI selects, before you switch.
 *   Time values keep the units of v6. Positions and lengths are in seconds: `player.currentTime`, `player.duration`, `seekTo()`, `seekBy()`, and the times in `onProgress`, `onLoad` and `onSeek`. Options are in milliseconds: `bufferConfig`, and `startPosition`, `cropStart` and `cropEnd`, from `7.0.0-rc.0`. The one exception is `preferredForwardBufferDuration`, which was in seconds in v6 and is `bufferConfig.preferredForwardBufferDurationMs` in v7.
@@ -33,10 +33,10 @@ Our agent skill knows the v6→v7 mapping. Install it with `npx skills add TheWi
 ### 1. Install
 
 ```bash
-npm install react-native-video@next react-native-nitro-modules
+npm install react-native-video react-native-nitro-modules
 ```
 
-v7 is built on [Nitro Modules](https://nitro.margelo.com/docs/what-is-nitro), so `react-native-nitro-modules` is a required dependency. While v7 is in release candidates it is published under the `next` tag, and `latest` is still v6.
+v7 is built on [Nitro Modules](https://nitro.margelo.com/docs/what-is-nitro), so `react-native-nitro-modules` is a required dependency.
 
 Then install the pods:
 
@@ -290,7 +290,7 @@ See [VideoView methods](./video-view/methods.md) for the full reference.
 DRM is no longer part of the core package. Install the plugin and enable it once, before you create the first player:
 
 ```bash
-npm install @react-native-video/drm@next
+npm install @react-native-video/drm
 ```
 
 ```ts
@@ -333,11 +333,11 @@ Without Expo, the v6 Podfile flags `$RNVideoUseGoogleIMA` and `$RNVideoUseVideoC
 
 ### Not in v7 yet
 
-This is the state in `7.0.0-rc.0`. v7 runs on iOS, Android and web.
+This is the state in `7.0.0`. v7 runs on iOS, Android and web.
 
-#### Planned after v7 stable
+#### Planned, in open pull requests
 
-These are in open pull requests and are planned for after the stable release:
+These are in open pull requests:
 
 | Feature | v6 API | Pull request |
 | :--- | :--- | :--- |

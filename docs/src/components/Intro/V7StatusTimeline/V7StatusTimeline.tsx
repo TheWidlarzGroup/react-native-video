@@ -7,9 +7,8 @@ const STATUS_POINTS = [
     description: 'to deliver a stable, modern API.',
   },
   {
-    label: 'Public version (alpha → beta)',
-    description:
-      'is available for testing - your feedback really impacts the final release.',
+    label: 'v7 is stable',
+    description: 'and is the version that npm installs by default.',
   },
   {
     label: 'Public roadmap includes new features',
@@ -35,12 +34,12 @@ export function V7StatusTimeline() {
         </div>
         <div className={styles.line} />
         <div className={styles.step}>
-          <span className={`${styles.dot} ${styles.active}`} />
+          <span className={`${styles.dot} ${styles.completed}`} />
           <span className={styles.label}>Beta</span>
         </div>
         <div className={styles.line} />
-        <div className={`${styles.step} ${styles.upcoming}`}>
-          <span className={styles.dot} />
+        <div className={styles.step}>
+          <span className={`${styles.dot} ${styles.active}`} />
           <span className={styles.label}>Stable</span>
         </div>
       </div>
