@@ -55,9 +55,19 @@ extension DRMManager: AVContentKeySessionDelegate {
     contentKeyRequest _: AVContentKeyRequest,
     didFailWithError error: Error
   ) {
-    // TODO: Handle error appropriately
     print(
       "[ReactNativeVideo] DRMManager: Content key request failed with error: \(error.localizedDescription)"
     )
+    // After a failure of our own (handleError) AVFoundation reports it here again: keep ours,
+    // it says what went wrong. Otherwise (a license the CDM rejected, ...) this is the reason.
+    recordKeyRequestError(error, onlyIfNone: true)
+  }
+
+  func contentKeySession(
+    _: AVContentKeySession,
+    contentKeyRequestDidSucceed _: AVContentKeyRequest
+  ) {
+    // A key that works again (a renewal, a retry) makes an earlier failure stale.
+    recordKeyRequestError(nil)
   }
 }

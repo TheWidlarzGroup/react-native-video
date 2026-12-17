@@ -218,7 +218,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     }
     guard previous != .error else { return }
     _eventEmitter?.onStatusChange(.error)
-    let failure = PlayerError.playbackFailed(error: error)
+    // A failed DRM key request fails the item with a generic AVFoundation error; the DRM
+    // plugin knows why (as ExoPlayer's DRM error does on Android).
+    let keyError = (source as? HybridVideoPlayerSource)?.drmManager?.lastKeyRequestError
+    let failure = PlayerError.playbackFailed(error: keyError ?? error)
     _eventEmitter?.onError(PlayerErrorEvent(code: failure.code, message: failure.message))
   }
 
