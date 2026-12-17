@@ -6,6 +6,10 @@ function getMediaSession(): MediaSession | undefined {
   return window.navigator?.mediaSession;
 }
 
+// navigator.mediaSession is one per page, shared by every player. The handler that enabled it last
+// owns it; another handler's teardown or state updates must not clear or overwrite it.
+const owners = new WeakMap<MediaSession, MediaSessionHandler>();
+
 export class MediaSessionHandler {
   enabled: boolean = false;
 
@@ -17,6 +21,7 @@ export class MediaSessionHandler {
     if (!mediaSession) return;
 
     this.enabled = true;
+    owners.set(mediaSession, this);
 
     const defaultSkipTime = 15;
 
@@ -81,6 +86,7 @@ export class MediaSessionHandler {
 
     // Subscribe to store for playback state and position updates
     const unsubscribe = this.store.subscribe(() => {
+      if (owners.get(mediaSession) !== this) return;
       mediaSession.playbackState = this.store.paused ? 'paused' : 'playing';
 
       if (
@@ -102,6 +108,8 @@ export class MediaSessionHandler {
     this.disable = () => {
       this.enabled = false;
       unsubscribe();
+      if (owners.get(mediaSession) !== this) return;
+      owners.delete(mediaSession);
       mediaSession.metadata = null;
       for (const [action] of actionHandlers) {
         try {
@@ -116,6 +124,8 @@ export class MediaSessionHandler {
   updateMediaSession(metadata: CustomVideoMetadata | undefined) {
     const mediaSession = getMediaSession();
     if (!mediaSession) return;
+    const owner = owners.get(mediaSession);
+    if (owner && owner !== this) return;
 
     if (!metadata) {
       mediaSession.metadata = null;
