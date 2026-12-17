@@ -48,6 +48,24 @@ for (const [name, own, weak] of [
   });
 }
 
+// A dropped player never comes through unregisterPlayer(): what VideoManager gives back after the last
+// player has to go when the player is collected, too.
+test('the noisy receiver goes with the last player, also a dropped one', () => {
+  const manager = read('twg/video/core/VideoManager.kt');
+  const cleaner = read('twg/video/core/player/DroppedPlayerCleaner.kt');
+  for (const end of ['fun unregisterPlayer(', 'fun onPlayerDropped(']) {
+    expect(block(manager, end)).toContain(
+      'audioBecomingNoisyReceiver.unregister()'
+    );
+  }
+  expect(block(manager, 'fun onPlayerDropped(')).toContain(
+    'audioFocusManager.onPlayerDropped()'
+  );
+  expect(block(cleaner, 'private fun release(')).toContain(
+    'VideoManager.onPlayerDropped()'
+  );
+});
+
 // ExoPlayer keeps its listeners and its playback thread keeps ExoPlayer, also the placeholder player of
 // a source that is not initialized yet. So none of them may hold the player: the two weak ones don't,
 // and the getters' copy of the state knows no player.
