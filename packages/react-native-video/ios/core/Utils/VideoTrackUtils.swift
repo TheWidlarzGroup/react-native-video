@@ -132,4 +132,22 @@ enum VideoTrackUtils {
       (Double(lhs.bitrate) - bitrate).magnitude < (Double(rhs.bitrate) - bitrate).magnitude
     }
   }
+
+  /// The size of the video behind an access-log entry. The rendition the entry
+  /// names comes first: the entry is written when the player switches, and
+  /// `presentationSize` is still that of the rendition before it. Without a
+  /// ladder (not a master playlist, or not fetched yet) it is `presentationSize`,
+  /// which is zero until the item is ready.
+  static func videoSize(
+    indicatedBitrate: Double,
+    renditions: [VideoRendition],
+    presentationSize: @autoclosure () -> CGSize
+  ) -> CGSize? {
+    if let rendition = nearestRendition(to: indicatedBitrate, in: renditions) {
+      return CGSize(width: rendition.width, height: rendition.height)
+    }
+    let size = presentationSize()
+    guard size.width > 0, size.height > 0 else { return nil }
+    return size
+  }
 }
