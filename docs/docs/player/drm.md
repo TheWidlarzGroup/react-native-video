@@ -26,10 +26,10 @@ React Native Video uses a plugin architecture. DRM support is provided by the `@
 1) Install dependencies in your app:
 
 ```sh
-npm install @react-native-video/drm@beta
+npm install @react-native-video/drm@next
 ```
 
-Install it with the `@beta` tag, the same as `react-native-video@beta`. The `latest` tag of the plugin still points to an old beta (7.0.0-beta.7), which does not build with the Nitro Modules version that `react-native-video` v7 needs.
+Install it with the `@next` tag, the same as `react-native-video@next`, so both packages come from the same release.
 
 2) Enable the plugin at app startup (before creating any players):
 
@@ -58,9 +58,11 @@ export function Player() {
       // type: 'widevine' | 'fairplay'  // optional; inferred by platform
       licenseUrl: 'https://license.example.com/widevine',
     },
+  }, (_player) => {
+    _player.play();
   });
 
-  return <VideoView player={player} />;
+  return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9 }} />;
 }
 ```
 
@@ -152,6 +154,10 @@ This is example code for a custom `getLicense` implementation. it may differ fro
 :::
 
 ```tsx
+// React Native has no global `Buffer`: this uses the `buffer` package from npm.
+import { Buffer } from 'buffer';
+import { useVideoPlayer } from 'react-native-video';
+
 useVideoPlayer({
   uri: 'https://example.com/fairplay.m3u8',
   drm: {

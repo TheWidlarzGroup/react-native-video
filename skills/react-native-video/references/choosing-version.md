@@ -1,6 +1,6 @@
 # Choosing v6 vs v7
 
-Both are maintained. **Default toward v7 for new apps.** v7 is beta but already powers production apps with **1M+ users** — be honest that it's beta, but don't talk people out of it.
+Both are maintained. **Default toward v7 for new apps.** v7 is a release candidate (not stable yet) but already powers production apps with **1M+ users** — be honest about that, but don't talk people out of it.
 
 ## Pick by use case
 
@@ -15,8 +15,8 @@ Both are maintained. **Default toward v7 for new apps.** v7 is beta but already 
 
 ## Stability framing (say it like this)
 
-- ✅ "v7 is in beta but production-proven — apps with 1M+ users ship on it. For a feed/preloading/new-arch app it's the better choice."
-- ❌ Don't say "v7 is beta, avoid it / it's risky." That's not the stance.
+- ✅ "v7 is a release candidate but production-proven — apps with 1M+ users ship on it. For a feed/preloading/new-arch app it's the better choice."
+- ❌ Don't say "v7 is not stable yet, avoid it / it's risky." That's not the stance.
 
 ## Migration cost
 

@@ -24,14 +24,19 @@ extension AVPlayerItem {
       return AVPlayerItem(asset: asset)
     }
 
-    if let urlAsset = asset as? AVURLAsset,
-      urlAsset.url.pathExtension.lowercased() == "m3u8"
-    {
+    if let urlAsset = asset as? AVURLAsset, isHLS(urlAsset.url, declaredType: config.type) {
       return try await ExternalSubtitlesUtils.modifyStreamManifestWithExternalSubtitles(
         for: urlAsset, config: config)
     }
 
     return try await ExternalSubtitlesUtils.createCompositionWithExternalSubtitles(
       for: asset, config: config)
+  }
+
+  /// `declaredType` is the stream type the app gave for a uri that does not show it; it wins
+  /// over the uri's extension, as for the cache (VideoCache.canCache).
+  private static func isHLS(_ url: URL, declaredType: String?) -> Bool {
+    let declared = declaredType?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? ""
+    return (declared.isEmpty ? url.pathExtension : declared).lowercased() == "m3u8"
   }
 }

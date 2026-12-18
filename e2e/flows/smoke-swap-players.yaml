@@ -9,6 +9,8 @@
 # - evt-frame-after-move-first and -second: each player drew a frame after that.
 #
 # No taps, so every timeout is the time since the scenario opened.
+# The second player is created from the first one's source object. On Android it got the
+# same Media3 source and failed to load it (evt-onError, no second frame).
 appId: ${APP_ID}
 tags: [smoke]
 ---

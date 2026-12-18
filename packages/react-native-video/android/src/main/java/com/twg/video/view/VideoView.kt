@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import androidx.annotation.RequiresApi
 import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -39,13 +40,12 @@ import com.twg.video.core.utils.PictureInPictureUtils.createPictureInPicturePara
 import com.twg.video.core.utils.PictureInPictureUtils.safeEnterPictureInPictureMode
 import com.twg.video.core.utils.Threading.runOnMainThread
 import com.twg.video.core.extensions.toAspectRatioFrameLayout
-import com.twg.video.core.utils.PictureInPictureUtils
-import com.twg.video.core.utils.PictureInPictureUtils.createDisabledPictureInPictureParams
 import com.twg.video.core.utils.ControlsStylesUtils
 import com.twg.video.core.utils.SmallVideoPlayerOptimizer
 import com.twg.video.core.utils.SubtitleStyleUtils
 import com.twg.video.R.layout.player_view_surface
 import com.twg.video.R.layout.player_view_texture
+import java.lang.ref.WeakReference
 
 @UnstableApi
 class VideoView @JvmOverloads constructor(
@@ -53,18 +53,25 @@ class VideoView @JvmOverloads constructor(
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
-  var hybridPlayer: HybridVideoPlayer? = null
+  // Weak: ExoPlayer holds the PlayerView it draws on, also after this view is unmounted, so a strong
+  // reference would keep a player that JS dropped alive. While the view is mounted, its `player` prop
+  // holds the player.
+  private var hybridPlayerReference: WeakReference<HybridVideoPlayer>? = null
+
+  var hybridPlayer: HybridVideoPlayer?
+    get() = hybridPlayerReference?.get()
     set(value) {
       // The view leaves the previous player, also when it takes another one: a player must not be
       // handed back to a view that shows another player, nor clear it when it is released.
-      val previous = field
+      val previous = hybridPlayer
       if (previous != null && previous !== value) {
         VideoManager.removeViewFromPlayer(this, previous)
+        reportControlsGone(previous)
       }
 
-      field = value
+      hybridPlayerReference = value?.let { WeakReference(it) }
 
-      field?.movePlayerToVideoView(this)
+      value?.movePlayerToVideoView(this)
     }
 
   var nitroId: Int = -1
@@ -83,13 +90,9 @@ class VideoView @JvmOverloads constructor(
   var autoEnterPictureInPicture: Boolean = false
     set(value) {
       field = value
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        PictureInPictureUtils.safeSetPictureInPictureParams(
-          if (value) createPictureInPictureParams(this)
-          else createDisabledPictureInPictureParams()
-        )
-      }
+      // The activity has one set of PiP params, driven by the last played video: this view must
+      // not overwrite them for another view that is playing.
+      VideoManager.refreshPictureInPictureParams()
     }
 
   var useController: Boolean = false
@@ -117,15 +120,46 @@ class VideoView @JvmOverloads constructor(
       field = value
 
       runOnMainThread {
-        removeView(playerView)
-        playerView.player = null
-        playerView = createPlayerView()
-        playerView.player = hybridPlayer?.player
-        addView(playerView)
-        setupFullscreenButton()
-        applyControlsStyles()
+        recreatePlayerView()
       }
     }
+
+  // Set when surfaceType changed while the PlayerView was in fullscreen or picture in picture.
+  private var playerViewOutdated = false
+
+  private fun recreatePlayerView() {
+    // In fullscreen and picture in picture the PlayerView is not a child of this view, and the new
+    // one would stay hidden here while the old one, without its player, showed black. The new
+    // surface type applies when the PlayerView is back.
+    // Not a change to SECURESURFACE: the shown PlayerView is not secure, and waiting would leave the
+    // video open to screenshots and recording until then. setSecure() on it is no way out either: it
+    // has to be set before the window is attached. Made at once, the shown view has no player, so
+    // nothing can be captured from it.
+    if ((isInFullscreen || isInPictureInPicture) && surfaceType != SurfaceType.SECURESURFACE) {
+      playerViewOutdated = true
+      return
+    }
+    playerViewOutdated = false
+
+    // Another view may show the player now, and keeps it.
+    val playerHere = hybridPlayer?.takeIf { it.player === playerView.player }
+    removeView(playerView)
+    playerView.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
+    playerView.player = null
+    controlsVisible = false
+    playerView = createPlayerView()
+    addView(playerView)
+    // The player has to know its new PlayerView: initialize() gives it the player it builds.
+    playerHere?.movePlayerToVideoView(this)
+    setupFullscreenButton()
+    applyControlsStyles()
+  }
+
+  private fun recreatePlayerViewIfOutdated() {
+    if (playerViewOutdated) {
+      recreatePlayerView()
+    }
+  }
 
   // Read when fullscreen opens; a change made while fullscreen is open applies the next time.
   var fullscreenOrientation: FullscreenOrientation = FullscreenOrientation.ALL
@@ -157,6 +191,9 @@ class VideoView @JvmOverloads constructor(
 
   var eventsEmitter: VideoViewEventsEmitter? = null
 
+  // The native controls of the current PlayerView, inline and in fullscreen.
+  private var controlsVisible = false
+
   var onNitroIdChange: ((Int?) -> Unit)? = null
   var playerView = createPlayerView()
   var isInFullscreen: Boolean = false
@@ -165,6 +202,10 @@ class VideoView @JvmOverloads constructor(
         eventsEmitter?.onFullscreenChange(value)
       }
       field = value
+      // Set once the PlayerView is back in this view (FullscreenVideoFragment.exitFullscreen)
+      if (!value) {
+        recreatePlayerViewIfOutdated()
+      }
     }
   var isInPictureInPicture: Boolean = false
     set(value) {
@@ -181,6 +222,11 @@ class VideoView @JvmOverloads constructor(
       }
       
       eventsEmitter?.onPictureInPictureChange(value)
+
+      // Set once the PlayerView is back in this view (restoreRootContentViews)
+      if (!value) {
+        recreatePlayerViewIfOutdated()
+      }
     }
   private var rootContentViews: List<View> = listOf()
   private var pictureInPictureHelperTag: String? = null
@@ -196,6 +242,20 @@ class VideoView @JvmOverloads constructor(
     addView(playerView)
     setupFullscreenButton()
     applyResizeMode()
+  }
+
+  /** Only the view that draws the player reports: an event of a view that lost it says nothing. */
+  internal fun reportControlsVisible() {
+    val hybridPlayer = hybridPlayer ?: return
+    if (playerView.player !== hybridPlayer.player) return
+    hybridPlayer.emitControlsVisibleIfChanged(controlsVisible)
+  }
+
+  /** The view goes away or takes another player. A view that took [player] over has reported already. */
+  private fun reportControlsGone(player: HybridVideoPlayer) {
+    runOnMainThread {
+      if (playerView.player === player.player) player.emitControlsVisibleIfChanged(false)
+    }
   }
 
   private fun applyResizeMode() {
@@ -226,6 +286,11 @@ class VideoView @JvmOverloads constructor(
 
       // Apply optimizations based on video player size if needed
       configureForSmallPlayer()
+
+      setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+        controlsVisible = visibility == View.VISIBLE
+        reportControlsVisible()
+      })
     }
   }
 
@@ -301,6 +366,15 @@ class VideoView @JvmOverloads constructor(
     try {
       eventsEmitter?.willEnterFullscreen()
 
+      // With two views of one player the last one mounted shows it, and this view's PlayerView may
+      // be empty: fullscreen would be black with sound. Take the player first, as PiP does. It stays
+      // here after the exit.
+      hybridPlayer?.let { player ->
+        if (playerView.player !== player.player) {
+          player.movePlayerToVideoView(this)
+        }
+      }
+
       val fragment = FullscreenVideoFragment(this)
       fullscreenFragmentTag = fragment.id
 
@@ -326,7 +400,7 @@ class VideoView @JvmOverloads constructor(
     val currentActivity = applicationContent.currentActivity
     fullscreenFragmentTag?.let { tag ->
       (currentActivity as? FragmentActivity)?.let { activity ->
-        activity.supportFragmentManager.findFragmentByTag(tag)?.let { fragment ->
+        findFullscreenFragment(activity, tag)?.let { fragment ->
           // The fragment will handle its own removal in exitFullscreen()
           if (fragment is FullscreenVideoFragment) {
             runOnMainThread {
@@ -373,11 +447,26 @@ class VideoView @JvmOverloads constructor(
     }
   }
 
+  // enterFullscreen() commits the fragment asynchronously, and findFragmentByTag() does not see an
+  // add that is still pending. An exit right after the enter (an effect that enters on mount and
+  // exits in its cleanup, a quick double tap) missed it: the fragment showed afterwards over the app,
+  // with the view already out of fullscreen, so neither Back nor the button could close it.
+  private fun findFullscreenFragment(activity: FragmentActivity, tag: String): Fragment? {
+    val manager = activity.supportFragmentManager
+    try {
+      manager.executePendingTransactions()
+    } catch (err: IllegalStateException) {
+      // Called from a fragment callback while the manager runs its own transactions.
+      Log.w("ReactNativeVideo", "Could not run pending fragment transactions for nitroId: $nitroId", err)
+    }
+    return manager.findFragmentByTag(tag)
+  }
+
   private fun removeFullscreenFragment() {
     val currentActivity = applicationContent.currentActivity
     fullscreenFragmentTag?.let { tag ->
       (currentActivity as? FragmentActivity)?.let { activity ->
-        activity.supportFragmentManager.findFragmentByTag(tag)?.let { fragment ->
+        findFullscreenFragment(activity, tag)?.let { fragment ->
           activity.supportFragmentManager.beginTransaction()
             .remove(fragment)
             .commitAllowingStateLoss()
@@ -619,22 +708,49 @@ class VideoView @JvmOverloads constructor(
     }
   }
 
+  // The view goes away (unmounted, a screen change) while it shows in picture in picture. Its
+  // PlayerView sits in the activity's root with the app hidden, and the PiP helper goes with the
+  // view, so nothing would show the app again: expanding the window gave a black screen without the
+  // app. Show the app now and leave the PlayerView out; this view is not there to take it back.
+  private fun restoreAppOnDetachInPictureInPicture() {
+    Log.d("ReactNativeVideo", "View detached in PiP, showing the app again for nitroId: $nitroId")
+    if (movedToRootForPiP) {
+      (playerView.parent as? ViewGroup)?.removeView(playerView)
+      movedToRootForPiP = false
+    }
+    rootContentViews.forEach { it.visibility = View.VISIBLE }
+    rootContentViews = listOf()
+    playerView.useController = useController
+    isInPictureInPicture = false
+    // Before VideoManager.unregisterView() forgets this view as the PiP one: resumes the players
+    // paused for PiP.
+    VideoManager.notifyPictureInPictureExited(this)
+  }
+
   // Set while the view is off the window. A view can come back (a covered screen, a clipped
   // list row), and VideoManager must know it again then.
   private var unregisteredOnDetach = false
 
   // -------- View Lifecycle Methods --------
   override fun onDetachedFromWindow() {
+    // Before removePipHelper(): the helper's PiP callback is what would show the app again.
+    if (isInPictureInPicture) {
+      restoreAppOnDetachInPictureInPicture()
+    }
     removePipHelper()
+    // Fullscreen ends with its fragment (FullscreenVideoFragment.onDestroy), which reports
+    // onFullscreenChange(false) but not what comes before it. Not exitFullscreen() here: it would put
+    // the PlayerView back into this view while the view is being detached.
+    if (isInFullscreen) {
+      eventsEmitter?.willExitFullscreen()
+    }
     removeFullscreenFragment()
     VideoManager.unregisterView(this)
+    hybridPlayer?.let { reportControlsGone(it) }
     unregisteredOnDetach = true
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      PictureInPictureUtils.safeSetPictureInPictureParams(
-        createDisabledPictureInPictureParams()
-      )
-    }
+    // Disables auto-enter if this view drove it, and keeps it for another view that is playing.
+    VideoManager.refreshPictureInPictureParams()
 
     super.onDetachedFromWindow()
   }

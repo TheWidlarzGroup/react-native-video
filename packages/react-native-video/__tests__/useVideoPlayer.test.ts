@@ -1,5 +1,11 @@
 import { test, expect, beforeEach } from 'bun:test';
-import React, { useEffect } from 'react';
+import React, {
+  Suspense,
+  startTransition,
+  use,
+  useEffect,
+  useState,
+} from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { player as native, resetNativeMocks } from './helpers/nativeMocks';
 import type { VideoConfig } from '../src/core/types/VideoConfig';
@@ -113,6 +119,100 @@ test('a recreated player gets its own setup call', () => {
     setup: (p) => calls.push(String((p.source as { uri: string }).uri)),
   });
   expect(calls).toEqual(['https://x/a.mp4', 'https://x/b.mp4']);
+});
+
+// The screen of https://x/a.mp4; a transition to https://x/b.mp4 renders and waits for open().
+function mountWaiting(setup: (p: InstanceType<typeof VideoPlayer>) => void) {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let setUri!: (uri: string) => void;
+  function Wait({ uri }: { uri: string }) {
+    if (uri.endsWith('b.mp4')) use(gate);
+    return null;
+  }
+  function Screen() {
+    const [uri, set] = useState('https://x/a.mp4');
+    setUri = set;
+    useVideoPlayer(uri, setup);
+    return React.createElement(Wait, { uri });
+  }
+  let renderer!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    renderer = TestRenderer.create(
+      React.createElement(Suspense, null, React.createElement(Screen))
+    );
+  });
+  return {
+    transition: () =>
+      act(async () => startTransition(() => setUri('https://x/b.mp4'))),
+    open: () =>
+      act(async () => {
+        open();
+        await gate;
+      }),
+    unmount: () => act(() => renderer.unmount()),
+  };
+}
+
+const loads = (index: number) =>
+  act(() => native.created[index]!.eventEmitter.emit('onLoadStart', {}));
+const plays = () => native.created.map((p) => p.plays);
+
+test('every player gets its own setup call when it loads, also before its commit', async () => {
+  const calls: string[] = [];
+  const h = mountWaiting((p) =>
+    calls.push(String((p.source as { uri: string }).uri))
+  );
+  loads(0);
+  await h.transition();
+  loads(1);
+  expect(calls).toEqual(['https://x/a.mp4', 'https://x/b.mp4']);
+  expect(native.created.map((p) => p.released)).toEqual([0, 0]); // a is on screen
+  await h.open();
+  expect(native.created.map((p) => p.released)).toEqual([1, 0]);
+});
+
+test('play() in setup waits until the player is on screen', async () => {
+  const h = mountWaiting((p) => p.play());
+  loads(0);
+  expect(plays()).toEqual([1]);
+  await h.transition();
+  loads(1);
+  expect(plays()).toEqual([1, 0]);
+  await h.open();
+  expect(plays()).toEqual([1, 1]);
+});
+
+test('pause() after play() in setup is kept', async () => {
+  const h = mountWaiting((p) => {
+    p.play();
+    if (native.created.length === 2) p.pause();
+  });
+  loads(0);
+  await h.transition();
+  loads(1);
+  await h.open();
+  expect(plays()).toEqual([1, 0]);
+});
+
+test('a player that never gets on screen does not play', async () => {
+  const h = mountWaiting((p) => p.play());
+  loads(0);
+  await h.transition();
+  loads(1);
+  h.unmount();
+  expect(plays()).toEqual([1, 0]);
+  expect(native.created.map((p) => p.released)).toEqual([1, 1]);
+});
+
+test('play() in setup with initializeOnCreation: false plays at once on the first screen', () => {
+  mount({
+    source: { uri: 'https://x/a.mp4', initializeOnCreation: false },
+    setup: (p) => p.play(),
+  });
+  expect(plays()).toEqual([1]);
 });
 
 test('unmount releases the native player', () => {

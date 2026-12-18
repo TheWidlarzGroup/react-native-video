@@ -78,9 +78,10 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   On a slow `macos-15` runner the prompt came up only after the warm-up had stopped
   waiting for it (no prompt 20 s after `openLink`), and that leg lost all 10 flows.
   `launch-app.yaml` therefore taps Open on a prompt that is already up after launch and
-  relaunches. Open rather than Cancel, so the approval sticks. With no prompt the check
-  takes ~7 s per launch (Maestro's fixed lookup time for a `when: visible` that is false;
-  7.5 s measured in CI), which did not show up in leg durations against runner variance.
+  relaunches. Open rather than Cancel, so the approval sticks. The shared flows wait once
+  for "the app or the prompt", read which it was with `copyTextFrom`, and branch with
+  `when: true`: a `when: visible` on an absent prompt waits out Maestro's fixed lookup
+  (~7 s per launch), and an optional wait and tap cost as much again per scenario.
 - v7 API only in the test app: `useVideoPlayer` + `VideoView` + `useEvent`,
   `player.seekTo()`. No `<Video>` component, no v6 `drm` prop.
 - No check becomes *required* in branch protection before 10–15 consecutive clean runs

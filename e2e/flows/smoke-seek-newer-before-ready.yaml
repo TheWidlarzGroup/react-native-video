@@ -8,26 +8,20 @@
 appId: ${APP_ID}
 tags: [smoke]
 ---
-# iOS only for now, like smoke-seek-before-load: Android does not clamp a seek before onLoad
-# (follow-up to #5315).
 - runFlow: ../shared/launch-app.yaml
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      - runFlow:
-          file: ../shared/open-scenario.yaml
-          env:
-            SCENARIO: mp4-seek-newer-before-ready
-      - extendedWaitUntil:
-          visible:
-            id: "evt-seek-positions-ok"
-          timeout: 35000            # 2 s hold, load, then 0.7 s
-      - assertNotVisible:
-          id: "evt-seek-position-mismatch"
-      - assertVisible:
-          id: "evt-seek-events-ok"
-      - assertNotVisible:
-          id: "evt-seek-event-mismatch"
-      - assertNotVisible:
-          id: "evt-onError"
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-seek-newer-before-ready
+- extendedWaitUntil:
+    visible:
+      id: "evt-seek-positions-ok"
+    timeout: 35000            # 2 s hold, load, then 0.7 s
+- assertNotVisible:
+    id: "evt-seek-position-mismatch"
+- assertVisible:
+    id: "evt-seek-events-ok"
+- assertNotVisible:
+    id: "evt-seek-event-mismatch"
+- assertNotVisible:
+    id: "evt-onError"

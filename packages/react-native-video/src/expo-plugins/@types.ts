@@ -1,11 +1,5 @@
 export type ConfigProps = {
   /**
-   * Whether to use react-native-test-app compatible mode.
-   * @default false
-   */
-  reactNativeTestApp?: boolean;
-
-  /**
    * Apply configs to be able to use Picture-in-picture on Android.
    * @default false
    */

@@ -86,6 +86,9 @@ runs:
 
     - name: Start fixture server
       shell: bash
+      env:
+        # Read by scripts/e2e/failed-flow-log.mjs when a flow fails.
+        E2E_FIXTURE_LOG: ${{ runner.temp }}/fixture-server.log
       run: |
         node e2e/fixtures/serve.mjs e2e/fixtures/media ${{ inputs.fixture-port }} &
         for i in $(seq 1 30); do

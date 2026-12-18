@@ -1,0 +1,42 @@
+# VideoView's poster over a shutterColor covers the video until it is ready to display, for the
+# first source and for one set with replaceSourceAsync(). The fixture server holds each load
+# until the app has drawn the poster (mp4-poster in ScenarioScreen.tsx), so nothing depends on
+# catching it on screen:
+# - evt-poster-drawn, evt-poster-back: the picture itself was loaded by the native image view
+#   before the first frame; without it the load is never let go and the wait times out;
+# - evt-poster-hidden, evt-poster-back-hidden: the view took it off after onReadyToDisplay. One
+#   that stays is a still picture over a playing video.
+# The colors are not checked here: videoViewOverlay.test.tsx covers shutterColor and
+# hideShutterView.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-poster
+- extendedWaitUntil:
+    visible:
+      id: "evt-poster-drawn"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "evt-poster-hidden"
+    timeout: 35000            # an emulator decoder's cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-poster-back"
+    timeout: 50000
+- extendedWaitUntil:
+    visible:
+      id: "evt-poster-back-hidden"
+    timeout: 65000
+- assertNotVisible:
+    id: "evt-poster-dropped-early"
+- assertNotVisible:
+    id: "video-poster"
+- assertNotVisible:
+    id: "evt-onError"

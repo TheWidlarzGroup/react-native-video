@@ -50,7 +50,7 @@ Add the `android:supportsPictureInPicture` flag to your *main* activity in **And
 </application>
 ```
 
-PiP requires **API 26+** (Android 8.0). Make sure `minSdkVersion` is at least `26` when enabling this feature.
+PiP works on **API 26+** (Android 8.0). Your `minSdkVersion` can stay lower: the library checks the Android version.
 
 ### Register the playback service (background playback and notification controls)
 `playInBackground` and `showNotificationControls` run playback through a foreground service, `VideoPlaybackService`. The library's own manifest only declares `INTERNET`, so add the service and the two permissions it needs to your app's manifest. This is what the Expo plugin's `enableAndroidPlaybackService` option does.

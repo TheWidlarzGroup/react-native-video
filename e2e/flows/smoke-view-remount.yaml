@@ -1,0 +1,28 @@
+# A VideoView unmounted and mounted again with the same player (scenario mp4-view-remount).
+# Once progress passes 2 s the app takes the only view off the screen and puts it back
+# 1.5 s later, from JS. The player must carry on from where it was: the first progress
+# after the remount is not before the position at the unmount, and nothing loads again.
+# - evt-view-remounted, then evt-continued-after-remount;
+# - evt-onLoad-after-remount must not appear (no second load of the source).
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-view-remount
+- extendedWaitUntil:
+    visible:
+      id: "evt-view-remounted"
+    timeout: 30000            # 2 s of playback, then 1.5 s off the screen
+- extendedWaitUntil:
+    visible:
+      id: "evt-continued-after-remount"
+    timeout: 40000
+- assertNotVisible:
+    id: "evt-onLoad-after-remount"
+- assertNotVisible:
+    id: "evt-onError"

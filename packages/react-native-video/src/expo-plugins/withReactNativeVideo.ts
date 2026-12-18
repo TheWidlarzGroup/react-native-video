@@ -29,10 +29,7 @@ const withRNVideo: ConfigPlugin<ConfigProps> = (config, props = {}) => {
 
   // Unset leaves the native projects alone; an explicit `false` reverses an earlier `true`.
   if (props.enableAds != null) {
-    config = withAds(config, {
-      enabled: props.enableAds,
-      reactNativeTestApp: props.reactNativeTestApp,
-    });
+    config = withAds(config, { enabled: props.enableAds });
   }
 
   return config;

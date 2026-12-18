@@ -49,11 +49,12 @@ export function EventLogPanel() {
         </Text>
       )}
       <ScrollView style={styles.log}>
-        {entries.map(({ id, text }) => (
-          <Text key={id} style={styles.logLine}>
-            {text}
-          </Text>
-        ))}
+        {/* One Text: its label holds every line, also those scrolled out of the panel, which
+            the accessibility tree leaves out as elements of their own. Maestro saves that tree
+            when a step fails (scripts/e2e/failed-flow-log.mjs). */}
+        <Text style={styles.logLine}>
+          {entries.map(({ text }) => text).join('\n')}
+        </Text>
       </ScrollView>
     </View>
   );

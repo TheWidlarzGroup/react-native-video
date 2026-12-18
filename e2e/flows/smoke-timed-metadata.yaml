@@ -1,0 +1,40 @@
+# onTimedMetadata: the ID3 tags of an HLS stream (hls-id3, e2e/fixtures/id3.mjs), at 1, 3 and
+# 5 s (and an unchecked one at 7 s, so tag-5 is not the last). The scenario (runTimedMetadata) plays the clip twice, seeks to 4 s and then replaces the
+# source; each part checks that every tag came once, with its text and near its time, and
+# nothing else. A failed part marks evt-metadata-wrong and its events are in the log.
+#
+# Timeouts: nothing is pressed, so every wait counts from the launch.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: timed-metadata
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000            # HLS: manifest + first segments from the fixture server
+- extendedWaitUntil:
+    visible:
+      id: "evt-metadata-first-pass"
+    timeout: 60000            # the clip is ~8 s
+- extendedWaitUntil:
+    visible:
+      id: "evt-metadata-loop"
+    timeout: 75000
+- extendedWaitUntil:
+    visible:
+      id: "evt-metadata-seek"
+    timeout: 85000
+- extendedWaitUntil:
+    visible:
+      id: "evt-metadata-none-after-replace"
+    timeout: 105000
+- assertNotVisible:
+    id: "evt-metadata-wrong"
+- assertNotVisible:
+    id: "evt-replace-rejected"
+- assertNotVisible:
+    id: "evt-onError"

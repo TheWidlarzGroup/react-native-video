@@ -1,0 +1,37 @@
+# Common Media Client Data (scenario hls-cmcd, Android only as the option is): the source asks
+# for it in the query, then one set with replaceSourceAsync() in headers with custom keys, then
+# one without it. The sources carry a header, so the fixture server tells what the segments of
+# each said (`/__cmcd`); the app reads that 1.5 s into each.
+# Every segment needs a session id; the library sends no content id, as its items have none.
+# - evt-cmcd-query, evt-cmcd-header, evt-cmcd-none; evt-cmcd-wrong must not appear. The log line
+#   shows what was seen.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: hls-cmcd
+      - extendedWaitUntil:
+          visible:
+            id: "evt-cmcd-query"
+          timeout: 40000            # cold start
+      - extendedWaitUntil:
+          visible:
+            id: "evt-cmcd-header"
+          timeout: 50000
+      - extendedWaitUntil:
+          visible:
+            id: "evt-cmcd-none"
+          timeout: 60000
+      - assertNotVisible:
+          id: "evt-cmcd-wrong"
+      - assertNotVisible:
+          id: "evt-onError"

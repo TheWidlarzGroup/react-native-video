@@ -78,7 +78,8 @@ object SubtitleStyleUtils {
    * Returns null (falling back to the platform default) rather than crashing on a malformed value.
    */
   private fun parseColor(color: String?): Int? {
-    if (color == null) return null
+    // Color.parseColor reads the first character of an empty string and throws something else.
+    if (color.isNullOrEmpty()) return null
     return try {
       Color.parseColor(color)
     } catch (e: IllegalArgumentException) {

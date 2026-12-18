@@ -1,0 +1,40 @@
+# onControlsVisibleChange (Android only): the native controls are shown while the player is
+# paused and go away some seconds after it plays, and the player reports both. The scenario
+# pauses and plays from JS, then unmounts the view with the controls shown: they are gone
+# with it, so that is reported too. Each value must differ from the one before it.
+# iOS has no public API that tells whether AVPlayerViewController shows its controls.
+#
+# Timeouts: nothing is pressed, so every wait counts from the launch and each is longer
+# than the one before.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-controls-visible
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-controls-shown"
+    timeout: 35000
+- extendedWaitUntil:
+    visible:
+      id: "evt-controls-hidden"
+    timeout: 60000            # Media3 hides them 5 s after play(), in steps of up to 2 s
+- extendedWaitUntil:
+    visible:
+      id: "evt-controls-shown-again"
+    timeout: 70000
+- extendedWaitUntil:
+    visible:
+      id: "evt-controls-hidden-unmounted"
+    timeout: 80000
+- assertNotVisible:
+    id: "evt-controls-visible-repeated"
+- assertNotVisible:
+    id: "evt-onError"

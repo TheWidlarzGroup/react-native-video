@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import type { VideoPlayerSource } from '../../spec/nitro/VideoPlayerSource.nitro';
 import type { NoAutocomplete } from '../types/Utils';
 import type { VideoConfig, VideoSource } from '../types/VideoConfig';
@@ -31,12 +30,13 @@ export const useVideoPlayer = (
   source: VideoConfig | VideoSource | NoAutocomplete<VideoPlayerSource>,
   setup?: (player: VideoPlayer) => void
 ) => {
-  const setupCalled = useRef(false);
-
   return useManagedInstance(
     {
       factory: () => {
         const player = new VideoPlayer(source);
+        // The setup function usually calls play(), and the player before this one may be on
+        // screen and playing until React commits this one.
+        player.__holdPlay();
 
         if (setup === undefined) {
           return player;
@@ -47,9 +47,10 @@ export const useVideoPlayer = (
           // Thats why we adding event listener and calling setup once if player is loading or ready to play
           // That way we ensure that setup is always called
 
+          let setupCalled = false;
           const callSetupOnce = () => {
-            if (!setupCalled.current) {
-              setupCalled.current = true;
+            if (!setupCalled) {
+              setupCalled = true;
               setup?.(player);
             }
           };
@@ -64,7 +65,9 @@ export const useVideoPlayer = (
       },
       cleanup: (player) => {
         player.__destroy();
-        setupCalled.current = false;
+      },
+      onCommit: (player) => {
+        player.__resumeHeldPlay();
       },
       dependenciesEqualFn: sourceEqual,
     },

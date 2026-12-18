@@ -156,3 +156,20 @@ test('web: a view that lets go of the player does not stop it', () => {
   expect(video.paused).toBe(false);
   expect(video.src).toBe('https://x/a.mp4');
 });
+
+test('play() waits while it is held, and pause() takes it back', () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  const { video } = player._media;
+  player.__holdPlay();
+  player.play();
+  expect(video.paused).toBe(true);
+  player.__resumeHeldPlay();
+  expect(video.paused).toBe(false);
+
+  const second = new VideoPlayer('https://x/a.mp4');
+  second.__holdPlay();
+  second.play();
+  second.pause();
+  second.__resumeHeldPlay();
+  expect(second._media.video.paused).toBe(true);
+});

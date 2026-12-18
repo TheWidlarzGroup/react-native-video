@@ -66,7 +66,7 @@ The plugin accepts an optional configuration object with the following propertie
 
 -   **Type:** `boolean`
 -   **Default:** `false`
--   **Description:** Adds the `audio` background mode to `UIBackgroundModes` in `Info.plist`, which iOS requires for audio to keep playing while the app is in the background. Android needs no project configuration for this: set `playInBackground` on the player, which uses the playback service the plugin always registers (see below).
+-   **Description:** Adds the `audio` background mode to `UIBackgroundModes` in `Info.plist`, which iOS requires for audio to keep playing while the app is in the background. Android needs no project configuration for this: set `playInBackground` on the player, which uses the playback service the plugin registers by default (see below).
 
 ### `androidExtensions` (optional)
 
@@ -88,12 +88,6 @@ The plugin accepts an optional configuration object with the following propertie
 -   **Default:** `false`
 -   **Description:** Links Google IMA for [client-side ads](../../player/ads.md) on both platforms. Without it every ad API is present but inert. On Android, IMA adds the `AD_ID` permission (through `play-services-ads-identifier`), which you declare in the Play Console's Data safety form. Setting it back to `false` unlinks IMA on the next prebuild.
 
-### `reactNativeTestApp` (optional)
-
--   **Type:** `boolean`
--   **Default:** `false`
--   **Description:** Whether to use `react-native-test-app` compatible mode.
-
 ## What the plugin changes
 
 ### Android, unless `enableAndroidPlaybackService` is `false`
@@ -111,7 +105,7 @@ The player starts this service at runtime when `playInBackground` or `showNotifi
 
 ### iOS
 
--   `enableBackgroundAudio`: adds `audio` to `UIBackgroundModes` in `Info.plist` (and removes it when set to `false`).
+-   `enableBackgroundAudio`: adds `audio` to `UIBackgroundModes` in `Info.plist`. `false` leaves the list as it is, so remove an entry that is already there yourself or run `npx expo prebuild --clean`.
 -   `enableAds`: sets `$RNVideoUseGoogleIMA = true` (or `false`) in the `Podfile`.
 
 ## Usage

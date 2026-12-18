@@ -3,7 +3,10 @@ import type { VideoOrientation } from './VideoOrientation';
 
 export interface VideoInformation {
   /**
-   * The bitrate of the video in kbps.
+   * The bitrate in bits per second, or `NaN` if not available.
+   *
+   * On iOS it is that of the video track, or for HLS the `BANDWIDTH` of the first variant.
+   * On Android it is that of the whole file, and on web it is `NaN`.
    */
   bitrate: number;
 

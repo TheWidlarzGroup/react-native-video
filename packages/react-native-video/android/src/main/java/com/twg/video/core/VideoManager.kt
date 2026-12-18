@@ -4,6 +4,8 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.facebook.react.bridge.LifecycleEventListener
@@ -15,6 +17,8 @@ import com.twg.video.core.utils.PictureInPictureUtils
 import com.twg.video.core.utils.Threading.runOnMainThreadSync
 import com.twg.video.view.VideoView
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 @OptIn(UnstableApi::class)
 object VideoManager : LifecycleEventListener {
@@ -22,11 +26,13 @@ object VideoManager : LifecycleEventListener {
   
   // nitroId -> weak VideoView
   private val views = mutableMapOf<Int, WeakReference<VideoView>>()
-  // player -> list of nitroIds of views that are using this player
-  private val players = mutableMapOf<HybridVideoPlayer, MutableList<Int>>()
+  // player -> list of nitroIds of views that are using this player. Held weakly: a player that JS
+  // dropped without release() must not stay alive here (its native player is then released, see
+  // DroppedPlayerCleaner). Main thread only.
+  private val players = WeakHashMap<HybridVideoPlayer, MutableList<Int>>()
 
   // Keep track of players that were paused due to PiP so that they can be resumed later
-  private val playersPausedForPip = mutableSetOf<HybridVideoPlayer>()
+  private val playersPausedForPip: MutableSet<HybridVideoPlayer> = Collections.newSetFromMap(WeakHashMap())
 
   private var currentPipVideoView: WeakReference<VideoView>? = null
 
@@ -42,9 +48,11 @@ object VideoManager : LifecycleEventListener {
 
   private var lastPlayedNitroId: Int? = null
 
+  // Not toList(): of a collection with one element it takes that element with iterator().next(), and
+  // size() of a weak collection also counts a player that the collector has cleared but not removed yet.
   @MainThread
   private fun playersSnapshot(): List<HybridVideoPlayer> =
-    players.keys.toList()
+    players.keys.map { it }
 
   @MainThread
   private fun viewsSnapshot(): List<WeakReference<VideoView>> =
@@ -355,8 +363,7 @@ object VideoManager : LifecycleEventListener {
       }
 
       if (!player.playInBackground && isToldToPlay(player)) {
-        player.wasAutoPaused = true
-        player.pause()
+        player.pauseForApp()
       }
     }
   }
@@ -391,18 +398,34 @@ object VideoManager : LifecycleEventListener {
     }
   }
 
+  // Expanding the PiP window brings the activity back (STARTED or more); closing it with X leaves
+  // it stopped. Unknown counts as started, as before.
+  private fun isActivityStarted(): Boolean {
+    val activity = try { NitroModules.applicationContext?.currentActivity } catch (_: Exception) { null }
+    val owner = activity as? LifecycleOwner ?: return true
+    return owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+  }
+
   private fun resumePlayersPausedForPip() {
-    val paused = playersPausedForPip.toList()
+    // Not toList(), see playersSnapshot().
+    val paused = playersPausedForPip.map { it }
     playersPausedForPip.clear()
+    val started = isActivityStarted()
 
     paused.forEach { player ->
       // Ensure the player is attached to the latest visible VideoView before resuming
       maybePassPlayerToView(player)
 
-      if (!player.isPlaying) {
+      if (player.isPlaying) return@forEach
+      val ids = players[player]?.toList()
+      if (started || player.playInBackground) {
         player.play()
-        val ids = players[player]?.toList()
         Log.v(TAG, "Resumed player after PiP exit, nitroIds: $ids")
+      } else {
+        // The PiP window was closed and the app stays in the background, where onHostPause would
+        // have paused this player too: play it when the app comes back, not now without a screen.
+        player.wasAutoPaused = true
+        Log.v(TAG, "Player paused for PiP resumes on return to the app, nitroIds: $ids")
       }
     }
   }

@@ -1,0 +1,33 @@
+# A clip that has to be turned to be shown, as phones record portrait video (rotated-90.mp4, then
+# rotated-180.mp4 with replaceSourceAsync): the frames are 640x360 and the file says how to turn
+# them. onLoad and getAssetInformationAsync() have to give a size without a minus sign and the right
+# orientation. iOS gave -360x640 for 90 degrees, and -640x-360 'portrait-upside-down' for 180.
+# On Android the size is the one before the turn (640x360); the turn is in the orientation.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-rotated
+- extendedWaitUntil:
+    visible:
+      id: "evt-rotated-90-load"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-rotated-90-info"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "evt-rotated-180-load"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: "evt-rotated-180-info"
+    timeout: 55000
+- assertNotVisible:
+    id: "evt-onError"

@@ -32,6 +32,19 @@ test('progressUpdateInterval ignores values that are not a positive finite numbe
   expect((native.created[0] as any).progressUpdateInterval).toBe(500);
 });
 
+test('progressUpdateInterval is held to what the clock of Android and iOS can take', () => {
+  const player = new VideoPlayer('https://x/a.mp4');
+  for (const [value, interval] of [
+    [Number.MAX_VALUE, 1e12],
+    [1e12 + 1, 1e12],
+    [1e12, 1e12],
+    [60_000, 60_000],
+  ] as const) {
+    player.progressUpdateInterval = value;
+    expect((native.created[0] as any).progressUpdateInterval).toBe(interval);
+  }
+});
+
 function webHarness(interval: number) {
   const video = new EventTarget() as any;
   video.currentTime = 0;

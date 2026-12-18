@@ -1,0 +1,30 @@
+# Player settings after replaceSourceAsync() (scenario mp4-settings-replace). On the first
+# progress of the mp4 the app sets rate 0.5, volume 0.3, muted and loop, and after 1.5 s of
+# the clip it replaces the source with the HLS VOD from JS. Once the replacement has loaded it reads
+# the four settings back (the volume after unmuting), before anything calls play() again:
+# - evt-replacement-loaded, then evt-settings-kept-after-replace;
+# - evt-settings-lost-after-replace must not appear. The log line shows which one changed.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-settings-replace
+- extendedWaitUntil:
+    visible:
+      id: "evt-replacement-loaded"
+    timeout: 40000            # 1.5 s of the mp4 (at rate 0.5: 3 s), then the HLS load
+- extendedWaitUntil:
+    visible:
+      id: "evt-settings-kept-after-replace"
+    timeout: 50000
+- assertNotVisible:
+    id: "evt-settings-lost-after-replace"
+- assertNotVisible:
+    id: "evt-replace-rejected"
+- assertNotVisible:
+    id: "evt-onError"

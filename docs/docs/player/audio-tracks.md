@@ -21,7 +21,9 @@ import { Button } from 'react-native';
 import { useVideoPlayer, useEvent, VideoView } from 'react-native-video';
 
 export function Player() {
-  const player = useVideoPlayer('https://example.com/video.m3u8');
+  const player = useVideoPlayer('https://example.com/video.m3u8', (_player) => {
+    _player.play();
+  });
 
   useEvent(player, 'onAudioTrackChange', (data) => {
     console.log('Available:', data.availableTracks);
@@ -55,7 +57,7 @@ interface AudioTrack {
   label: string;
   language?: string;
   selected: boolean;
-  channels?: number; // e.g. 2 for stereo, 6 for 5.1 surround — only known for the track actually playing
+  channels?: number; // e.g. 2 for stereo, 6 for 5.1 surround — on iOS only known for the track actually playing
 }
 ```
 

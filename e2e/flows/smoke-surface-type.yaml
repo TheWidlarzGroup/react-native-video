@@ -1,0 +1,28 @@
+# surfaceType (Android only, iOS ignores it): a VideoView with a texture view that is on
+# screen before initialize() has to show the video (onReadyToDisplay is the first frame that
+# was drawn), and so has a source that is loaded after the view was switched to a surface
+# view. Each change of surfaceType makes a new native view for the same player.
+#
+# Timeouts: nothing is pressed, so every wait counts from the launch.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-surface-type
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 25000            # 2 s before the load, then the decoder's cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-onReadyToDisplay"
+    timeout: 35000
+- extendedWaitUntil:
+    visible:
+      id: "evt-surface-switched-frame"
+    timeout: 55000
+- assertNotVisible:
+    id: "evt-onError"

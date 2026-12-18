@@ -5,7 +5,7 @@ declare module 'bun:test' {
   type Hook = () => void | Promise<void>;
 
   export function describe(name: string, fn: () => void): void;
-  export function test(name: string, fn: Hook): void;
+  export function test(name: string, fn: Hook, timeoutMs?: number): void;
   export namespace test {
     function skipIf(condition: boolean): (name: string, fn: Hook) => void;
   }

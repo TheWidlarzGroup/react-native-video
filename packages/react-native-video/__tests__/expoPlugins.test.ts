@@ -14,9 +14,9 @@ import { withBackgroundAudio } from '../src/expo-plugins/withBackgroundAudio';
 import { withAndroidPictureInPicture } from '../src/expo-plugins/withAndroidPictureInPicture';
 import { withAndroidExtensions } from '../src/expo-plugins/withAndroidExtensions';
 import { withAndroidNotificationControls } from '../src/expo-plugins/withAndroidNotificationControls';
-import { writeToPodfile } from '../src/expo-plugins/writeToPodfile';
 import withReactNativeVideo from '../src/expo-plugins/withReactNativeVideo';
 import { applyDesugaring, withAds } from '../src/expo-plugins/withAds';
+import { writeToPodfile } from '../src/expo-plugins/writeToPodfile';
 
 // The config type the plugins are declared with, without depending on @expo/config-types
 // directly (the package only depends on @expo/config-plugins).
@@ -277,19 +277,6 @@ test('writeToPodfile inserts the variable above `platform :ios` in an Expo Podfi
     expect(p.read()).toContain(
       '@generated begin rn-video-set-rnvideousevideocaching'
     );
-  } finally {
-    p.rm();
-  }
-});
-
-test('writeToPodfile targets `use_test_app!` in react-native-test-app mode', () => {
-  const p = podfileProject("require 'test_app'\n\nuse_test_app!\n");
-  try {
-    writeToPodfile(p.root, 'RNVideoUseVideoCaching', 'true', true);
-    const content = p.read();
-    const idx = content.indexOf('$RNVideoUseVideoCaching = true');
-    expect(idx).toBeGreaterThan(-1);
-    expect(idx).toBeLessThan(content.indexOf('use_test_app!'));
   } finally {
     p.rm();
   }

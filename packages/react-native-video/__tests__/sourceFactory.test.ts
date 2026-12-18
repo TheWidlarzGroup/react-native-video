@@ -251,6 +251,18 @@ test('loading options are not validated in JS: native gets what the app passed',
   });
 });
 
+test('the limits of bufferConfig reach native as they are, 0 included', () => {
+  // Native takes 0 as no limit; JS does not drop it.
+  for (const value of [0, -1, Number.NaN, 300000]) {
+    const bufferConfig = {
+      preferredPeakBitRate: value,
+      preferredMaximumResolution: { width: value, height: value },
+    };
+    createSource({ uri: 'https://x/a.m3u8', bufferConfig });
+    expect(lastConfig().bufferConfig).toEqual(bufferConfig);
+  }
+});
+
 test('an option set to undefined reaches native as undefined, never as null', () => {
   createSource({
     uri: 'https://x/a.m3u8',

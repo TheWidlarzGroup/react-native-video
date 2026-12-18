@@ -96,11 +96,12 @@ export interface VideoViewProps
    * - 'contain': Scale the video uniformly (maintain aspect ratio) so that it fits entirely within the view
    * - 'cover': Scale the video uniformly (maintain aspect ratio) so that it fills the entire view (may crop)
    * - 'stretch': Scale the video to fill the entire view without maintaining aspect ratio
-   * - 'none': Do not resize the video
+   * - 'none': Shown like 'contain' on every platform
    */
   resizeMode?: ResizeMode;
   /**
-   * Whether to keep the screen awake while the video view is mounted. Defaults to true.
+   * Whether to keep the screen awake. Defaults to true.
+   * On Android while the view is on screen, also when paused; on iOS while the video plays.
    */
   keepScreenAwake?: boolean;
 

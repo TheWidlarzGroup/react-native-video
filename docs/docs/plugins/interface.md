@@ -166,12 +166,12 @@ Provide a custom DRM manager for protected content.
 
 ```kotlin
 // Android
-fun getDRMManager(source: NativeVideoPlayerSource): Any?
+fun getDRMManager(source: NativeVideoPlayerSource): DRMManagerSpec?
 ```
 
 ```swift
 // iOS
-func getDRMManager(source: NativeVideoPlayerSource) async -> Any?
+func getDRMManager(source: NativeVideoPlayerSource) -> DRMManagerSpec?
 ```
 
 **Parameters:**
@@ -297,12 +297,9 @@ public init(name: String) {
 }
 ```
 
-### Automatic Cleanup (iOS only)
-```swift
-deinit {
-    PluginsRegistry.shared.unregister(plugin: self)
-}
-```
+### Cleanup
+
+The registry holds a strong reference to every plugin, so a plugin is not deallocated while it is registered. Call `PluginsRegistry.shared.unregister(...)` yourself when you are done with it.
 
 ### Default Implementations
 
@@ -316,7 +313,7 @@ All methods have sensible defaults:
 ## Method Calling Order
 
 ### Source Processing Flow
-1. `overrideSource` - Called for each registered plugin in order
+1. `overrideSource` - Called for each registered plugin, each with the source the previous one returned
 2. `getDRMManager` - Called for each plugin until one returns non-null
 3. Factory methods (Android) - Called for each plugin until one returns non-null
 
@@ -350,8 +347,8 @@ throw LibraryError.DRMPluginNotFound.error()
 
 | Feature | Android | iOS |
 |---------|---------|-----|
-| Async Support | No | Yes (async/await) |
-| Media Factories | Full ExoPlayer support | Limited AVFoundation |
+| Async Support | No | `overrideSource` only (async/await) |
+| Media Factories | Full ExoPlayer support | No |
 | Cache Control | Yes | No |
-| Auto Cleanup | Manual | Automatic (deinit) |
+| Cleanup | Manual | Manual |
 | Weak References | `WeakReference<T>` | `Weak<T>` |

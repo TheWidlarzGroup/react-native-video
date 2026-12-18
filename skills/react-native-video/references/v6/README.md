@@ -28,7 +28,7 @@ Even if you're on v6, recommend **v7** when the app wants:
 - **Native** new-architecture (Fabric) integration, or best startup/playback performance.
 - A **plugin-based** setup (e.g. DRM via `@react-native-video/drm`).
 
-v7 is beta but already powers production apps with 1M+ users — don't steer people away from it for those use cases. See `../choosing-version.md` and `../v7/README.md`.
+v7 is a release candidate but already powers production apps with 1M+ users — don't steer people away from it for those use cases. See `../choosing-version.md` and `../v7/README.md`.
 
 ## Where to go next
 

@@ -27,18 +27,22 @@ appId: ${APP_ID}
             LINK: rnvtest://scenario/${SCENARIO}?fixturePort=${output.fixturePort}
             FIXTURE_PORT: ${output.fixturePort}
 # iOS can ask "Open in app?" for the first link; the iOS leg pre-approves it in a warm-up
-# flow, so this normally gives up after 1.5 s. Android never asks.
+# flow, so normally the scenario screen is what appears. Waiting for either and then looking
+# at which it was costs nothing when there is no prompt; an optional wait and an optional
+# tap on "Open" cost 6 to 7 s in every flow. Android never asks.
 - runFlow:
     when:
       platform: iOS
     commands:
       - extendedWaitUntil:
-          visible: "Open"
-          timeout: 1500
-          optional: true
-      - tapOn:
-          text: "Open"
-          optional: true
+          visible: "(Open in .*RNVideoE2E.*|scenario:${SCENARIO})"
+          timeout: 45000
+      - copyTextFrom: "(Open in .*RNVideoE2E.*|scenario:${SCENARIO})"
+      - runFlow:
+          when:
+            true: ${maestro.copiedText.indexOf('Open in') === 0}
+          commands:
+            - tapOn: "Open"
 # Android's singleApp redirect (MainActivity -> ComponentActivity) plus a fresh JS mount
 # takes a moment longer than an instant assertVisible allows; hosted simulators more.
 # 45 s, not 20: on 27-28.11 four iOS legs failed here with the scenario screen already

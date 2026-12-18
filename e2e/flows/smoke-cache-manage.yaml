@@ -1,0 +1,49 @@
+# Managing the shouldCache cache from JS: setVideoCacheSizeAsync, getVideoCacheSizeAsync,
+# clearVideoCacheAsync and removeFromVideoCacheAsync. The mp4-cache-manage scenario calls
+# them itself, in a fixed order and with no taps (ScenarioScreen.tsx, runCacheManagement):
+# after each play to the end with shouldCache it replaces the source with one that is not
+# cached, so no player holds the file (files in use are kept by design), and then
+#   1. the size is above 0                                       evt-cache-filled
+#   2. removeFromVideoCacheAsync(source) is true, the size is 0  evt-cache-removed
+#   3. after another play, clearVideoCacheAsync() leaves 0       evt-cache-cleared
+#   4. the clip plays again and a second cached file after it; a limit of three quarters
+#      of both trims to it                                       evt-cache-within-limit
+#      by removing the older file and keeping the newer one      evt-cache-newest-kept
+# Without the functions the first call fails and evt-cache-call-failed shows instead.
+#
+# The app is launched with cleared data (launch-app.yaml), so the cache starts empty.
+# No step interacts with the app, so every timeout counts from opening the scenario.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-cache-manage
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-cache-filled"
+    timeout: 30000            # the 8 s clip plays to its end first
+- extendedWaitUntil:
+    visible:
+      id: "evt-cache-removed"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: "evt-cache-cleared"
+    timeout: 75000            # one more play of the clip
+- extendedWaitUntil:
+    visible:
+      id: "evt-cache-within-limit"
+    timeout: 135000           # two more plays: the older file, then the newer one
+- assertVisible:
+    id: "evt-cache-newest-kept"
+- assertNotVisible:
+    id: "evt-cache-call-failed"
+- assertNotVisible:
+    id: "evt-onError"

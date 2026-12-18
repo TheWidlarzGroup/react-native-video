@@ -1,0 +1,29 @@
+# bufferConfig.preferredPeakBitRate of 300 kbit/s (scenario hls-peak-bitrate: HLS with 360p, 180p and 90p). The source
+# carries a header, so the fixture server tells which renditions it was asked for (`/__paths`);
+# after onEnd the app reads that.
+# - evt-limit-held: segments within the limit were asked for and none above it;
+#   evt-limit-exceeded and evt-limit-active-over (activeTrackId above it) must not appear.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-peak-bitrate
+- extendedWaitUntil:
+    visible:
+      id: "evt-onEnded"
+    timeout: 45000            # the 8 s clip after a cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-limit-held"
+    timeout: 55000
+- assertNotVisible:
+    id: "evt-limit-exceeded"
+- assertNotVisible:
+    id: "evt-limit-active-over"
+- assertNotVisible:
+    id: "evt-onError"

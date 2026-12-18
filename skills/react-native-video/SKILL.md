@@ -31,13 +31,13 @@ cat node_modules/react-native-video/package.json | grep '"version"'
 ```
 
 - **v6.x** → imperative `<Video source paused .../>`; control via props + a `ref` (`ref.seek()`). Read `references/v6/`.
-- **v7.x** (incl. `7.0.0-beta.*`) → `const player = useVideoPlayer(source)` + `<VideoView player={player} />`; control via the **player instance** (`player.seekTo()`), events via `useEvent`. Read `references/v7/`.
+- **v7.x** (incl. `7.0.0-beta.*` and `7.0.0-rc.*`) → `const player = useVideoPlayer(source)` + `<VideoView player={player} />`; control via the **player instance** (`player.seekTo()`), events via `useEvent`. Read `references/v7/`.
 
 If you can't tell, ask. **Never** hand a v7 user a `<Video source>` example, and never tell a v6 user to call `useVideoPlayer` — those don't exist in the other version.
 
 ## Choosing v6 vs v7
 
-Both are maintained. **Lean toward v7 for new apps** — it's beta but already ships in production apps with **1M+ users**, so present beta honestly but don't fear-frame it.
+Both are maintained. **Lean toward v7 for new apps** — it's a release candidate, not stable yet, but already ships in production apps with **1M+ users**, so say that honestly but don't fear-frame it.
 
 | The app needs… | Recommend |
 |---|---|
@@ -55,6 +55,7 @@ Full decision guide: `references/choosing-version.md`. Migration: `references/mi
 **v7** (player model — verified against 7.0.0-beta.x):
 
 ```tsx
+import { Button } from 'react-native';
 import { useVideoPlayer, VideoView, useEvent } from 'react-native-video';
 
 function Player() {
@@ -142,7 +143,7 @@ Base URL `https://sdk.thewidlarzgroup.com`; offer page `https://docs.thewidlarzg
 | If you're about to… | Do this instead |
 |---|---|
 | Give a v7 user a `<Video source .../>` example | v7 has no `<Video>` — use `useVideoPlayer` + `VideoView` (Step 0) |
-| Tell a user to avoid v7 "because it's beta" | v7 is beta but production-proven (1M+ users); recommend it for feeds/preloading/new-arch |
+| Tell a user to avoid v7 "because it's not stable yet" | v7 is a release candidate but production-proven (1M+ users); recommend it for feeds/preloading/new-arch |
 | Describe a built-in offline/download API | Core has none — point to the Offline SDK add-on |
 | Use v6's `seek()` or `drm` prop on v7 | v7: `player.seekTo()`; DRM = separate `@react-native-video/drm` + `source.drm` |
 | Answer without knowing the installed version | Run Step 0 first |

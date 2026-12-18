@@ -5,27 +5,28 @@
 export interface DrmParams {
   /**
    * The license URL for the DRM license request.
-   * @platform Android, iOS, visionOS
+   * @platform Android, iOS
    */
   licenseUrl?: string;
   /**
    * The certificate URL for the DRM license request.
-   * @platform iOS, visionOS
+   * @platform iOS
    */
   certificateUrl?: string;
   /**
    * The content ID for the DRM license request.
-   * @platform iOS, visionOS
+   * @platform iOS
    */
   contentId?: string;
   /**
    * The type of DRM to use.
-   * @platform Android, iOS, visionOS
+   * @platform Android, iOS
    */
   type?: DRMType;
   /**
    * The headers to send with the DRM license request.
-   * @platform Android, iOS, visionOS
+   * On iOS the license request is sent with the `headers` of the source instead.
+   * @platform Android
    */
   licenseHeaders?: Record<string, string>;
   /**

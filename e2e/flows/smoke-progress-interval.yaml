@@ -1,7 +1,9 @@
 # progressUpdateInterval (#5281): set to 1000 ms before the load, onProgress comes about
 # once a second of playback. evt-progress-sparse needs three consecutive onProgress events
 # at least 0.8 s of playback apart (eventLog.ts); the defaults (250 ms on Android, 500 ms on
-# iOS) never produce it. Without the option the flow fails on both platforms.
+# iOS) never produce it. Without the option the flow fails on both platforms. Before that the
+# scenario sets values iOS used to crash on: intervals far too short and too long, and a
+# negative preferredForwardBufferDurationMs.
 appId: ${APP_ID}
 tags: [smoke]
 ---

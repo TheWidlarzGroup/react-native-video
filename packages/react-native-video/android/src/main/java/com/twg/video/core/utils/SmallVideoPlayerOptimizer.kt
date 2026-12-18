@@ -81,7 +81,6 @@ object SmallVideoPlayerOptimizer {
     val secondaryButtonSize = (44 * density).toInt()
 
     optimizeButtons(controller, primaryButtonSize, secondaryButtonSize)
-    optimizeProgressBar(controller, context)
     optimizeTextElements(controller)
   }
 
@@ -126,23 +125,6 @@ object SmallVideoPlayerOptimizer {
         }
         is ViewGroup -> {
           optimizeButtons(child, primarySize, secondarySize)
-        }
-      }
-    }
-  }
-
-  private fun optimizeProgressBar(
-    controller: ViewGroup,
-    context: Context
-  ) {
-    val progressContainer = controller.findViewById<View>(androidx.media3.ui.R.id.exo_progress)
-    progressContainer?.let { progress ->
-      val params = progress.layoutParams as? ViewGroup.MarginLayoutParams
-      params?.let {
-        val targetHeight = (4 * context.resources.displayMetrics.density).toInt()
-        if (it.height != targetHeight) {
-          it.height = targetHeight
-          progress.layoutParams = it
         }
       }
     }

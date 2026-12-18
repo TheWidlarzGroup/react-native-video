@@ -12,7 +12,7 @@ import Foundation
 extension AVPlayerItem {
 
   /// Applies `cropStart` and `cropEnd` (milliseconds). Values that make no range are ignored.
-  func setCrop(start cropStart: Double?, end cropEnd: Double?) {
+  nonisolated func setCrop(start cropStart: Double?, end cropEnd: Double?) {
     // NaN and Infinity count as not set, as on Android
     let startMs = cropStart.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 0
 
@@ -26,18 +26,18 @@ extension AVPlayerItem {
   }
 
   /// Where the playable part starts, in seconds of the item's own timeline. 0 when not cropped.
-  var cropStartSeconds: Double {
+  nonisolated var cropStartSeconds: Double {
     let start = reversePlaybackEndTime
     return start.isNumeric ? start.seconds : 0
   }
 
   /// Current time counted from the start of the playable part.
-  var croppedCurrentTime: Double {
+  nonisolated var croppedCurrentTime: Double {
     return max(0, currentTime().seconds - cropStartSeconds)
   }
 
   /// Length of the playable part. NaN while the duration is unknown and for live streams.
-  var croppedDuration: Double {
+  nonisolated var croppedDuration: Double {
     let total = duration.seconds
     let end = forwardPlaybackEndTime
 

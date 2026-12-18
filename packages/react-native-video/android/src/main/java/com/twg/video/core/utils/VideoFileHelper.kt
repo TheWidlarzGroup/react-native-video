@@ -1,25 +1,15 @@
 package com.twg.video.core.utils
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.webkit.URLUtil
-import com.margelo.nitro.NitroModules
 import com.twg.video.core.SourceError
 import java.io.File
 import java.net.URL
 import java.net.URLConnection
 
 object VideoFileHelper {
-  private fun hasReadPermission(): Boolean {
-    return NitroModules.applicationContext?.checkSelfPermission(
-      Manifest.permission.READ_EXTERNAL_STORAGE
-    ) == PackageManager.PERMISSION_GRANTED
-  }
-
+  // No check for a storage permission: an app needs none for its own files.
   fun validateReadPermission(uri: String) {
-    if (!hasReadPermission()) throw SourceError.MissingReadFilePermission(uri)
-
     val file = File(Uri.parse(uri).path ?: throw SourceError.InvalidUri(uri))
 
     // Check if file exists and is readable

@@ -51,6 +51,19 @@ test('a message containing "@" parses in full', () => {
   );
 });
 
+test('a message containing "$" is rewritten literally in the stack', () => {
+  // `$1`, `$&` and `$'` are special in a string replacement; an Android anonymous
+  // class such as `Player$1` must reach the stack as it is.
+  const message = "Crash in Player$1 and $& and $' at $`";
+  const native = new Error(encoded('player/released', message));
+  native.stack = `Error: ${encoded('player/released', message)}\n    at nativeCall (native)`;
+  const err = tryParseNativeVideoError(native) as VideoRuntimeError;
+  expect(err.message).toBe(message);
+  expect(err.stack).toBe(
+    `Error: [player/released]: ${message}\n    at nativeCall (native)`
+  );
+});
+
 test('a message containing "@" is rewritten in the stack too', () => {
   const native = new Error(encoded('player/released', 'a@b'));
   native.stack = `Error: ${encoded('player/released', 'a@b')}\n    at nativeCall (native)`;

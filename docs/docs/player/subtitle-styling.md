@@ -14,11 +14,14 @@ The `subtitleStyle` prop on `VideoView` customizes how the **currently selected*
 import { VideoView, useVideoPlayer } from 'react-native-video';
 
 export function Player() {
-  const player = useVideoPlayer({ uri: 'https://example.com/video.m3u8' });
+  const player = useVideoPlayer({ uri: 'https://example.com/video.m3u8' }, (_player) => {
+    _player.play();
+  });
 
   return (
     <VideoView
       player={player}
+      style={{ width: '100%', aspectRatio: 16 / 9 }}
       subtitleStyle={{
         fontScale: 1.5,
         foregroundColor: '#FFFF00',

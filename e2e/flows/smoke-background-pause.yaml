@@ -1,0 +1,41 @@
+# playInBackground: false (scenario mp4-bg-pause, looping clip). After 2 s of playback the flow
+# sends the app to the home screen for about 5 s and brings it back; the app logs the
+# player's position and state on both changes of AppState, and when playback stopped and
+# went on. The player must have been stopped while the app was away, and come back at the
+# position it had when it left, or on the keyframe before it (iOS 26; see BG_HELD_* in
+# test-app/src/e2e/eventLog.ts). It may play again before JS hears that the app is active.
+# - evt-bg-paused; evt-bg-kept-playing must not appear.
+# iOS needs the audio background mode for this, which the test app's config plugin adds.
+#
+# Timeouts: Maestro counts a timeout from the latest interaction; the home key and the
+# relaunch are interactions, so each block starts again from 0.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-bg-pause
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 30000
+- pressKey: Home
+# Maestro has no sleep: waiting for an id that never exists, made optional, is the idiom.
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 5000
+    optional: true
+- launchApp:
+    appId: ${APP_ID}
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "evt-bg-paused"
+    timeout: 15000
+- assertNotVisible:
+    id: "evt-bg-kept-playing"
+- assertNotVisible:
+    id: "evt-onError"

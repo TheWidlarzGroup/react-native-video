@@ -1,6 +1,8 @@
 import type { TextTrack } from '../types/TextTrack';
-import { type WebError, VideoError } from '../types/VideoError';
+import { type WebError, VideoRuntimeError } from '../types/VideoError';
+import { videoInformation } from './videoInformation';
 import type { WebMediaProxy } from './WebMediaProxy';
+import { trackIds } from './trackIds';
 
 type Emit = (event: string, ...args: any[]) => void;
 type Cleanup = () => void;
@@ -22,26 +24,34 @@ export function attachPlaybackListeners(
   const isBuffering = () => video.readyState < video.HAVE_FUTURE_DATA;
   let lastProgressAt = 0;
 
+  // As on iOS and Android: a player that waits for data is buffering, not playing, and the
+  // state goes out when either changes, once. `play` comes before the data does.
+  let lastPlaybackState: string | null = null;
+  const emitPlaybackState = () => {
+    const buffering = isBuffering();
+    const state = {
+      isPlaying: !video.paused && !buffering,
+      isBuffering: buffering,
+    };
+    const key = `${state.isPlaying}/${state.isBuffering}`;
+    if (key === lastPlaybackState) return;
+    lastPlaybackState = key;
+    emit('onPlaybackStateChange', state);
+  };
+
   return [
-    on(video, 'play', () => {
-      emit('onPlaybackStateChange', {
-        isPlaying: !video.paused,
-        isBuffering: isBuffering(),
-      });
-    }),
-    on(video, 'pause', () => {
-      emit('onPlaybackStateChange', {
-        isPlaying: !video.paused,
-        isBuffering: isBuffering(),
-      });
-    }),
+    on(video, 'play', emitPlaybackState),
+    on(video, 'pause', emitPlaybackState),
+    on(video, 'playing', emitPlaybackState),
     on(video, 'waiting', () => {
       emit('onBuffer', true);
       emit('onStatusChange', 'loading');
+      emitPlaybackState();
     }),
     on(video, 'canplay', () => {
       emit('onBuffer', false);
       emit('onStatusChange', 'readyToPlay');
+      emitPlaybackState();
     }),
     on(video, 'timeupdate', () => {
       // The browser picks the `timeupdate` rate, so the interval can only
@@ -62,9 +72,16 @@ export function attachPlaybackListeners(
         bufferDuration: media.bufferAhead,
       });
     }),
+    // No status change at the end: the source is still loaded and `player.status` stays
+    // `readyToPlay`.
     on(video, 'ended', () => {
       emit('onEnd');
-      emit('onStatusChange', 'idle');
+    }),
+    // replaceSourceAsync(null) removes the source: the element fires `emptied` and no `loadstart`.
+    // iOS and Android go `idle` there. A new source also empties the element first, but it has a
+    // `src` by then, and its `loadstart` follows.
+    on(video, 'emptied', () => {
+      if (!video.src) emit('onStatusChange', 'idle');
     }),
     // Read directly from video element — store may not have synced yet
     // when the DOM event fires, causing a stale (previous) value.
@@ -122,18 +139,12 @@ export function attachMediaInfoListeners(
             uri: video.currentSrc || video.src,
             externalSubtitles: [],
           },
-          getAssetInformationAsync: async () => ({
-            duration: media.duration || NaN,
-            width: video.videoWidth,
-            height: video.videoHeight,
-            orientation: 'unknown',
-            bitrate: NaN,
-            fileSize: -1n,
-            isHDR: false,
-            isLive: false,
-          }),
+          getAssetInformationAsync: async () => videoInformation(media.video),
         },
       });
+      // A new load starts, as native reports it (and as `player.status` reads now). After
+      // onLoadStart, as on iOS and Android.
+      emit('onStatusChange', 'loading');
     }),
     on(video, 'loadeddata', () => {
       emit('onReadyToDisplay');
@@ -161,7 +172,10 @@ export function attachMediaInfoListeners(
       };
       emit(
         'onError',
-        new VideoError(codeMap[err.code] ?? 'unknown/unknown', err.message)
+        new VideoRuntimeError(
+          codeMap[err.code] ?? 'unknown/unknown',
+          err.message
+        )
       );
     }),
   ];
@@ -204,11 +218,12 @@ export function attachTrackListeners(
       if (!visible) emitTextTrackData([]);
     }
     let selected: TextTrack | null = null;
+    const ids = trackIds(textTracks);
     for (let i = 0; i < textTracks.length; i++) {
       const t = textTracks[i]!;
       if (t.mode === 'showing') {
         selected = {
-          id: t.id || t.label,
+          id: ids[i]!,
           label: t.label,
           language: t.language,
           selected: true,

@@ -1,0 +1,24 @@
+# rate 0 pauses, and play() starts the clip again at the rate it had (scenario mp4-rate-zero).
+# iOS 16+ used to keep rate 0 as the default rate, so play() did nothing.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-rate-zero
+- extendedWaitUntil:
+    visible:
+      id: "evt-rate-zero-paused"
+    timeout: 35000            # load, 2 s of playback, then about 4 s of steps
+- extendedWaitUntil:
+    visible:
+      id: "evt-rate-zero-resumed"
+    timeout: 40000
+- assertNotVisible:
+    id: "evt-rate-zero-failed"
+- assertNotVisible:
+    id: "evt-onError"

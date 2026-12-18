@@ -2,11 +2,10 @@ package com.margelo.nitro.video
 
 import android.content.Context
 import android.net.Uri
-import androidx.media3.common.MediaItem
 import androidx.media3.datasource.RawResourceDataSource
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.proguard.annotations.DoNotStrip
 import com.margelo.nitro.NitroModules
+import java.io.File
 
 @DoNotStrip
 class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec() {
@@ -16,23 +15,25 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec() {
         "NitroModules.applicationContext has not been initialized."
       )
 
+  // Without a scheme it is a file path, or the name of a resource: a required asset of a
+  // release build. Anything else is left as it is and fails as a source that cannot be loaded.
   private fun normalizeUri(input: String): String {
-    val parsedUri = Uri.parse(input)
-
-    if (parsedUri.scheme != null) {
-      return parsedUri.toString()
+    if (input.startsWith("/")) {
+      return Uri.fromFile(File(input)).toString()
     }
 
-    val resId = applicationContext.resources
-      .getIdentifier(input, "raw", applicationContext.packageName)
-
-    if (resId == 0) {
-      throw IllegalArgumentException("The video resource '$input' could not be found in res/raw")
+    if (Uri.parse(input).scheme != null) {
+      return input
     }
 
-    val mediaUri = RawResourceDataSource.buildRawResourceUri(resId)
+    // getIdentifier() would also take a number or a "type/name"
+    val resId = if (RESOURCE_NAME.matches(input)) {
+      applicationContext.resources.getIdentifier(input, "raw", applicationContext.packageName)
+    } else {
+      0
+    }
 
-    return mediaUri.toString()
+    return if (resId == 0) input else RawResourceDataSource.buildRawResourceUri(resId).toString()
   }
 
   override fun fromUri(uri: String): HybridVideoPlayerSourceSpec {
@@ -60,9 +61,13 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec() {
   }
 
   override fun fromVideoConfig(config: NativeVideoConfig): HybridVideoPlayerSourceSpec {
-    return HybridVideoPlayerSource(config)
+    return HybridVideoPlayerSource(config.copy(uri = normalizeUri(config.uri)))
   }
 
   override val memorySize: Long
     get() = 0
+
+  private companion object {
+    val RESOURCE_NAME = Regex("[A-Za-z_]\\w*")
+  }
 }

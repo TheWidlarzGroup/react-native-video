@@ -12,7 +12,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
-import androidx.media3.exoplayer.drm.DrmSessionManager
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -124,17 +123,11 @@ fun buildExternalSubtitlesMediaSource(context: Context, source: HybridVideoPlaye
   buildLoadErrorHandlingPolicy(source)?.let { mediaSourceFactory.setLoadErrorHandlingPolicy(it) }
   buildCmcdConfigurationFactory(source)?.let { mediaSourceFactory.setCmcdConfigurationFactory(it) }
 
-  if (source.config.drm != null) {
-    if (source.drmManager == null)  {
-      throw LibraryError.DRMPluginNotFound
-    }
-
-    mediaSourceFactory.setDrmSessionManagerProvider {
-      source.drmManager as DrmSessionManager
-    }
-
-    val drmConfiguration = source.drmManager!!.getDRMConfiguration(source.config.drm!!)
-    mediaItemBuilder.setDrmConfiguration(drmConfiguration)
+  source.config.drm?.let { drmParams ->
+    val drmManager = source.drmManager ?: throw LibraryError.DRMPluginNotFound
+    val drmSessionManager = source.drmSessionManager ?: throw LibraryError.DRMPluginNotFound
+    mediaSourceFactory.setDrmSessionManagerProvider { drmSessionManager }
+    mediaItemBuilder.setDrmConfiguration(drmManager.getDRMConfiguration(drmParams))
   }
 
   return PluginsRegistry.shared.overrideMediaSourceFactory(

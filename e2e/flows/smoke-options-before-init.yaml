@@ -1,0 +1,31 @@
+# Audio and external playback options set before initialize() (scenario
+# mp4-options-before-init), as an app does in the setup callback of useVideoPlayer:
+# mixAudioMode 'mixWithOthers' and playWhenInactive true on both platforms, and on iOS also
+# ignoreSilentSwitchMode 'ignore' and allowsExternalPlayback false (their setters warn on
+# Android). None is a default, so a value that initialize() drops reads differently.
+# The app reads them back 300 ms after onLoad:
+# - evt-options-kept-after-init (evt-options-lost-after-init must not appear; the log line
+#   shows the values read).
+# Only the values are read: what the audio session does with them cannot be seen from here.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-options-before-init
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- extendedWaitUntil:
+    visible:
+      id: "evt-options-kept-after-init"
+    timeout: 25000            # read 300 ms after onLoad
+- assertNotVisible:
+    id: "evt-options-lost-after-init"
+- assertNotVisible:
+    id: "evt-onError"

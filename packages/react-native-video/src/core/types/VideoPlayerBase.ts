@@ -38,18 +38,24 @@ export interface VideoPlayerSpecBase {
   /**
    * The duration of the video in seconds (1.0 = 1 sec).
    * Returns NaN if the duration is not available.
+   * @note For a live stream it is `NaN` on iOS and web, while Android reports the length of the
+   * live window that can be played back.
    */
   readonly duration: number;
 
   /**
    * The volume of the video (0.0 = 0%, 1.0 = 100%).
    * @note If the player is {@link muted}, the volume will be 0.0.
+   * @note A value outside 0.0–1.0 is clamped. `NaN` and `±Infinity` are ignored (with a
+   * warning in development).
    */
   volume: number;
 
   /**
    * The current time of the video in seconds (1.0 = 1 sec).
-   * Returns NaN if the current time is not available.
+   * Before the source has loaded it is `NaN` on iOS (until the player has the media item) and `0`
+   * on Android and web.
+   * @note Setting it works like {@link seekTo}: out of range is clamped, `NaN` is ignored.
    */
   currentTime: number;
 
@@ -66,6 +72,7 @@ export interface VideoPlayerSpecBase {
   /**
    * Controls the speed at which the player should play.
    * @note if rate is = 0, it will pause video.
+   * @note `NaN` and `±Infinity` are ignored (with a warning in development).
    */
   rate: number;
 
@@ -117,7 +124,8 @@ export interface VideoPlayerSpecBase {
    * The interval, in milliseconds, between two `onProgress` events while the
    * video is playing.
    *
-   * Values that are not a finite number greater than 0 are ignored.
+   * Values that are not a finite number greater than 0 are ignored, and a value
+   * above 1e12 counts as 1e12.
    *
    * Reading it returns the interval in effect, so before anything is set it
    * reports the platform default.
@@ -255,6 +263,7 @@ export interface VideoPlayerSpecBase {
    * Seek by given time.
    * If the time is negative, it will seek backward.
    * time will be clamped if it is out of range (0 ~ {@link duration}).
+   * `NaN` is ignored (with a warning in development).
    * @param time - The time to seek from current time in seconds.
    */
   seekBy(time: number): void;
@@ -263,7 +272,9 @@ export interface VideoPlayerSpecBase {
    * Seek to a specific time in the video.
    * @param time - The time to seek to in seconds.
    * @note This have same effect as {@link currentTime} setter.
-   * @note time will be clamped if it is out of range (0 ~ {@link duration}).
+   * @note time will be clamped if it is out of range (0 ~ {@link duration}), `±Infinity`
+   * included; `+Infinity` with no known end (a live stream) is ignored. `NaN` is ignored (with a
+   * warning in development).
    */
   seekTo(time: number): void;
 

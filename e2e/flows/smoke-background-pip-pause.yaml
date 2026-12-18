@@ -1,0 +1,40 @@
+# smoke-background-pause on a view that fills the window with pictureInPicture and no
+# autoEnterPictureInPicture (scenario mp4-bg-pip-pause): leaving the app must not start picture
+# in picture, the player stops while away and plays again after the return.
+# - evt-bg-paused and evt-bg-resumed; evt-pip-started must not appear.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-bg-pip-pause
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 30000
+- pressKey: Home
+# Maestro has no sleep: waiting for an id that never exists, made optional, is the idiom.
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 5000
+    optional: true
+- launchApp:
+    appId: ${APP_ID}
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "evt-bg-paused"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "evt-bg-resumed"
+    timeout: 25000          # after the 15 s wait above
+- assertNotVisible:
+    id: "evt-pip-started"
+- assertNotVisible:
+    id: "evt-bg-kept-playing"
+- assertNotVisible:
+    id: "evt-onError"
