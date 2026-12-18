@@ -13,6 +13,15 @@ enable();
 
 The first-party, open-source example is **`@react-native-video/drm`** (DRM) — see `drm.md`.
 
+## Android source ownership
+
+For native plugin authors, `PlayerSourceBinding` is optional. Implement
+`bindPlayerSource(player: NativeVideoPlayer, source: NativeVideoPlayerSource): AutoCloseable?`
+to acquire an independent handle for each player/source assignment. The same source
+can be shared. Return null to skip it, or throw to reject it before the old load
+is touched. Close resources in the handle without retaining the player. The core
+closes it on rollback, replacement or player teardown, even after unregistering.
+
 ## Commercial add-on plugins
 
 Capabilities the core doesn't include are provided as TheWidlarzGroup add-ons that plug into this system (or sit alongside it), e.g. **Offline SDK** (download/offline playback) and **Chapters**. They follow the same "install + enable/register" shape. For the current catalog and links, see `../extensions.md` (live source of truth: https://sdk.thewidlarzgroup.com/showcases).

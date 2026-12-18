@@ -188,6 +188,42 @@ func getDRMManager(source: NativeVideoPlayerSource) -> DRMManagerSpec?
 
 ## Android-Specific Methods
 
+### PlayerSourceBinding (optional)
+
+A source can exist without a player, or be shared by several players. Implement
+`com.twg.video.core.plugins.PlayerSourceBinding` alongside the plugin interface when a
+resource belongs to one player's use of a source.
+
+```kotlin
+class ReaderPlugin : ReactNativeVideoPlugin("Reader"), PlayerSourceBinding {
+    @UnstableApi
+    override fun bindPlayerSource(
+        player: NativeVideoPlayer,
+        source: NativeVideoPlayerSource
+    ): AutoCloseable? {
+        if (!readers.supports(source)) return null
+        val reader = readers.acquire(source)
+        return AutoCloseable { reader.close() }
+    }
+}
+```
+
+- Android calls this synchronously on the main thread when constructing a player
+  (even with deferred initialization, before `onPlayerCreated`) and for each non-null
+  source replacement. Calling `initialize()` or `preload()` again keeps the binding.
+  Use the supplied source. The player may still hold its previous source.
+- Return `null` to skip this source. To reject it, clean up any local work and throw.
+  Rejection stops dispatch before the old load is cancelled. Previously returned
+  handles for the candidate close in reverse order. The old binding stays active.
+- Return an independent handle per call, even for the same player and source.
+  The old and new handles overlap until the replacement succeeds. Keep binding
+  and closing fast, avoid calling back into the player and never retain the player
+  in a handle, even indirectly.
+- The player calls `close()` on the main thread after replacement, on setup failure,
+  or during teardown (including `replaceSourceAsync(null)` and cleanup of a dropped
+  player). Release resources there, even if the plugin has since been unregistered.
+  A throwing close cannot prevent the remaining handles from closing.
+
 ### getMediaDataSourceFactory
 Override the data source factory used by ExoPlayer.
 
@@ -348,6 +384,7 @@ throw LibraryError.DRMPluginNotFound.error()
 | Feature | Android | iOS |
 |---------|---------|-----|
 | Async Support | No | `overrideSource` only (async/await) |
+| Per-player source binding | Optional | No |
 | Media Factories | Full ExoPlayer support | No |
 | Cache Control | Yes | No |
 | Cleanup | Manual | Manual |

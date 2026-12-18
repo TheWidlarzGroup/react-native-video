@@ -212,6 +212,9 @@ def androidxCore_version = getExtOrDefault("androidxCoreVersion")
 def androidxActivity_version = getExtOrDefault("androidxActivityVersion")
 
 dependencies {
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.mockito:mockito-core:5.14.2"
+
   // For < 0.71, this will be from the local maven repo
   // For > 0.71, this will be replaced by `com.facebook.react:react-android:$version` by react gradle plugin
   //noinspection GradleDynamicVersion

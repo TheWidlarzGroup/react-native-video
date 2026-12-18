@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.metadata.emsg.EventMessage
 import androidx.media3.extractor.metadata.id3.Id3Frame
@@ -688,10 +689,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   }
 
   // Sets the source on the player, starting at `startPosition` (milliseconds) when it is given
-  private fun setMediaSource(hybridSource: HybridVideoPlayerSource) {
+  private fun setMediaSource(
+    hybridSource: HybridVideoPlayerSource,
+    mediaSource: MediaSource = hybridSource.mediaSourceForPlayer()
+  ) {
     val startPositionMs = hybridSource.config.startPosition?.toLong() ?: 0L
-
-    val mediaSource = hybridSource.mediaSourceForPlayer()
     if (startPositionMs > 0) {
       player.setMediaSource(mediaSource, startPositionMs)
     } else {
@@ -720,13 +722,19 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
 
     runOnMainThreadSync {
       try {
-        if (source.config.initializeOnCreation == true) {
-          initializePlayer()
-          player.prepare()
+        trackedPlayer.sourceBindings.replace(this, source) {
+          ensureNotReleased()
+          if (source.config.initializeOnCreation == true) {
+            initializePlayer()
+            player.prepare()
+          }
+          VideoManager.registerPlayer(this)
         }
-        VideoManager.registerPlayer(this)
-      } catch (_: PlayerError.Cancelled) {
-        // Initialization was cancelled by release.
+      } catch (failure: Throwable) {
+        // The constructor owns the placeholder even when a plugin rejects the initial source.
+        if (failure is PlayerError.Cancelled && isReleaseStarted) return@runOnMainThreadSync
+        release()
+        throw failure
       }
     }
   }
@@ -780,37 +788,57 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     return startLoad { promise ->
       ensureNotReleased()
       val hybridSource = newSource as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
-      // Before initialize() the player is a placeholder: nothing is loading, and there is no
-      // listener to report the new source's load (initialize() will load it).
-      val loading = loadedWithSource
-      if (loading) beginPendingLoad(promise)
-      val oldSource = this.source as? HybridVideoPlayerSource
-      oldSource?.sourceLoader?.cancel()
-      // A seek waiting for the old source's duration does not carry over to the new one.
-      pendingSeekSeconds = null
-
-      this.source = newSource
-      // Audio selection state describes the old source: its default track id and any switch
-      // still waiting for onTracksChanged mean nothing for the new one.
-      defaultAudioTrackId = null
-      audioSwitchPending = false
-      audioSwitchFromId = null
-      progressHandler.removeCallbacks(audioSwitchAckRunnable)
-      applyVideoQualityConstraints()
-      setMediaSource(hybridSource)
-      ensureNotReleased()
-
-      // Before initialize() the player is a placeholder without listeners, and
-      // initializePlayer() reports the load start itself.
-      if (loadedWithSource) {
-        emitLoadStart(hybridSource)
+      trackedPlayer.sourceBindings.replace(this, hybridSource) {
+        // A shared source may need a fresh MediaSource. Its factories can also reject the load.
+        val mediaSource = hybridSource.mediaSourceForPlayer()
         ensureNotReleased()
+        try {
+          installReplacement(hybridSource, mediaSource, promise)
+        } catch (failure: Throwable) {
+          // Once installation has changed ExoPlayer, restoring the previous binding is unsafe.
+          release()
+          throw failure
+        }
       }
-
-      player.prepare()
-      ensureNotReleased()
-      if (!loading) promise.resolve(Unit)
     }
+  }
+
+  @MainThread
+  private fun installReplacement(
+    hybridSource: HybridVideoPlayerSource,
+    mediaSource: MediaSource,
+    promise: Promise<Unit>
+  ) {
+    // Before initialize() the player is a placeholder: nothing is loading, and there is no
+    // listener to report the new source's load (initialize() will load it).
+    val loading = loadedWithSource
+    if (loading) beginPendingLoad(promise)
+    val oldSource = this.source as? HybridVideoPlayerSource
+    oldSource?.sourceLoader?.cancel()
+    // A seek waiting for the old source's duration does not carry over to the new one.
+    pendingSeekSeconds = null
+
+    this.source = hybridSource
+    // Audio selection state describes the old source: its default track id and any switch
+    // still waiting for onTracksChanged mean nothing for the new one.
+    defaultAudioTrackId = null
+    audioSwitchPending = false
+    audioSwitchFromId = null
+    progressHandler.removeCallbacks(audioSwitchAckRunnable)
+    applyVideoQualityConstraints()
+    setMediaSource(hybridSource, mediaSource)
+    ensureNotReleased()
+
+    // Before initialize() the player is a placeholder without listeners, and
+    // initializePlayer() reports the load start itself.
+    if (loadedWithSource) {
+      emitLoadStart(hybridSource)
+      ensureNotReleased()
+    }
+
+    player.prepare()
+    ensureNotReleased()
+    if (!loading) promise.resolve(Unit)
   }
 
   override fun preload(): Promise<Unit> = startLoad { promise ->
@@ -836,7 +864,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
     // Defer teardown until the current main-thread callback chain has finished.
-    progressHandler.post { completeRelease() }
+    progressHandler.post {
+      trackedPlayer.sourceBindings.release { completeRelease() }
+    }
   }
 
   @MainThread

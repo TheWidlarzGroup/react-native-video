@@ -29,6 +29,9 @@ class PluginsRegistry {
   private val registeredPlugins: List<ReactNativeVideoPluginSpec>
     get() = synchronized(plugins) { plugins.values.toList() }
 
+  internal val sourceBindingPlugins: List<PlayerSourceBinding>
+    get() = registeredPlugins.filterIsInstance<PlayerSourceBinding>()
+
   companion object {
     val shared = PluginsRegistry()
     private const val TAG = "ReactNativeVideoPluginsRegistry"
@@ -36,37 +39,25 @@ class PluginsRegistry {
 
   // Public methods
   fun register(plugin: ReactNativeVideoPluginSpec) {
-    if(hasPlugin(plugin)) {
-      synchronized(plugins) { plugins.replace(plugin.id, plugin) }
-
-      if (BuildConfig.DEBUG) {
-        Log.d(TAG, "Replaced plugin ${plugin.name} (ID: ${plugin.id})")
-      }
-
-      return
-    }
-
-    synchronized(plugins) { plugins.put(plugin.id, plugin) }
-
+    val id = plugin.id
+    val previous = synchronized(plugins) { plugins.put(id, plugin) }
     if (BuildConfig.DEBUG) {
-      Log.d(TAG, "Registered plugin ${plugin.name} (ID: ${plugin.id})")
+      val action = if (previous == null) "Registered" else "Replaced"
+      Log.d(TAG, "$action plugin ${plugin.name} (ID: $id)")
     }
   }
 
   @Suppress("unused")
   fun unregister(plugin: ReactNativeVideoPluginSpec) {
-    if (!hasPlugin(plugin)) {
-      if (BuildConfig.DEBUG) {
-        Log.d(TAG, "Tried to unregister plugin ${plugin.name} (ID: ${plugin.id}), but it was not registered")
-      }
-
-      return
+    val id = plugin.id
+    synchronized(plugins) {
+      // A late unregister must not remove the next instance registered under the same ID.
+      if (plugins[id] !== plugin) return
+      plugins.remove(id)
     }
 
-    synchronized(plugins) { plugins.remove(plugin.id) }
-
     if (BuildConfig.DEBUG) {
-      Log.d(TAG, "Unregistered plugin ${plugin.name} (ID: ${plugin.id})")
+      Log.d(TAG, "Unregistered plugin ${plugin.name} (ID: $id)")
     }
   }
 
@@ -215,15 +206,5 @@ class PluginsRegistry {
     }
 
     return false
-  }
-
-  /**
-   * Checks if a plugin is registered.
-   *
-   * @param plugin The plugin instance.
-   * @return True if the plugin is registered, false otherwise.
-   */
-  internal fun hasPlugin(plugin: ReactNativeVideoPluginSpec): Boolean {
-    return synchronized(plugins) { plugins.any { it.key == plugin.id } }
   }
 }

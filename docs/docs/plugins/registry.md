@@ -32,6 +32,12 @@ PluginsRegistry.shared.unregister(plugin: plugin)
 On Android plugins are processed in registration order; on iOS the order is not defined. A source goes through `overrideSource` of every plugin, so a later plugin gets what an earlier one returned. For DRM managers and the Android factories the first plugin that returns a value wins.
 :::
 
+On Android each callback dispatch uses a snapshot. Registering or unregistering a
+plugin during a callback affects subsequent dispatches. Registering the same ID
+replaces that instance. Unregistering the old instance leaves its replacement in
+place. Active [source bindings](./interface.md#playersourcebinding-optional) keep
+their own cleanup handles until replacement or player teardown.
+
 ## Registration Methods
 
 ### Automatic Registration

@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.margelo.nitro.video.HybridVideoPlayer
 import com.twg.video.core.VideoManager
+import com.twg.video.core.plugins.PlayerSourceBindings
 import java.lang.ref.PhantomReference
 import java.lang.ref.ReferenceQueue
 
@@ -23,7 +24,7 @@ import java.lang.ref.ReferenceQueue
  * Cleaner needs API 33 (minSdk is 24). A daemon thread waits on the queue and posts the release to main.
  *
  * The reference must not lead back to the player, or the player would never be unreachable: it holds
- * only the ExoPlayer, whose listeners hold the player weakly (see [WeakPlayerListener]).
+ * the plugin handles and the ExoPlayer, whose listeners hold the player weakly (see [WeakPlayerListener]).
  */
 @OptIn(UnstableApi::class)
 internal object DroppedPlayerCleaner {
@@ -32,7 +33,9 @@ internal object DroppedPlayerCleaner {
   class Tracked internal constructor(
     owner: HybridVideoPlayer,
     @Volatile internal var exoPlayer: ExoPlayer?
-  ) : PhantomReference<HybridVideoPlayer>(owner, queue)
+  ) : PhantomReference<HybridVideoPlayer>(owner, queue) {
+    val sourceBindings = PlayerSourceBindings()
+  }
 
   private val queue = ReferenceQueue<HybridVideoPlayer>()
 
@@ -88,7 +91,9 @@ internal object DroppedPlayerCleaner {
     synchronized(lock) { tracked.remove(reference) }
     val exoPlayer = reference.exoPlayer ?: return
     reference.exoPlayer = null
-    mainHandler.post { release(exoPlayer) }
+    mainHandler.post {
+      reference.sourceBindings.release { release(exoPlayer) }
+    }
   }
 
   @MainThread
