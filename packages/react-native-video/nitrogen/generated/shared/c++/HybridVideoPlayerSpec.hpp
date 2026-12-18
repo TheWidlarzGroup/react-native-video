@@ -25,6 +25,8 @@ namespace margelo::nitro::video { enum class MixAudioMode; }
 namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 // Forward declaration of `AudioOutput` to properly resolve imports.
 namespace margelo::nitro::video { enum class AudioOutput; }
+// Forward declaration of `VideoAdState` to properly resolve imports.
+namespace margelo::nitro::video { enum class VideoAdState; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
@@ -39,6 +41,7 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include "MixAudioMode.hpp"
 #include "IgnoreSilentSwitchMode.hpp"
 #include "AudioOutput.hpp"
+#include "VideoAdState.hpp"
 #include "TextTrack.hpp"
 #include <optional>
 #include <string>
@@ -111,6 +114,8 @@ namespace margelo::nitro::video {
       virtual AudioOutput getAudioOutput() = 0;
       virtual void setAudioOutput(AudioOutput audioOutput) = 0;
       virtual bool getIsPlaying() = 0;
+      virtual bool getIsPlayingAd() = 0;
+      virtual VideoAdState getAdState() = 0;
       virtual std::optional<TextTrack> getSelectedTrack() = 0;
       virtual std::optional<std::string> getSelectedVideoTrackId() = 0;
       virtual std::optional<std::string> getSelectedAudioTrackId() = 0;
@@ -125,6 +130,9 @@ namespace margelo::nitro::video {
       virtual std::shared_ptr<Promise<void>> preload() = 0;
       virtual void play() = 0;
       virtual void pause() = 0;
+      virtual std::shared_ptr<Promise<void>> activateAds() = 0;
+      virtual void deactivateAds() = 0;
+      virtual void skipAd() = 0;
       virtual void seekBy(double time) = 0;
       virtual void seekTo(double time) = 0;
       virtual std::vector<VideoTrack> getAvailableVideoTracks() = 0;

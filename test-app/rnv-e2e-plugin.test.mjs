@@ -53,7 +53,11 @@ test('android: adds the deep-link filter and cleartext', () => {
   ]);
   const [originalLauncher, originalComponentActivity] = original.manifest.application[0].activity;
   expect(launcher['intent-filter'][0]).toEqual(originalLauncher['intent-filter'][0]);
-  expect(componentActivity).toEqual(originalComponentActivity);
+  // ComponentActivity only gains Picture in Picture support (no deep-link filter).
+  expect(componentActivity).toEqual({
+    ...originalComponentActivity,
+    $: { ...originalComponentActivity.$, 'android:supportsPictureInPicture': 'true' },
+  });
 });
 
 test('android: declares the playback service and its permissions once', () => {
@@ -109,4 +113,12 @@ test('ios: keeps existing URL types', () => {
     { CFBundleURLSchemes: ['other'] },
     { CFBundleURLSchemes: ['rnvtest'] },
   ]);
+});
+
+test('android: ComponentActivity supports Picture in Picture, idempotently', () => {
+  const m = applyAndroidManifest(applyAndroidManifest(freshManifest()));
+  const component = m.manifest.application[0].activity.find(
+    (a) => a.$['android:name'] === 'com.microsoft.reacttestapp.component.ComponentActivity'
+  );
+  expect(component.$['android:supportsPictureInPicture']).toBe('true');
 });

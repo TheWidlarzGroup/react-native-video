@@ -26,6 +26,7 @@
 #include "JOnGetLicensePayload.hpp"
 #include "JResolution.hpp"
 #include "JSubtitleType.hpp"
+#include "JVideoAdsConfig.hpp"
 #include "LivePlaybackParams.hpp"
 #include "NativeCmcdConfiguration.hpp"
 #include "NativeDrmParams.hpp"
@@ -33,6 +34,7 @@
 #include "OnGetLicensePayload.hpp"
 #include "Resolution.hpp"
 #include "SubtitleType.hpp"
+#include "VideoAdsConfig.hpp"
 #include <NitroModules/JNICallable.hpp>
 #include <NitroModules/JPromise.hpp>
 #include <NitroModules/Promise.hpp>
@@ -83,6 +85,8 @@ namespace margelo::nitro::video {
       jni::local_ref<jni::JDouble> cropEnd = this->getFieldValue(fieldCropEnd);
       static const auto fieldInitializeOnCreation = clazz->getField<jni::JBoolean>("initializeOnCreation");
       jni::local_ref<jni::JBoolean> initializeOnCreation = this->getFieldValue(fieldInitializeOnCreation);
+      static const auto fieldAds = clazz->getField<JVideoAdsConfig>("ads");
+      jni::local_ref<JVideoAdsConfig> ads = this->getFieldValue(fieldAds);
       static const auto fieldShouldCache = clazz->getField<jni::JBoolean>("shouldCache");
       jni::local_ref<jni::JBoolean> shouldCache = this->getFieldValue(fieldShouldCache);
       static const auto fieldMinLoadRetryCount = clazz->getField<jni::JDouble>("minLoadRetryCount");
@@ -121,6 +125,7 @@ namespace margelo::nitro::video {
         cropStart != nullptr ? std::make_optional(cropStart->value()) : std::nullopt,
         cropEnd != nullptr ? std::make_optional(cropEnd->value()) : std::nullopt,
         initializeOnCreation != nullptr ? std::make_optional(static_cast<bool>(initializeOnCreation->value())) : std::nullopt,
+        ads != nullptr ? std::make_optional(ads->toCpp()) : std::nullopt,
         shouldCache != nullptr ? std::make_optional(static_cast<bool>(shouldCache->value())) : std::nullopt,
         minLoadRetryCount != nullptr ? std::make_optional(minLoadRetryCount->value()) : std::nullopt,
         disableDisconnectError != nullptr ? std::make_optional(static_cast<bool>(disableDisconnectError->value())) : std::nullopt,
@@ -135,7 +140,7 @@ namespace margelo::nitro::video {
      */
     [[maybe_unused]]
     static jni::local_ref<JNativeVideoConfig::javaobject> fromCpp(const NativeVideoConfig& value) {
-      using JSignature = JNativeVideoConfig(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JArrayClass<JNativeExternalSubtitle>>, jni::alias_ref<JNativeDrmParams>, jni::alias_ref<JNativeCmcdConfiguration>, jni::alias_ref<jni::JMap<jni::JString, jni::JString>>, jni::alias_ref<JBufferConfig>, jni::alias_ref<JCustomVideoMetadata>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JBoolean>);
+      using JSignature = JNativeVideoConfig(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JArrayClass<JNativeExternalSubtitle>>, jni::alias_ref<JNativeDrmParams>, jni::alias_ref<JNativeCmcdConfiguration>, jni::alias_ref<jni::JMap<jni::JString, jni::JString>>, jni::alias_ref<JBufferConfig>, jni::alias_ref<JCustomVideoMetadata>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<JVideoAdsConfig>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JBoolean>);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
@@ -166,6 +171,7 @@ namespace margelo::nitro::video {
         value.cropStart.has_value() ? jni::JDouble::valueOf(value.cropStart.value()) : nullptr,
         value.cropEnd.has_value() ? jni::JDouble::valueOf(value.cropEnd.value()) : nullptr,
         value.initializeOnCreation.has_value() ? jni::JBoolean::valueOf(value.initializeOnCreation.value()) : nullptr,
+        value.ads.has_value() ? JVideoAdsConfig::fromCpp(value.ads.value()) : nullptr,
         value.shouldCache.has_value() ? jni::JBoolean::valueOf(value.shouldCache.value()) : nullptr,
         value.minLoadRetryCount.has_value() ? jni::JDouble::valueOf(value.minLoadRetryCount.value()) : nullptr,
         value.disableDisconnectError.has_value() ? jni::JBoolean::valueOf(value.disableDisconnectError.value()) : nullptr,

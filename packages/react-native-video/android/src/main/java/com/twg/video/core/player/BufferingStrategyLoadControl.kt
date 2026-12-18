@@ -34,13 +34,21 @@ class BufferingStrategyLoadControl(
   private val minBufferMemoryReservePercent: Double,
   memoryClassMb: Int
 ) : DefaultLoadControl(
+  // Media3 1.9 keeps separate values for streaming and for local playback. The same value
+  // goes into both, as `DefaultLoadControl.Builder.setBufferDurationsMs` does, so a buffer
+  // config applies to every source, like before.
   bufferAllocator,
-  minBufferMs,
-  maxBufferMs,
-  bufferForPlaybackMs,
-  bufferForPlaybackAfterRebufferMs,
+  minBufferMs, // minBufferForStreamingMs
+  minBufferMs, // minBufferForLocalPlaybackMs
+  maxBufferMs, // maxBufferForStreamingMs
+  maxBufferMs, // maxBufferForLocalPlaybackMs
+  bufferForPlaybackMs, // bufferForPlaybackForStreamingMs
+  bufferForPlaybackMs, // bufferForPlaybackForLocalPlaybackMs
+  bufferForPlaybackAfterRebufferMs, // bufferForPlaybackAfterRebufferForStreamingMs
+  bufferForPlaybackAfterRebufferMs, // bufferForPlaybackAfterRebufferForLocalPlaybackMs
   C.LENGTH_UNSET, // targetBufferBytes
-  DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS,
+  DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, // for streaming
+  DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, // for local playback
   backBufferDurationMs,
   false // retainBackBufferFromKeyframe
 ) {

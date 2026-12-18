@@ -27,6 +27,7 @@ class HybridVideoPlayerSourceFactory: HybridVideoPlayerSourceFactorySpec {
       cropStart: nil,
       cropEnd: nil,
       initializeOnCreation: true,
+      ads: nil,
       shouldCache: nil,
       minLoadRetryCount: nil,
       disableDisconnectError: nil,

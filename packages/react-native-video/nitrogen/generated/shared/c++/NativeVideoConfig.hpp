@@ -38,6 +38,8 @@ namespace margelo::nitro::video { struct NativeCmcdConfiguration; }
 namespace margelo::nitro::video { struct BufferConfig; }
 // Forward declaration of `CustomVideoMetadata` to properly resolve imports.
 namespace margelo::nitro::video { struct CustomVideoMetadata; }
+// Forward declaration of `VideoAdsConfig` to properly resolve imports.
+namespace margelo::nitro::video { struct VideoAdsConfig; }
 
 #include <string>
 #include "NativeExternalSubtitle.hpp"
@@ -48,6 +50,7 @@ namespace margelo::nitro::video { struct CustomVideoMetadata; }
 #include <unordered_map>
 #include "BufferConfig.hpp"
 #include "CustomVideoMetadata.hpp"
+#include "VideoAdsConfig.hpp"
 
 namespace margelo::nitro::video {
 
@@ -67,6 +70,7 @@ namespace margelo::nitro::video {
     std::optional<double> cropStart     SWIFT_PRIVATE;
     std::optional<double> cropEnd     SWIFT_PRIVATE;
     std::optional<bool> initializeOnCreation     SWIFT_PRIVATE;
+    std::optional<VideoAdsConfig> ads     SWIFT_PRIVATE;
     std::optional<bool> shouldCache     SWIFT_PRIVATE;
     std::optional<double> minLoadRetryCount     SWIFT_PRIVATE;
     std::optional<bool> disableDisconnectError     SWIFT_PRIVATE;
@@ -75,7 +79,7 @@ namespace margelo::nitro::video {
 
   public:
     NativeVideoConfig() = default;
-    explicit NativeVideoConfig(std::string uri, std::optional<std::vector<NativeExternalSubtitle>> externalSubtitles, std::optional<NativeDrmParams> drm, std::optional<NativeCmcdConfiguration> cmcd, std::optional<std::unordered_map<std::string, std::string>> headers, std::optional<BufferConfig> bufferConfig, std::optional<CustomVideoMetadata> metadata, std::optional<double> startPosition, std::optional<double> cropStart, std::optional<double> cropEnd, std::optional<bool> initializeOnCreation, std::optional<bool> shouldCache, std::optional<double> minLoadRetryCount, std::optional<bool> disableDisconnectError, std::optional<std::string> type, std::optional<bool> textTracksAllowChunklessPreparation): uri(uri), externalSubtitles(externalSubtitles), drm(drm), cmcd(cmcd), headers(headers), bufferConfig(bufferConfig), metadata(metadata), startPosition(startPosition), cropStart(cropStart), cropEnd(cropEnd), initializeOnCreation(initializeOnCreation), shouldCache(shouldCache), minLoadRetryCount(minLoadRetryCount), disableDisconnectError(disableDisconnectError), type(type), textTracksAllowChunklessPreparation(textTracksAllowChunklessPreparation) {}
+    explicit NativeVideoConfig(std::string uri, std::optional<std::vector<NativeExternalSubtitle>> externalSubtitles, std::optional<NativeDrmParams> drm, std::optional<NativeCmcdConfiguration> cmcd, std::optional<std::unordered_map<std::string, std::string>> headers, std::optional<BufferConfig> bufferConfig, std::optional<CustomVideoMetadata> metadata, std::optional<double> startPosition, std::optional<double> cropStart, std::optional<double> cropEnd, std::optional<bool> initializeOnCreation, std::optional<VideoAdsConfig> ads, std::optional<bool> shouldCache, std::optional<double> minLoadRetryCount, std::optional<bool> disableDisconnectError, std::optional<std::string> type, std::optional<bool> textTracksAllowChunklessPreparation): uri(uri), externalSubtitles(externalSubtitles), drm(drm), cmcd(cmcd), headers(headers), bufferConfig(bufferConfig), metadata(metadata), startPosition(startPosition), cropStart(cropStart), cropEnd(cropEnd), initializeOnCreation(initializeOnCreation), ads(ads), shouldCache(shouldCache), minLoadRetryCount(minLoadRetryCount), disableDisconnectError(disableDisconnectError), type(type), textTracksAllowChunklessPreparation(textTracksAllowChunklessPreparation) {}
 
   public:
     // NativeVideoConfig is not equatable because these properties are not equatable: drm
@@ -102,6 +106,7 @@ namespace margelo::nitro {
         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "cropStart"))),
         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "cropEnd"))),
         JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "initializeOnCreation"))),
+        JSIConverter<std::optional<margelo::nitro::video::VideoAdsConfig>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "ads"))),
         JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "shouldCache"))),
         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "minLoadRetryCount"))),
         JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "disableDisconnectError"))),
@@ -122,6 +127,7 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "cropStart"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.cropStart));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "cropEnd"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.cropEnd));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "initializeOnCreation"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.initializeOnCreation));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "ads"), JSIConverter<std::optional<margelo::nitro::video::VideoAdsConfig>>::toJSI(runtime, arg.ads));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "shouldCache"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.shouldCache));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "minLoadRetryCount"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.minLoadRetryCount));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "disableDisconnectError"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.disableDisconnectError));
@@ -148,6 +154,7 @@ namespace margelo::nitro {
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "cropStart")))) return false;
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "cropEnd")))) return false;
       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "initializeOnCreation")))) return false;
+      if (!JSIConverter<std::optional<margelo::nitro::video::VideoAdsConfig>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "ads")))) return false;
       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "shouldCache")))) return false;
       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "minLoadRetryCount")))) return false;
       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "disableDisconnectError")))) return false;

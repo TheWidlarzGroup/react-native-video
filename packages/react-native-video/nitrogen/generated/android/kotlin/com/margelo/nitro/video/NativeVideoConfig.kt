@@ -53,6 +53,9 @@ data class NativeVideoConfig(
   val initializeOnCreation: Boolean?,
   @DoNotStrip
   @Keep
+  val ads: VideoAdsConfig?,
+  @DoNotStrip
+  @Keep
   val shouldCache: Boolean?,
   @DoNotStrip
   @Keep
@@ -83,6 +86,7 @@ data class NativeVideoConfig(
       && Objects.deepEquals(this.cropStart, other.cropStart)
       && Objects.deepEquals(this.cropEnd, other.cropEnd)
       && Objects.deepEquals(this.initializeOnCreation, other.initializeOnCreation)
+      && Objects.deepEquals(this.ads, other.ads)
       && Objects.deepEquals(this.shouldCache, other.shouldCache)
       && Objects.deepEquals(this.minLoadRetryCount, other.minLoadRetryCount)
       && Objects.deepEquals(this.disableDisconnectError, other.disableDisconnectError)
@@ -103,6 +107,7 @@ data class NativeVideoConfig(
       cropStart,
       cropEnd,
       initializeOnCreation,
+      ads,
       shouldCache,
       minLoadRetryCount,
       disableDisconnectError,
@@ -119,8 +124,8 @@ data class NativeVideoConfig(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(uri: String, externalSubtitles: Array<NativeExternalSubtitle>?, drm: NativeDrmParams?, cmcd: NativeCmcdConfiguration?, headers: Map<String, String>?, bufferConfig: BufferConfig?, metadata: CustomVideoMetadata?, startPosition: Double?, cropStart: Double?, cropEnd: Double?, initializeOnCreation: Boolean?, shouldCache: Boolean?, minLoadRetryCount: Double?, disableDisconnectError: Boolean?, type: String?, textTracksAllowChunklessPreparation: Boolean?): NativeVideoConfig {
-      return NativeVideoConfig(uri, externalSubtitles, drm, cmcd, headers, bufferConfig, metadata, startPosition, cropStart, cropEnd, initializeOnCreation, shouldCache, minLoadRetryCount, disableDisconnectError, type, textTracksAllowChunklessPreparation)
+    private fun fromCpp(uri: String, externalSubtitles: Array<NativeExternalSubtitle>?, drm: NativeDrmParams?, cmcd: NativeCmcdConfiguration?, headers: Map<String, String>?, bufferConfig: BufferConfig?, metadata: CustomVideoMetadata?, startPosition: Double?, cropStart: Double?, cropEnd: Double?, initializeOnCreation: Boolean?, ads: VideoAdsConfig?, shouldCache: Boolean?, minLoadRetryCount: Double?, disableDisconnectError: Boolean?, type: String?, textTracksAllowChunklessPreparation: Boolean?): NativeVideoConfig {
+      return NativeVideoConfig(uri, externalSubtitles, drm, cmcd, headers, bufferConfig, metadata, startPosition, cropStart, cropEnd, initializeOnCreation, ads, shouldCache, minLoadRetryCount, disableDisconnectError, type, textTracksAllowChunklessPreparation)
     }
   }
 }
