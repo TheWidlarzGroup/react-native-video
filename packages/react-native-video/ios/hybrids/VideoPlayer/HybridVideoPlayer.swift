@@ -389,6 +389,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
           // play(), as on Android (#4507). AVPlayer's rate is not 0 while it plays or waits to.
           if value == 0 || hybridPlayer.player.rate != 0 {
             hybridPlayer.player.rate = value
+          } else if value != hybridPlayer.rateForPlay {
+            // AVPlayer reports no change for a rate it only keeps, so it is reported here. Android
+            // reports a new speed whether or not the player plays.
+            hybridPlayer._eventEmitter?.onPlaybackRateChange(Double(value))
+          }
+          if value != 0 {
+            hybridPlayer.rateForPlay = value
           }
         }
       )
@@ -420,6 +427,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   private let publishedPlaybackLock = NSLock()
   private var publishedPlayback = PublishedPlayback()
+
+  /// The rate play() starts at, as the main thread last applied it (`requestedRate` in the copy
+  /// can be ahead of it). Main thread only.
+  private var rateForPlay: Float = 1
 
   private func withPublishedPlayback<T>(_ body: (inout PublishedPlayback) -> T) -> T {
     publishedPlaybackLock.lock()
