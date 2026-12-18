@@ -21,7 +21,8 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
   override lateinit var config: NativeVideoConfig
 
   private lateinit var mediaItem: MediaItem
-  private lateinit var overriddenSource: HybridVideoPlayerSource
+  // Bindings and every MediaSource built from this object must use the same override result.
+  internal val overriddenSource: HybridVideoPlayerSource by lazy { PluginsRegistry.shared.overrideSource(this) }
   lateinit var mediaSource: MediaSource
 
   // A MediaSource keeps the playback thread of the first player that prepares it, and Media3
@@ -40,16 +41,14 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
     this.uri = config.uri
     this.config = config
 
-    overriddenSource = PluginsRegistry.shared.overrideSource(this)
+    val mediaItemSource = overriddenSource
 
     config.drm?.let {
       drmManager = PluginsRegistry.shared.getDRMManager(this)
       drmSessionManager = drmManager?.buildDrmSessionManager(it)
     }
 
-    this.mediaItem = createMediaItemFromVideoConfig(
-      overriddenSource
-    )
+    this.mediaItem = createMediaItemFromVideoConfig(mediaItemSource)
 
     this.mediaSource = buildClippedMediaSource()
   }

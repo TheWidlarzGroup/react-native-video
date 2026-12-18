@@ -11,11 +11,13 @@ import org.junit.Test
 import org.mockito.MockedStatic
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 
 @UnstableApi
 class PlayerSourceBindingsTest {
   private val player = mock(NativeVideoPlayer::class.java)
-  private val source = mock(NativeVideoPlayerSource::class.java)
+  private val source = NativeVideoPlayerSource()
   private val registry = PluginsRegistry.shared
   private val bindings = PlayerSourceBindings()
   private val events = mutableListOf<String>()
@@ -43,6 +45,28 @@ class PlayerSourceBindingsTest {
     return plugin
   }
 
+  @Test fun initialAndReplacementBindingsUseTheSourcesSelectedByAnotherPlugin() {
+    val replacement = NativeVideoPlayerSource()
+    val effectiveInitial = NativeVideoPlayerSource()
+    val effectiveReplacement = NativeVideoPlayerSource()
+    plugins.add(object : ReactNativeVideoPlugin("redirect") {
+      override fun overrideSource(source: NativeVideoPlayerSource): NativeVideoPlayerSource {
+        events.add("override")
+        return if (source === replacement) effectiveReplacement else effectiveInitial
+      }
+    })
+    val bound = mutableListOf<NativeVideoPlayerSource>()
+    plugin("reader") { _, item ->
+      bound.add(item)
+      null
+    }
+    bindings.replace(player, source) {}
+    bindings.replace(player, replacement) {}
+    bindings.replace(player, source) {}
+    assertEquals(listOf(effectiveInitial, effectiveReplacement, effectiveInitial), bound)
+    assertEquals(listOf("override", "override"), events)
+  }
+
   @Test fun sharedSourceHasSeparateBindingsForEachPlayerAndReplacement() {
     val otherPlayer = mock(NativeVideoPlayer::class.java)
     val other = PlayerSourceBindings()
@@ -64,7 +88,7 @@ class PlayerSourceBindingsTest {
   }
 
   @Test fun rejectionRollsBackOnlyNewBindingsAndLeavesPendingLoadAlone() {
-    val rejected = mock(NativeVideoPlayerSource::class.java)
+    val rejected = NativeVideoPlayerSource()
     val reason = IllegalArgumentException()
     plugin("first") { _, item ->
       AutoCloseable { events.add(if (item === source) "current" else "candidate") }
@@ -82,7 +106,42 @@ class PlayerSourceBindingsTest {
     assertEquals(listOf("candidate", "current"), events)
   }
 
-  @Test fun setupFailureClosesInReverseOrderEvenIfOnePluginThrows() {
+  @Test fun factoryRejectionRollsBackImmediatelyWithoutReleasingThePlayer() {
+    plugin("reader") { _, item ->
+      AutoCloseable { events.add(if (item === source) "old closed" else "candidate closed") }
+    }
+    bindings.replace(player, source) {}
+    val failure = IllegalStateException()
+    val prepare: () -> Unit = { throw failure }
+    assertSame(failure, assertThrows(IllegalStateException::class.java) {
+      bindings.replace(player, NativeVideoPlayerSource(), prepare) { events.add("install") }
+    })
+    assertEquals(listOf("candidate closed"), events)
+    verifyNoInteractions(player)
+    bindings.release { events.add("native release") }
+    assertEquals(listOf("candidate closed", "native release", "old closed"), events)
+  }
+
+  @Test fun partialReplacementRetainsBothSourcesUntilDeferredNativeRelease() {
+    val candidate = NativeVideoPlayerSource()
+    plugin("reader") { _, item ->
+      AutoCloseable { events.add(if (item === source) "old closed" else "candidate closed") }
+    }
+    bindings.replace(player, source) {}
+    val failure = IllegalStateException()
+    assertSame(failure, assertThrows(IllegalStateException::class.java) {
+      bindings.replace(player, candidate) {
+        events.add("native setMediaSource")
+        throw failure
+      }
+    })
+    assertEquals(listOf("native setMediaSource"), events)
+    verify(player).release()
+    bindings.release { events.add("native release") }
+    assertEquals(listOf("native setMediaSource", "native release", "candidate closed", "old closed"), events)
+  }
+
+  @Test fun initialSetupFailureClosesInReverseOrderAfterNativeReleaseEvenIfOnePluginThrows() {
     plugin("first") { _, _ -> AutoCloseable { events.add("first") } }
     plugin("second") { _, _ ->
       AutoCloseable {
@@ -94,8 +153,10 @@ class PlayerSourceBindingsTest {
     assertSame(failure, assertThrows(IllegalStateException::class.java) {
       bindings.replace(player, source) { throw failure }
     })
-    bindings.release {}
-    assertEquals(listOf("second", "first"), events)
+    assertEquals(emptyList<String>(), events)
+    verify(player).release()
+    bindings.release { events.add("native release") }
+    assertEquals(listOf("native release", "second", "first"), events)
   }
 
   @Test fun clearOrReleaseClosesAfterNativeTeardownEvenWhenTeardownFails() {
@@ -114,6 +175,20 @@ class PlayerSourceBindingsTest {
       bindings.replace(player, source) { events.add("revived") }
     }
     assertEquals(listOf("release player", "closed"), events)
+  }
+
+  @Test fun teardownDuringInstallationCannotReviveEitherBinding() {
+    plugin("reader") { _, item ->
+      AutoCloseable { events.add(if (item === source) "old closed" else "candidate closed") }
+    }
+    bindings.replace(player, source) {}
+    assertThrows(IllegalStateException::class.java) {
+      bindings.replace(player, NativeVideoPlayerSource()) {
+        bindings.release { events.add("native release") }
+      }
+    }
+    bindings.release { events.add("release twice") }
+    assertEquals(listOf("native release", "old closed", "candidate closed"), events)
   }
 
   @Test fun nestedReplacementCannotOverwriteAnInFlightBinding() {
@@ -139,7 +214,7 @@ class PlayerSourceBindingsTest {
       } else null
     }
     bindings.replace(player, source) {}
-    bindings.replace(player, mock(NativeVideoPlayerSource::class.java)) {}
+    bindings.replace(player, NativeVideoPlayerSource()) {}
     assertEquals(listOf("second", "first"), events)
     bindings.release {}
     assertEquals(2, events.size)

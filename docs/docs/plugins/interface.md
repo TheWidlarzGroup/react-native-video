@@ -211,18 +211,23 @@ class ReaderPlugin : ReactNativeVideoPlugin("Reader"), PlayerSourceBinding {
 - Android calls this synchronously on the main thread when constructing a player
   (even with deferred initialization, before `onPlayerCreated`) and for each non-null
   source replacement. Calling `initialize()` or `preload()` again keeps the binding.
-  Use the supplied source. The player may still hold its previous source.
+  The supplied source is the result of the `overrideSource` chain used by the media
+  factories. Use that argument because the player may still hold its previous source.
 - Return `null` to skip this source. To reject it, clean up any local work and throw.
   Rejection stops dispatch before the old load is cancelled. Previously returned
-  handles for the candidate close in reverse order. The old binding stays active.
+  handles for the candidate close immediately in reverse order. The old binding
+  stays active. The same applies if building the replacement MediaSource fails.
 - Return an independent handle per call, even for the same player and source.
   The old and new handles overlap until the replacement succeeds. Keep binding
   and closing fast, avoid calling back into the player and never retain the player
   in a handle, even indirectly.
-- The player calls `close()` on the main thread after replacement, on setup failure,
-  or during teardown (including `replaceSourceAsync(null)` and cleanup of a dropped
-  player). Release resources there, even if the plugin has since been unregistered.
-  A throwing close cannot prevent the remaining handles from closing.
+- If installation fails after native playback may have changed, the player schedules
+  teardown. Both the previous and candidate handles stay open until native release
+  finishes. This also protects the initial handle if player creation fails during setup.
+- The player calls `close()` on the main thread during rollback, after replacement,
+  or after native teardown (including `replaceSourceAsync(null)` and cleanup of a
+  dropped player). Release resources there, even if the plugin has since been
+  unregistered. An exception from one handle cannot prevent the others from closing.
 
 ### getMediaDataSourceFactory
 Override the data source factory used by ExoPlayer.

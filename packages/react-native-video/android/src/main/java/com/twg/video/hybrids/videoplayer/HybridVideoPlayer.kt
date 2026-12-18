@@ -733,7 +733,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       } catch (failure: Throwable) {
         // The constructor owns the placeholder even when a plugin rejects the initial source.
         if (failure is PlayerError.Cancelled && isReleaseStarted) return@runOnMainThreadSync
-        release()
+        if (!isReleaseStarted) release()
         throw failure
       }
     }
@@ -788,17 +788,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     return startLoad { promise ->
       ensureNotReleased()
       val hybridSource = newSource as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
-      trackedPlayer.sourceBindings.replace(this, hybridSource) {
-        // A shared source may need a fresh MediaSource. Its factories can also reject the load.
+      // A shared source may need a fresh MediaSource. Its factories can also reject the load.
+      trackedPlayer.sourceBindings.replace(this, hybridSource, prepare = {
         val mediaSource = hybridSource.mediaSourceForPlayer()
         ensureNotReleased()
-        try {
-          installReplacement(hybridSource, mediaSource, promise)
-        } catch (failure: Throwable) {
-          // Once installation has changed ExoPlayer, restoring the previous binding is unsafe.
-          release()
-          throw failure
-        }
+        mediaSource
+      }) { mediaSource ->
+        installReplacement(hybridSource, mediaSource, promise)
       }
     }
   }

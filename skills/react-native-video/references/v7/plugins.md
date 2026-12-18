@@ -17,10 +17,12 @@ The first-party, open-source example is **`@react-native-video/drm`** (DRM) — 
 
 For native plugin authors, `PlayerSourceBinding` is optional. Implement
 `bindPlayerSource(player: NativeVideoPlayer, source: NativeVideoPlayerSource): AutoCloseable?`
-to acquire an independent handle for each player/source assignment. The same source
-can be shared. Return null to skip it, or throw to reject it before the old load
-is touched. Close resources in the handle without retaining the player. The core
-closes it on rollback, replacement or player teardown, even after unregistering.
+to acquire an independent handle for each player/source assignment. The supplied
+source is the result of `overrideSource` used by the media factories. It can be
+shared. Return null to skip it, or throw to reject it before the old load is
+touched. Close resources in the handle without retaining the player. Rejection
+closes candidate handles immediately. A failure during native installation keeps
+both assignments alive until teardown. Cleanup still runs after unregistering.
 
 ## Commercial add-on plugins
 
