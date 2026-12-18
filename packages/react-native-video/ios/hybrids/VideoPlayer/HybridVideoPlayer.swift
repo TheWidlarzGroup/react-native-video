@@ -427,6 +427,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     expect: (inout PublishedPlayback) -> Void,
     _ write: @escaping @MainActor (HybridVideoPlayer) -> Void
   ) {
+    // A released player takes no more writes: nothing is left to play, and JS reads it as stopped
+    // (release()). This also drops a resume the library planned before the release.
+    guard !isReleased else { return }
     let runNow = withPublishedPlayback { state -> Bool in
       expect(&state)
       let runNow = Thread.isMainThread && state.pendingWrites == 0
@@ -460,8 +463,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Puts AVPlayer's rate into the copy JS reads, unless a write from JS is still waiting.
   /// Called on the main thread after each write and when AVPlayer reports a rate change.
   func publishRate(_ rate: Float) {
+    // After release() the copy stays at 0, whatever AVPlayer reports until it is paused.
+    let released = isReleased
     withPublishedPlayback { state in
-      if state.pendingWrites == 0 {
+      if state.pendingWrites == 0 && !released {
         state.rate = rate
       }
     }
@@ -1128,6 +1133,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   func release() {
     guard let releasedSource = close() else { return }
+    // A released player does not play, as on Android. JS reads that at once; AVPlayer itself is
+    // paused on the main thread (releaseOnMainThread).
+    withPublishedPlayback { $0.rate = 0 }
 
     try? _eventEmitter?.clearAllListeners()
     releaseAsset(for: releasedSource)
@@ -1164,7 +1172,12 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
     NowPlayingInfoCenterManager.shared.removePlayer(player: player)
     playerItem = nil
+    // Without an item AVPlayer keeps its rate and waits for one to play, so a player released
+    // while playing would still report a rate. Paused first, it has none.
+    player.pause()
     player.replaceCurrentItem(with: nil)
+    // The observers are gone: nothing reports this pause to the copy JS reads.
+    withPublishedPlayback { $0.rate = 0 }
     releaseAutomaticSelectionHold()
     status = .idle
 
