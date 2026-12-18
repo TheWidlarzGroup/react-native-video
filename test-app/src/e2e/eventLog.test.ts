@@ -545,7 +545,7 @@ describe('handle', () => {
   });
 
   describe('loop', () => {
-    test('the third onEnd verifies loop (AVPlayer reports every pass)', () => {
+    test('the third onEnd verifies loop (every pass reports one)', () => {
       feed({ type: 'onEnd' }, { type: 'onEnd' });
       expect(markers()).toEqual(['evt-onEnded']);
       feed({ type: 'onEnd' });
@@ -553,7 +553,7 @@ describe('handle', () => {
       expect(lines()).toEqual(['onEnded (#1)', 'onEnded (#2)', 'onEnded (#3)']);
     });
 
-    test('a silent wrap-around verifies loop only while loop is enabled (ExoPlayer)', () => {
+    test('progress that jumps back verifies loop only while loop is enabled', () => {
       const end = LOOP_WRAP_FROM_SECONDS + 1.5;
       const start = LOOP_WRAP_TO_SECONDS - 0.5;
       feed(
@@ -2210,11 +2210,10 @@ describe('loop switched during playback', () => {
   ];
 
   test('a fall back in progress with loop on is a wrap, with or without an onEnd', () => {
-    // Android: silent.
     feed(...firstPass, { type: 'onProgress', currentTime: 0.6 });
     expect(loopMarkers()).toEqual(['evt-loop-wrapped']);
     eventLog.reset();
-    // iOS: each pass reports onEnd; with loop on it is not the end the flow waits for.
+    // Each pass reports onEnd; with loop on it is not the end the flow waits for.
     feed(
       ...firstPass,
       { type: 'onEnd' },
@@ -2248,20 +2247,48 @@ describe('loop switched during playback', () => {
     expect(loopMarkers()).toEqual([]);
   });
 
+  const lastPass: PlayerEvent[] = [
+    { type: 'onProgress', currentTime: 0.4 },
+    { type: 'loopSet', enabled: false },
+    { type: 'onProgress', currentTime: 7.9 },
+    { type: 'onEnd' },
+    { type: 'loopOffSettled' },
+  ];
+
   test('after loop is switched off the next end is an onEnd and nothing wraps', () => {
-    feed(
-      ...firstPass,
-      { type: 'onProgress', currentTime: 0.4 },
-      { type: 'loopSet', enabled: false },
-      { type: 'onProgress', currentTime: 7.9 },
-      { type: 'onEnd' },
-      { type: 'loopOffSettled' }
-    );
+    feed(...firstPass, { type: 'onEnd' }, ...lastPass);
     expect(loopMarkers()).toEqual([
       'evt-ended-after-loop-off',
       'evt-loop-off-settled',
+      'evt-loop-passes-ended',
       'evt-loop-wrapped',
     ]);
+    expect(lines()).toContain('loop: 2 passes, 2 onEnd');
+  });
+
+  test('a pass without an onEnd, or with two, is miscounted', () => {
+    for (const ends of [0, 2]) {
+      eventLog.reset();
+      feed(
+        ...firstPass,
+        ...Array.from({ length: ends }, () => ({ type: 'onEnd' }) as const),
+        ...lastPass
+      );
+      expect(loopMarkers()).toContain('evt-loop-passes-miscounted');
+      expect(loopMarkers()).not.toContain('evt-loop-passes-ended');
+    }
+  });
+
+  test('mp4-crop-loop: the passes the scenario saw against the onEnd events', () => {
+    feed(
+      { type: 'onEnd' },
+      { type: 'onEnd' },
+      { type: 'loopPasses', passes: 2 }
+    );
+    expect(loopMarkers()).toEqual(['evt-loop-passes-ended']);
+    eventLog.reset();
+    feed({ type: 'loopPasses', passes: 2 });
+    expect(loopMarkers()).toEqual(['evt-loop-passes-miscounted']);
   });
 
   test('a restart after loop was switched off is reported', () => {
@@ -2504,7 +2531,7 @@ describe('background and back', () => {
   });
 
   // The flow is away for about 10 s and the clip is 8 s: the positions at the two ends alone
-  // lose a pass, and Android sends no onEnd for it.
+  // lose a pass when its onEnd has not come yet.
   const away = (positions: number[]): PlayerEvent[] => [
     {
       type: 'appState',
@@ -2558,7 +2585,7 @@ describe('background and back', () => {
     expect(markers()).not.toContain('evt-bg-paused');
   });
 
-  test('a loop pass with onEnd (iOS) and a short stop that ended kept playing', () => {
+  test('a loop pass with onEnd and a short stop that ended kept playing', () => {
     feed(
       {
         type: 'appState',
@@ -3338,7 +3365,7 @@ describe('properties set before initialize()', () => {
     expect(markers()).toContain('evt-restarted-after-end');
   });
 
-  test('a silent wrap (Android, no onEnd) is a restart; a jump from mid-clip is not', () => {
+  test('progress that jumps back from the end is a restart; a jump from mid-clip is not', () => {
     const wrap: PlayerEvent[] = [
       { type: 'onProgress', currentTime: LOOP_WRAP_FROM_SECONDS + 0.5 },
       { type: 'onProgress', currentTime: LOOP_WRAP_TO_SECONDS - 0.5 },

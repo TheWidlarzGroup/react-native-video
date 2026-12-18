@@ -138,8 +138,7 @@ export const MARKER_IDS = [
   'evt-metadata-none-after-replace', // none from a source without metadata that replaced it
   'evt-metadata-wrong', // ...or anything else, in the log
   // An unassisted loop restart: see LOOP_VERIFIED_END_COUNT and the wrap-around rule in
-  // handle('onProgress') — AVPlayer reports each loop as onEnd, ExoPlayer wraps silently,
-  // so both are covered (see smoke-loop.yaml).
+  // handle('onProgress'), whichever comes first (see smoke-loop.yaml).
   'evt-loop-verified',
   // Player properties set before initialize() (mp4-props-before-init):
   'evt-props-kept-after-init',
@@ -270,6 +269,10 @@ export const MARKER_IDS = [
   'evt-ended-after-loop-off', // loop off again: the next end is an onEnd
   'evt-wrapped-after-loop-off', // ...and playback must not start over after that
   'evt-loop-off-settled', // the scenario waited LOOP_OFF_SETTLE_MS after that onEnd
+  // Loop passes counted from progress, against the events each one sent (mp4-loop-toggle when
+  // it has settled, mp4-crop-loop after LOOP_CROP_PASSES of them):
+  'evt-loop-passes-ended', // one onEnd for every pass
+  'evt-loop-passes-miscounted', // ...or fewer or more, with the numbers in the log
   // release() and what comes after it (smoke-release-reuse.yaml; smoke-release-source.yaml
   // covers replaceSourceAsync(null) and that the released player stops).
   'evt-second-player-loaded', // a new VideoPlayer on the same screen reported onLoad
@@ -556,6 +559,8 @@ export type PlayerEvent =
   | { type: 'loopSet'; enabled: boolean }
   // The scenario's timer after the onEnd that followed loop = false.
   | { type: 'loopOffSettled' }
+  // mp4-crop-loop: onEnd against the passes seen in progress, at the last pass it watches.
+  | { type: 'loopPasses'; passes: number }
   // The scenario set VideoView's resizeMode prop; `at` is the position it last saw.
   | {
       type: 'resizeMode';
@@ -774,6 +779,10 @@ export const LOOP_TOGGLE_DROP_SECONDS = 4;
 // How long the loop scenario waits after the final onEnd before it reports "settled": long
 // enough for a restart to show up as progress (two iOS progress intervals and a margin).
 export const LOOP_OFF_SETTLE_MS = 2000;
+// mp4-crop-loop: how many passes of the 3 s part are watched. Progress that falls back by more
+// than half of the part is a new pass.
+export const LOOP_CROP_PASSES = 2;
+export const LOOP_CROP_DROP_SECONDS = CROP_DURATION_SECONDS / 2;
 // Every value of the ResizeMode type; evt-resize-modes-cycled needs each applied once.
 export const RESIZE_MODES = ['contain', 'cover', 'stretch', 'none'] as const;
 // Set when the player reports an error status without a code (see handle).
@@ -925,6 +934,7 @@ type State = {
   lastResizeAt: number | null;
   // loop switched by the loop-toggle scenario; 'unset' everywhere else.
   loopToggle: 'unset' | 'on' | 'off';
+  loopPasses: number;
   // Whether the last onTextTrackDataChanged had text, null before the first one.
   textShown: boolean | null;
   // selectTextTrack(null) was called: the next [] is the one turning it off caused.
@@ -994,6 +1004,7 @@ const initialState = (): State => ({
   resizeModesApplied: new Set(),
   lastResizeAt: null,
   loopToggle: 'unset',
+  loopPasses: 0,
   textShown: null,
   textOffRequested: false,
 });
@@ -1036,6 +1047,16 @@ function append(line: string) {
     text: `${new Date().toISOString().slice(11, 23)} ${line}`,
   };
   state.entries = [...state.entries, entry].slice(-MAX_ENTRIES);
+}
+
+// Every loop pass sends one onEnd.
+function checkLoopPasses(passes: number) {
+  mark(
+    state.endCount === passes
+      ? 'evt-loop-passes-ended'
+      : 'evt-loop-passes-miscounted'
+  );
+  append(`loop: ${passes} passes, ${state.endCount} onEnd`);
 }
 
 function startStop(at: number) {
@@ -1163,8 +1184,7 @@ function apply(event: PlayerEvent) {
       // derived markers: assert text, not numbers
       if (t > PROGRESS_MARKER_SECONDS) mark('evt-progress-gt-2s');
       // Only in a scenario that read its properties after initialize() (propsRead): there
-      // nothing taps, so a restart after the end can only be loop's. iOS reports an onEnd
-      // for the pass; Android wraps silently, so there the jump back is the only trace.
+      // nothing taps, so a restart after the end can only be loop's.
       if (
         state.restartWatch &&
         ((state.endCount > 0 && t < RESTART_AFTER_END_SECONDS) ||
@@ -1226,6 +1246,7 @@ function apply(event: PlayerEvent) {
         state.lastProgress !== null &&
         state.lastProgress - t > LOOP_TOGGLE_DROP_SECONDS
       ) {
+        state.loopPasses += 1;
         mark(
           state.loopToggle === 'on'
             ? 'evt-loop-wrapped'
@@ -1264,8 +1285,7 @@ function apply(event: PlayerEvent) {
         if (t > SEEK_FORWARD_LANDED_SECONDS) mark('evt-seek-fwd-landed');
         if (t < SEEK_BACK_LANDED_SECONDS) mark('evt-seek-back-landed');
       } else if (
-        // Loop on Android (ExoPlayer repeat mode) restarts without onEnd or onSeek: the
-        // only trace is progress jumping from the end back to the start.
+        // A loop pass sends no onSeek: progress jumps from the end back to the start.
         state.loopEnabled &&
         state.lastProgress !== null &&
         state.lastProgress > LOOP_WRAP_FROM_SECONDS &&
@@ -1843,6 +1863,12 @@ function apply(event: PlayerEvent) {
     case 'loopOffSettled':
       mark('evt-loop-off-settled');
       append('loop off: settled');
+      // The passes that started over, and the one that ended with loop off
+      checkLoopPasses(state.loopPasses + 1);
+      return;
+
+    case 'loopPasses':
+      checkLoopPasses(event.passes);
       return;
 
     case 'resizeMode':
@@ -2222,8 +2248,8 @@ function apply(event: PlayerEvent) {
         const ends = state.endCount - state.background.endCount;
         const wraps = Math.max(ends, advanced < 0 ? 1 : 0);
         followBackground(event.currentTime);
-        // Android sends no onEnd for a loop pass, so the two positions alone lose a whole
-        // pass once the app is away for longer than the clip: take what onProgress showed.
+        // The onEnd of a pass can come after the app is back; the two positions alone then lose
+        // a whole pass once the app is away for longer than the clip: take what onProgress showed.
         const played = Math.max(
           advanced + wraps * FIXTURE_DURATION_SECONDS,
           state.background.played
@@ -2244,7 +2270,7 @@ function apply(event: PlayerEvent) {
           mark('evt-bg-kept-playing');
         }
         // It may play again once back, so isPlaying is only logged. A step back by more than
-        // half the clip is a loop pass after the resume (Android sends no onEnd for one).
+        // half the clip is a loop pass after the resume whose onEnd is still to come.
         const resumedAt = state.stops[state.stops.length - 1]?.to ?? event.at;
         const sinceResume = Math.max(0, event.at - resumedAt) / 1000;
         const passes = Math.max(

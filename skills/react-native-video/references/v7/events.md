@@ -23,7 +23,7 @@ const sub = player.addEventListener('onEnd', () => {});
 | `onBuffer` | `buffering: boolean` | |
 | `onSeek` | `seekTime: number` | |
 | `onVolumeChange` | `{ volume, muted }` | |
-| `onEnd` | — | Reached the end. |
+| `onEnd` | — | Reached the end. With `loop`, at the end of every pass on iOS and Android (Android after `7.0.0-rc.0`), with no `onSeek` for the jump back; not on web. |
 | `onReadyToDisplay` | — | First frame ready. |
 | `onStatusChange` | `status: 'idle'\|'loading'\|'readyToPlay'\|'error'` | Only on a change. Each load goes `loading` (right after `onLoadStart`) → `readyToPlay`; `replaceSourceAsync(null)` gives `idle`. At the end of the video web reports `idle`, iOS/Android stay `readyToPlay`. Use `isPlaying` / `onPlaybackStateChange` for playing vs paused. |
 | `onError` | `error: VideoRuntimeError` | If you subscribe, errors from the synchronous methods (`play`, `pause`, `seekTo`, `seekBy`, `selectTextTrack`, …) are delivered here instead of thrown. The async methods (`initialize`, `preload`, `replaceSourceAsync`) deliver here **and** reject their promise, so always `await` them in a `try/catch`. A load superseded by a newer one rejects with `player/cancelled` / `source/cancelled` and does **not** reach `onError` (the same code after the player was released does). These throw/reject rules are for iOS/Android; web reports failures only through `onError` with `web/*` codes. Also fires when the source fails to load asynchronously (e.g. HTTP 404) or playback fails, with code `player/playback-failed` on iOS/Android and a `web/*` code on web (`web/aborted`, `web/network`, `web/decode`, `web/unsupported-source`); `onStatusChange('error')` fires as well. Always handle it. |

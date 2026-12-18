@@ -337,11 +337,13 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       // in v6: before the duration is known (a seek before `onLoad`) or for a live stream
       // the target alone cannot say where the player stops. A seek that a newer one
       // interrupted reports nothing; the newer one reports where the player lands.
+      let seek = beginSeek(to: target)
       player.seek(
         to: CMTime(seconds: target + cropStart, preferredTimescale: 1000),
         toleranceBefore: .zero,
         toleranceAfter: .zero
       ) { [weak self] finished in
+        self?.endSeek(seek)
         guard finished, let self else { return }
         guard self.player.currentItem?.status == .readyToPlay else {
           self.markSeekReportPending()
@@ -583,6 +585,67 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     seekPendingUntilItem = nil
     seekReportPendingUntilReady = false
     return pending
+  }
+
+  /// The app's latest seek, from the call until AVPlayer is done with it. Guarded by
+  /// `pendingSeekLock`.
+  private struct SeekInFlight {
+    let id: Int
+    let target: Double
+    weak var item: AVPlayerItem?
+  }
+  private var seekInFlight: SeekInFlight?
+  private var lastSeekId = 0
+
+  private func beginSeek(to target: Double) -> Int {
+    pendingSeekLock.lock()
+    defer { pendingSeekLock.unlock() }
+    lastSeekId += 1
+    seekInFlight = SeekInFlight(id: lastSeekId, target: target, item: player.currentItem)
+    return lastSeekId
+  }
+
+  private func endSeek(_ id: Int) {
+    pendingSeekLock.lock()
+    defer { pendingSeekLock.unlock() }
+    if seekInFlight?.id == id {
+      seekInFlight = nil
+    }
+  }
+
+  private var seekInFlightTarget: Double? {
+    pendingSeekLock.lock()
+    defer { pendingSeekLock.unlock() }
+    guard let seekInFlight, seekInFlight.item === player.currentItem else { return nil }
+    return seekInFlight.target
+  }
+
+  /// A seek that lands closer to the end than this can reach it before AVPlayer reports the
+  /// seek as done.
+  private static let seekNearEndSeconds: Double = 0.5
+
+  /// Takes a looping player back to the start at the end of a pass. The app did not ask for this
+  /// jump, so it sends no `onSeek`.
+  func startNextLoopPass() {
+    let appSeek = seekInFlightTarget
+    // A seek the app made as the pass ended is still on its way and takes the player off the
+    // end. The jump would cancel it, and its `onSeek` with it.
+    let appSeekLeavesEnd = appSeek.map { $0 < duration - Self.seekNearEndSeconds } ?? false
+    if !appSeekLeavesEnd {
+      let cropStart = player.currentItem?.cropStartSeconds ?? 0
+      player.seek(
+        to: CMTime(seconds: cropStart, preferredTimescale: 1000),
+        toleranceBefore: .zero,
+        toleranceAfter: .zero
+      ) { [weak self] finished in
+        // A seek to the end itself was cancelled by the jump: report where it ended up.
+        guard finished, appSeek != nil else { return }
+        self?.reportSeekPosition()
+      }
+    }
+    if player.rate == 0 {
+      try? play()
+    }
   }
 
   var wasInterruptedWhilePlaying: Bool = false

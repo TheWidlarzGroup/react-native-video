@@ -80,7 +80,7 @@ Finish with a report to the user: (1) the files changed, (2) the behavior change
 | Functions in the source | Read again on every change. | `JSON.stringify` drops functions, so a new `getLicense` alone doesn't give a new player and the first one stays in use. Read changing values (a token) from a ref, or make something serializable in the config change too. |
 | Errors | Only `onError`. | `play()`, `pause()`, `seekTo()`, … **throw** when the player has no `onError` listener. Add `useEvent(player, 'onError', …)` to every player. `replaceSourceAsync()`, `preload()` and `initialize()` also reject: handle the promise. |
 | `rate` on iOS | Doesn't start a paused video. | Setting `player.rate` above 0 starts playback. Set it only together with `play()`. |
-| End of a looped video | `onEnd` on every pass on iOS, usually only on the first one on Android. | `onEnd` on every pass on iOS, never on Android. |
+| End of a looped video | `onEnd` on every pass on iOS, usually only on the first one on Android. | `onEnd` on every pass on iOS and Android (on Android after `7.0.0-rc.0`; up to it never), not on web. |
 | Event payloads | Always an object. | Often a plain value (the Events table). |
 | Text of an error | `e.error.errorString`, `e.error.localizedDescription` | `error.message`; compare `error.code`. |
 | Android buffer | `minBufferMs` and `maxBufferMs` default to 50000. | 5000 and 10000. Set `bufferConfig` if the app relied on the larger buffer. |

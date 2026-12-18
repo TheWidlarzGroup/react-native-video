@@ -1,10 +1,11 @@
 # `loop` switched while a clip plays, in both directions. smoke-loop.yaml enables it on an
 # ended player and never switches it off; this covers the other half of the contract:
 #   - set to true during the first pass: the clip starts over at its end instead of
-#     stopping (evt-loop-wrapped: progress falls back by more than 4 s; iOS also reports an
-#     onEnd for the pass, Android wraps silently);
+#     stopping (evt-loop-wrapped: progress falls back by more than 4 s);
 #   - set to false during the second pass: that pass ends with an onEnd
 #     (evt-ended-after-loop-off) and playback does not start over again.
+# Each of the two passes sends one onEnd, also the one that starts over
+# (evt-loop-passes-ended), and the jump back to the start is not a seek: no onSeek.
 # No taps: the scenario switches loop from JS on playback position (ScenarioScreen), and
 # reports evt-loop-off-settled 2 s after the final onEnd, so "did not start over" is
 # asserted after a real wait and not at the instant of the end.
@@ -38,5 +39,11 @@ tags: [smoke]
     timeout: 50000            # 2 s after that end; see the note on timeouts above
 - assertNotVisible:
     id: "evt-wrapped-after-loop-off"
+- assertNotVisible:
+    id: "evt-loop-passes-miscounted"
+- assertVisible:
+    id: "evt-loop-passes-ended"
+- assertNotVisible:
+    id: "evt-onSeek"
 - assertNotVisible:
     id: "evt-onError"
