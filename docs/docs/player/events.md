@@ -53,12 +53,12 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 | `onControlsVisibleChange`  | (visible: boolean) => void                           | Android only, after `7.0.0-rc.0`. Fired when the native controls of the view that shows the player appear or are gone, inline and in fullscreen, also when that view goes away. Controls that fade out count as visible until they are gone. iOS has no public API for it, and browsers do not report it. |
 | `onEnd`                    | () => void                                           | Fired when the video playback reaches the end. With `loop`, iOS fires it at the end of every pass; Android and web do not fire it. |
 | `onExternalPlaybackChange` | (externalPlaybackActive: boolean) => void            | iOS only. Fired when the external playback status changes (e.g., AirPlay). |
-| `onLoad`                   | (data: [OnLoadData](../api-reference/interfaces/OnLoadData.md)) => void                           | Fired once per source, when the video has loaded and is ready to play. A seek or a rebuffer does not fire it again; loading the source again after an error does.                                       |
+| `onLoad`                   | (data: [OnLoadData](../api-reference/interfaces/OnLoadData.md)) => void                           | Fired once per source, when its duration and size are known. A seek or a rebuffer does not fire it again; loading the source again after an error does. The status `readyToPlay` comes with it or after it, never before: on iOS once enough of the source is buffered to start playing. See [Order of events](#order-of-events). |
 | `onLoadStart`              | (data: [OnLoadStartData](../api-reference/interfaces/OnLoadStartData.md)) => void                      | Fired when the video starts loading.                                                        |
 | `onPlaybackRateChange`     | (rate: number) => void                               | Fired when the playback rate changes. On iOS pausing and resuming change it too: `0` on pause, the rate on play. |
 | `onPlaybackStateChange`    | (data: [OnPlaybackStateChangeData](../api-reference/interfaces/OnPlaybackStateChangeData.md)) => void            | Fired when the playback state changes (e.g., playing, paused, stopped).                     |
 | `onProgress`               | (data: [OnProgressData](../api-reference/interfaces/OnProgressData.md)) => void                       | Fired periodically during playback with the current time. Set the interval with `player.progressUpdateInterval` (milliseconds; default `250` on Android and web, `500` on iOS). Android also fires it while loading and while paused. |
-| `onReadyToDisplay`         | () => void                                           | Fired when the first frame of the video can be shown. On Android once per source, after `onLoad`, when the first frame has been drawn; a source without video, such as audio only, does not fire it. On iOS once per source for every `VideoView` that shows the player, so again when another view shows it or a view mounts again, and not for audio only. On web on the `loadeddata` event, also for audio only. |
+| `onReadyToDisplay`         | () => void                                           | Fired when the first frame of the video can be shown, never before `onLoad`. On Android once per source, when the first frame has been drawn; a source without video, such as audio only, does not fire it. On iOS once per source for every `VideoView` that shows the player, so again when another view shows it or a view mounts again, and not for audio only. On web on the `loadeddata` event, also for audio only. |
 | `onSeek`                   | (seekTime: number) => void                           | Fired when a seek operation has completed.                                                  |
 | `onStatusChange`           | (status: [VideoPlayerStatus](../api-reference/type-aliases/VideoPlayerStatus.md)) => void                  | Fired when the player status changes (detailed status updates).                             |
 | `onTextTrackDataChanged`   | (texts: string[]) => void                            | Fired when a subtitle appears, with its text, and with `[]` when it goes away.             |
@@ -78,6 +78,12 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 -   **Type Safety**: Provides better type inference for event callback parameters.
 
 This hook is recommended for managing event subscriptions in a declarative React style. 
+
+### Order of events
+
+For each source the player reports, in this order: `onLoadStart`, the status `loading`, `onLoad`, and then the status `readyToPlay` and `onReadyToDisplay`, which can come in either order. After that the status can go back to `loading` and to `readyToPlay` (a rebuffer, a seek), but `onLoad` and `onReadyToDisplay` do not fire again for the same source; on iOS each `VideoView` that shows the player gets its own `onReadyToDisplay`.
+
+Up to `7.0.0-rc.0` Android reports `readyToPlay` just before `onLoad`, and iOS can report `onReadyToDisplay` before `onLoad` for an HLS source.
 
 ### Initialization Timing and Events
 

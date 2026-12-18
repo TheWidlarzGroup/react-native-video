@@ -1,6 +1,9 @@
 # Status order on a plain load-and-play: idle before the load, then loading, then the
 # first readyToPlay (evt-ready-after-loading is set only when the first readyToPlay was
 # reported after loading). Ported from #4743 ("Status").
+# Then the order within the load: onLoad comes before readyToPlay and before onReadyToDisplay
+# (evt-load-order-kept, set once all three have come). smoke-hls-load-progress checks it for HLS,
+# where iOS has the first frame before the item is ready.
 #
 # Was quarantined for #5155: on iOS the timeControlStatus observer sometimes never
 # fired, so readyToPlay never came although the clip played to its end.
@@ -22,5 +25,13 @@ tags: [smoke]
     visible:
       id: "evt-ready-after-loading"
     timeout: 30000            # iOS: readyToPlay follows onLoad once the buffer allows playback
+- assertNotVisible:
+    id: "evt-ready-before-load"
+- assertNotVisible:
+    id: "evt-display-before-load"
+- extendedWaitUntil:
+    visible:
+      id: "evt-load-order-kept"
+    timeout: 35000            # the first frame, if it is the last of the three
 - assertNotVisible:
     id: "evt-onError"

@@ -317,7 +317,7 @@ By default, the player initializes automatically after construction. If you need
 
 1.  **Loading**: When the player (auto) initializes, `preload()` is called, or after `replaceSourceAsync()`, the player starts loading the video metadata and buffering content.
     -   `onLoadStart`: Fired when the video starts loading.
-    -   `onLoad`: Fired when the video metadata is loaded and the player is ready to play (duration, dimensions, etc., are available).
+    -   `onLoad`: Fired when the duration and size of the video are known; the status `readyToPlay` follows.
     -   `onBuffer`: Fired when buffering starts or ends.
 2.  **Playback**: Once enough data is buffered, playback begins.
     -   `onPlaybackStateChange`: Fired when the playback state changes (e.g., from `buffering` to `playing`).

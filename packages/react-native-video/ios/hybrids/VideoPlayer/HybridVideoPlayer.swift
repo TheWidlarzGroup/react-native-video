@@ -585,6 +585,57 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     return pending
   }
 
+  /// A view that had a frame of `item` to show before the item's `onLoad`.
+  private struct ViewReadyBeforeLoad {
+    weak var manager: HybridVideoViewViewManager?
+    weak var item: AVPlayerItem?
+  }
+  /// Guards the two below: a view reports on the main thread, and nothing says on which one
+  /// AVFoundation reports the status of an item.
+  private let readyToDisplayLock = NSLock()
+  private weak var itemWithLoadReported: AVPlayerItem?
+  private var viewsReadyBeforeLoad: [ViewReadyBeforeLoad] = []
+
+  /// A view has a frame of the current item to show. With HLS that comes before the item is ready
+  /// to play; `onReadyToDisplay` then waits, so that it never comes before `onLoad`.
+  func viewIsReadyToDisplay(_ manager: HybridVideoViewViewManager) {
+    let item = player.currentItem
+    readyToDisplayLock.lock()
+    let isLoadReported = item != nil && itemWithLoadReported === item
+    if !isLoadReported {
+      // One event for a view and an item. A frame of an item that was replaced does not count.
+      viewsReadyBeforeLoad.removeAll { $0.manager === manager || $0.item !== item }
+      viewsReadyBeforeLoad.append(ViewReadyBeforeLoad(manager: manager, item: item))
+    }
+    readyToDisplayLock.unlock()
+
+    if isLoadReported {
+      _eventEmitter?.onReadyToDisplay()
+    }
+  }
+
+  /// Call before `onLoadStart`. The previous item can stay on screen while the next source loads:
+  /// a frame of it shown from now on is not the first frame of that source.
+  private func forgetReportedLoad() {
+    readyToDisplayLock.lock()
+    itemWithLoadReported = nil
+    readyToDisplayLock.unlock()
+  }
+
+  /// Call right after `onLoad` of `item`: sends the `onReadyToDisplay` that waited for it.
+  func reportViewsReadyBeforeLoad(of item: AVPlayerItem) {
+    readyToDisplayLock.lock()
+    itemWithLoadReported = item
+    let views = viewsReadyBeforeLoad.filter { $0.item === item }
+    viewsReadyBeforeLoad = []
+    readyToDisplayLock.unlock()
+
+    // A view that has gone away or shows another player by now has no first frame to report.
+    for view in views where view.manager?.view?.player as? HybridVideoPlayer === self {
+      _eventEmitter?.onReadyToDisplay()
+    }
+  }
+
   var wasInterruptedWhilePlaying: Bool = false
 
   /// Whether the player was playing when backgrounded — used to resume it on
@@ -1449,6 +1500,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     try ensureCurrentLoad(context)
 
     let isLocalSource = _source.url.isFileURL || _source.url.scheme?.lowercased() == "ph"
+    forgetReportedLoad()
     _eventEmitter?.onLoadStart(
       .init(sourceType: isLocalSource ? .local : .network, source: _source)
     )

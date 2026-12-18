@@ -155,6 +155,10 @@ export const MARKER_IDS = [
   'evt-source-network',
   'evt-source-local',
   'evt-ready-after-loading', // the FIRST readyToPlay came after a loading status
+  // The order of a load: onLoad first, then readyToPlay and onReadyToDisplay in either order.
+  'evt-load-order-kept', // both came for a source, and both after its onLoad
+  'evt-ready-before-load', // a source was readyToPlay before its onLoad
+  'evt-display-before-load', // a source had onReadyToDisplay before its onLoad
   // getAssetInformationAsync() gave the clip's size and duration, and a file size where it was read
   'evt-asset-information-ok',
   'evt-asset-information-no-size', // ...or its duration and no size (hls-no-resolution)
@@ -846,6 +850,8 @@ type State = {
   // Status order: only the first readyToPlay is judged against an earlier loading.
   loadingSeen: boolean;
   readySeen: boolean;
+  // What the current source has reported since its onLoadStart; null before the first one.
+  loadOrder: { loaded: boolean; ready: boolean; displayed: boolean } | null;
   // replaceSourceAsync(source) was requested: only an onLoad/onEnd after it counts as the
   // replacement loading/ending (before #5268, Android re-emitted onLoad on every re-buffer,
   // seek and replay).
@@ -956,6 +962,7 @@ const initialState = (): State => ({
   loaderBack: false,
   loadingSeen: false,
   readySeen: false,
+  loadOrder: null,
   replaceRequested: false,
   lastTrackLanguage: undefined,
   replacementLoadStarts: 0,
@@ -1065,9 +1072,23 @@ export function readAppState(
 const baseLanguage = (language: string | undefined): string =>
   (language ?? '').toLowerCase().split(/[-_]/)[0] ?? '';
 
+/** The order of a load, judged until the source has reported onLoad and the other two. */
+function judgeLoadOrder(step: 'loaded' | 'ready' | 'displayed') {
+  if (state.loadOrder === null) return;
+  if (!state.loadOrder.loaded) {
+    if (step === 'ready') mark('evt-ready-before-load');
+    if (step === 'displayed') mark('evt-display-before-load');
+    if (step !== 'loaded') return;
+  }
+  state.loadOrder = { ...state.loadOrder, [step]: true };
+  const { ready, displayed } = state.loadOrder;
+  if (ready && displayed) mark('evt-load-order-kept');
+}
+
 function apply(event: PlayerEvent) {
   switch (event.type) {
     case 'onLoadStart':
+      state.loadOrder = { loaded: false, ready: false, displayed: false };
       if (event.sourceType === 'network') mark('evt-source-network');
       if (event.sourceType === 'local') mark('evt-source-local');
       if (state.replaceRequested) {
@@ -1084,6 +1105,7 @@ function apply(event: PlayerEvent) {
       return;
     case 'onLoad':
       mark('evt-onLoad');
+      judgeLoadOrder('loaded');
       state.loadCount += 1;
       state.loadsOfSource += 1;
       if (state.loadsOfSource > 1) mark('evt-onLoad-repeated');
@@ -1295,6 +1317,7 @@ function apply(event: PlayerEvent) {
 
     case 'onReadyToDisplay':
       mark('evt-onReadyToDisplay');
+      judgeLoadOrder('displayed');
       if (state.surfaceSwitched) mark('evt-surface-switched-frame');
       state.readyToDisplayOfSource += 1;
       if (state.readyToDisplayOfSource > 1)
@@ -1546,6 +1569,7 @@ function apply(event: PlayerEvent) {
           mark('evt-loading-after-error');
         }
       }
+      if (event.status === 'readyToPlay') judgeLoadOrder('ready');
       if (event.status === 'readyToPlay' && !state.readySeen) {
         state.readySeen = true;
         // Order, judged once: the first readyToPlay must follow a loading. A later

@@ -239,6 +239,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       _eventEmitter?.onLoad(
         .init(currentTime, duration, height, width, orientation)
       )
+      reportViewsReadyBeforeLoad(of: playerItem)
 
       // A seek asked for before there was an item runs now, and reports when it is done.
       // Otherwise a seek made before the item was ready reports where it landed now.

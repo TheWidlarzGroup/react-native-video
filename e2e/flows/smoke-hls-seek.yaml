@@ -1,7 +1,8 @@
 # Seeking within an HLS stream — cross-format coverage for smoke-seek.yaml's assertions
 # (adaptive/segmented sources exercise a different native seek path than a plain mp4).
 # And onLoad says the orientation of an HLS stream: AVFoundation lists no video track for it, so
-# iOS said unknown.
+# iOS said unknown. On iOS the first frame of HLS is there before the item is ready to play; its
+# onReadyToDisplay still comes after onLoad.
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -20,6 +21,10 @@ tags: [smoke]
     id: "evt-orientation-unknown"
 # Same shape as smoke-seek.yaml: interact only once the player is idle (see there).
 - runFlow: ../shared/wait-for-end.yaml
+- assertNotVisible:
+    id: "evt-display-before-load"
+- assertVisible:
+    id: "evt-load-order-kept"
 - runFlow:
     file: ../shared/press.yaml
     env:

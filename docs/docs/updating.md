@@ -211,7 +211,7 @@ useEvent(player, 'onError', (error) => console.error(error.code, error.message))
 | :--- | :--- | :--- |
 | `onLoadStart` | `onLoadStart` | `{ isNetwork, type, uri }` is now `{ sourceType, source }`. `sourceType` is `'local'` or `'network'`. |
 | `onLoad` | `onLoad` | `width`, `height` and `orientation` moved from `naturalSize` to the top level. `audioTracks`, `textTracks` and `videoTracks` are no longer in the payload. |
-| `onReadyForDisplay` | `onReadyToDisplay` | From `7.0.0-rc.0` once per source on Android. On iOS once per source and view. See [Player events](./player/events.md). |
+| `onReadyForDisplay` | `onReadyToDisplay` | From `7.0.0-rc.0` once per source on Android. On iOS once per source and view. It comes after `onLoad` on both platforms (up to `7.0.0-rc.0` it can come before it on iOS). See [Order of events](./player/events.md#order-of-events). |
 | `onProgress` | `onProgress` | `{ currentTime, playableDuration, seekableDuration }` is now `{ currentTime, bufferDuration }`. See the note below. |
 | `onBuffer` | `onBuffer` | `{ isBuffering }` is now a `boolean`. |
 | `onPlaybackStateChanged` | `onPlaybackStateChange` | `{ isPlaying, isSeeking }` is now `{ isPlaying, isBuffering }`. From `7.0.0-rc.0` it fires only when one of them changes, so a new source that starts in the same state sends no event. |
