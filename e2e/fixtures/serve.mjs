@@ -360,6 +360,11 @@ function respond(req, res) {
       res.writeHead(503).end();
       return;
     }
+    // A file the server refuses (403), as a CDN does once the signature of its url has expired.
+    if (path.startsWith('/__forbidden/')) {
+      res.writeHead(403).end();
+      return;
+    }
 
     if (path === '/__gsm') {
       handleGsm(req, res).catch((err) => {

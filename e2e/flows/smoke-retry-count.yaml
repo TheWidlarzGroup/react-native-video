@@ -26,3 +26,5 @@ tags: [smoke]
           timeout: 35000
 - assertNotVisible:
     id: "evt-onError-repeated"
+- assertNotVisible:
+    id: "evt-end-after-error"

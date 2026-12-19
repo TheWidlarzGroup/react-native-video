@@ -652,6 +652,17 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
     });
   }
 
+  if (scenario === 'error-segment-403') {
+    // play() after the failure, as an app may call it: the source is not loaded again, so the
+    // status must stay `error`, which reportStatusSettled reads after this.
+    let played = false;
+    player.addEventListener('onError', () => {
+      if (played) return;
+      played = true;
+      player.play();
+    });
+  }
+
   if (scenario === 'mp4-replace-fails') {
     // The replacement fails before its player item exists (iOS). play() right after the
     // failure must not move the status either; the good source follows once the status was

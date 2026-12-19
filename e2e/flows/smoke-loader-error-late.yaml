@@ -36,3 +36,5 @@ tags: [smoke]
     optional: true
 - assertNotVisible:
     id: "evt-loader-shown"
+- assertNotVisible:
+    id: "evt-end-after-error"

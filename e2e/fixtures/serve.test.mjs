@@ -148,6 +148,17 @@ test('answers 503 under /__unavailable/', async () => {
   expect((await fetch(`${BASE}/__unavailable/short.mp4`)).status).toBe(503);
 });
 
+test('answers 403 for the last two segments of forbidden-segment', async () => {
+  const playlist = `${BASE}/forbidden-segment/index.m3u8`;
+  const segments = (await (await fetch(playlist)).text())
+    .split('\n')
+    .filter((line) => line !== '' && !line.startsWith('#'));
+  const statuses = await Promise.all(
+    segments.map(async (uri) => (await fetch(new URL(uri, playlist))).status),
+  );
+  expect(statuses).toEqual([200, 200, 403, 403]);
+});
+
 test('asks for the header under /__protected/', async () => {
   const url = `${BASE}/__protected/hls/index.m3u8`;
   expect((await fetch(url)).status).toBe(401);

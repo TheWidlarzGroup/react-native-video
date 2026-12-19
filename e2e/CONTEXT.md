@@ -154,9 +154,14 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   `onError`, `evt-status-error` only by `onStatusChange('error')`, and `evt-onError-repeated`
   by a second `onError` in one scenario. An async failure (a 404, on both platforms)
   reports both events, but `onError` only once (#5083); the error flows assert all three.
-  `smoke-error-mid-playback.yaml` does the same for a failure after `onLoad`: its HLS
-  fixture (`missing-segment/`) has two real segments and then a 404. It asserts on
-  Android only. On iOS (Simulator, iOS 26.5) AVPlayer handles this source in one of two
+  `smoke-error-mid-playback.yaml` does the same for a failure after `onLoad`, with two HLS
+  fixtures that have two real segments. In `forbidden-segment/` the rest answers 403, and both
+  platforms stop with an error: AVPlayer posts `AVPlayerItemFailedToPlayToEndTime` as soon as it
+  runs out of data and leaves `AVPlayerItem.status` at `.readyToPlay` (a lost connection or a 5xx
+  ends the same way, but only after about 30 s of retries; both seen with AVPlayer on macOS 27).
+  Such an item does not play on: `play()` only makes it wait. `evt-end-after-error` checks in
+  every error flow that no `onEnd` follows a failure.
+  In `missing-segment/` the rest is a 404, which is asserted on Android only. On iOS (Simulator, iOS 26.5) AVPlayer handles this source in one of two
   ways. Usually it does not fail the item: `AVPlayerItem.status` stays `.readyToPlay`, no
   `AVPlayerItemFailedToPlayToEndTime` is posted, the 404 only shows up as an
   `AVPlayerItemNewErrorLogEntry` (CoreMediaErrorDomain -12938), and playback ends after

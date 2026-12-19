@@ -37,3 +37,5 @@ tags: [smoke]
     visible:
       id: "evt-loader-back-hidden"
     timeout: 60000
+- assertNotVisible:
+    id: "evt-end-after-error"

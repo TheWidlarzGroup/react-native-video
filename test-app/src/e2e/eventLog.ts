@@ -180,6 +180,8 @@ export const MARKER_IDS = [
   'evt-error-status-held', // status after a failed load is error
   // From that same moment until a replacement is requested: nothing plays, nothing buffers.
   'evt-played-after-error', // isPlaying, or an onProgress
+  // onEnd for a source whose playback had failed: the two exclude each other.
+  'evt-end-after-error',
   'evt-buffering-after-error', // the last onBuffer was true
   // VideoView ref calls made from JS (smoke-fullscreen-rotate): onFullscreenChange(true/false).
   'evt-fullscreen-entered',
@@ -871,6 +873,8 @@ type State = {
   metadataEvents: { position: number; frames: string }[];
   // player.status was read after onError (statusSettled) and no replacement was requested yet.
   errorSettled: boolean;
+  // The status went to error since the last onLoadStart.
+  sourceFailed: boolean;
   // The last onVolumeChange, as "volume/muted"; at first what a new player has.
   lastVolumeState: string;
   // onReadyToDisplay events since the current source started loading; a replacement source
@@ -968,6 +972,7 @@ const initialState = (): State => ({
   metadataPart: null,
   metadataEvents: [],
   errorSettled: false,
+  sourceFailed: false,
   lastVolumeState: '1/false',
   readyToDisplayOfSource: 0,
   restartWatch: false,
@@ -1068,6 +1073,7 @@ const baseLanguage = (language: string | undefined): string =>
 function apply(event: PlayerEvent) {
   switch (event.type) {
     case 'onLoadStart':
+      state.sourceFailed = false;
       if (event.sourceType === 'network') mark('evt-source-network');
       if (event.sourceType === 'local') mark('evt-source-local');
       if (state.replaceRequested) {
@@ -1304,6 +1310,7 @@ function apply(event: PlayerEvent) {
 
     case 'onEnd':
       mark('evt-onEnded');
+      if (state.sourceFailed) mark('evt-end-after-error');
       state.endCount += 1;
       // A marker is a one-shot boolean, so proving `loop` restarted playback needs a
       // real counter: smoke-loop.yaml taps play once to get from end #1 to end #2, then
@@ -1530,6 +1537,7 @@ function apply(event: PlayerEvent) {
       // A separate marker, so a flow can assert onError and the error status apart. The
       // status has no code, so it must not replace one onError already reported.
       if (event.status === 'error') {
+        state.sourceFailed = true;
         mark('evt-status-error');
         if (state.errorCode === '') state.errorCode = STATUS_ERROR_CODE;
         if (state.markers.has('evt-replacement-loaded')) {

@@ -29,3 +29,5 @@ tags: [smoke]
     timeout: 25000             # read 750 ms after onError
 - assertNotVisible:
     id: "evt-onLoad"
+- assertNotVisible:
+    id: "evt-end-after-error"

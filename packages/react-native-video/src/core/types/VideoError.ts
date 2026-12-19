@@ -7,8 +7,8 @@ export type LibraryError =
 /**
  * Errors reported by the player.
  *
- * `player/playback-failed`: the native player failed after loading started (e.g. HTTP 404,
- * network loss, decoder failure). `message` holds the platform code and description:
+ * `player/playback-failed`: the native player failed after loading started and playback stopped
+ * (e.g. an HTTP error, network loss, decoder failure); `onEnd` does not follow. `message` holds the platform code and description:
  * ExoPlayer `errorCodeName` on Android; `NSError` domain, code and description on iOS.
  * Delivered through `onError`.
  */

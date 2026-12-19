@@ -3,7 +3,7 @@
 # Requires ffmpeg. Commit the outputs (small, ~hundreds of KB) so CI doesn't need ffmpeg.
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p media/hls media/broken media/missing-segment media/hls-quality
+mkdir -p media/hls media/broken media/missing-segment media/forbidden-segment media/hls-quality
 
 # 8 s mp4: synthetic test pattern + 440 Hz sine, baseline-friendly settings
 ffmpeg -y \
@@ -102,6 +102,10 @@ does-not-exist_002.ts
 does-not-exist_003.ts
 #EXT-X-ENDLIST
 EOF
+
+# The same with the last two segments refused (403), as signed urls that expire during playback.
+sed 's|does-not-exist_|../__forbidden/seg_|' media/missing-segment/index.m3u8 \
+  > media/forbidden-segment/index.m3u8
 
 # The same HLS VOD with an in-manifest English WebVTT rendition marked DEFAULT=YES
 # (text tracks, #5302 and #5303). Four cues, 8 s like the clip; X-TIMESTAMP-MAP ties the

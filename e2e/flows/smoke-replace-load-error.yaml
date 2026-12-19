@@ -49,3 +49,5 @@ tags: [smoke]
     id: "evt-error-after-recovery"
 - assertNotVisible:
     id: "evt-replace-rejected"
+- assertNotVisible:
+    id: "evt-end-after-error"

@@ -1,20 +1,53 @@
-# Error path during playback: an HLS source whose first two segments load and whose third
-# is missing must report onLoad, then exactly one onError and the error status.
-# The assertions run on Android only: ExoPlayer fails when it reaches the missing segment.
-# AVPlayer is not deterministic for this source, so iOS has nothing stable to assert
-# (e2e/CONTEXT.md, "Test app gotchas").
+# Error path during playback: an HLS source whose first two segments load and whose third one
+# fails must report onLoad, then exactly one onError and the error status, and no onEnd.
+#
+# First with a third segment that answers 403 (error-segment-403), as signed urls that expire
+# while the video plays. AVPlayer stops there and says so only with
+# AVPlayerItemFailedToPlayToEndTime: the item stays ready to play. The scenario calls play() right
+# after onError, and the status read 750 ms later must still be error (evt-error-status-held).
+#
+# Then on Android with a missing third segment, a 404 (error-mid-playback). AVPlayer takes that
+# for a gap and skips the segment, and what it reports for this source is not deterministic, so
+# iOS has nothing stable to assert (e2e/CONTEXT.md, "Test app gotchas").
 appId: ${APP_ID}
-tags: [smoke, android-only]
+tags: [smoke]
 ---
 - runFlow: ../shared/launch-app.yaml
 - runFlow:
     file: ../shared/open-scenario.yaml
     env:
-      SCENARIO: error-mid-playback
+      SCENARIO: error-segment-403
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "evt-onError"
+    timeout: 80000            # 4 s of playback; Android retries the segment first
+- extendedWaitUntil:
+    visible:
+      id: "evt-error-status-held"
+    timeout: 85000
+- assertVisible:
+    id: "evt-status-error"
+- assertVisible:
+    id: "evt-error-code"
+    text: "error-code:player/playback-failed"   # same code on both platforms
+- assertNotVisible:
+    id: "evt-onError-repeated"
+- assertNotVisible:
+    id: "evt-onEnded"
+- assertNotVisible:
+    id: "evt-(loading|played|buffering)-after-error"
 - runFlow:
     when:
       platform: Android
     commands:
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: error-mid-playback
       - extendedWaitUntil:
           visible:
             id: "evt-onLoad"
@@ -32,3 +65,5 @@ tags: [smoke, android-only]
           text: "error-code:player/playback-failed"
       - assertNotVisible:
           id: "evt-onError-repeated"
+      - assertNotVisible:
+          id: "evt-end-after-error"

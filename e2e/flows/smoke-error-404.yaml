@@ -32,3 +32,5 @@ tags: [smoke]
     id: "evt-onLoad"
 - assertNotVisible:
     id: "evt-onError-repeated"
+- assertNotVisible:
+    id: "evt-end-after-error"
