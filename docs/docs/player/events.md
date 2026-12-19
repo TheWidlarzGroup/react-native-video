@@ -72,7 +72,7 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 -   `onError: (error: ` [VideoRuntimeError](../api-reference/interfaces/VideoRuntimeError.md) `) => void` - Fired when an error occurs. The callback receives the `VideoRuntimeError` object; see [Errors](./errors.md) for every `code`.
     `onError` also fires when the source fails to load asynchronously (e.g. HTTP 404) or when playback stops because of a failure, with code `player/playback-failed` on iOS and Android. `onStatusChange('error')` fires as well, and `onEnd` does not. On web these failures carry a `web/*` code instead (`web/aborted`, `web/network`, `web/decode`, `web/unsupported-source`).
 
-    A fault that the native player recovers from by itself is not an error. On iOS AVPlayer can skip a segment of an HLS stream that is missing (HTTP 404), play on and report `onEnd`, also when nothing after that segment can be loaded; ExoPlayer on Android stops at that segment with `onError`.
+    A fault that the native player recovers from by itself is not an error. On iOS AVPlayer can skip a segment of an HLS stream that is missing (HTTP 404), play on and report `onEnd`. When nothing after that segment can be loaded, `onEnd` comes before the full duration. ExoPlayer on Android stops at that segment with `onError`.
 
     Up to `7.0.0-rc.0` iOS does not report a failure in the middle of playback, such as a segment that answers HTTP 403 because its signed URL has expired: the player stops and the status goes back to `readyToPlay`.
 
