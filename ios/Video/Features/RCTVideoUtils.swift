@@ -133,6 +133,12 @@ enum RCTVideoUtils {
         return 0
     }
 
+    /// Name of an audio or text track. Its metadata can hold other values before the title.
+    static func trackTitle(_ option: AVMediaSelectionOption) -> String? {
+        let title = option.commonMetadata.first { $0.commonKey == .commonKeyTitle } ?? option.commonMetadata.first
+        return title?.value as? String
+    }
+
     static func getAudioTrackInfo(_ player: AVPlayer?) async -> [AnyObject] {
         guard let player, let asset = player.currentItem?.asset else {
             return []
@@ -144,11 +150,7 @@ enum RCTVideoUtils {
 
         for i in 0 ..< (group?.options.count ?? 0) {
             let currentOption = group?.options[i]
-            var title = ""
-            let values = currentOption?.commonMetadata.map(\.value)
-            if (values?.count ?? 0) > 0, let value = values?[0] {
-                title = value as! String
-            }
+            let title = currentOption.flatMap(trackTitle) ?? ""
             let language: String = currentOption?.extendedLanguageTag ?? ""
 
             let selectedOption: AVMediaSelectionOption? = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group!)
@@ -176,11 +178,7 @@ enum RCTVideoUtils {
 
         for i in 0 ..< (group?.options.count ?? 0) {
             let currentOption = group?.options[i]
-            var title = ""
-            let values = currentOption?.commonMetadata.map(\.value)
-            if (values?.count ?? 0) > 0, let value = values?[0] {
-                title = value as! String
-            }
+            let title = currentOption.flatMap(trackTitle) ?? ""
             let language: String = currentOption?.extendedLanguageTag ?? ""
             let selectedOption: AVMediaSelectionOption? = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group!)
             let textTrack = TextTrack([

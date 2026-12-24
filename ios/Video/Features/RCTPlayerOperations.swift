@@ -106,7 +106,7 @@ enum RCTPlayerOperations {
                 if type == "language" {
                     optionValue = currentOption.extendedLanguageTag
                 } else {
-                    optionValue = currentOption.commonMetadata.first?.value as? String
+                    optionValue = RCTVideoUtils.trackTitle(currentOption)
                 }
                 if value == optionValue {
                     mediaOption = currentOption
