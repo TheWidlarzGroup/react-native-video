@@ -79,7 +79,7 @@ Finish with a report to the user: (1) the files changed, (2) the behavior change
 | Setup callback | - | It runs when the load starts, which can be **after** the first effects. Set what must be in place before playback (`mixAudioMode`, `ignoreSilentSwitchMode`, …) where you call `play()`: both in setup, or both in effects, in that order. |
 | Functions in the source | Read again on every change. | `JSON.stringify` drops functions, so a new `getLicense` alone doesn't give a new player and the first one stays in use. Read changing values (a token) from a ref, or make something serializable in the config change too. |
 | Errors | Only `onError`. | `play()`, `pause()`, `seekTo()`, … **throw** when the player has no `onError` listener. Add `useEvent(player, 'onError', …)` to every player. `replaceSourceAsync()`, `preload()` and `initialize()` also reject: handle the promise. |
-| `rate` on iOS | Doesn't start a paused video. | Setting `player.rate` above 0 starts playback. Set it only together with `play()`. |
+| `rate` on iOS | Doesn't start a paused video. | The same after `7.0.0-rc.0`: `play()` starts at that rate. Up to it, setting `player.rate` above 0 starts playback, so set it only together with `play()`. |
 | End of a looped video | `onEnd` on every pass on iOS, usually only on the first one on Android. | `onEnd` on every pass on iOS, never on Android. |
 | Event payloads | Always an object. | Often a plain value (the Events table). |
 | Text of an error | `e.error.errorString`, `e.error.localizedDescription` | `error.message`; compare `error.code`. |
@@ -98,7 +98,7 @@ Finish with a report to the user: (1) the files changed, (2) the behavior change
 const player = useVideoPlayer({ uri }, (p) => { p.loop = true; });
 useEffect(() => {
   if (paused) player.pause();
-  else { player.rate = rate; player.play(); }   // rate only together with play(); on iOS 15 play() resets it to 1, so set it again after
+  else { player.rate = rate; player.play(); }   // up to 7.0.0-rc.0 on iOS: rate only together with play(), and on iOS 15 set it again after
 }, [player, paused, rate]);                     // player: a new source gives a new player
 ```
 
@@ -141,7 +141,7 @@ Audio is the same with `onAudioTrackChange`, `getAvailableAudioTracks()` and `se
 | `paused` | player | `play()` `pause()` | Read it with `player.isPlaying`. See Recipes. |
 | `muted` | player | `muted` | |
 | `volume` | player | `volume` | On Android it reads 0 while muted, and setting it unmutes (see Recipes). |
-| `rate` | player | `rate` | Starts playback on iOS, see Behavior changes. |
+| `rate` | player | `rate` | Up to `7.0.0-rc.0` it starts playback on iOS, see Behavior changes. |
 | `repeat` | player | `loop` | `onEnd` differs, see Behavior changes. |
 | `ignoreSilentSwitch` | player | `ignoreSilentSwitchMode` | iOS. `'inherit'` → `'auto'`; `'ignore'` and `'obey'` unchanged. |
 | `mixWithOthers` | player | `mixAudioMode` | `'inherit'` → `'auto'`, `'mix'` → `'mixWithOthers'`, `'duck'` → `'duckOthers'`. v6: iOS only, v7: Android too. |
