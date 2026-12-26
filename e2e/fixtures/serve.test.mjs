@@ -1,6 +1,6 @@
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -377,10 +377,13 @@ test('/__open-link is POST only', async () => {
 });
 
 test('E2E_FIXTURE_LOG gets one line per request, without the query', async () => {
-  const before = existsSync(requestLog) ? readFileSync(requestLog, 'utf8').length : 0;
+  // The server writes a line once an answer has gone out, so the line of the previous test's
+  // request can still be on its way. Count from the line of a request of this test instead.
+  await (await fetch(`${BASE}/log-starts-here`)).arrayBuffer();
   const lines = async (count) => {
     for (let i = 0; i < 50; i++) {
-      const all = readFileSync(requestLog, 'utf8').slice(before).trimEnd().split('\n');
+      const [, own = ''] = readFileSync(requestLog, 'utf8').split(/ GET \/log-starts-here 404 \d+ms\n/);
+      const all = own.trimEnd().split('\n');
       if (all.length >= count) return all;
       await new Promise((r) => setTimeout(r, 20));
     }
