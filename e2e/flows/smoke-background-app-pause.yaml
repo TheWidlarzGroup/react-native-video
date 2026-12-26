@@ -1,0 +1,39 @@
+# playInBackground: false, and the app pauses the player itself when it is left (scenario
+# mp4-bg-app-pause, looping clip; W318). An AppState listener that pauses runs after the library has
+# already paused the player for the background, so the library must not resume it on return.
+# After 2 s of playback the flow sends the app home for about 5 s and brings it back; the app reads
+# the player 2 s after it is active again (BG_APP_PAUSE_CHECK_MS in test-app/src/e2e/eventLog.ts).
+# - evt-bg-app-pause-held; evt-bg-app-pause-resumed must not appear.
+#
+# Timeouts: Maestro counts a timeout from the latest interaction; the home key and the
+# relaunch are interactions, so each block starts again from 0.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-bg-app-pause
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 30000
+- pressKey: Home
+# Maestro has no sleep: waiting for an id that never exists, made optional, is the idiom.
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 5000
+    optional: true
+- launchApp:
+    appId: ${APP_ID}
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "evt-bg-app-pause-held"
+    timeout: 15000             # 2 s after the return, plus a slow resume
+- assertNotVisible:
+    id: "evt-bg-app-pause-resumed"
+- assertNotVisible:
+    id: "evt-onError"

@@ -14,13 +14,20 @@ import com.twg.video.core.player.createMediaItemFromVideoConfig
 import com.twg.video.core.plugins.PluginsRegistry
 import com.twg.video.core.utils.SourceLoader
 import com.twg.video.core.utils.VideoInformationUtils
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
   override lateinit var uri: String
   override lateinit var config: NativeVideoConfig
 
   private lateinit var mediaItem: MediaItem
+  private lateinit var overriddenSource: HybridVideoPlayerSource
   lateinit var mediaSource: MediaSource
+
+  // A MediaSource keeps the playback thread of the first player that prepares it, and Media3
+  // refuses it to any other player (IllegalArgumentException). One source object can be given to
+  // several players (useVideoPlayer(other.source)), so only the first gets the one built here.
+  private val mediaSourceTaken = AtomicBoolean(false)
 
   var drmManager: DRMManagerSpec? = null
 
@@ -33,7 +40,7 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
     this.uri = config.uri
     this.config = config
 
-    val overriddenSource = PluginsRegistry.shared.overrideSource(this)
+    overriddenSource = PluginsRegistry.shared.overrideSource(this)
 
     config.drm?.let {
       drmManager = PluginsRegistry.shared.getDRMManager(this)
@@ -44,19 +51,17 @@ class HybridVideoPlayerSource(): HybridVideoPlayerSourceSpec() {
       overriddenSource
     )
 
-    NitroModules.applicationContext?.let {
-      this.mediaSource = clipMediaSource(
-        buildMediaSource(
-          context = it,
-          source = overriddenSource,
-          mediaItem
-        ),
-        config
-      )
-    } ?: run {
-      throw LibraryError.ApplicationContextNotFound
-    }
+    this.mediaSource = buildClippedMediaSource()
   }
+
+  private fun buildClippedMediaSource(): MediaSource {
+    val context = NitroModules.applicationContext ?: throw LibraryError.ApplicationContextNotFound
+    return clipMediaSource(buildMediaSource(context, overriddenSource, mediaItem), config)
+  }
+
+  /** The MediaSource for a player to set: the one built with the source first, then new ones. */
+  internal fun mediaSourceForPlayer(): MediaSource =
+    if (mediaSourceTaken.compareAndSet(false, true)) mediaSource else buildClippedMediaSource()
 
   override fun getAssetInformationAsync(): Promise<VideoInformation> {
     return Promise.async {

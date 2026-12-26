@@ -67,7 +67,7 @@ From `@react-native-video/drm`:
 
 - `enable(): void` — registers the plugin. Call once during app startup (Android requires it; iOS tries to auto-enable, but calling is safe).
 - `disable(): void` — unregisters the plugin.
-- `isEnabled: boolean` — whether the plugin was registered when the package was imported: `true` on iOS, where it enables itself, and `false` on Android. It does not change after `enable()` or `disable()`.
+- `isEnabled: boolean` — whether the plugin is registered: `true` on iOS, where it enables itself, and `false` on Android until `enable()`. It changes after `enable()` and `disable()`, so read it where you need it instead of copying it into a constant at import time.
 
 DRM params (provided via `useVideoPlayer({ drm: ... })` or equivalent config in react-native-video):
 

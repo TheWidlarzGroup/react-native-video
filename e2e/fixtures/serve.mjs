@@ -414,7 +414,10 @@ function respond(req, res) {
     }
 
     const type = TYPES[extname(file)] ?? sniffType(file);
-    const range = req.headers.range;
+    // `?noRanges` answers as a host without Range support does (#5433): the whole file with
+    // 200 and no Accept-Ranges, whatever Range the client asked for.
+    const noRanges = url.searchParams.has('noRanges');
+    const range = noRanges ? undefined : req.headers.range;
 
     // AVPlayer and ExoPlayer both request byte ranges; without this, playback stalls.
     if (range) {
@@ -472,7 +475,7 @@ function respond(req, res) {
     res.writeHead(200, {
       'Content-Type': type,
       'Content-Length': size,
-      'Accept-Ranges': 'bytes',
+      ...(noRanges ? {} : { 'Accept-Ranges': 'bytes' }),
     });
     const stream = createReadStream(file);
     stream.on('error', () => res.destroy());

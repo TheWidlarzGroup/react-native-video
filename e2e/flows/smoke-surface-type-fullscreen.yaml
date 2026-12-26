@@ -1,0 +1,29 @@
+# surfaceType changing while fullscreen is open (Android only, iOS ignores it). In fullscreen the
+# PlayerView sits in the fullscreen container, not in the VideoView. A new surface type made the
+# new PlayerView in the hidden VideoView and took the player off the one fullscreen showed, so the
+# video was black until fullscreen closed (#5460). The scenario opens fullscreen, switches to a
+# texture view, loads a new source, and closes fullscreen after its first frame, or after 10 s
+# without it. The first frame has to come while fullscreen is open.
+#
+# Timeouts: nothing is pressed, so every wait counts from the launch. Fullscreen opens 2 s after
+# the first frame, the switch and the new source follow 2 s apart.
+appId: ${APP_ID}
+tags: [smoke, android-only]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-surface-type-fullscreen
+- extendedWaitUntil:
+    visible:
+      id: "evt-fullscreen-exited"
+    timeout: 60000
+- assertVisible:
+    id: "evt-surface-fullscreen-frame"
+- assertNotVisible:
+    id: "evt-surface-fullscreen-no-frame"
+- assertVisible:
+    id: "scenario-mp4-surface-type-fullscreen"
+- assertNotVisible:
+    id: "evt-onError"

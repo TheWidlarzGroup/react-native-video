@@ -1,0 +1,34 @@
+# External subtitles from a host that ignores Range requests (scenario mp4-subs-no-ranges:
+# short.mp4 with an English and a Spanish track; the fixture server answers the Spanish WebVTT
+# file with 200, the whole file and no Accept-Ranges, as dash.akamaized.net does (#5433)).
+# The file must load whatever the host's Range support: getAvailableTextTracks() lists both
+# tracks (evt-text-track-languages-ok: the languages listed are exactly en and es), and the
+# video plays to the end without onError. On iOS the file was skipped ("Operation Stopped"),
+# so the list had only en.
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-subs-no-ranges
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "evt-text-track-languages-ok"
+    timeout: 30000            # the list is polled for up to 5 s after onLoad
+- runFlow:
+    file: ../shared/wait-for-end.yaml
+    env:
+      END_TIMEOUT: 45000      # 30 s of waits above, plus the 8 s clip
+- assertNotVisible:
+    id: "evt-onError"
+- assertNotVisible:
+    id: "evt-status-error"

@@ -91,12 +91,12 @@ A few fields of the event data that are easy to miss:
 
 | Event | Field | Description |
 |-------|-------|-------------|
-| `onLoad` | `currentTime`, `duration` | Seconds. `duration` is `NaN` while unknown, for example for some live streams. |
-| `onLoad` | `width`, `height` | Size of the video in pixels. |
+| `onLoad` | `currentTime`, `duration` | Seconds. `duration` is `NaN` while unknown. For a live stream iOS reports `NaN`, Android the length of the live window, and web `Infinity`, so do not tell a live stream by `NaN` alone. |
+| `onLoad` | `width`, `height` | Size of the video in pixels. On iOS it is the size as shown, after the rotation stored in the file; on Android it is the size of the frames before that rotation (a portrait phone video can read 1920×1080), so use `orientation` to tell. |
 | `onLoad` | `orientation` | `'portrait'`, `'landscape'`, `'portrait-upside-down'`, `'landscape-left'`, `'landscape-right'`, `'square'` or `'unknown'`. A video that is not rotated is `'landscape-right'` or `'portrait'`; `'landscape'` is for an unusual rotation, on iOS only. Always `'unknown'` on web. |
 | `onLoadStart` | `sourceType` | `'network'` for an `http(s)` source, `'local'` for a file or a bundled asset. Always `'network'` on web. |
 | `onLoadStart` | `source` | The `VideoPlayerSource` that started loading. |
-| `onPlaybackStateChange` | `isPlaying`, `isBuffering` | Both are reported together, so one listener can drive a play/pause button and a loading indicator. |
+| `onPlaybackStateChange` | `isPlaying`, `isBuffering` | Both are reported together, so one listener can drive a play/pause button and a loading indicator. While the player waits for data `isPlaying` is `false` and `isBuffering` is `true`, on every platform. The event comes only when one of them changes. |
 | `onProgress` | `currentTime` | Seconds. |
 | `onProgress` | `bufferDuration` | Seconds of media buffered ahead of `currentTime`. |
 

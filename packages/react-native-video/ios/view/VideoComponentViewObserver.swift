@@ -203,7 +203,8 @@ class VideoComponentViewObserver: NSObject, AVPlayerViewControllerDelegate {
     
     onReadyToDisplayObserver = playerViewController.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, change in
       guard let self = self else { return }
-      if change.newValue == true {
+      // The player given back after an inactive app: the same video, not a new first frame
+      if change.newValue == true, self.view?.isSwappingPlayerForInactive != true {
         self.delegate?.onReadyToDisplay()
       }
     }

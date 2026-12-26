@@ -102,9 +102,16 @@ export function SharedViewsScreen({
     eventLog.log(`scenario:${scenario}`);
     start(player, 'first');
   });
-  const second = useVideoPlayer(scenarioSource(scenario), (player) => {
-    if (swapScenario || clippedScenario) start(player, 'second');
-  });
+  // mp4-swap-players: the second player takes the first one's source object, as an app does
+  // with useVideoPlayer(other.source). On Android both players were given the same Media3
+  // source, which the second one refused (IllegalArgumentException, onError); on iOS the second
+  // load cancelled the first one's (source/cancelled).
+  const second = useVideoPlayer(
+    swapScenario ? first.source : scenarioSource(scenario),
+    (player) => {
+      if (swapScenario || clippedScenario) start(player, 'second');
+    }
+  );
 
   useEffect(() => {
     if (step === 0) return;

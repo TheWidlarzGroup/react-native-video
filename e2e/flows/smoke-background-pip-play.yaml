@@ -1,0 +1,45 @@
+# smoke-background-play on a view that fills the window with pictureInPicture and no
+# autoEnterPictureInPicture (scenario mp4-bg-pip-play): iOS takes such a view for fullscreen and
+# started picture in picture when the app was left. It must not, and the player keeps playing
+# in the background as with any view.
+# - evt-bg-kept-playing; evt-pip-started and evt-bg-paused must not appear.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-bg-pip-play
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 30000
+- pressKey: Home
+# Maestro has no sleep: waiting for an id that never exists, made optional, is the idiom.
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 5000
+    optional: true
+- launchApp:
+    appId: ${APP_ID}
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "evt-bg-kept-playing"
+    timeout: 15000
+- assertNotVisible:
+    id: "evt-bg-paused"
+- assertNotVisible:
+    id: "evt-pip-started"
+# Android wraps a looping clip without onEnd, so an onEnd means that it stopped at its end.
+# iOS reports every pass as onEnd; there eventLog.ts tells the two apart by the stop.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertNotVisible:
+          id: "evt-onEnded"
+- assertNotVisible:
+    id: "evt-onError"

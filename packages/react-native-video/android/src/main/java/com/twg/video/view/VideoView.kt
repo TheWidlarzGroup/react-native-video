@@ -120,20 +120,46 @@ class VideoView @JvmOverloads constructor(
       field = value
 
       runOnMainThread {
-        // Another view may show the player now, and keeps it.
-        val playerHere = hybridPlayer?.takeIf { it.player === playerView.player }
-        removeView(playerView)
-        playerView.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
-        playerView.player = null
-        controlsVisible = false
-        playerView = createPlayerView()
-        addView(playerView)
-        // The player has to know its new PlayerView: initialize() gives it the player it builds.
-        playerHere?.movePlayerToVideoView(this)
-        setupFullscreenButton()
-        applyControlsStyles()
+        recreatePlayerView()
       }
     }
+
+  // Set when surfaceType changed while the PlayerView was in fullscreen or picture in picture.
+  private var playerViewOutdated = false
+
+  private fun recreatePlayerView() {
+    // In fullscreen and picture in picture the PlayerView is not a child of this view, and the new
+    // one would stay hidden here while the old one, without its player, showed black. The new
+    // surface type applies when the PlayerView is back.
+    // Not a change to SECURESURFACE: the shown PlayerView is not secure, and waiting would leave the
+    // video open to screenshots and recording until then. setSecure() on it is no way out either: it
+    // has to be set before the window is attached. Made at once, the shown view has no player, so
+    // nothing can be captured from it.
+    if ((isInFullscreen || isInPictureInPicture) && surfaceType != SurfaceType.SECURESURFACE) {
+      playerViewOutdated = true
+      return
+    }
+    playerViewOutdated = false
+
+    // Another view may show the player now, and keeps it.
+    val playerHere = hybridPlayer?.takeIf { it.player === playerView.player }
+    removeView(playerView)
+    playerView.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
+    playerView.player = null
+    controlsVisible = false
+    playerView = createPlayerView()
+    addView(playerView)
+    // The player has to know its new PlayerView: initialize() gives it the player it builds.
+    playerHere?.movePlayerToVideoView(this)
+    setupFullscreenButton()
+    applyControlsStyles()
+  }
+
+  private fun recreatePlayerViewIfOutdated() {
+    if (playerViewOutdated) {
+      recreatePlayerView()
+    }
+  }
 
   // Read when fullscreen opens; a change made while fullscreen is open applies the next time.
   var fullscreenOrientation: FullscreenOrientation = FullscreenOrientation.ALL
@@ -176,6 +202,10 @@ class VideoView @JvmOverloads constructor(
         eventsEmitter?.onFullscreenChange(value)
       }
       field = value
+      // Set once the PlayerView is back in this view (FullscreenVideoFragment.exitFullscreen)
+      if (!value) {
+        recreatePlayerViewIfOutdated()
+      }
     }
   var isInPictureInPicture: Boolean = false
     set(value) {
@@ -192,6 +222,11 @@ class VideoView @JvmOverloads constructor(
       }
       
       eventsEmitter?.onPictureInPictureChange(value)
+
+      // Set once the PlayerView is back in this view (restoreRootContentViews)
+      if (!value) {
+        recreatePlayerViewIfOutdated()
+      }
     }
   private var rootContentViews: List<View> = listOf()
   private var pictureInPictureHelperTag: String? = null

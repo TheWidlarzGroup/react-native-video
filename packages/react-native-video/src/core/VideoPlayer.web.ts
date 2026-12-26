@@ -26,6 +26,8 @@ import {
   progressIntervalFor,
 } from './utils/numericInput';
 import type { VideoStore } from './web/VideoStore';
+import { unparkVideo } from './web/parkVideo';
+import { elementSessionStore } from './web/elementSessionStore';
 import { createServerVideo } from './web/serverVideo';
 import { trackIds } from './web/trackIds';
 
@@ -185,6 +187,19 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
         this.mediaSession.enable();
         this.mediaSession.updateMediaSession(this._source?.metadata);
       }
+    } else {
+      // The last view went away while the video plays (it waits in the hidden holder): the
+      // Media Session goes on from the element, as iOS and Android keep their controls.
+      const video = this._media.video;
+      if (
+        this._showNotificationControls &&
+        !video.paused &&
+        video.isConnected
+      ) {
+        this.mediaSession = new MediaSessionHandler(elementSessionStore(video));
+        this.mediaSession.enable();
+        this.mediaSession.updateMediaSession(this._source?.metadata);
+      }
     }
   }
 
@@ -199,6 +214,8 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     this.clearAllEvents();
     this._media.setStore(null);
     this._media.unload();
+    // A video kept playing after its view unmounted waits in a hidden holder; a released one leaves it.
+    unparkVideo(this._media.video);
   }
 
   /** @internal */
@@ -457,16 +474,22 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
 
     const startPosition = config.startPosition;
     if (startPosition !== undefined && startPosition > 0) {
-      video.addEventListener(
-        'loadedmetadata',
-        () => {
-          // Skip if the source was replaced before this one loaded
-          if (this._source === config) {
-            video.currentTime = startPosition / 1000;
-          }
-        },
-        { once: true }
-      );
+      // Applied when the metadata is there, before the event emitter reports onLoad, so onLoad
+      // gives the start position, as on iOS and Android, instead of 0. The emitter reports it on
+      // `durationchange` or `loadedmetadata`, whichever comes first with the metadata; these
+      // listeners capture, and capturing listeners on the element itself run first.
+      const applyStart = (event: Event) => {
+        // `durationchange` can come before the metadata (HAVE_METADATA is 1).
+        if (event.type === 'durationchange' && video.readyState < 1) return;
+        video.removeEventListener('durationchange', applyStart, true);
+        video.removeEventListener('loadedmetadata', applyStart, true);
+        // Skip if the source was replaced before this one loaded
+        if (this._source === config) {
+          video.currentTime = startPosition / 1000;
+        }
+      };
+      video.addEventListener('durationchange', applyStart, true);
+      video.addEventListener('loadedmetadata', applyStart, true);
     }
 
     if (this.mediaSession?.enabled) {
