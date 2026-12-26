@@ -153,6 +153,38 @@ describe('store', () => {
   });
 });
 
+describe('whenMarked', () => {
+  test('starts at once when the marker is already there', () => {
+    let starts = 0;
+    eventLog.handle({ type: 'onLoad', duration: 8 });
+    eventLog.whenMarked('evt-onLoad', () => starts++);
+    expect(starts).toBe(1);
+  });
+
+  test('waits for the marker and starts once, however often the event comes', () => {
+    let starts = 0;
+    eventLog.whenMarked('evt-onLoad', () => {
+      starts++;
+      eventLog.log('started');
+    });
+    eventLog.log('something else');
+    expect(starts).toBe(0);
+    eventLog.handle({ type: 'onLoad', duration: 8 });
+    eventLog.handle({ type: 'onLoad', duration: 8 });
+    expect(starts).toBe(1);
+  });
+
+  test('does not start after the cleanup, nor from the scenario before', () => {
+    let starts = 0;
+    eventLog.handle({ type: 'onLoad', duration: 8 });
+    eventLog.reset();
+    const stop = eventLog.whenMarked('evt-onLoad', () => starts++);
+    stop();
+    eventLog.handle({ type: 'onLoad', duration: 8 });
+    expect(starts).toBe(0);
+  });
+});
+
 describe('press', () => {
   test('counts presses per control and logs the title', () => {
     eventLog.press('btn-play', 'play');
