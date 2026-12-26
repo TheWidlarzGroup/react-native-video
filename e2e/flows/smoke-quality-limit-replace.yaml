@@ -3,6 +3,8 @@
 # (scenario hls-limit-replace). The fixture server tells which renditions each load asked for.
 # - evt-limit-open-top: the first load, whose limits are 0 (no limit), asked for 360p, so the
 #   limit means something; evt-limit-held, evt-limit-lifted: the second load and the third.
+# - The stream is hls-quality-low, not hls-quality: Android picks the first rendition from an
+#   estimate that depends on the network type, and on 3G that of hls-quality was 90p.
 #
 # Timeouts: no taps, so every timeout is the time since the scenario opened.
 appId: ${APP_ID}

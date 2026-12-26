@@ -51,8 +51,7 @@ export const CMCD_TOKENS = {
 export type CmcdPhase = keyof typeof CMCD_TOKENS;
 
 // hls-max-resolution and the other limits: a header value per app launch and load, so the fixture
-// server tells which renditions each load asked for (`/__paths`). The replacements repeat the
-// source of `video-tracks`.
+// server tells which renditions each load asked for (`/__paths`).
 export const LIMIT_TOKENS = {
   open: Math.random().toString(36).slice(2),
   limited: Math.random().toString(36).slice(2),
@@ -93,15 +92,19 @@ const cmcdSource = (
 
 const limitSource = (
   phase: LimitPhase,
-  bufferConfig?: VideoConfig['bufferConfig']
+  bufferConfig?: VideoConfig['bufferConfig'],
+  path = 'hls-quality/index.m3u8'
 ): VideoConfig =>
-  Object.assign(fixture('hls-quality/index.m3u8'), {
+  Object.assign(fixture(path), {
     headers: { [HEADER_NAME]: LIMIT_TOKENS[phase] },
     bufferConfig,
   });
 const LIMIT_RESOLUTION = {
   preferredMaximumResolution: { width: 320, height: 180 },
 };
+// hls-limit-replace: renditions that all fit the lowest estimate Android can start with
+// (e2e/fixtures/generate.sh), so without a limit it plays 360p whatever network it reports.
+const LOW_BITRATE = 'hls-quality-low/index.m3u8';
 
 // A fixture whose requests the server keeps waiting until `holdMs` after the first one
 // (e2e/fixtures/serve.mjs, `?hold=&holdId=`). The id is new on every app launch: the
@@ -241,10 +244,14 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
     preferredPeakBitRate: LIMIT_BITRATE,
   }),
   // 0 is no limit, as in v6 and for AVPlayer.
-  'hls-limit-replace': limitSource('open', {
-    preferredPeakBitRate: 0,
-    preferredMaximumResolution: { width: 0, height: 0 },
-  }),
+  'hls-limit-replace': limitSource(
+    'open',
+    {
+      preferredPeakBitRate: 0,
+      preferredMaximumResolution: { width: 0, height: 0 },
+    },
+    LOW_BITRATE
+  ),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
   'timed-metadata': fixture('hls-id3/index.m3u8'), // ID3 tags at 1, 3, 5 and 7 s (e2e/fixtures/id3.mjs)
@@ -387,8 +394,12 @@ export const CMCD_HEADER_SOURCE = cmcdSource('header', {
 export const CMCD_NONE_SOURCE = cmcdSource('none');
 
 // hls-limit-replace: the same stream with a limit, then without one again.
-export const LIMITED_SOURCE = limitSource('limited', LIMIT_RESOLUTION);
-export const LIFTED_SOURCE = limitSource('lifted');
+export const LIMITED_SOURCE = limitSource(
+  'limited',
+  LIMIT_RESOLUTION,
+  LOW_BITRATE
+);
+export const LIFTED_SOURCE = limitSource('lifted', undefined, LOW_BITRATE);
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');

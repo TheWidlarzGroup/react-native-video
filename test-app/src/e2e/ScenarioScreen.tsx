@@ -925,7 +925,7 @@ function runTimedMetadata(player: VideoPlayer) {
   });
 }
 
-// The highest rendition of hls-quality within the scenario's limit.
+// The highest rendition of hls-quality (or hls-quality-low) within the scenario's limit.
 const LIMIT_HEIGHTS: Partial<Record<ScenarioName, number>> = {
   'hls-max-resolution': 180,
   'hls-peak-bitrate': 90,
@@ -939,8 +939,7 @@ function reportLimitRequests(phase: LimitPhase, maxHeight: number) {
     .then((paths: Record<string, number>) => {
       const count = (rendition: string) =>
         Object.entries(paths).reduce(
-          (sum, [path, n]) =>
-            path.startsWith(`/hls-quality/${rendition}_`) ? sum + n : sum,
+          (sum, [path, n]) => (path.includes(`/${rendition}_`) ? sum + n : sum),
           0
         );
       eventLog.handle({
