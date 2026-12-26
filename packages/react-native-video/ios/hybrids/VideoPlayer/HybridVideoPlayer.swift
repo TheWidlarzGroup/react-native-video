@@ -924,6 +924,10 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   }
   // The text track last reported by onTrackChange, nil for none.
   private var emittedTextTrackId: String? = nil
+  // `selectTextTrack` reports on the JS thread, AVFoundation's notification and the progress tick
+  // on the main thread. Held from reading the selection until the event is sent: otherwise both
+  // threads could report the same change, or an older selection could be sent last.
+  private let textTrackReportLock = NSLock()
   // Whether the last onTextTrackDataChanged reported text (a `[]` is due when it goes away).
   var isTextTrackDataShown = false
   // The text last reported, and whether its `[]` waits for the selection to settle.
@@ -1638,6 +1642,8 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
 
   // Reports a selection change once, made here or in the native controls (they post it as well).
   func emitSelectedTextTrackIfChanged() {
+    textTrackReportLock.lock()
+    defer { textTrackReportLock.unlock() }
     // Reported when the window ends, if the change is still there (see `SelectionSettle`).
     if isSettlingSelection { return }
     // AVFoundation's own change, which `reapplyPendingTextTrackSelection` undoes: not reported.
