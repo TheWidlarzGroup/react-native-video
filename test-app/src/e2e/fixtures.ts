@@ -102,9 +102,14 @@ const limitSource = (
 const LIMIT_RESOLUTION = {
   preferredMaximumResolution: { width: 320, height: 180 },
 };
-// hls-limit-replace: renditions that all fit the lowest estimate Android can start with
+// hls-limit-replace. Android: renditions that all fit the lowest estimate it can start with
 // (e2e/fixtures/generate.sh), so without a limit it plays 360p whatever network it reports.
-const LOW_BITRATE = 'hls-quality-low/index.m3u8';
+// Not on iOS: AVPlayer often starts hls-quality-low at 180p, and its segments are so small that
+// it can have the whole clip before it switches to 360p.
+const LIMIT_REPLACE_STREAM =
+  Platform.OS === 'android'
+    ? 'hls-quality-low/index.m3u8'
+    : 'hls-quality/index.m3u8';
 
 // A fixture whose requests the server keeps waiting until `holdMs` after the first one
 // (e2e/fixtures/serve.mjs, `?hold=&holdId=`). The id is new on every app launch: the
@@ -250,7 +255,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
       preferredPeakBitRate: 0,
       preferredMaximumResolution: { width: 0, height: 0 },
     },
-    LOW_BITRATE
+    LIMIT_REPLACE_STREAM
   ),
   'audio-tracks': fixture('hls-audio/index.m3u8'), // HLS, English (default) + Spanish audio
   'audio-tracks-replace': fixture('hls-audio/index.m3u8'),
@@ -397,9 +402,13 @@ export const CMCD_NONE_SOURCE = cmcdSource('none');
 export const LIMITED_SOURCE = limitSource(
   'limited',
   LIMIT_RESOLUTION,
-  LOW_BITRATE
+  LIMIT_REPLACE_STREAM
 );
-export const LIFTED_SOURCE = limitSource('lifted', undefined, LOW_BITRATE);
+export const LIFTED_SOURCE = limitSource(
+  'lifted',
+  undefined,
+  LIMIT_REPLACE_STREAM
+);
 
 // mp4-cache-manage loads this (not cached) to free its cached file before managing it.
 export const CACHE_FREE_SOURCE: VideoConfig = fixture('short.mp4?cache-free=1');
