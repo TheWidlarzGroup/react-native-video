@@ -3511,6 +3511,43 @@ describe('CMCD', () => {
   });
 });
 
+describe('dash-clearkey', () => {
+  const part = (
+    name: 'drm' | 'clear' | 'drm-again',
+    licenseRequests: number
+  ): PlayerEvent => ({ type: 'drmPart', part: name, licenseRequests });
+
+  test('DRM, clear, DRM again with a license for each DRM load', () => {
+    feed(part('drm', 1));
+    expect(markers()).toContain('evt-drm-played');
+    expect(markers()).not.toContain('evt-drm-replayed');
+    feed(part('clear', 1), part('drm-again', 2));
+    expect(markers()).toContain('evt-drm-replayed');
+    expect(markers()).toContain('evt-drm-licenses-ok');
+    expect(markers()).not.toContain('evt-drm-licenses-wrong');
+  });
+
+  test('the second DRM load playing without a license request is wrong', () => {
+    feed(part('drm', 1), part('clear', 1), part('drm-again', 1));
+    expect(markers()).toContain('evt-drm-replayed');
+    expect(markers()).toContain('evt-drm-licenses-wrong');
+    expect(markers()).not.toContain('evt-drm-licenses-ok');
+  });
+
+  test('playing with no license request at all is wrong', () => {
+    feed(part('drm', 0));
+    expect(markers()).toContain('evt-drm-played');
+    expect(markers()).toContain('evt-drm-licenses-wrong');
+  });
+
+  test('the DRM source again without the clear clip between is not a replay', () => {
+    feed(part('drm', 1), part('drm-again', 2));
+    expect(markers()).not.toContain('evt-drm-replayed');
+    expect(markers()).not.toContain('evt-drm-licenses-ok');
+    expect(lines()).toContain('drm part drm-again out of order');
+  });
+});
+
 describe('timed metadata', () => {
   const txxx = (value: string) => ({ identifier: 'TXXX', value });
   const tag = (position: number, ...metadata: ReturnType<typeof txxx>[]) => ({
