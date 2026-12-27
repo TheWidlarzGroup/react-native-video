@@ -51,10 +51,13 @@ class VideoPlaybackService : MediaSessionService() {
       } catch (e: Exception) {
         // Staying alive unpromoted would end in ForegroundServiceDidNotStartInTimeException.
         Log.e(TAG, "Failed to start foreground service", e)
+        foregroundStartPending = false
         stopSelf(startId)
         return START_NOT_STICKY
       }
     }
+    // The promotion this start asked for is done, so the service may stop again.
+    foregroundStartPending = false
 
     if (mediaSessionsList.isEmpty()) {
       stopIfNoPlayers()
@@ -102,6 +105,7 @@ class VideoPlaybackService : MediaSessionService() {
   }
 
   override fun onDestroy() {
+    foregroundStartPending = false
     cleanupService()
     super.onDestroy()
   }
@@ -116,6 +120,12 @@ class VideoPlaybackService : MediaSessionService() {
   @MainThread
   private fun stopIfNoPlayers() {
     if (mediaSessionsList.isNotEmpty()) return
+    // The system crashes the app when a service stops between startForegroundService() and
+    // startForeground(). onStartCommand promotes the service first, then stops it if it is idle.
+    if (foregroundStartPending) {
+      Log.d(TAG, "Stop deferred until the pending foreground start is delivered")
+      return
+    }
     stopForegroundSafely()
     isForeground = false
     stopSelf()
@@ -123,9 +133,12 @@ class VideoPlaybackService : MediaSessionService() {
 
   @MainThread
   private fun cleanupService() {
-    stopForegroundSafely()
-    isForeground = false
-    stopSelf()
+    // Same rule as stopIfNoPlayers(): never stop ahead of a pending foreground start.
+    if (!foregroundStartPending) {
+      stopForegroundSafely()
+      isForeground = false
+      stopSelf()
+    }
 
     val sessions = mediaSessionsList.values.toList()
     mediaSessionsList.clear()
@@ -184,6 +197,10 @@ class VideoPlaybackService : MediaSessionService() {
     const val VIDEO_PLAYBACK_SERVICE_INTERFACE = SERVICE_INTERFACE
     private const val PLACEHOLDER_NOTIFICATION_ID = 1729
     private const val NOTIFICATION_CHANNEL_ID = "twg_video_playback"
+
+    // Main thread only. True from a successful startForegroundService() until the onStartCommand
+    // it causes has promoted the service.
+    internal var foregroundStartPending = false
   }
 
   private fun createPlaceholderNotification(): Notification {

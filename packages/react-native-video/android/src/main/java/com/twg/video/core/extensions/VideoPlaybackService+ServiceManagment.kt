@@ -24,7 +24,9 @@ internal fun VideoPlaybackService.Companion.requestSystemStart(context: Context)
   }
 
   return try {
-    context.startForegroundService(intent) != null
+    val started = context.startForegroundService(intent) != null
+    if (started) foregroundStartPending = true
+    started
   } catch (_: Exception) {
     // Preserve the existing best-effort fallback for devices rejecting a foreground start.
     try {
