@@ -1,0 +1,27 @@
+# Ads that can never load must not block content (#5136 review: "one source with ads but
+# no network, IMA timeout -> content must start"). The ad tag points at an unroutable
+# address (TEST-NET-1), so the ad request hangs until a timeout fires; the gate must then
+# open fail-open and the clip play to its end.
+#
+# Runs in both builds. With the IMA build flag the request really times out; without it
+# the ad API is inert (no-op stubs) and content must play exactly as if `ads` was absent.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: ads-timeout
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 45000            # the 8 s ad watchdog (adRequestTimeoutMs default) + load
+- extendedWaitUntil:
+    visible:
+      id: "evt-onEnded"
+    timeout: 65000
+- assertNotVisible:
+    id: "evt-onError"         # an ad failure is never a player error
+- assertNotVisible:
+    id: "evt-ad-started"

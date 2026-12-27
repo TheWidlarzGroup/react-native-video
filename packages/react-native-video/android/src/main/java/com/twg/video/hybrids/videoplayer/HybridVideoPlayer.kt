@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.media3.common.AudioAttributes
@@ -23,6 +24,7 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.metadata.emsg.EventMessage
 import androidx.media3.extractor.metadata.id3.Id3Frame
@@ -34,6 +36,10 @@ import com.margelo.nitro.core.Promise
 import com.twg.video.core.LibraryError
 import com.twg.video.core.PlayerError
 import com.twg.video.core.VideoManager
+import com.twg.video.core.ads.SwappableAdViewProvider
+import com.twg.video.core.ads.VideoAdsController
+import com.twg.video.core.ads.VideoAdsControllerFactory
+import com.twg.video.core.ads.VideoAdsHost
 import com.twg.video.core.extensions.updateService
 import com.twg.video.core.player.BufferDurations
 import com.twg.video.core.player.BufferingStrategyLoadControl
@@ -52,6 +58,7 @@ import com.twg.video.core.utils.VideoTrackUtils
 import com.twg.video.view.VideoView
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 // Values from JS, checked before they reach ExoPlayer. JS already ignores NaN and ±Infinity;
@@ -271,6 +278,14 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // As in JS (numericInput.ts) and on iOS
     const val MAX_PROGRESS_UPDATE_INTERVAL_MS = 1_000_000_000_000L
     const val AUDIO_SWITCH_ACK_TIMEOUT_MS = 300L
+
+    /**
+     * How long the ads SDK gets to report the end of an ad break after the player has already
+     * moved back to the content, before the break is closed on its behalf.
+     */
+    private const val AD_BREAK_END_BACKSTOP_MS = 1000L
+    const val DEFAULT_AD_REQUEST_TIMEOUT_MS = 8000L
+    const val MIN_AD_REQUEST_TIMEOUT_MS = 1000L
     private const val TAG = "HybridVideoPlayer"
   }
 
@@ -297,8 +312,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // thread (#4820); read on the main thread, they ask the player itself. Writes from JS set the
   // copy at once and are applied to the player on the main thread. A value that the player would
   // ignore is checked first, so it does not reach the copy.
+  // `contentPosition` / `contentDuration` equal `currentPosition` / `duration` whenever no ad is
+  // playing. During an ad they keep describing the content (where it will resume), so JS never
+  // sees the ad's own 0..N s clock as the video's time. iOS behaves the same way.
   override var currentTime: Double
-    get() = if (isMainThread()) player.currentPosition.toDouble() / 1000.0 else state.currentTimeSeconds
+    get() = if (isMainThread()) player.contentPosition.toDouble() / 1000.0 else state.currentTimeSeconds
     set(value) {
       if (value.isNaN()) return
       // The copy is clamped to the duration it knows, the seek itself on the main thread, to the
@@ -319,7 +337,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Seeks to `seconds`, clamped to [0, duration]. Before the duration is known the seek waits.
   private fun seekToSeconds(seconds: Double) {
     if (seconds.isNaN()) return
-    val durationMs = player.duration
+    // Content time, also while an ad plays (equal to `duration` otherwise).
+    val durationMs = player.contentDuration
     if (durationMs == C.TIME_UNSET) {
       // Without a known end, an infinite target means nothing.
       if (seconds.isInfinite() && seconds > 0) return
@@ -342,7 +361,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   // Clamped once the duration is known; unclamped once the player is ready without one.
   private fun runPendingSeek() {
     val pending = pendingSeekSeconds ?: return
-    if (player.duration == C.TIME_UNSET && player.playbackState != Player.STATE_READY) return
+    if (player.contentDuration == C.TIME_UNSET && player.playbackState != Player.STATE_READY) return
     seekToSeconds(pending)
   }
 
@@ -401,7 +420,8 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override val duration: Double
     get() {
       if (!isMainThread()) return state.durationSeconds
-      val duration = player.duration
+      // The content's duration, also while an ad plays (see currentTime).
+      val duration = player.contentDuration
       return if (duration == C.TIME_UNSET) Double.NaN else duration.toDouble() / 1000.0
     }
 
@@ -547,6 +567,408 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override val isPlaying: Boolean
     get() = if (isMainThread()) player.isPlaying else state.isPlaying
 
+  // MARK: - Ads (Google IMA client-side ad insertion)
+
+  /**
+   * Generation token for the current ad session.
+   *
+   * Bumped whenever the ad session this player owns becomes invalid: a source replacement, a
+   * `deactivateAds()`, a fail-open, and at the very start of `release()` (before the deferred
+   * teardown runs). It is baked into the `adsId` handed to IMA - reusing an `adsId` makes IMA
+   * *restore* the previous session's ad playback state, which is never what we want after a
+   * source swap - and every ad callback, error and watchdog checks it via
+   * [VideoAdsHost.isCurrentGeneration] before touching any state.
+   */
+  private val adsGeneration = AtomicInteger(0)
+
+  private var adsController: VideoAdsController? = null
+  private var adViewProvider: SwappableAdViewProvider? = null
+
+  /** True once `activateAds()` has taken effect for the current source. */
+  private var adsActivated = false
+
+  /** True once the ad decision for the current session is known (or has failed open). */
+  private var adsDecisionResolved = false
+
+  private var adsActivationStartedAtMs = 0L
+  private var adsWatchdog: Runnable? = null
+  private val pendingActivationPromises = mutableListOf<Promise<Unit>>()
+
+  private var adStateBacking: VideoAdState = VideoAdState.IDLE
+
+  /**
+   * True when the player became ready while an ad was playing, so `onLoad` for the content
+   * was held back. It is emitted once the content itself is on screen.
+   */
+  private var contentLoadPending = false
+
+  /** The ad config of the current source, or `null` when this source has no usable ad tag. */
+  private val adsConfig: VideoAdsConfig?
+    get() = source.config.ads?.takeIf { !it.adTagUrl.isNullOrEmpty() }
+
+  override val isPlayingAd: Boolean
+    get() = runOnMainThreadSync {
+      !releaseStarted.get() && loadedWithSource && player.isPlayingAd
+    }
+
+  override val adState: VideoAdState
+    get() = adStateBacking
+
+  /**
+   * Whether an ad is on screen or about to be. Used to gate Picture-in-Picture: entering PiP
+   * mid-ad would hide the ad UI (skip/learn-more) with no way to reach it.
+   */
+  internal val isAdActive: Boolean
+    get() = when (adStateBacking) {
+      VideoAdState.ACTIVATING, VideoAdState.REQUESTING, VideoAdState.PLAYING -> true
+      else -> false
+    }
+
+  /**
+   * THE gate. While this is true the player must not be prepared, because preparing the plain,
+   * unwrapped content source would let a content frame render before IMA has told us whether a
+   * pre-roll exists. Once `activateAds()` runs, the source handed to the player is an
+   * `AdsMediaSource`, which structurally withholds its `Timeline` until the ad decision lands.
+   */
+  private val shouldDeferPrepare: Boolean
+    get() = adsConfig != null && !adsActivated
+
+  private val adsHost = object : VideoAdsHost {
+    override fun isCurrentGeneration(generation: Int): Boolean =
+      !releaseStarted.get() && adsGeneration.get() == generation
+
+    override fun onAdStateChanged(state: VideoAdState) = runOnMainThread { setAdState(state) }
+
+    override val adEventEmitter: HybridVideoPlayerEventEmitter
+      get() = eventEmitter
+
+    override fun onAdActivityEnded() = runOnMainThread {
+      VideoManager.onAdActivityEnded(this@HybridVideoPlayer)
+    }
+  }
+
+  /**
+   * Prepares the player unless the current source's ads still gate it.
+   *
+   * Every prepare site in this class funnels through here, which is what keeps the 5
+   * preloading-but-inactive players in a vertical feed completely inert: no `ImaAdsLoader`, no
+   * `AdsMediaSource`, no ad request, no decoded frame.
+   */
+  @MainThread
+  private fun prepareUnlessAdsDeferred() {
+    val ads = adsConfig
+    if (ads == null || adsActivated) {
+      player.prepare()
+      return
+    }
+
+    if (ads.autoActivate == true) {
+      activateAdsInternal(null)
+      return
+    }
+
+    Log.d(TAG, "prepare() deferred - source has an ads config and activateAds() was not called")
+  }
+
+  override fun activateAds(): Promise<Unit> {
+    val promise = Promise<Unit>()
+    runOnMainThread { activateAdsInternal(promise) }
+    return promise
+  }
+
+  @MainThread
+  private fun activateAdsInternal(promise: Promise<Unit>?) {
+    if (releaseStarted.get()) {
+      promise?.resolve(Unit)
+      return
+    }
+
+    val ads = adsConfig
+    if (ads == null) {
+      // Documented as a no-op when there is no ads config.
+      promise?.resolve(Unit)
+      return
+    }
+
+    if (adsActivated) {
+      // Idempotent: join the in-flight activation, or resolve straight away if the decision
+      // already landed.
+      if (adsDecisionResolved) promise?.resolve(Unit)
+      else promise?.let { pendingActivationPromises.add(it) }
+      return
+    }
+
+    adsActivated = true
+    adsDecisionResolved = false
+    adsActivationStartedAtMs = SystemClock.elapsedRealtime()
+    promise?.let { pendingActivationPromises.add(it) }
+    setAdState(VideoAdState.ACTIVATING)
+
+    try {
+      if (!loadedWithSource) {
+        initializePlayer()
+      }
+
+      val hybridSource = source as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
+      val generation = adsGeneration.get()
+
+      val provider = adViewProvider ?: SwappableAdViewProvider(context).also { adViewProvider = it }
+      provider.attachTo(currentPlayerView?.get())
+
+      val controller = VideoAdsControllerFactory.create(
+        context = context,
+        config = ads,
+        adsId = "${System.identityHashCode(this)}#$generation",
+        generation = generation,
+        adViewProvider = provider,
+        host = adsHost
+      )
+
+      if (controller == null) {
+        eventEmitter.onAdError(
+          AdErrorEvent(
+            code = -2.0,
+            message = "Google IMA is not available in this build " +
+              "(set RNVideo_useExoplayerIma=true to enable it)",
+            fatal = true
+          )
+        )
+        failOpenToContent("IMA not linked into this build")
+        return
+      }
+
+      adsController = controller
+      // Media3's ImaAdsLoader asserts a player is attached before AdsLoader.start() runs, and
+      // AdsLoader.start() happens during prepare(). This ordering is mandatory.
+      controller.attachPlayer(player)
+
+      setMediaSource(hybridSource, hybridSource.createMediaSource(controller.mediaSourceWrapper))
+      setAdState(VideoAdState.REQUESTING)
+      player.prepare()
+      armAdsWatchdog(generation, ads)
+    } catch (error: Throwable) {
+      Log.e(TAG, "Failed to activate ads", error)
+      eventEmitter.onAdError(
+        AdErrorEvent(
+          code = -3.0,
+          message = error.message ?: error.toString(),
+          fatal = true
+        )
+      )
+      failOpenToContent("activation threw ${error.javaClass.simpleName}")
+    }
+  }
+
+  override fun deactivateAds() {
+    runOnMainThread {
+      if (!adsActivated && adsController == null) {
+        return@runOnMainThread
+      }
+
+      // Was content still gated behind an unresolved ad decision?
+      val wasGated = !adsDecisionResolved
+
+      adsGeneration.incrementAndGet()
+      cancelAdsWatchdog()
+      VideoManager.cancelPendingPictureInPicture(this)
+
+      val controller = adsController
+      adsController = null
+
+      val hybridSource = source as? HybridVideoPlayerSource
+      if (hybridSource != null && !releaseStarted.get()) {
+        if (wasGated) {
+          // Never activated far enough to play content: go back to the inert, un-prepared
+          // state. stop() first, because ExoPlayer implicitly re-prepares on setMediaSource
+          // when it isn't already idle - which would render a content frame.
+          player.stop()
+          setMediaSource(hybridSource)
+        } else {
+          // Content was already allowed to play; keep it playing, just without ads, from where
+          // it is (setMediaSource would otherwise restart it from the beginning).
+          player.setMediaSource(hybridSource.mediaSourceForPlayer(), player.contentPosition)
+          player.prepare()
+        }
+      }
+
+      controller?.detachPlayer()
+      controller?.release()
+      adViewProvider?.detach()
+      adViewProvider = null
+
+      adsActivated = false
+      adsDecisionResolved = false
+      applyAdState(VideoAdState.IDLE)
+      resolvePendingActivationPromises()
+    }
+  }
+
+  override fun skipAd() {
+    runOnMainThread { adsController?.skipAd() }
+  }
+
+  @MainThread
+  private fun setAdState(state: VideoAdState) {
+    // Reaching a terminal state without having seen the timeline (e.g. IMA reports the ad
+    // break directly) still counts as the ad decision resolving.
+    if (!adsDecisionResolved &&
+      (state == VideoAdState.PLAYING || state == VideoAdState.CONTENT || state == VideoAdState.FAILED)
+    ) {
+      resolveAdDecision(hasAds = state == VideoAdState.PLAYING, nextState = state)
+      return
+    }
+    applyAdState(state)
+  }
+
+  @MainThread
+  private fun applyAdState(state: VideoAdState) {
+    if (adStateBacking == state) return
+    val wasAdActive = isAdActive
+    adStateBacking = state
+    eventEmitter.onAdStateChange(state)
+
+    // Keep the activity's auto-enter-PiP flag in sync: it must be off for as long as an ad is
+    // (or is about to be) on screen.
+    if (wasAdActive != isAdActive) {
+      VideoManager.refreshPictureInPictureParams()
+    }
+  }
+
+  /**
+   * Called when the ad decision becomes known - i.e. once it is settled whether an ad will
+   * play. Resolves the `activateAds()` promise, which is deliberately *not* tied to ad
+   * playback finishing.
+   */
+  @MainThread
+  private fun resolveAdDecision(hasAds: Boolean, nextState: VideoAdState) {
+    if (adsDecisionResolved) {
+      applyAdState(nextState)
+      return
+    }
+
+    adsDecisionResolved = true
+    cancelAdsWatchdog()
+
+    val elapsedMs = (SystemClock.elapsedRealtime() - adsActivationStartedAtMs).toDouble()
+    eventEmitter.onAdsResolved(AdsResolvedEvent(hasAds = hasAds, elapsedMs = elapsedMs))
+
+    applyAdState(nextState)
+    resolvePendingActivationPromises()
+
+    if (!isAdActive) {
+      VideoManager.onAdActivityEnded(this)
+    }
+  }
+
+  @MainThread
+  private fun resolvePendingActivationPromises() {
+    if (pendingActivationPromises.isEmpty()) return
+    val promises = pendingActivationPromises.toList()
+    pendingActivationPromises.clear()
+    promises.forEach { it.resolve(Unit) }
+  }
+
+  /**
+   * `AdsMediaSource` publishing its first non-empty `Timeline` is the reliable proxy for "IMA
+   * has resolved the ad decision" - there is no direct callback for it. Until that happens
+   * there is no `Timeline`, so ExoPlayer cannot create a content `MediaPeriod` and no content
+   * frame can be rendered.
+   */
+  @MainThread
+  private fun maybeResolveAdDecisionFromTimeline(timeline: Timeline, reason: Int) {
+    if (adsDecisionResolved || timeline.isEmpty) return
+    if (adStateBacking != VideoAdState.ACTIVATING && adStateBacking != VideoAdState.REQUESTING) return
+
+    // ExoPlayer publishes a masked placeholder timeline synchronously from setMediaSource
+    // (reason PLAYLIST_CHANGED, one period, no ad groups). Treating that as the ad decision
+    // would open the gate before IMA has said anything at all, so only a real source update
+    // with a non-placeholder window counts.
+    if (reason != Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) return
+    if (timeline.getWindow(0, Timeline.Window()).isPlaceholder) return
+
+    val period = Timeline.Period()
+    timeline.getPeriod(0, period)
+
+    val adGroupCount = period.adGroupCount
+    val hasAds = adGroupCount > 0
+    // A pre-roll is an ad group scheduled at position 0. Without one (no ads at all, or a
+    // VMAP with only mid/post-rolls) content is free to play right now.
+    val hasPreRoll = hasAds && period.getAdGroupTimeUs(0) == 0L
+
+    resolveAdDecision(
+      hasAds = hasAds,
+      // Stay in REQUESTING while a pre-roll is imminent; IMA's AD_BREAK_STARTED moves us to
+      // PLAYING a moment later. Either way the PiP gate stays closed until the ad is done.
+      nextState = if (hasPreRoll) VideoAdState.REQUESTING else VideoAdState.CONTENT
+    )
+  }
+
+  @MainThread
+  private fun armAdsWatchdog(generation: Int, ads: VideoAdsConfig) {
+    cancelAdsWatchdog()
+
+    val timeoutMs = (ads.adRequestTimeoutMs?.toLong() ?: DEFAULT_AD_REQUEST_TIMEOUT_MS)
+      .coerceAtLeast(MIN_AD_REQUEST_TIMEOUT_MS)
+
+    val runnable = Runnable {
+      if (!adsHost.isCurrentGeneration(generation) || adsDecisionResolved) return@Runnable
+
+      eventEmitter.onAdError(
+        AdErrorEvent(
+          code = -1.0,
+          message = "No ad decision within ${timeoutMs}ms - failing open to content",
+          // `fatal` documents "content will now play" (see AdErrorEvent doc comment and the
+          // matching iOS watchdog) - true here, since failOpenToContent() does exactly that.
+          fatal = true
+        )
+      )
+      failOpenToContent("watchdog timeout after ${timeoutMs}ms")
+    }
+
+    adsWatchdog = runnable
+    progressHandler.postDelayed(runnable, timeoutMs)
+  }
+
+  @MainThread
+  private fun cancelAdsWatchdog() {
+    adsWatchdog?.let { progressHandler.removeCallbacks(it) }
+    adsWatchdog = null
+  }
+
+  /**
+   * Safety net only - never the primary gating mechanism. Tears the ad session down and plays
+   * the plain content source.
+   */
+  @MainThread
+  private fun failOpenToContent(reason: String) {
+    Log.w(TAG, "Ad session failing open ($reason) - continuing with plain content playback")
+
+    adsGeneration.incrementAndGet()
+    cancelAdsWatchdog()
+    VideoManager.cancelPendingPictureInPicture(this)
+
+    val controller = adsController
+    adsController = null
+
+    if (!releaseStarted.get()) {
+      val hybridSource = source as? HybridVideoPlayerSource
+      if (hybridSource != null) {
+        // stop() releases the AdsMediaSource (and the IMA AdTagLoader with it) before the
+        // content source takes its place.
+        player.stop()
+        setMediaSource(hybridSource)
+        player.prepare()
+      }
+    }
+
+    controller?.detachPlayer()
+    controller?.release()
+    adViewProvider?.detach()
+    adViewProvider = null
+
+    resolveAdDecision(hasAds = false, nextState = VideoAdState.FAILED)
+  }
+
   private fun initializePlayer() {
     if (NitroModules.applicationContext == null) {
       throw LibraryError.ApplicationContextNotFound
@@ -687,11 +1109,16 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       .build()
   }
 
-  // Sets the source on the player, starting at `startPosition` (milliseconds) when it is given
-  private fun setMediaSource(hybridSource: HybridVideoPlayerSource) {
+  // Sets the source on the player, starting at `startPosition` (milliseconds) when it is given.
+  // `adsMediaSource` is the ads-wrapped source built on activation; without it the player gets
+  // the source's own MediaSource (a new one if another player already took that one).
+  private fun setMediaSource(
+    hybridSource: HybridVideoPlayerSource,
+    adsMediaSource: MediaSource? = null
+  ) {
     val startPositionMs = hybridSource.config.startPosition?.toLong() ?: 0L
 
-    val mediaSource = hybridSource.mediaSourceForPlayer()
+    val mediaSource = adsMediaSource ?: hybridSource.mediaSourceForPlayer()
     if (startPositionMs > 0) {
       player.setMediaSource(mediaSource, startPositionMs)
     } else {
@@ -711,7 +1138,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     // which reports nothing more, also when building the new one throws.
     beginPendingLoad(promise)
     initializePlayer()
-    player.prepare()
+    prepareUnlessAdsDeferred()
     ensureNotReleased()
   }
 
@@ -722,7 +1149,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       try {
         if (source.config.initializeOnCreation == true) {
           initializePlayer()
-          player.prepare()
+          prepareUnlessAdsDeferred()
         }
         VideoManager.registerPlayer(this)
       } catch (_: PlayerError.Cancelled) {
@@ -761,7 +1188,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       PlayerStateCache.Field.POSITION,
       { requestPosition(seekPositionMsFor(currentTimeSeconds + time, durationSeconds)) }
     ) {
-      seekToSeconds((pendingSeekSeconds ?: player.currentPosition / 1000.0) + time)
+      seekToSeconds((pendingSeekSeconds ?: player.contentPosition / 1000.0) + time)
     }
   }
 
@@ -789,6 +1216,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       // A seek waiting for the old source's duration does not carry over to the new one.
       pendingSeekSeconds = null
 
+      // A new source means a new ad session: invalidate the old generation so any in-flight
+      // IMA callback/watchdog from the previous source can no longer touch state, and tear
+      // the previous ads loader down.
+      teardownAdsSessionForSourceChange()
+
       this.source = newSource
       // Audio selection state describes the old source: its default track id and any switch
       // still waiting for onTracksChanged mean nothing for the new one.
@@ -797,6 +1229,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       audioSwitchFromId = null
       progressHandler.removeCallbacks(audioSwitchAckRunnable)
       applyVideoQualityConstraints()
+
+      if (shouldDeferPrepare) {
+        // ExoPlayer implicitly re-prepares on setMediaSource when it isn't idle. Force it
+        // idle first so the new, ad-gated source cannot render a content frame.
+        player.stop()
+      }
+
       setMediaSource(hybridSource)
       ensureNotReleased()
 
@@ -807,10 +1246,35 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         ensureNotReleased()
       }
 
-      player.prepare()
+      prepareUnlessAdsDeferred()
       ensureNotReleased()
       if (!loading) promise.resolve(Unit)
     }
+  }
+
+  /**
+   * Invalidates the current ad session without touching the player's media source - the caller
+   * is about to replace it anyway.
+   */
+  @MainThread
+  private fun teardownAdsSessionForSourceChange() {
+    adsGeneration.incrementAndGet()
+    contentLoadPending = false
+    cancelAdsWatchdog()
+    VideoManager.cancelPendingPictureInPicture(this)
+
+    val controller = adsController
+    adsController = null
+    controller?.detachPlayer()
+    controller?.release()
+
+    adViewProvider?.detach()
+    adViewProvider = null
+
+    adsActivated = false
+    adsDecisionResolved = false
+    applyAdState(VideoAdState.IDLE)
+    resolvePendingActivationPromises()
   }
 
   override fun preload(): Promise<Unit> = startLoad { promise ->
@@ -826,7 +1290,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     }
 
     beginPendingLoad(promise)
-    player.prepare()
+    prepareUnlessAdsDeferred()
     ensureNotReleased()
   }
 
@@ -834,6 +1298,10 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     if (!releaseStarted.compareAndSet(false, true)) {
       return
     }
+
+    // Invalidate the ad session immediately, before the deferred teardown below runs, so no
+    // IMA callback or watchdog that fires in the meantime can touch a dying player.
+    adsGeneration.incrementAndGet()
 
     // Defer teardown until the current main-thread callback chain has finished.
     progressHandler.post { completeRelease() }
@@ -850,6 +1318,15 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       stopProgressUpdates()
       loadedWithSource = false
 
+      cancelAdsWatchdog()
+      VideoManager.cancelPendingPictureInPicture(this)
+      resolvePendingActivationPromises()
+
+      val controller = adsController
+      adsController = null
+      adViewProvider?.detach()
+      adViewProvider = null
+
       eventEmitter.clearAllListeners()
 
       player.removeListener(weakPlayerListener)
@@ -864,8 +1341,16 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         if (view.player === player) view.player = null
       }
       currentPlayerView = null
+
+      // Media3's documented teardown order for an ad-enabled player, all on the main thread:
+      // ImaAdsLoader.setPlayer(null) -> player.release() -> ImaAdsLoader.release().
+      controller?.detachPlayer()
       DroppedPlayerCleaner.untrack(trackedPlayer)
       player.release() // Release player
+      controller?.release()
+
+      applyAdState(VideoAdState.IDLE)
+
       // The listeners are gone, so nothing publishes the released player's state any more.
       state.publish(player)
 
@@ -887,6 +1372,11 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       PlayerView.switchTargetView(player, previousView, videoView.playerView)
       currentPlayerView = WeakReference(videoView.playerView)
       videoView.reportControlsVisible()
+
+      // IMA captured this provider's ViewGroup once, at AdsLoader.start() time, and cannot be
+      // handed a different one. Re-parent that same container into the PlayerView the player
+      // just moved to, otherwise the ad UI (skip button, learn-more) stays on the old view.
+      adViewProvider?.attachTo(videoView.playerView)
     }
   }
 
@@ -903,6 +1393,60 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   override val memorySize: Long
     // 1 MiB by default
     get() = allocator?.totalBytesAllocated?.toLong() ?: (1024L * 1024L)
+
+  @MainThread
+  private fun emitOnLoad() {
+    // Once per source, like any load: STATE_READY comes again after every rebuffer.
+    if (loadReportedForSource) return
+    loadReportedForSource = true
+
+    val generalVideoFormat = player.videoFormat
+    val currentTracks = player.currentTracks
+
+    val selectedVideoTrackGroup = currentTracks.groups.find { group -> group.type == C.TRACK_TYPE_VIDEO && group.isSelected }
+    val selectedVideoTrackFormat = if (selectedVideoTrackGroup != null && selectedVideoTrackGroup.length > 0) {
+      selectedVideoTrackGroup.getTrackFormat(0)
+    } else {
+      null
+    }
+
+    val width = selectedVideoTrackFormat?.width ?: generalVideoFormat?.width ?: 0
+    val height = selectedVideoTrackFormat?.height ?: generalVideoFormat?.height ?: 0
+    val rotationDegrees = selectedVideoTrackFormat?.rotationDegrees ?: generalVideoFormat?.rotationDegrees
+
+    eventEmitter.onLoad(
+      onLoadData(
+        currentTime = player.currentPosition / 1000.0,
+        duration = if (player.duration == C.TIME_UNSET) Double.NaN else player.duration / 1000.0,
+        width = width.toDouble(),
+        height = height.toDouble(),
+        orientation = VideoOrientationUtils.fromWHR(width, height, rotationDegrees)
+      )
+    )
+  }
+
+  /**
+   * The player is back on the content after an ad. Normally the ads SDK has just reported the
+   * end of the break; if it stays silent (see [VideoAdsController.onAdGroupExitedByPlayer]),
+   * close the break here so `adState` cannot stay on `playing` forever.
+   */
+  @MainThread
+  private fun scheduleAdBreakEndBackstop() {
+    val generation = adsGeneration.get()
+    progressHandler.postDelayed({
+      if (releaseStarted.get() || adsGeneration.get() != generation) return@postDelayed
+      if (adStateBacking != VideoAdState.PLAYING || player.isPlayingAd) return@postDelayed
+
+      Log.w(TAG, "Ad break ended in the player but the ads SDK did not report it - closing it")
+      val controller = adsController
+      if (controller != null) {
+        controller.onAdGroupExitedByPlayer()
+      } else {
+        applyAdState(VideoAdState.CONTENT)
+        VideoManager.onAdActivityEnded(this)
+      }
+    }, AD_BREAK_END_BACKSTOP_MS)
+  }
 
   private fun startProgressUpdates() {
     stopProgressUpdates() // Ensure no multiple runnables
@@ -922,17 +1466,21 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   private fun reportProgress(runnable: Runnable) {
     if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
       state.publish(player)
-      val currentTimeSeconds = player.currentPosition / 1000.0
-      val bufferedDurationSeconds = player.bufferedPosition / 1000.0
-      // bufferDuration is the time from current time that is buffered.
-      val playableDurationFromNow = max(0.0, bufferedDurationSeconds - currentTimeSeconds)
+      // onProgress describes the content. While an ad plays the player's position is the
+      // ad's, so nothing is reported (ad progress has its own event, onAdProgress).
+      if (!player.isPlayingAd) {
+        val currentTimeSeconds = player.currentPosition / 1000.0
+        val bufferedDurationSeconds = player.bufferedPosition / 1000.0
+        // bufferDuration is the time from current time that is buffered.
+        val playableDurationFromNow = max(0.0, bufferedDurationSeconds - currentTimeSeconds)
 
-      eventEmitter.onProgress(
-        onProgressData(
-          currentTime = currentTimeSeconds,
-          bufferDuration = playableDurationFromNow
+        eventEmitter.onProgress(
+          onProgressData(
+            currentTime = currentTimeSeconds,
+            bufferDuration = playableDurationFromNow
+          )
         )
-      )
+      }
       progressHandler.postDelayed(runnable, progressUpdateIntervalMs)
     }
   }
@@ -995,6 +1543,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         firstFrameRenderedForSource = false
       }
       runPendingSeek()
+      maybeResolveAdDecisionFromTimeline(timeline, reason)
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1033,31 +1582,13 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           status = VideoPlayerStatus.READYTOPLAY
           eventEmitter.onBuffer(false)
 
-          val generalVideoFormat = player.videoFormat
-          val currentTracks = player.currentTracks
-
-          val selectedVideoTrackGroup = currentTracks.groups.find { group -> group.type == C.TRACK_TYPE_VIDEO && group.isSelected }
-          val selectedVideoTrackFormat = if (selectedVideoTrackGroup != null && selectedVideoTrackGroup.length > 0) {
-            selectedVideoTrackGroup.getTrackFormat(0)
+          // onLoad describes the content. If an ad is what became ready, hold it back until
+          // the content is on screen; otherwise it would carry the ad's duration and size.
+          if (player.isPlayingAd) {
+            contentLoadPending = true
           } else {
-            null
-          }
-
-          val width = selectedVideoTrackFormat?.width ?: generalVideoFormat?.width ?: 0
-          val height = selectedVideoTrackFormat?.height ?: generalVideoFormat?.height ?: 0
-          val rotationDegrees = selectedVideoTrackFormat?.rotationDegrees ?: generalVideoFormat?.rotationDegrees
-
-          if (!loadReportedForSource) {
-            loadReportedForSource = true
-            eventEmitter.onLoad(
-              onLoadData(
-                currentTime = player.currentPosition / 1000.0,
-                duration = if (player.duration == C.TIME_UNSET) Double.NaN else player.duration / 1000.0,
-                width = width.toDouble(),
-                height = height.toDouble(),
-                orientation = VideoOrientationUtils.fromWHR(width, height, rotationDegrees)
-              )
-            )
+            contentLoadPending = false
+            emitOnLoad()
           }
           settlePendingLoad()
           // If player becomes ready and is set to play, start progress updates
@@ -1083,6 +1614,17 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       state.publish(player)
       super.onIsPlayingChanged(isPlaying)
       emitPlaybackStateIfChanged(isPlaying, player.playbackState == Player.STATE_BUFFERING)
+      // Backstop for the (rare) case where the timeline said a pre-roll was scheduled but IMA
+      // never reported the break - once real content is actually playing, the ad gate is open.
+      if (isPlaying &&
+        adsDecisionResolved &&
+        adStateBacking == VideoAdState.REQUESTING &&
+        !player.isPlayingAd
+      ) {
+        applyAdState(VideoAdState.CONTENT)
+        VideoManager.onAdActivityEnded(this@HybridVideoPlayer)
+      }
+
       if (isPlaying) {
         VideoManager.setLastPlayedPlayer(this@HybridVideoPlayer)
         startProgressUpdates()
@@ -1136,10 +1678,24 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     ) {
       state.publish(player)
       if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-        val durationMs = player.duration
+        val durationMs = player.contentDuration
         val positionMs = if (durationMs == C.TIME_UNSET) newPosition.positionMs else minOf(newPosition.positionMs, durationMs)
         eventEmitter.onSeek(positionMs / 1000.0)
       }
+      // The new position is inside an ad: the content's time did not change, report nothing.
+      if (newPosition.adGroupIndex != C.INDEX_UNSET) return
+
+      if (oldPosition.adGroupIndex != C.INDEX_UNSET) {
+        scheduleAdBreakEndBackstop()
+      }
+
+      // Back on the content after an ad that swallowed onLoad: emit it now, if the content is
+      // already ready. If it is still buffering, STATE_READY emits it.
+      if (contentLoadPending && player.playbackState == Player.STATE_READY) {
+        contentLoadPending = false
+        emitOnLoad()
+      }
+
       // Update progress immediately after a discontinuity if needed by your logic
        val currentTimeSeconds = newPosition.positionMs / 1000.0
        val bufferedDurationSeconds = player.bufferedPosition / 1000.0

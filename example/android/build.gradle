@@ -6,6 +6,10 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        // Opt in to Google IMA client-side ads (the Ads panel of this app) with
+        //   ./gradlew assembleDebug -PRNVideo_useExoplayerIma=true
+        // Off by default: no media3-exoplayer-ima dependency, no AD_ID permission.
+        useExoplayerIma = findProperty('RNVideo_useExoplayerIma') ?: false
     }
     repositories {
         google()

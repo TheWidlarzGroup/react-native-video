@@ -51,10 +51,11 @@ test('a seek is clamped on the main thread, to the source the player has then', 
   expect(setter).toContain(
     'requestPosition(seekPositionMsFor(value, durationSeconds))'
   );
-  // On the main thread: clamped to the player's own duration, or waiting for it before onLoad.
+  // On the main thread: clamped to the content's duration (the player's own while no ad plays),
+  // or waiting for it before onLoad.
   expect(setter).toContain('seekToSeconds(value)');
   const seekToSeconds = member('private fun seekToSeconds(');
-  expect(seekToSeconds).toContain('val durationMs = player.duration');
+  expect(seekToSeconds).toContain('val durationMs = player.contentDuration');
   expect(seekToSeconds).toContain(
     'seekPositionMsFor(seconds, durationMs / 1000.0)'
   );
@@ -68,6 +69,6 @@ test('a seek on a source that is ready without a duration runs unclamped instead
   expect(seekToSeconds).toContain('player.seekTo((target * 1000).toLong())');
   const runPendingSeek = member('private fun runPendingSeek(');
   expect(runPendingSeek).toContain(
-    'player.duration == C.TIME_UNSET && player.playbackState != Player.STATE_READY'
+    'player.contentDuration == C.TIME_UNSET && player.playbackState != Player.STATE_READY'
   );
 });

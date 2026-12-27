@@ -1,5 +1,6 @@
 import { type ConfigPlugin, createRunOncePlugin } from '@expo/config-plugins';
 import type { ConfigProps } from './@types';
+import { withAds } from './withAds';
 import { getPackageInfo } from './getPackageInfo';
 import { withAndroidExtensions } from './withAndroidExtensions';
 import { withAndroidPictureInPicture } from './withAndroidPictureInPicture';
@@ -24,6 +25,11 @@ const withRNVideo: ConfigPlugin<ConfigProps> = (config, props = {}) => {
 
   if (props.enableAndroidPlaybackService !== false) {
     config = withAndroidNotificationControls(config);
+  }
+
+  // Unset leaves the native projects alone; an explicit `false` reverses an earlier `true`.
+  if (props.enableAds != null) {
+    config = withAds(config, { enabled: props.enableAds });
   }
 
   return config;

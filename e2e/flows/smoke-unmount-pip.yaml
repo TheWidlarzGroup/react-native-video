@@ -1,0 +1,48 @@
+# Unmounting the VideoView while Picture in Picture is active (#5136 review; the #4852
+# area). The scenario enters PiP from JS once progress passes 2 s and removes the
+# VideoView 1 s after onPictureInPictureChange(true). The app must not crash and must stay
+# usable.
+# iOS only: Android puts the whole activity into the PiP window, where the marker panel is
+# not visible, and exitPictureInPicture() cannot take the activity out of the system window
+# (the user or the app brings it back). The Android PiP path is checked by hand, with logcat.
+appId: ${APP_ID}
+tags: [smoke, ios-only]
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: ../shared/launch-app.yaml
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: mp4-unmount-pip
+      # PiP needs an iPad (an iPhone simulator cannot enter it): the scenario says so, and
+      # the flow has nothing to check there.
+      - extendedWaitUntil:
+          visible:
+            id: "evt-pip-unsupported-device"
+          timeout: 3000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: "evt-pip-unsupported-device"
+          commands:
+            - extendedWaitUntil:
+                visible:
+                  id: "evt-view-unmounted"
+                timeout: 40000
+            - assertVisible:
+                id: "evt-pip-entered"
+            - extendedWaitUntil:
+                visible:
+                  id: "e2e-never-rendered-sleep"
+                timeout: 44000
+                optional: true
+            - assertVisible:
+                id: "scenario-mp4-unmount-pip"
+            - assertNotVisible:
+                id: "evt-pip-call-failed"
+            - assertNotVisible:
+                id: "evt-onError"

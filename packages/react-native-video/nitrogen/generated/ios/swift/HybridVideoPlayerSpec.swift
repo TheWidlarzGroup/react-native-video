@@ -30,6 +30,8 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   var allowsExternalPlayback: Bool { get set }
   var audioOutput: AudioOutput { get set }
   var isPlaying: Bool { get }
+  var isPlayingAd: Bool { get }
+  var adState: VideoAdState { get }
   var selectedTrack: TextTrack? { get }
   var selectedVideoTrackId: String? { get }
   var selectedAudioTrackId: String? { get }
@@ -43,6 +45,9 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   func preload() throws -> Promise<Void>
   func play() throws -> Void
   func pause() throws -> Void
+  func activateAds() throws -> Promise<Void>
+  func deactivateAds() throws -> Void
+  func skipAd() throws -> Void
   func seekBy(time: Double) throws -> Void
   func seekTo(time: Double) throws -> Void
   func getAvailableVideoTracks() throws -> [VideoTrack]

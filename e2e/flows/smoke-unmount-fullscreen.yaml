@@ -1,0 +1,33 @@
+# Unmounting the VideoView while it is fullscreen (#5136 review: fullscreen/PiP paths run
+# for every app, ads or not). The scenario enters fullscreen from JS once progress passes
+# 2 s, then removes the VideoView 1 s after onFullscreenChange(true); the player stays
+# alive. The fullscreen presentation must go away with the view (the scenario screen
+# comes back), and the app must not crash.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-unmount-fullscreen
+- extendedWaitUntil:
+    visible:
+      id: "evt-view-unmounted"
+    timeout: 40000            # covered while fullscreen; visible once it is gone
+- assertVisible:
+    id: "evt-fullscreen-entered"
+- assertVisible:
+    id: "video-view-unmounted"
+# Give a deferred teardown crash time to happen before judging (Maestro has no sleep).
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 44000
+    optional: true
+- assertVisible:
+    id: "scenario-mp4-unmount-fullscreen"
+- assertNotVisible:
+    id: "evt-fullscreen-call-failed"
+- assertNotVisible:
+    id: "evt-onError"

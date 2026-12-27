@@ -18,6 +18,10 @@ import androidx.media3.common.Player
  * While the player plays, the position moves on with the clock from the last copy. ExoPlayer itself
  * follows its playback clock (the audio track), so right after a start the estimate can be ahead by
  * the audio latency until the next copy (an event or a progress tick).
+ *
+ * Position and duration are the content's (`contentPosition`, `contentDuration`): they equal
+ * the player's own while no ad plays, and during an ad they keep describing the content (where
+ * it resumes), which does not move on while the ad is on screen.
  */
 internal class PlayerStateCache : Player.Listener {
   enum class Field { POSITION, PLAYING, SPEED, VOLUME, REPEAT }
@@ -32,6 +36,8 @@ internal class PlayerStateCache : Player.Listener {
   private var positionAtMs = 0L
   private var durationMs = C.TIME_UNSET
   private var playing = false
+  // An ad is on screen: the content position stays where the content resumes.
+  private var playingAd = false
   // STATE_READY and nothing suppresses playback: play() starts playing at once.
   private var canPlayNow = false
   private var speed = 1f
@@ -46,9 +52,10 @@ internal class PlayerStateCache : Player.Listener {
   @MainThread
   fun publish(player: Player) {
     val now = SystemClock.elapsedRealtime()
-    val position = player.currentPosition
-    val duration = player.duration
+    val position = player.contentPosition
+    val duration = player.contentDuration
     val isPlaying = player.isPlaying
+    val isPlayingAd = player.isPlayingAd
     val ready = player.playbackState == Player.STATE_READY &&
       player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
     val playerSpeed = player.playbackParameters.speed
@@ -62,6 +69,7 @@ internal class PlayerStateCache : Player.Listener {
         rebase(now)
       }
       durationMs = duration
+      playingAd = isPlayingAd
       canPlayNow = ready
       if (pending[Field.PLAYING.ordinal] == 0) playing = isPlaying
       if (pending[Field.SPEED.ordinal] == 0) speed = playerSpeed
@@ -136,7 +144,7 @@ internal class PlayerStateCache : Player.Listener {
   // Caller holds the lock.
   private fun estimatedPositionMs(now: Long): Long {
     var position = positionMs
-    if (playing) position += ((now - positionAtMs) * speed).toLong()
+    if (playing && !playingAd) position += ((now - positionAtMs) * speed).toLong()
     if (durationMs != C.TIME_UNSET) position = position.coerceAtMost(durationMs)
     return position.coerceAtLeast(0L)
   }

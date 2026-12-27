@@ -1,0 +1,46 @@
+# Leaving Picture in Picture normally (the #4852 path: the inline view must get the video
+# back). The scenario enters PiP once progress passes 2 s and leaves it 2 s later, all from
+# JS; playback must carry on to the end. The screenshot is for a human check that the
+# inline view is not a black rectangle (#4852); markers can't see pixels.
+# iOS only: Android puts the whole activity into the PiP window, where the marker panel is
+# not visible, and exitPictureInPicture() cannot take the activity out of the system window
+# (the user or the app brings it back). The Android PiP path is checked by hand, with logcat.
+appId: ${APP_ID}
+tags: [smoke, ios-only]
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: ../shared/launch-app.yaml
+      - runFlow:
+          file: ../shared/open-scenario.yaml
+          env:
+            SCENARIO: mp4-pip-restore
+      # PiP needs an iPad (an iPhone simulator cannot enter it): the scenario says so, and
+      # the flow has nothing to check there.
+      - extendedWaitUntil:
+          visible:
+            id: "evt-pip-unsupported-device"
+          timeout: 3000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: "evt-pip-unsupported-device"
+          commands:
+            - extendedWaitUntil:
+                visible:
+                  id: "evt-pip-exited"
+                timeout: 40000
+            - assertVisible:
+                id: "evt-pip-entered"
+            - takeScreenshot: pip-restore-after-exit
+            - extendedWaitUntil:
+                visible:
+                  id: "evt-onEnded"
+                timeout: 60000
+            - assertNotVisible:
+                id: "evt-pip-call-failed"
+            - assertNotVisible:
+                id: "evt-onError"

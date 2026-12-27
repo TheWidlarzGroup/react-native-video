@@ -76,6 +76,17 @@ namespace margelo::nitro::video {
     VideoListenerSubscription addOnVideoTrackChangeListener(const std::function<void(const VideoTrackChangeData& /* data */)>& listener) override;
     VideoListenerSubscription addOnAudioTrackChangeListener(const std::function<void(const AudioTrackChangeData& /* data */)>& listener) override;
     VideoListenerSubscription addOnVolumeChangeListener(const std::function<void(const onVolumeChangeData& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdsResolvedListener(const std::function<void(const AdsResolvedEvent& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdBreakStartListener(const std::function<void(const AdBreakEvent& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdBreakEndListener(const std::function<void(const AdBreakEvent& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdProgressListener(const std::function<void(const AdProgressInfo& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdStartListener(const std::function<void(const AdInfo& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdCompleteListener(const std::function<void(const AdInfo& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdSkippedListener(const std::function<void(const AdInfo& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAdClickedListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addOnAdErrorListener(const std::function<void(const AdErrorEvent& /* data */)>& listener) override;
+    VideoListenerSubscription addOnAllAdsCompletedListener(const std::function<void()>& listener) override;
+    VideoListenerSubscription addOnAdStateChangeListener(const std::function<void(VideoAdState /* state */)>& listener) override;
     void clearAllListeners() override;
 
   private:

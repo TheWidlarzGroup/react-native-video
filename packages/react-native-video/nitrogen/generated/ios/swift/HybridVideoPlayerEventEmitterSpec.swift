@@ -35,6 +35,17 @@ public protocol HybridVideoPlayerEventEmitterSpec_protocol: HybridObject {
   func addOnVideoTrackChangeListener(listener: @escaping (_ data: VideoTrackChangeData) -> Void) throws -> VideoListenerSubscription
   func addOnAudioTrackChangeListener(listener: @escaping (_ data: AudioTrackChangeData) -> Void) throws -> VideoListenerSubscription
   func addOnVolumeChangeListener(listener: @escaping (_ data: onVolumeChangeData) -> Void) throws -> VideoListenerSubscription
+  func addOnAdsResolvedListener(listener: @escaping (_ data: AdsResolvedEvent) -> Void) throws -> VideoListenerSubscription
+  func addOnAdBreakStartListener(listener: @escaping (_ data: AdBreakEvent) -> Void) throws -> VideoListenerSubscription
+  func addOnAdBreakEndListener(listener: @escaping (_ data: AdBreakEvent) -> Void) throws -> VideoListenerSubscription
+  func addOnAdProgressListener(listener: @escaping (_ data: AdProgressInfo) -> Void) throws -> VideoListenerSubscription
+  func addOnAdStartListener(listener: @escaping (_ data: AdInfo) -> Void) throws -> VideoListenerSubscription
+  func addOnAdCompleteListener(listener: @escaping (_ data: AdInfo) -> Void) throws -> VideoListenerSubscription
+  func addOnAdSkippedListener(listener: @escaping (_ data: AdInfo) -> Void) throws -> VideoListenerSubscription
+  func addOnAdClickedListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription
+  func addOnAdErrorListener(listener: @escaping (_ data: AdErrorEvent) -> Void) throws -> VideoListenerSubscription
+  func addOnAllAdsCompletedListener(listener: @escaping () -> Void) throws -> VideoListenerSubscription
+  func addOnAdStateChangeListener(listener: @escaping (_ state: VideoAdState) -> Void) throws -> VideoListenerSubscription
   func clearAllListeners() throws -> Void
 }
 
