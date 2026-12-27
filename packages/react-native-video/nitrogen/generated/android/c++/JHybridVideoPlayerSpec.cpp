@@ -19,6 +19,8 @@ namespace margelo::nitro::video { enum class MixAudioMode; }
 namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 // Forward declaration of `AudioOutput` to properly resolve imports.
 namespace margelo::nitro::video { enum class AudioOutput; }
+// Forward declaration of `SeekTolerance` to properly resolve imports.
+namespace margelo::nitro::video { enum class SeekTolerance; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
@@ -39,6 +41,8 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include "JIgnoreSilentSwitchMode.hpp"
 #include "AudioOutput.hpp"
 #include "JAudioOutput.hpp"
+#include "SeekTolerance.hpp"
+#include "JSeekTolerance.hpp"
 #include "TextTrack.hpp"
 #include <optional>
 #include "JTextTrack.hpp"
@@ -161,6 +165,15 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* rate */)>("setRate");
     method(_javaPart, rate);
   }
+  bool JHybridVideoPlayerSpec::getPreservesPitch() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getPreservesPitch");
+    auto __result = method(_javaPart);
+    return static_cast<bool>(__result);
+  }
+  void JHybridVideoPlayerSpec::setPreservesPitch(bool preservesPitch) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* preservesPitch */)>("setPreservesPitch");
+    method(_javaPart, preservesPitch);
+  }
   MixAudioMode JHybridVideoPlayerSpec::getMixAudioMode() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JMixAudioMode>()>("getMixAudioMode");
     auto __result = method(_javaPart);
@@ -246,6 +259,15 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("isPlaying");
     auto __result = method(_javaPart);
     return static_cast<bool>(__result);
+  }
+  SeekTolerance JHybridVideoPlayerSpec::getSeekTolerance() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JSeekTolerance>()>("getSeekTolerance");
+    auto __result = method(_javaPart);
+    return __result->toCpp();
+  }
+  void JHybridVideoPlayerSpec::setSeekTolerance(SeekTolerance seekTolerance) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JSeekTolerance> /* seekTolerance */)>("setSeekTolerance");
+    method(_javaPart, JSeekTolerance::fromCpp(seekTolerance));
   }
   std::optional<TextTrack> JHybridVideoPlayerSpec::getSelectedTrack() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JTextTrack>()>("getSelectedTrack");

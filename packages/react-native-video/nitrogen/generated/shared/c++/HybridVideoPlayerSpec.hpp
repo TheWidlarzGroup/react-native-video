@@ -25,6 +25,8 @@ namespace margelo::nitro::video { enum class MixAudioMode; }
 namespace margelo::nitro::video { enum class IgnoreSilentSwitchMode; }
 // Forward declaration of `AudioOutput` to properly resolve imports.
 namespace margelo::nitro::video { enum class AudioOutput; }
+// Forward declaration of `SeekTolerance` to properly resolve imports.
+namespace margelo::nitro::video { enum class SeekTolerance; }
 // Forward declaration of `TextTrack` to properly resolve imports.
 namespace margelo::nitro::video { struct TextTrack; }
 // Forward declaration of `VideoTrack` to properly resolve imports.
@@ -39,6 +41,7 @@ namespace margelo::nitro::video { struct AudioTrack; }
 #include "MixAudioMode.hpp"
 #include "IgnoreSilentSwitchMode.hpp"
 #include "AudioOutput.hpp"
+#include "SeekTolerance.hpp"
 #include "TextTrack.hpp"
 #include <optional>
 #include <string>
@@ -92,6 +95,8 @@ namespace margelo::nitro::video {
       virtual void setLoop(bool loop) = 0;
       virtual double getRate() = 0;
       virtual void setRate(double rate) = 0;
+      virtual bool getPreservesPitch() = 0;
+      virtual void setPreservesPitch(bool preservesPitch) = 0;
       virtual MixAudioMode getMixAudioMode() = 0;
       virtual void setMixAudioMode(MixAudioMode mixAudioMode) = 0;
       virtual IgnoreSilentSwitchMode getIgnoreSilentSwitchMode() = 0;
@@ -111,6 +116,8 @@ namespace margelo::nitro::video {
       virtual AudioOutput getAudioOutput() = 0;
       virtual void setAudioOutput(AudioOutput audioOutput) = 0;
       virtual bool getIsPlaying() = 0;
+      virtual SeekTolerance getSeekTolerance() = 0;
+      virtual void setSeekTolerance(SeekTolerance seekTolerance) = 0;
       virtual std::optional<TextTrack> getSelectedTrack() = 0;
       virtual std::optional<std::string> getSelectedVideoTrackId() = 0;
       virtual std::optional<std::string> getSelectedAudioTrackId() = 0;

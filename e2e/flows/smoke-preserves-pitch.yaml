@@ -1,0 +1,50 @@
+# player.preservesPitch (parity++ PP2): true by default, false after btn-pitch-off (which
+# also sets rate 2), and still false once a replaced source has loaded. The value is read
+# back from the player; on iOS the getter reports the current item's
+# audioTimePitchAlgorithm, so this checks what AVPlayer uses, not a stored copy.
+# A tap is delivered only once the player is idle (smoke-rate.yaml): the first one lands
+# around the natural end of the clip, the ones after rate 2 and after the replacement
+# around the end of those.
+#
+# Timeouts count from the latest interaction, so they grow down a run of waits
+# (e2e/CONTEXT.md, "Timeouts").
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000
+- tapOn:
+    id: "btn-pitch-read"
+- extendedWaitUntil:
+    visible:
+      id: "evt-pitch-default-on"
+    timeout: 20000            # the tap lands around the end of the clip
+- tapOn:
+    id: "btn-pitch-off"
+- extendedWaitUntil:
+    visible:
+      id: "evt-pitch-off-read"
+    timeout: 10000
+- tapOn:
+    id: "btn-replace-hls"
+- extendedWaitUntil:
+    visible:
+      id: "evt-replacement-loaded"
+    timeout: 30000            # rate 2 replays the clip first (about 4 s), then HLS loads
+- tapOn:
+    id: "btn-pitch-read"
+- extendedWaitUntil:
+    visible:
+      id: "evt-pitch-off-kept"
+    timeout: 20000            # the replacement plays to its end before the tap lands
+- assertNotVisible:
+    id: "evt-pitch-off-lost"
+- assertNotVisible:
+    id: "evt-onError"

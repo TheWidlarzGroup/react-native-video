@@ -1,4 +1,5 @@
 import type { AudioOutput } from './AudioOutput';
+import type { SeekTolerance } from './SeekTolerance';
 import type { ListenerSubscription } from './EventEmitter';
 import type { AllPlayerEvents } from './Events';
 import type { AudioTrack } from './AudioTrack';
@@ -74,6 +75,22 @@ export interface VideoPlayerSpecBase {
    * @note `NaN` and `±Infinity` are ignored (with a warning in development).
    */
   rate: number;
+
+  /**
+   * Whether the audio keeps its pitch when {@link rate} is not 1.
+   *
+   * - `true` - voices sound normal at 1.5× or 0.5× (default).
+   * - `false` - the pitch follows the rate: higher when faster, lower when slower.
+   *
+   * @note On iOS this sets the audio time pitch algorithm of the current and every later item
+   * (`timeDomain` when `true`, `varispeed` when `false`).
+   * @note On Android it sets the pitch of `PlaybackParameters`: `1` when `true`, the speed when
+   * `false`. A later {@link rate} keeps it.
+   * @note On web it sets the media element's `preservesPitch`.
+   *
+   * @default true
+   */
+  preservesPitch: boolean;
 
   /**
    * Controls the audio mixing mode of the player.
@@ -242,6 +259,24 @@ export interface VideoPlayerSpecBase {
    * warning in development).
    */
   seekTo(time: number): void;
+
+  /**
+   * How precisely {@link seekTo}, {@link seekBy} and setting {@link currentTime} land.
+   *
+   * - `exact` - on the requested time (default).
+   * - `keyframe` - on a keyframe near the requested time, which is faster. Useful while the
+   *   user drags a seek bar; set `exact` again for the final position.
+   *
+   * On iOS `onSeek` reports where the player landed; on Android it can come first with the
+   * requested time and then with the keyframe. Read {@link currentTime} for where the player is.
+   *
+   * @note On iOS `keyframe` lets AVPlayer land anywhere around the requested time, which in
+   * practice is a keyframe; on Android it uses `SeekParameters.CLOSEST_SYNC`.
+   * @note On web it has no effect: the browser seeks exactly.
+   *
+   * @default 'exact'
+   */
+  seekTolerance: SeekTolerance;
 
   /**
    * Replace the current source of the player.

@@ -20,6 +20,7 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   var muted: Bool { get set }
   var loop: Bool { get set }
   var rate: Double { get set }
+  var preservesPitch: Bool { get set }
   var mixAudioMode: MixAudioMode { get set }
   var ignoreSilentSwitchMode: IgnoreSilentSwitchMode { get set }
   var playInBackground: Bool { get set }
@@ -30,6 +31,7 @@ public protocol HybridVideoPlayerSpec_protocol: HybridObject {
   var allowsExternalPlayback: Bool { get set }
   var audioOutput: AudioOutput { get set }
   var isPlaying: Bool { get }
+  var seekTolerance: SeekTolerance { get set }
   var selectedTrack: TextTrack? { get }
   var selectedVideoTrackId: String? { get }
   var selectedAudioTrackId: String? { get }
