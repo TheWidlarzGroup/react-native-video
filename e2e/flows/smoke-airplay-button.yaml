@@ -1,0 +1,64 @@
+# AirPlayButton renders its native button on iOS and nothing on Android, and survives being
+# unmounted and mounted again. airplay-shown/airplay-hidden tell what JS rendered,
+# airplay-button is the native view. Picking a route needs an AirPlay device, which a
+# simulator does not have, so it is not checked here.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: mp4-airplay-button
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # generous: emulator software decoder cold start
+- assertVisible:
+    id: "airplay-shown"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "airplay-button"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertNotVisible:
+          id: "airplay-button"
+- runFlow: ../shared/wait-for-end.yaml
+- runFlow:
+    file: ../shared/press.yaml
+    env:
+      BUTTON: btn-airplay-toggle
+      NTH: 1
+- assertVisible:
+    id: "airplay-hidden"
+- assertNotVisible:
+    id: "airplay-button"
+- runFlow:
+    file: ../shared/press.yaml
+    env:
+      BUTTON: btn-airplay-toggle
+      NTH: 2
+- assertVisible:
+    id: "airplay-shown"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "airplay-button"
+- runFlow:
+    file: ../shared/press.yaml
+    env:
+      BUTTON: btn-airplay-toggle
+      NTH: 3
+- assertVisible:
+    id: "airplay-hidden"
+- assertNotVisible:
+    id: "airplay-button"
+- assertNotVisible:
+    id: "evt-onError"
