@@ -24,7 +24,7 @@ extension AVPlayerItem {
       return AVPlayerItem(asset: asset)
     }
 
-    if let urlAsset = asset as? AVURLAsset, isHLS(urlAsset.url, declaredType: config.type) {
+    if let urlAsset = asset as? AVURLAsset, await isHLS(urlAsset, declaredType: config.type) {
       return try await ExternalSubtitlesUtils.modifyStreamManifestWithExternalSubtitles(
         for: urlAsset, config: config)
     }
@@ -33,12 +33,24 @@ extension AVPlayerItem {
       for: asset, config: config)
   }
 
-  /// `declaredType` is the stream type the app gave for a uri that does not show it; it wins
-  /// over the uri's extension, as for the cache (VideoCache.canCache).
-  private static func isHLS(_ url: URL, declaredType: String?) -> Bool {
-    // A declared type wins; without one the address decides, also a name that is only an extension
-    // (`video.ism/.m3u8`, #5432).
+  /// Whether the stream is HLS. A type the app declared wins, as for the cache
+  /// (VideoCache.canCache). Without one the address decides, also a name that is only an extension
+  /// (`video.ism/.m3u8`, #5432). An address that says nothing (`/manifest(format=m3u8-aapl)`,
+  /// `/stream?id=1`) shows by having no tracks of its own: an HLS asset has none, a single file has
+  /// at least one.
+  private static func isHLS(_ asset: AVURLAsset, declaredType: String?) async -> Bool {
     let declared = declaredType?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? ""
-    return declared.isEmpty ? HLSManifestParser.isPlaylist(url) : declared.lowercased() == "m3u8"
+    if !declared.isEmpty {
+      return declared.lowercased() == "m3u8"
+    }
+    if HLSManifestParser.isPlaylist(asset.url) {
+      return true
+    }
+    guard let scheme = asset.url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+      let tracks = try? await asset.load(.tracks)
+    else {
+      return false
+    }
+    return tracks.isEmpty
   }
 }

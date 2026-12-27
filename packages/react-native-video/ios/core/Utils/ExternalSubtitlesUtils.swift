@@ -85,7 +85,7 @@ enum ExternalSubtitlesUtils {
       return true
     }
 
-    if let url = URL(string: subtitle.uri), url.pathExtension == "vtt" {
+    if let url = URL(string: subtitle.uri), HLSManifestParser.fileExtension(of: url) == "vtt" {
       return true
     }
 
