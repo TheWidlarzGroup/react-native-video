@@ -88,7 +88,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     // The signature belongs to the main thread (emitAudioTrackChange); this runs there before
     // the new item is committed, which is queued later.
     DispatchQueue.main.async { [weak self] in
-      self?.lastEmittedAudioTrackSignature = nil
+      self?.audioTrackEventDedupe.reset()
     }
     return context
   }
@@ -981,9 +981,9 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// case it is replayed from the `.readyToPlay` hook.
   private var requestedAudioTrackId: String?
 
-  /// Dedupe key for `onAudioTrackChange`. The emission points below fire more
+  /// Dedupe for `onAudioTrackChange`. The emission points below fire more
   /// often than the track set actually changes.
-  private var lastEmittedAudioTrackSignature: String?
+  private var audioTrackEventDedupe = AudioTrackEventDedupe()
 
   /// The acknowledgement a `selectAudioTrack()` with no id still owes (see
   /// `acknowledgeAudioTrackSelection`).
@@ -1152,7 +1152,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
     hasPinnedVideoQuality = false
 
     requestedAudioTrackId = nil
-    lastEmittedAudioTrackSignature = nil
+    audioTrackEventDedupe.reset()
     pendingAutomaticAudioAck?.fallback.cancel()
     pendingAutomaticAudioAck = nil
     publishAudioTracks([], selectedTrackId: nil)
@@ -2202,7 +2202,21 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   /// Main thread only. `force` is for an explicit `selectAudioTrack` call,
   /// which must always be acknowledged even if it changed nothing.
   private func emitAudioTrackChange(force: Bool = false) {
-    let tracks = audioTracksSnapshot()
+    // A missing channel count of the selected track (mid rendition switch) is filled with the
+    // last one seen for it, so it does not change the signature (see AudioTrackEventDedupe).
+    let tracks = audioTracksSnapshot().map { track in
+      AudioTrack(
+        id: track.id,
+        label: track.label,
+        language: track.language,
+        selected: track.selected,
+        channels: audioTrackEventDedupe.channels(
+          forTrackId: track.id,
+          selected: track.selected,
+          reported: track.channels
+        )
+      )
+    }
     let selectedTrackId = currentAudioTrackId() ?? requestedAudioTrackId
     publishAudioTracks(tracks, selectedTrackId: selectedTrackId)
 
@@ -2224,16 +2238,11 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
       }
     }
 
-    let signature =
-      tracks
-      .map { track -> String in
-        let channels: String = track.channels.map { "\($0)" } ?? "-"
-        return "\(track.id)|\(track.selected)|\(channels)"
-      }
-      .joined(separator: ",") + "#" + (selectedTrackId ?? "-")
-
-    guard force || signature != lastEmittedAudioTrackSignature else { return }
-    lastEmittedAudioTrackSignature = signature
+    let entries = tracks.map {
+      AudioTrackEventDedupe.Entry(id: $0.id, selected: $0.selected, channels: $0.channels)
+    }
+    guard audioTrackEventDedupe.shouldEmit(entries, selectedTrackId: selectedTrackId, force: force)
+    else { return }
 
     _eventEmitter?.onAudioTrackChange(
       AudioTrackChangeData(
