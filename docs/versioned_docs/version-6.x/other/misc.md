@@ -32,7 +32,7 @@ On iOS, if you want to allow background music from other apps to continue playin
 }
 ```
 
-You can also use the [`ignoreSilentSwitch`](#ignoresilentswitch) prop.
+You can also use the [`ignoreSilentSwitch`](../component/props.mdx#ignoresilentswitch) prop.
 
 ## Android Expansion File Usage
 
