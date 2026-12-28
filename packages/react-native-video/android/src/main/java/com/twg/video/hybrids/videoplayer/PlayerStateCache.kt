@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 
 /**
  * The player state that getters called from JS read, so they never wait for the main thread
@@ -37,6 +38,13 @@ internal class PlayerStateCache : Player.Listener {
   private var speed = 1f
   private var volume = 1f
   private var repeatOne = false
+  // Live streams: the window's start in wall-clock time (EXT-X-PROGRAM-DATE-TIME, DASH
+  // availabilityStartTime), and the offset from the live edge with the player's position and the
+  // time it was taken, so both move on with the clock like the position.
+  private var windowStartMs = C.TIME_UNSET
+  private var liveOffsetMs = C.TIME_UNSET
+  private var liveOffsetPositionMs = 0L
+  private var liveOffsetAtMs = 0L
 
   // For a player without a listener of its own. ExoPlayer holds its listeners, so this class must
   // not lead to the object that owns it (see DroppedPlayerCleaner).
@@ -54,7 +62,13 @@ internal class PlayerStateCache : Player.Listener {
     val playerSpeed = player.playbackParameters.speed
     val playerVolume = player.volume
     val repeat = player.repeatMode == Player.REPEAT_MODE_ONE
+    val windowStart = player.currentWindowStartTimeMs()
+    val liveOffset = if (player.isCurrentMediaItemLive) player.currentLiveOffset else C.TIME_UNSET
     synchronized(lock) {
+      windowStartMs = windowStart
+      liveOffsetMs = liveOffset
+      liveOffsetPositionMs = position
+      liveOffsetAtMs = now
       if (pending[Field.POSITION.ordinal] == 0) {
         positionMs = position
         positionAtMs = now
@@ -133,6 +147,24 @@ internal class PlayerStateCache : Player.Listener {
   val isRepeatOne: Boolean
     get() = synchronized(lock) { repeatOne }
 
+  /** NaN when the source is not live or the player does not know the live edge. */
+  val currentOffsetFromLiveSeconds: Double
+    get() = synchronized(lock) {
+      if (liveOffsetMs == C.TIME_UNSET) return@synchronized Double.NaN
+      val now = SystemClock.elapsedRealtime()
+      // The edge moves on with the clock, the position with playback. Unclamped: in a sliding live
+      // window a paused position falls behind the window's start and is negative.
+      val offset = liveOffsetMs + (now - liveOffsetAtMs) - (unclampedPositionMs(now) - liveOffsetPositionMs)
+      offset.coerceAtLeast(0L) / 1000.0
+    }
+
+  /** Wall-clock time of the current position in ms, NaN without a window start time. */
+  val currentLiveTimestampMs: Double
+    get() = synchronized(lock) {
+      if (windowStartMs == C.TIME_UNSET) Double.NaN
+      else (windowStartMs + unclampedPositionMs(SystemClock.elapsedRealtime())).toDouble()
+    }
+
   // Caller holds the lock.
   private fun estimatedPositionMs(now: Long): Long {
     var position = positionMs
@@ -141,9 +173,23 @@ internal class PlayerStateCache : Player.Listener {
     return position.coerceAtLeast(0L)
   }
 
+  // Caller holds the lock. The position relative to the live window's start, which can be negative.
+  private fun unclampedPositionMs(now: Long): Long {
+    var position = positionMs
+    if (playing) position += ((now - positionAtMs) * speed).toLong()
+    return position
+  }
+
   // Caller holds the lock: moves the copied position to [now] before playing or speed changes.
   private fun rebase(now: Long) {
     positionMs = estimatedPositionMs(now)
     positionAtMs = now
   }
+}
+
+/** The current window's start in wall-clock time, or C.TIME_UNSET. Main thread. */
+internal fun Player.currentWindowStartTimeMs(): Long {
+  val timeline = currentTimeline
+  if (timeline.isEmpty) return C.TIME_UNSET
+  return timeline.getWindow(currentMediaItemIndex, Timeline.Window()).windowStartTimeMs
 }

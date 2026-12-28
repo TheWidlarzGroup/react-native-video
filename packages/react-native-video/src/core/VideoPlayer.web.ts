@@ -262,6 +262,28 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
     const duration = this._media.duration;
     return Number.isFinite(duration) && duration > 0 ? duration : NaN;
   }
+  get currentOffsetFromLive(): number {
+    const v = this._media.video;
+    if (v.duration !== Infinity) return NaN;
+    // The same rule as iOS: wall-clock latency when the stream gives a program date (Safari),
+    // otherwise the distance to the end of the seekable range.
+    const timestamp = this.currentLiveTimestamp;
+    if (Number.isFinite(timestamp)) {
+      return Math.max(0, (Date.now() - timestamp) / 1000);
+    }
+    if (v.seekable.length === 0) return NaN;
+    return Math.max(0, v.seekable.end(v.seekable.length - 1) - v.currentTime);
+  }
+  get currentLiveTimestamp(): number {
+    // Only Safari exposes the program date (getStartDate) on a plain <video>.
+    const start = (this._media.video as any).getStartDate?.() as
+      | Date
+      | undefined;
+    const ms = start?.getTime();
+    return ms !== undefined && Number.isFinite(ms)
+      ? ms + this._media.video.currentTime * 1000
+      : NaN;
+  }
   get currentTime(): number {
     return this._media.currentTime;
   }
@@ -424,6 +446,12 @@ class VideoPlayer extends VideoPlayerEvents implements WebVideoPlayer {
   seekBy(time: number): void {
     if (!acceptSeekTime('seekBy', time)) return;
     this.seekTo(this._media.currentTime + time);
+  }
+
+  seekToLiveEdge(): void {
+    const v = this._media.video;
+    if (v.duration !== Infinity || v.seekable.length === 0) return;
+    this.seekTo(v.seekable.end(v.seekable.length - 1));
   }
 
   // --- Source management ---

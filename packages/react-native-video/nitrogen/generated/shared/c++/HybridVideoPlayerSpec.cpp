@@ -24,6 +24,8 @@ namespace margelo::nitro::video {
       prototype.registerHybridSetter("volume", &HybridVideoPlayerSpec::setVolume);
       prototype.registerHybridGetter("currentTime", &HybridVideoPlayerSpec::getCurrentTime);
       prototype.registerHybridSetter("currentTime", &HybridVideoPlayerSpec::setCurrentTime);
+      prototype.registerHybridGetter("currentOffsetFromLive", &HybridVideoPlayerSpec::getCurrentOffsetFromLive);
+      prototype.registerHybridGetter("currentLiveTimestamp", &HybridVideoPlayerSpec::getCurrentLiveTimestamp);
       prototype.registerHybridGetter("muted", &HybridVideoPlayerSpec::getMuted);
       prototype.registerHybridSetter("muted", &HybridVideoPlayerSpec::setMuted);
       prototype.registerHybridGetter("loop", &HybridVideoPlayerSpec::getLoop);
@@ -62,6 +64,7 @@ namespace margelo::nitro::video {
       prototype.registerHybridMethod("pause", &HybridVideoPlayerSpec::pause);
       prototype.registerHybridMethod("seekBy", &HybridVideoPlayerSpec::seekBy);
       prototype.registerHybridMethod("seekTo", &HybridVideoPlayerSpec::seekTo);
+      prototype.registerHybridMethod("seekToLiveEdge", &HybridVideoPlayerSpec::seekToLiveEdge);
       prototype.registerHybridMethod("getAvailableVideoTracks", &HybridVideoPlayerSpec::getAvailableVideoTracks);
       prototype.registerHybridMethod("selectVideoTrack", &HybridVideoPlayerSpec::selectVideoTrack);
       prototype.registerHybridMethod("getAvailableAudioTracks", &HybridVideoPlayerSpec::getAvailableAudioTracks);

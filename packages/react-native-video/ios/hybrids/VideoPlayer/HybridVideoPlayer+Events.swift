@@ -90,6 +90,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   }
 
   func onProgressUpdate(currentTime: Double, bufferDuration: Double) {
+    publishLivePosition()
     // Safety net for #5155: the status must not depend on one KVO callback. A player that
     // AVFoundation reports as playing a ready item is ready to play, so catch up here.
     if reconcileStatusWhilePlaying() {

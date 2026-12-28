@@ -1,0 +1,40 @@
+# Live position (scenario hls-live): a live HLS window served by the fixture server
+# (/__live/index.m3u8, EXT-X-PROGRAM-DATE-TIME from the server clock). The scenario reads
+# currentOffsetFromLive and currentLiveTimestamp 4 s after onLoad, pauses 8 s, plays, calls
+# seekToLiveEdge() and reads the offset again 4 s later (thresholds in eventLog.ts):
+# - evt-live-offset: a finite offset above 0 while playing;
+# - evt-live-timestamp: the wall-clock timestamp lags Date.now() by 0-30 s;
+# - evt-live-offset-grew: the offset grew by at least 5 s during the pause;
+# - evt-live-edge-back: seekToLiveEdge() brought it back down by at least 4 s.
+# - evt-live-edge-seek: seekToLiveEdge() reported onSeek, like any other seek.
+# smoke-hls-load-progress covers the VOD side (evt-vod-not-live: both getters NaN).
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-live
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 20000            # no taps in this flow: every timeout counts from the scenario's start
+- extendedWaitUntil:
+    visible:
+      id: "evt-live-offset"
+    timeout: 30000            # onLoad + 4 s of playback
+- assertVisible:
+    id: "evt-live-timestamp"
+- extendedWaitUntil:
+    visible:
+      id: "evt-live-offset-grew"
+    timeout: 45000            # + 8 s pause
+- extendedWaitUntil:
+    visible:
+      id: "evt-live-edge-back"
+    timeout: 55000            # + 1 s, seekToLiveEdge(), 4 s
+- assertVisible:
+    id: "evt-live-edge-seek"
+- assertNotVisible:
+    id: "evt-onError"

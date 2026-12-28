@@ -60,6 +60,8 @@ namespace margelo::nitro::video {
     void setVolume(double volume) override;
     double getCurrentTime() override;
     void setCurrentTime(double currentTime) override;
+    double getCurrentOffsetFromLive() override;
+    double getCurrentLiveTimestamp() override;
     bool getMuted() override;
     void setMuted(bool muted) override;
     bool getLoop() override;
@@ -101,6 +103,7 @@ namespace margelo::nitro::video {
     void pause() override;
     void seekBy(double time) override;
     void seekTo(double time) override;
+    void seekToLiveEdge() override;
     std::vector<VideoTrack> getAvailableVideoTracks() override;
     void selectVideoTrack(const std::optional<std::string>& trackId) override;
     std::vector<AudioTrack> getAvailableAudioTracks() override;

@@ -188,6 +188,20 @@ open class HybridVideoPlayerSpec_cxx {
     }
   }
   
+  public final var currentOffsetFromLive: Double {
+    @inline(__always)
+    get {
+      return self.__implementation.currentOffsetFromLive
+    }
+  }
+  
+  public final var currentLiveTimestamp: Double {
+    @inline(__always)
+    get {
+      return self.__implementation.currentLiveTimestamp
+    }
+  }
+  
   public final var muted: Bool {
     @inline(__always)
     get {
@@ -543,6 +557,17 @@ open class HybridVideoPlayerSpec_cxx {
   public final func seekTo(time: Double) -> bridge.Result_void_ {
     do {
       try self.__implementation.seekTo(time: time)
+      return bridge.create_Result_void_()
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_void_(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
+  public final func seekToLiveEdge() -> bridge.Result_void_ {
+    do {
+      try self.__implementation.seekToLiveEdge()
       return bridge.create_Result_void_()
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()

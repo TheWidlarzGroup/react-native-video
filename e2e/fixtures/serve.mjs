@@ -230,6 +230,35 @@ function logRequest(req, res) {
   });
 }
 
+// `/__live/index.m3u8`: a live HLS stream made from the 2 s segments of `hls/` in a loop.
+// A sliding window of LIVE_WINDOW segments, each with EXT-X-PROGRAM-DATE-TIME from the
+// server clock, and a discontinuity where the loop wraps (the segments' timestamps restart).
+// The stream "started" LIVE_BACKLOG_MS before the server, so the window is full at once.
+const LIVE_SEGMENTS = 4;
+const LIVE_SEGMENT_MS = 2000;
+const LIVE_WINDOW = 4;
+const LIVE_BACKLOG_MS = 60_000;
+const liveStart = Date.now() - LIVE_BACKLOG_MS;
+
+function livePlaylist(now, start = liveStart) {
+  const newest = Math.floor((now - start) / LIVE_SEGMENT_MS) - 1; // last complete segment
+  const first = Math.max(0, newest - LIVE_WINDOW + 1);
+  const lines = [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    `#EXT-X-TARGETDURATION:${LIVE_SEGMENT_MS / 1000}`,
+    `#EXT-X-MEDIA-SEQUENCE:${first}`,
+    `#EXT-X-DISCONTINUITY-SEQUENCE:${Math.floor(first / LIVE_SEGMENTS)}`,
+  ];
+  for (let n = first; n <= newest; n++) {
+    if (n > first && n % LIVE_SEGMENTS === 0) lines.push('#EXT-X-DISCONTINUITY');
+    lines.push(`#EXT-X-PROGRAM-DATE-TIME:${new Date(start + n * LIVE_SEGMENT_MS).toISOString()}`);
+    lines.push(`#EXTINF:${(LIVE_SEGMENT_MS / 1000).toFixed(6)},`);
+    lines.push(`../hls/seg_${String(n % LIVE_SEGMENTS).padStart(3, '0')}.ts`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 const server = createServer((req, res) => {
   if (requestLog) logRequest(req, res);
   let delay = 0;
@@ -361,6 +390,12 @@ function respond(req, res) {
       return;
     }
 
+    if (path === '/__live/index.m3u8') {
+      res
+        .writeHead(200, { 'Content-Type': TYPES['.m3u8'], 'Cache-Control': 'no-store' })
+        .end(livePlaylist(Date.now()));
+      return;
+    }
     if (path === '/__gsm') {
       handleGsm(req, res).catch((err) => {
         console.error(`[fixtures] gsm failed: ${err.message}`);

@@ -1,6 +1,7 @@
 # HLS VOD: manifest parses, playback starts, progress advances past 2 s. The master playlist
 # has no RESOLUTION, so on iOS the information of the source has no size; reading it must not
 # end the app. The server asks for the source's request headers (401 without them).
+# The live getters report NaN for this VOD source (evt-vod-not-live, read 1 s after onLoad).
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -23,5 +24,7 @@ tags: [smoke]
     commands:
       - assertVisible:
           id: "evt-asset-information-no-size"
+- assertVisible:
+    id: "evt-vod-not-live"
 - assertNotVisible:
     id: "evt-onError"
