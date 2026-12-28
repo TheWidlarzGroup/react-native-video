@@ -327,25 +327,13 @@ class AudioFocusManager() {
 
   @MainThread
   private fun duckActivePlayers() {
-    players.forEach { player ->
-      player.player.let { mediaPlayer ->
-        // We need to duck the volume to 50%. After the audio focus is regained,
-        // we will restore the volume to the user's volume.
-        mediaPlayer.volume = mediaPlayer.volume * 0.5f
-      }
-    }
+    // Half of the app's volume, kept apart from it, so the focus gain restores that (and a second
+    // duck does not halve it again).
+    players.forEach { player -> player.isDucked = true }
   }
 
   @MainThread
   private fun unDuckActivePlayers() {
-    // Resume players that were paused due to audio focus loss
-    players.forEach { player ->
-      player.player.let { mediaPlayer ->
-        // Restore full volume if it was ducked
-        if (mediaPlayer.volume != 0f && mediaPlayer.volume.toDouble() != player.userVolume) {
-          mediaPlayer.volume = player.userVolume.toFloat()
-        }
-      }
-    }
+    players.forEach { player -> player.isDucked = false }
   }
 }
