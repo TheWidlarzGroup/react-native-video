@@ -176,7 +176,7 @@ class NowPlayingInfoCenterManager {
           player.currentTime()
             - CMTime(seconds: self.SEEK_INTERVAL_SECONDS, preferredTimescale: .max),
           cropStart)
-        player.seek(to: newTime)
+        player.seek(to: newTime, toleranceBefore: .zero, toleranceAfter: .zero)
         return .success
       }
     }
@@ -198,7 +198,7 @@ class NowPlayingInfoCenterManager {
           )
           newTime = CMTimeMinimum(newTime, cropEnd)
         }
-        player.seek(to: newTime)
+        player.seek(to: newTime, toleranceBefore: .zero, toleranceAfter: .zero)
         return .success
       }
     }
@@ -218,7 +218,9 @@ class NowPlayingInfoCenterManager {
           }
           let cropStart = player.currentItem?.cropStartSeconds ?? 0
           player.seek(
-            to: CMTime(seconds: position + cropStart, preferredTimescale: .max)
+            to: CMTime(seconds: position + cropStart, preferredTimescale: .max),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
           )
           return .success
         }
