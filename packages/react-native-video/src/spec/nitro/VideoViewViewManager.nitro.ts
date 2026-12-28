@@ -29,6 +29,7 @@ export interface VideoViewViewManager extends HybridObject<{
 
   fullscreenOrientation: FullscreenOrientation;
   fullscreenAutorotate: boolean;
+  requiresLinearPlayback: boolean;
 
   subtitleStyle: SubtitleStyle;
 

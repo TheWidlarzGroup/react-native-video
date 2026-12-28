@@ -168,6 +168,15 @@ namespace margelo::nitro::video {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* fullscreenAutorotate */)>("setFullscreenAutorotate");
     method(_javaPart, fullscreenAutorotate);
   }
+  bool JHybridVideoViewViewManagerSpec::getRequiresLinearPlayback() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getRequiresLinearPlayback");
+    auto __result = method(_javaPart);
+    return static_cast<bool>(__result);
+  }
+  void JHybridVideoViewViewManagerSpec::setRequiresLinearPlayback(bool requiresLinearPlayback) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* requiresLinearPlayback */)>("setRequiresLinearPlayback");
+    method(_javaPart, requiresLinearPlayback);
+  }
   SubtitleStyle JHybridVideoViewViewManagerSpec::getSubtitleStyle() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JSubtitleStyle>()>("getSubtitleStyle");
     auto __result = method(_javaPart);
