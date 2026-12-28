@@ -17,7 +17,39 @@ class DRMManager: NSObject, DRMManagerSpec {
 
   let contentKeySession: AVContentKeySession
   weak var source: NativeVideoPlayerSource?
-  
+
+  private let keyErrorLock = NSLock()
+  private var storedKeyRequestError: Error?
+
+  /// Read by the player when the item fails, to report why instead of AVFoundation's
+  /// generic error. Written from the key session's queue and from license tasks.
+  var lastKeyRequestError: Error? {
+    keyErrorLock.lock()
+    defer { keyErrorLock.unlock() }
+    return storedKeyRequestError
+  }
+
+  internal func recordKeyRequestError(_ error: Error?, onlyIfNone: Bool = false) {
+    keyErrorLock.lock()
+    defer { keyErrorLock.unlock() }
+    if onlyIfNone && storedKeyRequestError != nil { return }
+    storedKeyRequestError = error.map(Self.reportableError)
+  }
+
+  /// Our own errors are Nitro `RuntimeError`s, which turn into an NSError without a useful
+  /// domain or code; they become `ReactNativeVideoDrm` errors with the same message.
+  private static func reportableError(_ error: Error) -> Error {
+    guard error is RuntimeError else { return error }
+    return NSError(
+      domain: "ReactNativeVideoDrm",
+      code: 1,
+      userInfo: [
+        NSLocalizedDescriptionKey: error.localizedDescription,
+        NSUnderlyingErrorKey: error,
+      ]
+    )
+  }
+
   var drmParams: NativeDrmParams? {
     return source?.config.drm
   }
@@ -50,6 +82,8 @@ class DRMManager: NSObject, DRMManagerSpec {
       "[ReactNativeVideo] DRM Error: \(error.localizedDescription) for source \(source?.uri ?? "unknown source")"
       )
     
+    // Before the request is failed: failing it can fail the player item right away.
+    recordKeyRequestError(error)
     keyRequest.processContentKeyResponseError(error)
   }
   
