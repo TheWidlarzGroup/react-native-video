@@ -7,13 +7,13 @@ sidebar_position: 2
 Using npm:
 
 ```shell
-npm install --save react-native-video
+npm install --save react-native-video@6
 ```
 
 or using yarn:
 
 ```shell
-yarn add react-native-video
+yarn add react-native-video@6
 ```
 
 Then follow the instructions for your platform to link `react-native-video` into your project.

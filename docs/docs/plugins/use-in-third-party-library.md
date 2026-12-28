@@ -17,7 +17,7 @@ Add `react-native-video` as a dependency or peer dependency.
 ```json title="package.json"
 {
   "dependencies": {
-    "react-native-video": "next" // "latest" is still v6
+    "react-native-video": "^7.0.0"
   }
   // OR
   "peerDependencies": {

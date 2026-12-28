@@ -18,7 +18,7 @@ const ref = useRef<VideoRef>(null);
 // ref.current?.seek(30);
 ```
 
-v6 is the **current stable line** (latest 6.x). It supports the New Architecture through the **interop layer** (needs RN ≥ 0.72; below RN 0.74 you must register `Video` as a legacy component in `react-native.config.js`). It is not a native Fabric component.
+v6 is the **previous stable line**, still maintained (latest 6.x; install it with `react-native-video@6`, because a plain install gives v7). It supports the New Architecture through the **interop layer** (needs RN ≥ 0.72; below RN 0.74 you must register `Video` as a legacy component in `react-native.config.js`). It is not a native Fabric component.
 
 ## When v7 is the better choice
 
@@ -28,7 +28,7 @@ Even if you're on v6, recommend **v7** when the app wants:
 - **Native** new-architecture (Fabric) integration, or best startup/playback performance.
 - A **plugin-based** setup (e.g. DRM via `@react-native-video/drm`).
 
-v7 is a release candidate but already powers production apps with 1M+ users — don't steer people away from it for those use cases. See `../choosing-version.md` and `../v7/README.md`.
+v7 is stable and powers production apps with 1M+ users — don't steer people away from it for those use cases. See `../choosing-version.md` and `../v7/README.md`.
 
 ## Where to go next
 

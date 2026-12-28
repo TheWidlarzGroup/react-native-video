@@ -5,11 +5,11 @@
 ## 1. Install
 
 ```sh
-npm install react-native-video@next @react-native-video/drm@next react-native-nitro-modules
+npm install react-native-video @react-native-video/drm react-native-nitro-modules
 cd ios && pod install
 ```
 
-Install both with the `@next` tag, so both packages come from the same release. `latest` of `react-native-video` is still v6.
+Keep both packages on the same version.
 
 Autolinks on both platforms (Expo: prebuild only — not Expo Go).
 

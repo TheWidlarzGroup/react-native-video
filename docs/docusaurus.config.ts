@@ -35,19 +35,21 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
-          lastVersion: '6.x',
+          lastVersion: 'current',
           includeCurrentVersion: true,
           showLastUpdateTime: true,
           showLastUpdateAuthor: true,
           versions: {
             'current': {
-              label: 'v7 Beta',
+              label: 'v7',
               path: 'v7',
               banner: 'none',
             },
             '6.x': {
               label: 'v6',
               path: 'v6',
+              // Still maintained: no "unmaintained version" banner.
+              banner: 'none',
             },
           },
           sidebarItemsGenerator: createSidebarWithCustomProps,
@@ -141,7 +143,7 @@ const config: Config = {
         {
           type: 'docsVersionDropdown',
           versions: {
-            'current': { label: 'v7 Beta' },
+            'current': { label: 'v7' },
             '6.x': { label: 'v6' },
           },
           position: 'right',

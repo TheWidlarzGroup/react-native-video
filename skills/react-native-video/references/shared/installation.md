@@ -3,11 +3,11 @@
 ## v7
 
 ```sh
-npm install react-native-video@next react-native-nitro-modules
+npm install react-native-video react-native-nitro-modules
 cd ios && pod install
 ```
 
-- While v7 is in release candidates it is published under the `next` tag; `latest` (and a plain `npm install react-native-video`) is still v6.
+- A plain `npm install react-native-video` gives v7. To stay on v6, install `react-native-video@6`.
 
 - React Native **≥ 0.84**; `react-native-nitro-modules` is a required peer dep.
 - iOS **15.1+**, Android **minSdkVersion 24**.
@@ -16,7 +16,7 @@ cd ios && pod install
 ## v6
 
 ```sh
-npm install react-native-video
+npm install react-native-video@6
 cd ios && pod install
 ```
 
