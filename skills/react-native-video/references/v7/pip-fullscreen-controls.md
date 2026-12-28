@@ -20,7 +20,7 @@ Imperative (via a ref):
 
 ```tsx
 import { useRef } from 'react';
-import type { VideoViewRef } from 'react-native-video';
+import { VideoView, type VideoViewRef } from 'react-native-video';
 
 const ref = useRef<VideoViewRef>(null);
 // ref.current?.canEnterPictureInPicture()
