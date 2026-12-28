@@ -16,7 +16,7 @@ function Player() {
 - **Server rendering** (expo-router static export, Next.js, `renderToString`) works: on the server the player has no `<video>` and plays nothing (`status` reads `loading` once a source is set); the browser makes its own player when the page hydrates. No `typeof window` guard is needed around `useVideoPlayer`.
 
 ## Supported on web
-Play/pause/seek, volume/mute, loop, playback rate, **text tracks** (incl. external subtitles), `resizeMode`, **fullscreen**, **Picture-in-Picture** (browser-dependent), **Media Session** (lock-screen controls), `preload`, core playback events, **HLS** where the browser plays it itself (Safari, recent Chrome; no hls.js inside).
+Play/pause/seek, volume/mute, loop, playback rate, **text tracks** (incl. external subtitles), `resizeMode`, **fullscreen** (on iPhone Safari the video goes into Safari's own fullscreen player; the ref methods and `onFullscreenChange` work there too), **Picture-in-Picture** (browser-dependent; Safari through its presentation mode), **Media Session** (lock-screen controls), `preload`, core playback events, **HLS** where the browser plays it itself (Safari, recent Chrome; no hls.js inside).
 
 ## Web-only extra: `WebVideoPlayer`
 `nativeHtmlVideoElement` is the underlying `<video>` element. Cast the player for typed access:
