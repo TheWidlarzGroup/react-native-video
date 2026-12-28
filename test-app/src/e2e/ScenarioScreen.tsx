@@ -30,6 +30,8 @@ import {
   cueInterval,
   eventLog,
   type PlayerEvent,
+  LOOP_CROP_DROP_SECONDS,
+  LOOP_CROP_PASSES,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
   RATE_ZERO_BEFORE,
@@ -558,6 +560,25 @@ function startScenario(scenario: ScenarioName, player: VideoPlayer) {
         () => eventLog.handle({ type: 'loopOffSettled' }),
         LOOP_OFF_SETTLE_MS
       );
+    });
+  }
+
+  if (scenario === 'mp4-crop-loop') {
+    // A pass is progress that falls back. The check waits a moment after the last one, so an
+    // onEnd that comes late or twice is counted; the next pass ends 3 s later.
+    let passes = 0;
+    let last = 0;
+    player.addEventListener('onProgress', ({ currentTime }) => {
+      if (last - currentTime > LOOP_CROP_DROP_SECONDS) {
+        passes += 1;
+        if (passes === LOOP_CROP_PASSES) {
+          setTimeout(
+            () => eventLog.handle({ type: 'loopPasses', passes }),
+            500
+          );
+        }
+      }
+      last = currentTime;
     });
   }
 

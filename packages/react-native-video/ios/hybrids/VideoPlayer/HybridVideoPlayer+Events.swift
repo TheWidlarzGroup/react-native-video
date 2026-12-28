@@ -18,10 +18,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     wasPlayingInBackground = false
 
     if loop {
-      currentTime = 0
-      if player.rate == 0 {
-        try? play()
-      }
+      startNextLoopPass()
     }
   }
 

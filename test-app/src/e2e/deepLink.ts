@@ -16,6 +16,7 @@ export const SCENARIO_NAMES = [
   'mp4-poster', // same clip, held until the poster of VideoView is drawn; then the same for another source
   'mp4-start-position', // same clip, with startPosition: 5000 on the source
   'mp4-crop', // same clip, cropStart: 2000 and cropEnd: 5000 (plays 3 s of it)
+  'mp4-crop-loop', // the same part with loop on; onEnd counted over two passes
   'mp4-cache', // same clip with shouldCache; btn-cache-replay replays it with the server cut off
   'mp4-cache-manage', // same clip with shouldCache; then the cache functions (size, remove, clear, limit) from JS
   'mp4-fullscreen-rotate', // same clip; enterFullscreen() on landscape, exitFullscreen() on portrait
@@ -114,7 +115,10 @@ export const SCENARIO_NAMES = [
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
 /** Scenarios whose clip repeats, set before the load, for flows that need playback to go on. */
-export const LOOPING_SCENARIOS: readonly ScenarioName[] = ['mp4-audio-focus'];
+export const LOOPING_SCENARIOS: readonly ScenarioName[] = [
+  'mp4-audio-focus',
+  'mp4-crop-loop',
+];
 
 const isScenarioName = (value: string): value is ScenarioName =>
   SCENARIO_NAMES.some((name) => name === value);

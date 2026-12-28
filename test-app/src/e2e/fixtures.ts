@@ -189,6 +189,7 @@ export const SCENARIO_SOURCES: Record<ScenarioName, VideoConfig> = {
   'mp4-poster': fixture(`short.mp4?hold=60000&holdId=${POSTER_HOLD_IDS[0]}`),
   'mp4-start-position': { ...fixture('short.mp4'), startPosition: 5000 },
   'mp4-crop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
+  'mp4-crop-loop': { ...fixture('short.mp4'), cropStart: 2000, cropEnd: 5000 },
   'mp4-cache': {
     ...fixture(`short.mp4?token=${CACHE_TOKEN}`),
     shouldCache: true,

@@ -41,7 +41,8 @@ export interface VideoPlayerEvents {
    */
   onControlsVisibleChange: (visible: boolean) => void;
   /**
-   * Called when the video ends.
+   * Called when playback reaches the end of the source. With `loop`, at the end of every pass
+   * on Android and iOS; on web a looped video does not call it.
    */
   onEnd: () => void;
   /**

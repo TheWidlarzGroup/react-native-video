@@ -26,7 +26,7 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   includes a flow that fails without it (`CONTRIBUTING.md`, "Testing your change"). The
   harness itself (test app, CI workflows, scripts) is maintained alongside the library.
 - **D7 — One flow for both platforms.** Every flow runs unchanged on Android and iOS.
-  Platform differences in how the player reports an event (e.g. `loop`, below) are absorbed
+  Platform differences in how the player reports an event (e.g. a failure in mid-playback, below) are absorbed
   by the test app's markers, never by per-platform flows.
 
 ## Practical rules
@@ -141,10 +141,11 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   once the player goes idle (below); the Android driver delivers it at once. Flows that
   must work on both use absolute actions (`btn-play`, `btn-seek-1`, `btn-loop-on`), never
   state-dependent toggles.
-- **`loop` is reported differently per platform.** AVPlayer fires `onEnd` on every loop
-  pass; ExoPlayer's repeat mode wraps silently (no `onEnd`, no `onSeek`) and only progress
-  jumping from the end of the clip back to its start betrays it. `evt-loop-verified`
-  covers both (see `eventLog.ts`).
+- **Every `loop` pass sends one `onEnd` and no `onSeek`, on both platforms.** The players
+  underneath differ: AVPlayer reports the end of each pass and the library seeks back to the
+  start; ExoPlayer's repeat mode never reaches its ended state, and the library takes the jump
+  back to the start for the end of the pass. `evt-loop-passes-ended` asserts the count
+  (`smoke-loop-toggle`, `smoke-crop`); `evt-loop-verified` only that playback started over.
 - **Every control press is logged** (`press:<control>`, e.g. `press:rate 2x`) so a failing flow's
   hierarchy dump shows what actually landed and when. Duplicated entries in that log are
   how the two-root problem above was found.
@@ -260,4 +261,4 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   - **`loop` needs an unassisted restart to prove anything**: the `btn-loop-on` tap lands
     too late for the first natural end (iOS) and a manual replay produces a second end
     regardless. `smoke-loop.yaml` seeks + plays once, then makes no further taps; only
-    `loop` itself can produce end #3 (iOS) or a silent wrap-around (Android).
+    `loop` itself can make progress jump back to the start, or produce end #3.

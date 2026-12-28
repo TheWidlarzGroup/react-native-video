@@ -5,8 +5,7 @@
 # the clip at its end:
 # - evt-playing: the player plays after initialize();
 # - evt-props-kept-after-init (evt-props-lost-after-init must not appear);
-# - evt-restarted-after-end: the clip starts over at its end, with no tap. iOS reports an
-#   onEnd for the pass; Android wraps silently, so there progress jumps back to the start.
+# - evt-restarted-after-end: the clip starts over at its end, with no tap.
 # The lock screen controls themselves cannot be seen from here; only the property is read.
 #
 # On Android initialize() builds a new player; without the fix in #5308 loop, volume and

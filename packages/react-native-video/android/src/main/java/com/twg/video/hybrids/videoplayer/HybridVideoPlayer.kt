@@ -1140,6 +1140,15 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
         val positionMs = if (durationMs == C.TIME_UNSET) newPosition.positionMs else minOf(newPosition.positionMs, durationMs)
         eventEmitter.onSeek(positionMs / 1000.0)
       }
+      // With `loop` the player never gets to STATE_ENDED: all that tells the end of a pass is
+      // this jump back to the start. An automatic transition forward is the next period of the
+      // same pass (DASH), not its end.
+      if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+        player.repeatMode == Player.REPEAT_MODE_ONE &&
+        newPosition.contentPositionMs < oldPosition.contentPositionMs
+      ) {
+        eventEmitter.onEnd()
+      }
       // Update progress immediately after a discontinuity if needed by your logic
        val currentTimeSeconds = newPosition.positionMs / 1000.0
        val bufferedDurationSeconds = player.bufferedPosition / 1000.0
