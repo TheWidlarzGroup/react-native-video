@@ -23,8 +23,9 @@ protocol VideoPlayerObserverDelegate: AnyObject {
   func onTimeControlStatusChanged(status: AVPlayer.TimeControlStatus)
   func onPlayerStatusChanged(status: AVPlayer.Status)
   func onPlayerItemStatusChanged(status: AVPlayerItem.Status)
-  func onBandwidthUpdate(bitrate: Double)
+  func onBandwidthUpdate(bitrate: Double, playerItem: AVPlayerItem)
   func onProgressUpdate(currentTime: Double, bufferDuration: Double)
+  func onPresentationSizeChanged(size: CGSize)
 }
 
 extension VideoPlayerObserverDelegate {
@@ -42,8 +43,9 @@ extension VideoPlayerObserverDelegate {
   func onTimeControlStatusChanged(status: AVPlayer.TimeControlStatus) {}
   func onPlayerStatusChanged(status: AVPlayer.Status) {}
   func onPlayerItemStatusChanged(status: AVPlayerItem.Status) {}
-  func onBandwidthUpdate(bitrate: Double) {}
+  func onBandwidthUpdate(bitrate: Double, playerItem: AVPlayerItem) {}
   func onProgressUpdate(currentTime: Double, bufferDuration: Double) {}
+  func onPresentationSizeChanged(size: CGSize) {}
 }
 
 class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVPlayerItemLegibleOutputPushDelegate {
@@ -81,6 +83,7 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
   var playbackLikelyToKeepUpObserver: NSKeyValueObservation?
   var playbackBufferFullObserver: NSKeyValueObservation?
   var playerItemStatusObserver: NSKeyValueObservation?
+  var playerItemPresentationSizeObserver: NSKeyValueObservation?
   var playerItemAccessLogObserver: NSObjectProtocol?
   var playerItemMediaSelectionObserver: NSObjectProtocol?
   
@@ -208,6 +211,14 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     playerItemStatusObserver = playerItem.observe(\.status, options: [.new]) { [weak self] _, change in
       self?.delegate?.onPlayerItemStatusChanged(status: playerItem.status)
     }
+
+    // Kept for `onBandwidthUpdate`, which is sent from the access log's thread and must not read
+    // the item there. The value comes with the change, from where AVFoundation sets it.
+    playerItemPresentationSizeObserver = playerItem.observe(
+      \.presentationSize, options: [.new, .initial]
+    ) { [weak self] _, change in
+      self?.delegate?.onPresentationSizeChanged(size: change.newValue ?? .zero)
+    }
     
     let metadataOutput = AVPlayerItemMetadataOutput()
     playerItem.add(metadataOutput)
@@ -242,6 +253,9 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     clearBufferObservers()
     playerItemStatusObserver?.invalidate()
     playerItemStatusObserver = nil
+    playerItemPresentationSizeObserver?.invalidate()
+    playerItemPresentationSizeObserver = nil
+    delegate?.onPresentationSizeChanged(size: .zero)
     // Remove the outputs from the item they were added to, so a replaced source does not keep
     // reporting through them.
     metadataOutput?.setDelegate(nil, queue: nil)
@@ -323,7 +337,10 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     guard let accessLog = playerItem.accessLog() else { return }
     guard let lastEvent = accessLog.events.last else { return }
     
-    delegate?.onBandwidthUpdate(bitrate: lastEvent.indicatedBitrate)
+    delegate?.onBandwidthUpdate(
+      bitrate: lastEvent.indicatedBitrate,
+      playerItem: playerItem
+    )
   }
   
   // MARK: - Buffer State Management

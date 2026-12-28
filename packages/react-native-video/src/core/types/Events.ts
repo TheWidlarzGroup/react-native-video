@@ -165,13 +165,11 @@ export interface BandwidthData {
    */
   bitrate: number;
   /**
-   * The width of the video in pixels.
-   * @platform android
+   * The width of the video in pixels. `undefined` while it is not known.
    */
   width?: number;
   /**
-   * The height of the video in pixels.
-   * @platform Android
+   * The height of the video in pixels. `undefined` while it is not known.
    */
   height?: number;
 }
