@@ -3,8 +3,8 @@
 The most battle-tested open-source video player component for React Native with support for DRM, offline playback, HLS/DASH streaming, and more.
 
 > [!IMPORTANT]
-> This is a new version (v7) of `react-native-video` that is currently in active development.
-> You can expect breaking changes and missing features.
+> This is v7 of `react-native-video`. It has a different API from v6: see [Updating from v6](https://docs.thewidlarzgroup.com/react-native-video/docs/v7/updating).
+> v6 is maintained on the [`support/6.x.x`](https://github.com/TheWidlarzGroup/react-native-video/tree/support/6.x.x) branch.
 > 
 > If you have any questions, please contact us at [hi@thewidlarzgroup.com](mailto:hi@thewidlarzgroup.com).
 
@@ -33,7 +33,7 @@ The most battle-tested open-source video player component for React Native with 
 |---------|-------|--------------|
 | **v5 and lower** | ❌ End-of-life [Commercial Support Available](https://www.thewidlarzgroup.com/blog/react-native-video-upgrade-challenges-custom-maintenance-support#how-we-can-help?utm_source=rnv&utm_medium=readme&utm_id=upgradev5) | Old Architecture |
 | **v6** | 🛠 Maintained (community + TWG) | Old + New (Interop Layer) |
-| **v7** | 🚀 Active Development | New Architecture only |
+| **v7** | ✅ Stable | New Architecture only |
 
 `react-native-video` v7 introduces full support for the new React Native architecture, unlocking better performance, improved consistency, and modern native modules.
 
@@ -64,8 +64,8 @@ npm install react-native-nitro-modules
 Then install `react-native-video`
 
 ```bash
-# Install the release candidate of react-native-video v7
-npm install react-native-video@next
+# Install react-native-video v7
+npm install react-native-video
 
 # Install pods
 cd ios && pod install
