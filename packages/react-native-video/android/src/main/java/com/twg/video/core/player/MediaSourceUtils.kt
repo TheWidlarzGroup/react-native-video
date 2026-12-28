@@ -100,7 +100,7 @@ fun buildExternalSubtitlesMediaSource(context: Context, source: HybridVideoPlaye
 
   val mediaItemBuilderWithSubtitles = MediaItem.Builder()
     .setUri(source.uri.toUri())
-    .setSubtitleConfigurations(getSubtitlesConfiguration(source.config))
+    .setSubtitleConfigurations(getSubtitlesConfiguration(source.config, source.skippedSubtitleUris))
 
   overriddenMimeType(source.config)?.let { mediaItemBuilderWithSubtitles.setMimeType(it) }
 
