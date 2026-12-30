@@ -32,6 +32,9 @@ import {
   type PlayerEvent,
   LOOP_OFF_SETTLE_MS,
   PROGRESS_MARKER_SECONDS,
+  RATE_PAUSED_RATE,
+  RATE_PAUSED_STEP_MS,
+  RATE_PAUSED_WATCH_MS,
   RATE_ZERO_BEFORE,
   RATE_ZERO_STEP_MS,
   SETTINGS_FOR_REPLACE,
@@ -1256,6 +1259,113 @@ function runNonFiniteWrites(player: VideoPlayer) {
 }
 
 /**
+ * mp4-rate-paused (#4507): once the clip has played past PROGRESS_MARKER_SECONDS, pause() it
+ * and set the rate to RATE_PAUSED_RATE. The player must stay paused for RATE_PAUSED_WATCH_MS
+ * (position and isPlaying), and play() must then start it at that rate. A rate change is not
+ * a play request: on iOS it used to set AVPlayer's rate, which starts playback.
+ *
+ * A second player with no view (useRateFreshPlayer) gets the same rate when the scenario
+ * starts, before it loads and before any play(): the usual way an app sets a rate. It must not
+ * start on its own. It is read with the first player's hold, then the first one is paused, and
+ * the second one's first play() must start it at that rate.
+ */
+function runRatePaused(
+  player: VideoPlayer,
+  second: () => RateFreshPlayer | null
+) {
+  let started = false;
+  player.addEventListener('onProgress', ({ currentTime }) => {
+    if (started || currentTime <= PROGRESS_MARKER_SECONDS) return;
+    started = true;
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    (async () => {
+      player.pause();
+      await wait(500);
+      const paused = player.currentTime;
+      player.rate = RATE_PAUSED_RATE;
+      await wait(RATE_PAUSED_WATCH_MS);
+      const held = player.currentTime;
+      const playingAfterRate = player.isPlaying;
+      const fresh = second();
+      const freshLoaded = fresh?.loaded ?? false;
+      const freshHeld = fresh?.player.currentTime ?? 0;
+      const freshPlayingAfterRate = fresh?.player.isPlaying ?? false;
+      player.play();
+      await wait(RATE_PAUSED_STEP_MS);
+      eventLog.handle({
+        type: 'ratePausedCheck',
+        paused,
+        held,
+        playingAfterRate,
+        resumed: player.currentTime,
+        rate: player.rate,
+      });
+      if (!fresh || fresh.released) return;
+      // One player at a time: on Android the second one's play() takes the audio focus.
+      player.pause();
+      fresh.player.play();
+      await wait(RATE_PAUSED_STEP_MS);
+      if (fresh.released) return;
+      eventLog.handle({
+        type: 'rateFreshCheck',
+        loaded: freshLoaded,
+        held: freshHeld,
+        playingAfterRate: freshPlayingAfterRate,
+        resumed: fresh.player.currentTime,
+        rate: fresh.player.rate,
+        error: fresh.error,
+      });
+    })();
+  });
+}
+
+type RateFreshPlayer = {
+  player: VideoPlayer;
+  loaded: boolean;
+  error: boolean;
+  released: boolean;
+};
+
+/**
+ * mp4-rate-paused: the second player of runRatePaused, with its rate set right after it is
+ * created, before it loads. Created with the screen and released with it, so it cannot play on
+ * under the next scenario.
+ */
+function useRateFreshPlayer(
+  enabled: boolean
+): React.RefObject<RateFreshPlayer | null> {
+  const ref = useRef<RateFreshPlayer | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const player = new VideoPlayerClass({
+      ...SCENARIO_SOURCES.mp4,
+      initializeOnCreation: true,
+    });
+    player.rate = RATE_PAUSED_RATE;
+    const fresh: RateFreshPlayer = {
+      player,
+      loaded: false,
+      error: false,
+      released: false,
+    };
+    player.addEventListener('onLoad', () => {
+      fresh.loaded = true;
+    });
+    player.addEventListener('onError', () => {
+      fresh.error = true;
+    });
+    ref.current = fresh;
+    return () => {
+      ref.current = null;
+      fresh.released = true;
+      player.release();
+    };
+  }, [enabled]);
+  return ref;
+}
+
+/**
  * mp4-rate-zero: once the clip has played past PROGRESS_MARKER_SECONDS at RATE_ZERO_BEFORE,
  * rate 0 must pause it and play() must start it again at that rate. The position is read
  * after the pause, RATE_ZERO_STEP_MS later (it stands) and RATE_ZERO_STEP_MS after play().
@@ -2450,6 +2560,7 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
   const [viewMounted, setViewMounted] = useState(!lateView);
   const source =
     scenario === 'mp4-required' ? REQUIRED_SOURCE : scenarioSource(scenario);
+  const rateFresh = useRateFreshPlayer(scenario === 'mp4-rate-paused');
   const player = useVideoPlayer(source, (p) => {
     eventLog.reset();
     eventLog.log(`scenario:${scenario}`);
@@ -2467,6 +2578,9 @@ export function ScenarioScreen({ scenario }: { scenario: ScenarioName }) {
       });
     }
     startScenario(scenario, p);
+    if (scenario === 'mp4-rate-paused') {
+      runRatePaused(p, () => rateFresh.current);
+    }
   });
   // A child's effects run first: a loader the new view mounts is logged before this.
   useEffect(() => {
