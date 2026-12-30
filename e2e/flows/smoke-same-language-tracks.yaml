@@ -1,0 +1,44 @@
+# HLS with two audio and two subtitle renditions in the same language, told apart by NAME only
+# (hls-same-language): each track's label is that NAME, no two tracks have the same id, and
+# selectTextTrack() with the second subtitle shows its text. iOS gave the name of the language, in
+# the language of the phone, as label, and one id to both subtitles, so the first one was shown.
+# On iOS the id has the NAME in it, so it does not depend on the language of the phone either.
+# The closed captions have the NAME of the first subtitles (another group, so the manifest may):
+# on iOS they are listed with another label ("Plain CC"). On Android, from the code, probably with the
+# NAME alone, if they are listed; the flow does not ask it there yet.
+#
+# Timeouts: no taps, so every timeout is the time since the scenario opened.
+appId: ${APP_ID}
+tags: [smoke]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-same-language
+- extendedWaitUntil:
+    visible:
+      id: "evt-progress-gt-2s"
+    timeout: 45000            # HLS: first load is the slow one
+- extendedWaitUntil:
+    visible:
+      id: "evt-track-labels-named"
+    timeout: 50000
+- extendedWaitUntil:
+    visible:
+      id: "evt-track-ids-distinct"
+    timeout: 55000
+- extendedWaitUntil:
+    visible:
+      id: "evt-second-subtitle-shown"
+    timeout: 65000            # one cue every 2 s, until the end of the 8 s clip
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "evt-track-ids-named"
+      - assertVisible:
+          id: "evt-cc-label-distinct"
+- assertNotVisible:
+    id: "evt-onError"
