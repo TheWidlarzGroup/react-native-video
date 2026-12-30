@@ -176,7 +176,7 @@ class NowPlayingInfoCenterManager {
           player.currentTime()
             - CMTime(seconds: self.SEEK_INTERVAL_SECONDS, preferredTimescale: .max),
           cropStart)
-        player.seek(to: newTime)
+        player.seek(to: newTime, toleranceBefore: .zero, toleranceAfter: .zero)
         return .success
       }
     }
@@ -187,10 +187,18 @@ class NowPlayingInfoCenterManager {
         guard let self, let player = self.currentPlayer else {
           return .commandFailed
         }
-        let newTime =
+        var newTime =
           player.currentTime()
           + CMTime(seconds: self.SEEK_INTERVAL_SECONDS, preferredTimescale: .max)
-        player.seek(to: newTime)
+        // A cropped source must not be left through its end
+        if let item = player.currentItem, item.croppedDuration.isFinite {
+          let cropEnd = CMTime(
+            seconds: item.cropStartSeconds + item.croppedDuration,
+            preferredTimescale: 1000
+          )
+          newTime = CMTimeMinimum(newTime, cropEnd)
+        }
+        player.seek(to: newTime, toleranceBefore: .zero, toleranceAfter: .zero)
         return .success
       }
     }
@@ -199,13 +207,20 @@ class NowPlayingInfoCenterManager {
       .addTarget { [weak self] event in
         return runOnMainThreadSync {
           guard let player = self?.currentPlayer,
-                let event = event as? MPChangePlaybackPositionCommandEvent else {
+                let event = event as? MPChangePlaybackPositionCommandEvent,
+                event.positionTime.isFinite else {
             return .commandFailed
           }
           // The reported elapsed time counts from `cropStart` when the source is cropped
+          var position = max(0, event.positionTime)
+          if let croppedDuration = player.currentItem?.croppedDuration, croppedDuration.isFinite {
+            position = min(position, croppedDuration)
+          }
           let cropStart = player.currentItem?.cropStartSeconds ?? 0
           player.seek(
-            to: CMTime(seconds: event.positionTime + cropStart, preferredTimescale: .max)
+            to: CMTime(seconds: position + cropStart, preferredTimescale: .max),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
           )
           return .success
         }
