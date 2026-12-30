@@ -176,6 +176,7 @@ class NowPlayingInfoCenterManager {
           player.currentTime()
             - CMTime(seconds: self.SEEK_INTERVAL_SECONDS, preferredTimescale: .max),
           cropStart)
+        VideoManager.shared.forgetPositionKeptWhileAway(for: player)
         player.seek(to: newTime)
         return .success
       }
@@ -190,6 +191,7 @@ class NowPlayingInfoCenterManager {
         let newTime =
           player.currentTime()
           + CMTime(seconds: self.SEEK_INTERVAL_SECONDS, preferredTimescale: .max)
+        VideoManager.shared.forgetPositionKeptWhileAway(for: player)
         player.seek(to: newTime)
         return .success
       }
@@ -204,6 +206,7 @@ class NowPlayingInfoCenterManager {
           }
           // The reported elapsed time counts from `cropStart` when the source is cropped
           let cropStart = player.currentItem?.cropStartSeconds ?? 0
+          VideoManager.shared.forgetPositionKeptWhileAway(for: player)
           player.seek(
             to: CMTime(seconds: event.positionTime + cropStart, preferredTimescale: .max)
           )

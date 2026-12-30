@@ -48,6 +48,9 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     }
     if rate != 0 {
       wasInterruptedWhilePlaying = false
+      // Played again while away (JS, lock screen, headphones, AirPlay): a later pause is
+      // where the player should stay, not where it was paused on leaving
+      forgetPositionKeptWhileAway()
     }
   }
 
