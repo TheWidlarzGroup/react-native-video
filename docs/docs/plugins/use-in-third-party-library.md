@@ -62,8 +62,8 @@ dependencies {
   implementation project(':react-native-video')
   implementation project(':react-native-nitro-modules')
 
-  implementation "androidx.media3:media3-common:1.4.1"
-  implementation "androidx.media3:media3-exoplayer:1.4.1"
+  implementation "androidx.media3:media3-common:1.9.4"
+  implementation "androidx.media3:media3-exoplayer:1.9.4"
 }
 ```
 
