@@ -50,6 +50,7 @@ export const SCENARIO_NAMES = [
   'mp4-fullscreen-landscape', // same clip; fullscreen locked to landscape from JS after onLoad (#5286)
   'mp4-seek-events', // same clip, paused; seekTo and seekBy from JS, inside and outside the clip
   'mp4-non-finite', // same clip; NaN for rate, volume, seekTo and seekBy while it plays
+  'mp4-volume-steps', // same clip; on iOS four volume writes, then the same four while muted
   'mp4-seek-edges', // same clip, paused; Infinity, seekBy far past both ends, the currentTime setter
   'mp4-rate-zero', // short.mp4; rate 0 from JS while it plays, then play()
   'mp4-rate-paused', // short.mp4; paused after it plays, rate 1.5 from JS, then play(); a second player gets the rate before its first play() (#4507)
