@@ -191,6 +191,25 @@ cat > media/hls-query/index.m3u8 <<'EOF'
 /hls/index.m3u8?variant=1
 EOF
 
+# The same HLS VOD behind a playlist whose whole name is ".m3u8", as Unified Streaming serves it
+# (#5432), and a subtitle file that ends long before the clip.
+mkdir -p media/hls-dot
+cat > media/hls-dot/.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=570768,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2"
+../hls/index.m3u8
+EOF
+cat > media/subs/ends-at-3s.vtt <<'EOF'
+WEBVTT
+
+00:00:00.500 --> 00:00:01.500
+First cue
+
+00:00:02.000 --> 00:00:03.000
+The last cue
+EOF
+
 # The same HLS VOD with a WebVTT subtitle rendition (onTextTrackDataChanged): three 1 s cues
 # with gaps between them, so each one appears and goes away. The ffmpeg segments start at
 # 1.4 s (MPEG-TS 126000), hence the timestamp map.
