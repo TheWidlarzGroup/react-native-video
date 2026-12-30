@@ -42,6 +42,19 @@ tags: [smoke]
     timeout: 40000
 - assertVisible:
     id: "evt-replacement-start-before-load"   # the start was reported before the load, not after
+# The same player and view carry on with the new source (core.replace-source-keeps-player):
+# player.source is the new one once replaceSourceAsync resolved, the status is readyToPlay again
+# and the view draws the new source's first frame.
+- assertVisible:
+    id: "evt-replacement-source-current"
+- extendedWaitUntil:
+    visible:
+      id: "evt-replacement-ready"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: "evt-replacement-frame"
+    timeout: 48000
 - extendedWaitUntil:
     visible:
       id: "evt-reloaded-from-start"
@@ -52,6 +65,8 @@ tags: [smoke]
     timeout: 75000            # the HLS clip is ~8 s
 - assertNotVisible:
     id: "evt-replacement-load-start-repeated"   # one replacement, one onLoadStart
+- assertNotVisible:
+    id: "evt-replacement-source-stale"
 - assertNotVisible:
     id: "evt-replace-rejected"
 - assertNotVisible:

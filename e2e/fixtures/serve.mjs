@@ -2,7 +2,7 @@
 // would fetch a package from the network before every CI job, which is a flake source
 // unrelated to the library under test.
 import { createServer } from 'node:http';
-import { appendFileSync, closeSync, createReadStream, openSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, createReadStream, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join, normalize, extname, resolve } from 'node:path';
 import { openLink, scenarioLink, simulatorDevice } from './open-link.mjs';
 import { gsm, gsmAction, emulatorSerial } from './gsm.mjs';
@@ -35,6 +35,24 @@ function sniffType(file) {
     closeSync(fd);
   }
   return head.toString('latin1') === '#EXTM3U' ? TYPES['.m3u8'] : 'application/octet-stream';
+}
+
+// How long ?stallSegment holds its segment, from the playlist request: segment 2 is due after 4 s
+// of playback, and ExoPlayer, which asks for it at once, reads for up to 8 s before it gives up.
+const STALL_SEGMENT_MS = 6500;
+
+/** A media playlist with its n-th segment uri (counted from 0) given `query` (404, or a hold). */
+function markSegment(playlist, n, query) {
+  let index = -1;
+  return playlist
+    .split('\n')
+    .map((line) => {
+      if (line.trim() === '' || line.startsWith('#')) return line;
+      index += 1;
+      if (index !== n) return line;
+      return `${line}${line.includes('?') ? '&' : '?'}${query}`;
+    })
+    .join('\n');
 }
 
 // Requests seen per `?token=`, for flows that count how often the player asked
@@ -414,6 +432,37 @@ function respond(req, res) {
     }
 
     const type = TYPES[extname(file)] ?? sniffType(file);
+    // `?failSegment=<n>` on an HLS media playlist answers segment n (counted from 0) with 404, so a
+    // source fails in the middle of playback (B5, contract C3). The playlist marks that one segment
+    // with `?segment404`, and a request carrying it gets the 404.
+    if (url.searchParams.has('segment404')) {
+      res.writeHead(404).end();
+      return;
+    }
+    // `?stallSegment=<n>` holds segment n back until STALL_SEGMENT_MS after the playlist request, so
+    // playback stalls there and has to recover on its own (core-12, stream.hls-stall-buffering-state).
+    const stallSegment = url.searchParams.get('stallSegment');
+    const failSegment = url.searchParams.get('failSegment');
+    if ((failSegment !== null || stallSegment !== null) && type === TYPES['.m3u8']) {
+      const given = failSegment ?? stallSegment;
+      const n = /^\d{1,4}$/.test(given) ? Number(given) : NaN;
+      if (Number.isNaN(n)) {
+        res.writeHead(400).end('expected ?failSegment=<segment index> or ?stallSegment=<segment index>');
+        return;
+      }
+      let mark = 'segment404';
+      if (failSegment === null) {
+        // The hold counts from this playlist request, not from the segment's, so the player has
+        // the segments before it, starts, and runs out of them while this one is still held.
+        const id = `stall-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+        holdDeadlines.set(id, Date.now() + STALL_SEGMENT_MS);
+        mark = `hold=${STALL_SEGMENT_MS}&holdId=${id}`;
+      }
+      const body = markSegment(readFileSync(file, 'utf8'), n, mark);
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) });
+      res.end(body);
+      return;
+    }
     // `?noRanges` answers as a host without Range support does (#5433): the whole file with
     // 200 and no Accept-Ranges, whatever Range the client asked for.
     const noRanges = url.searchParams.has('noRanges');

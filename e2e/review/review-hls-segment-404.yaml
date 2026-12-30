@@ -1,0 +1,33 @@
+# B5 / contract C3 evidence (not for the suite: it lives outside e2e/flows/, so CI never runs it).
+# Scenario hls-segment-404: the 8 s hls VOD with its third segment (4-6 s) answered 404 by the
+# fixture server (`?failSegment=2`). The flow asserts nothing about the outcome: which of onError,
+# the error status and onEnd arrive is the contract still to be decided (C3). It records them:
+# the event log on screen and the screenshot at the end show the order on each platform.
+# e2e/CONTEXT.md describes iOS so far: usually onEnd after the second segment, no onError.
+# Run it a few times on each platform (iOS and Android) and note what the log shows each time.
+appId: ${APP_ID}
+tags: [review]
+---
+- runFlow: ../shared/launch-app.yaml
+- runFlow:
+    file: ../shared/open-scenario.yaml
+    env:
+      SCENARIO: hls-segment-404
+- extendedWaitUntil:
+    visible:
+      id: "evt-onLoad"
+    timeout: 40000
+# The missing segment starts at 4 s; whatever the player does about it comes within a few
+# seconds of that, or the end of the clip.
+- extendedWaitUntil:
+    visible:
+      id: "evt-(onEnded|onError)"
+    timeout: 60000
+    optional: true
+# A second event may follow the first (onError after onEnd, or the reverse).
+- extendedWaitUntil:
+    visible:
+      id: "e2e-never-rendered-sleep"
+    timeout: 65000
+    optional: true
+- takeScreenshot: hls-segment-404
