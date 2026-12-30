@@ -1,4 +1,6 @@
 PODS:
+  - E2EAudioSession (1.0.0):
+    - React-Core
   - FBLazyVector (0.84.1)
   - hermes-engine (250829098.0.9):
     - hermes-engine/Pre-built (= 250829098.0.9)
@@ -1862,6 +1864,7 @@ PODS:
   - Yoga (0.0.0)
 
 DEPENDENCIES:
+  - E2EAudioSession (from `E2EAudioSession`)
   - FBLazyVector (from `../../node_modules/react-native/Libraries/FBLazyVector`)
   - hermes-engine (from `../../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - NitroModules (from `../../node_modules/react-native-nitro-modules`)
@@ -1943,6 +1946,8 @@ DEPENDENCIES:
   - Yoga (from `../../node_modules/react-native/ReactCommon/yoga`)
 
 EXTERNAL SOURCES:
+  E2EAudioSession:
+    :path: E2EAudioSession
   FBLazyVector:
     :path: "../../node_modules/react-native/Libraries/FBLazyVector"
   hermes-engine:
@@ -2102,6 +2107,7 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
+  E2EAudioSession: 041a092a062c962c1f923c26326a40aff3285efd
   FBLazyVector: e97c19a5a442429d1988f182a1940fb08df514da
   hermes-engine: e655178e7f4aca5e99e910cac22c1bc74f085e9b
   NitroModules: ec21cb1645a10e601f38f1491454effe5cd2d239
@@ -2181,6 +2187,6 @@ SPEC CHECKSUMS:
   ReactTestApp-Resources: 1bd9ff10e4c24f2ad87101a32023721ae923bccf
   Yoga: c0b3f2c7e8d3e327e450223a2414ca3fa296b9a2
 
-PODFILE CHECKSUM: 2ebcd881b7ba0be17c2d109139351b0fb89b19c3
+PODFILE CHECKSUM: c302746328a1b468b7924da655c9d664e12cfd5c
 
 COCOAPODS: 1.15.2

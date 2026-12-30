@@ -9,4 +9,9 @@ workspace 'RNVideoE2E.xcworkspace'
 use_test_app!(
   :hermes_enabled => true,
   :fabric_enabled => true
-)
+) do |target|
+  target.app do
+    # Sets and reads the app's audio session for smoke-muted-app-session.yaml
+    pod 'E2EAudioSession', :path => 'E2EAudioSession'
+  end
+end

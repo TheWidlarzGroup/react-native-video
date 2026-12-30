@@ -55,6 +55,14 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
     emitVolumeChangeIfChanged()
   }
 
+  /// Whether the player is heard decides the audio session: unmuted while it plays, it takes
+  /// the session; muted, it leaves the session to other audio. Only read here, never written
+  /// back to the player.
+  func onMutedChanged(muted: Bool) {
+    emitVolumeChangeIfChanged()
+    VideoManager.shared.requestAudioSessionUpdate()
+  }
+
   /// AVPlayer's KVO on `volume` and `isMuted` also fires for a write of the same value, and on
   /// `volume` when the item is replaced. Report only a changed pair.
   /// `volume` and `muted` are set on the JS thread and KVO runs on the writing thread, hence the lock.
