@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -25,20 +24,17 @@ data class onPlaybackStateChangeData(
   @Keep
   val isBuffering: Boolean
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is onPlaybackStateChangeData) return false
-    return Objects.deepEquals(this.isPlaying, other.isPlaying)
-      && Objects.deepEquals(this.isBuffering, other.isBuffering)
+    return this.isPlaying == other.isPlaying
+      && this.isBuffering == other.isBuffering
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      isPlaying,
-      isBuffering
-    ).contentDeepHashCode()
+    var result = this.isPlaying.hashCode()
+    result = 31 * result + this.isBuffering.hashCode()
+    return result
   }
 
   companion object {

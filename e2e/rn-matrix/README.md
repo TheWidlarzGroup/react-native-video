@@ -24,7 +24,7 @@ The variant lockfiles snapshot the whole workspace, not just `test-app/`. Any ch
 fail on the 0.87 legs. Regenerate and commit the variants in the same PR:
 
 ```bash
-for v in 0.87; do node scripts/e2e/use-rn-version.mjs "$v" --refresh; done
+for v in 0.87 0.88; do node scripts/e2e/use-rn-version.mjs "$v" --refresh; done
 git add e2e/rn-matrix
 ```
 

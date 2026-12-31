@@ -1,56 +1,12 @@
 {
+  "environment": "react-native",
+  "cxxNamespace": ["video"],
+  "apple": {
+    "moduleName": "ReactNativeVideo"
+  },
   "android": {
-    "androidCxxLibName": "ReactNativeVideo",
-    "androidNamespace": [
-      "video"
-    ]
+    "namespace": ["video"],
+    "cxxLibName": "ReactNativeVideo"
   },
-  "cxxNamespace": [
-    "video"
-  ],
-  "ios": {
-    "iosModuleName": "ReactNativeVideo"
-  },
-  "autolinking": {
-    "VideoPlayerFactory": {
-      "ios": {
-        "language": "swift",
-        "implementationClassName": "HybridVideoPlayerFactory"
-      },
-      "android": {
-        "language": "kotlin",
-        "implementationClassName": "HybridVideoPlayerFactory"
-      }
-    },
-    "VideoPlayerSourceFactory": {
-      "ios": {
-        "language": "swift",
-        "implementationClassName": "HybridVideoPlayerSourceFactory"
-      },
-      "android": {
-        "language": "kotlin",
-        "implementationClassName": "HybridVideoPlayerSourceFactory"
-      }
-    },
-    "VideoViewViewManagerFactory": {
-      "ios": {
-        "language": "swift",
-        "implementationClassName": "HybridVideoViewViewManagerFactory"
-      },
-      "android": {
-        "language": "kotlin",
-        "implementationClassName": "HybridVideoViewViewManagerFactory"
-      }
-    },
-    "VideoCacheManager": {
-      "ios": {
-        "language": "swift",
-        "implementationClassName": "HybridVideoCacheManager"
-      },
-      "android": {
-        "language": "kotlin",
-        "implementationClassName": "HybridVideoCacheManager"
-      }
-    }
-  }
+  "ignorePaths": ["node_modules"]
 }

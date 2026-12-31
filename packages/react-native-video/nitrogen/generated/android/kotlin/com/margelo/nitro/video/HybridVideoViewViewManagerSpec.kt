@@ -11,6 +11,8 @@ import androidx.annotation.Keep
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
+import com.margelo.nitro.core.Callback
+import com.margelo.nitro.video.HybridVideoViewViewManager
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -31,61 +33,61 @@ abstract class HybridVideoViewViewManagerSpec: HybridObject() {
   @set:DoNotStrip
   @set:Keep
   abstract var player: HybridVideoPlayerSpec?
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var controls: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var pictureInPicture: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var autoEnterPictureInPicture: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var resizeMode: VideoResizeMode
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var keepScreenAwake: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var surfaceType: SurfaceType
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var controlsStyles: NativeControlsStyles
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var fullscreenOrientation: FullscreenOrientation
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
   @set:Keep
   abstract var fullscreenAutorotate: Boolean
-  
+
   @get:DoNotStrip
   @get:Keep
   @set:DoNotStrip
@@ -96,77 +98,47 @@ abstract class HybridVideoViewViewManagerSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun enterFullscreen(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun exitFullscreen(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun enterPictureInPicture(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun exitPictureInPicture(): Unit
-  
+
   @DoNotStrip
   @Keep
   abstract fun canEnterPictureInPicture(): Boolean
-  
-  abstract fun addOnPictureInPictureChangeListener(listener: (isInPictureInPicture: Boolean) -> Unit): VideoListenerSubscription
-  
+
   @DoNotStrip
   @Keep
-  private fun addOnPictureInPictureChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
-    val __result = addOnPictureInPictureChangeListener(listener)
-    return __result
-  }
-  
-  abstract fun addOnFullscreenChangeListener(listener: (fullscreen: Boolean) -> Unit): VideoListenerSubscription
-  
+  abstract fun addOnPictureInPictureChangeListener(listener: Callback<(isInPictureInPicture: Boolean) -> Unit>): VideoListenerSubscription
+
   @DoNotStrip
   @Keep
-  private fun addOnFullscreenChangeListener_cxx(listener: Func_void_bool): VideoListenerSubscription {
-    val __result = addOnFullscreenChangeListener(listener)
-    return __result
-  }
-  
-  abstract fun addWillEnterFullscreenListener(listener: () -> Unit): VideoListenerSubscription
-  
+  abstract fun addOnFullscreenChangeListener(listener: Callback<(fullscreen: Boolean) -> Unit>): VideoListenerSubscription
+
   @DoNotStrip
   @Keep
-  private fun addWillEnterFullscreenListener_cxx(listener: Func_void): VideoListenerSubscription {
-    val __result = addWillEnterFullscreenListener(listener)
-    return __result
-  }
-  
-  abstract fun addWillExitFullscreenListener(listener: () -> Unit): VideoListenerSubscription
-  
+  abstract fun addWillEnterFullscreenListener(listener: Callback<() -> Unit>): VideoListenerSubscription
+
   @DoNotStrip
   @Keep
-  private fun addWillExitFullscreenListener_cxx(listener: Func_void): VideoListenerSubscription {
-    val __result = addWillExitFullscreenListener(listener)
-    return __result
-  }
-  
-  abstract fun addWillEnterPictureInPictureListener(listener: () -> Unit): VideoListenerSubscription
-  
+  abstract fun addWillExitFullscreenListener(listener: Callback<() -> Unit>): VideoListenerSubscription
+
   @DoNotStrip
   @Keep
-  private fun addWillEnterPictureInPictureListener_cxx(listener: Func_void): VideoListenerSubscription {
-    val __result = addWillEnterPictureInPictureListener(listener)
-    return __result
-  }
-  
-  abstract fun addWillExitPictureInPictureListener(listener: () -> Unit): VideoListenerSubscription
-  
+  abstract fun addWillEnterPictureInPictureListener(listener: Callback<() -> Unit>): VideoListenerSubscription
+
   @DoNotStrip
   @Keep
-  private fun addWillExitPictureInPictureListener_cxx(listener: Func_void): VideoListenerSubscription {
-    val __result = addWillExitPictureInPictureListener(listener)
-    return __result
-  }
-  
+  abstract fun addWillExitPictureInPictureListener(listener: Callback<() -> Unit>): VideoListenerSubscription
+
   @DoNotStrip
   @Keep
   abstract fun clearAllListeners(): Unit
@@ -183,12 +155,30 @@ abstract class HybridVideoViewViewManagerSpec: HybridObject() {
     // C++ JHybridVideoViewViewManagerSpec::CxxPart::initHybrid(...)
     @FastNative
     external override fun initHybrid(): HybridData
+
+    companion object {
+      @DoNotStrip
+      @Keep
+      @JvmField
+      val implementationClass_cxx: Class<out HybridVideoViewViewManagerSpec> = HybridVideoViewViewManager::class.java
+    }
   }
   override fun createCxxPart(): CxxPart {
     return CxxPart(this)
   }
 
-  companion object {
+  interface Companion {
+    // Static Properties
+
+
+    // Static Methods
+
+  }
+
+  protected companion object Bridge {
     protected const val TAG = "HybridVideoViewViewManagerSpec"
+
+    private val implementationCompanion: Companion
+      get() = HybridVideoViewViewManager
   }
 }

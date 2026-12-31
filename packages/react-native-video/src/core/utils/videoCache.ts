@@ -1,14 +1,11 @@
 import { Image } from 'react-native';
-import { NitroModules } from 'react-native-nitro-modules';
-import type { VideoCacheManager } from '../../spec/nitro/VideoCacheManager.nitro';
+import { VideoCacheManager } from '../../spec/nitro/VideoCacheManager.nitro';
 import type { VideoConfig, VideoSource } from '../types/VideoConfig';
 import { toVideoCacheSizeBytes } from './videoCacheSize';
 
 // Created on first use, so an app that never manages the cache never creates it.
 let manager: VideoCacheManager | undefined;
-const getManager = () =>
-  (manager ??=
-    NitroModules.createHybridObject<VideoCacheManager>('VideoCacheManager'));
+const getManager = () => (manager ??= new VideoCacheManager());
 
 /**
  * Sets the size limit of the `shouldCache` cache, in bytes, and evicts the least recently

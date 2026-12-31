@@ -1,14 +1,23 @@
-import type { HybridObject } from 'react-native-nitro-modules';
+import { Apple, Android, type HybridObject } from 'react-native-nitro-modules';
+
+export * from '#nitro/VideoCacheManager';
 
 /**
  * @internal
  * The disk cache behind `shouldCache`. Apps use the functions in `core/utils/videoCache`.
  * Every method does its disk work off the JS thread.
  */
-export interface VideoCacheManager extends HybridObject<{
-  ios: 'swift';
-  android: 'kotlin';
-}> {
+@Apple({
+  language: 'swift',
+  implementation: { className: 'HybridVideoCacheManager' },
+})
+@Android({
+  language: 'kotlin',
+  implementation: { className: 'HybridVideoCacheManager' },
+})
+export declare class VideoCacheManager extends HybridObject {
+  constructor();
+
   /** Sets the size limit in bytes and evicts least recently used files above it right away. */
   setMaxSize(bytes: number): Promise<void>;
   /** The bytes the cache holds on disk. */

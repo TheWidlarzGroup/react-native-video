@@ -19,5 +19,28 @@ enum class CmcdMode(@DoNotStrip @Keep val value: Int) {
   QUERY(0),
   HEADER(1);
 
-  companion object
+  /**
+   * Get the String value this CmcdMode represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        QUERY -> "query"
+        HEADER -> "header"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a CmcdMode for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): CmcdMode? =
+      when (value) {
+        "query" -> QUERY
+        "header" -> HEADER
+        else -> null
+      }
+  }
 }

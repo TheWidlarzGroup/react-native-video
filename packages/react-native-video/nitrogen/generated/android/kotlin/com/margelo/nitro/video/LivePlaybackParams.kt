@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -34,26 +33,23 @@ data class LivePlaybackParams(
   @Keep
   val targetOffsetMs: Double?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is LivePlaybackParams) return false
-    return Objects.deepEquals(this.minPlaybackSpeed, other.minPlaybackSpeed)
-      && Objects.deepEquals(this.maxPlaybackSpeed, other.maxPlaybackSpeed)
-      && Objects.deepEquals(this.maxOffsetMs, other.maxOffsetMs)
-      && Objects.deepEquals(this.minOffsetMs, other.minOffsetMs)
-      && Objects.deepEquals(this.targetOffsetMs, other.targetOffsetMs)
+    return (this.minPlaybackSpeed == null && other.minPlaybackSpeed == null || this.minPlaybackSpeed != null && other.minPlaybackSpeed != null && this.minPlaybackSpeed.toBits() == other.minPlaybackSpeed.toBits())
+      && (this.maxPlaybackSpeed == null && other.maxPlaybackSpeed == null || this.maxPlaybackSpeed != null && other.maxPlaybackSpeed != null && this.maxPlaybackSpeed.toBits() == other.maxPlaybackSpeed.toBits())
+      && (this.maxOffsetMs == null && other.maxOffsetMs == null || this.maxOffsetMs != null && other.maxOffsetMs != null && this.maxOffsetMs.toBits() == other.maxOffsetMs.toBits())
+      && (this.minOffsetMs == null && other.minOffsetMs == null || this.minOffsetMs != null && other.minOffsetMs != null && this.minOffsetMs.toBits() == other.minOffsetMs.toBits())
+      && (this.targetOffsetMs == null && other.targetOffsetMs == null || this.targetOffsetMs != null && other.targetOffsetMs != null && this.targetOffsetMs.toBits() == other.targetOffsetMs.toBits())
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      minPlaybackSpeed,
-      maxPlaybackSpeed,
-      maxOffsetMs,
-      minOffsetMs,
-      targetOffsetMs
-    ).contentDeepHashCode()
+    var result = (if (this.minPlaybackSpeed != null) this.minPlaybackSpeed.hashCode() else 0)
+    result = 31 * result + (if (this.maxPlaybackSpeed != null) this.maxPlaybackSpeed.hashCode() else 0)
+    result = 31 * result + (if (this.maxOffsetMs != null) this.maxOffsetMs.hashCode() else 0)
+    result = 31 * result + (if (this.minOffsetMs != null) this.minOffsetMs.hashCode() else 0)
+    result = 31 * result + (if (this.targetOffsetMs != null) this.targetOffsetMs.hashCode() else 0)
+    return result
   }
 
   companion object {

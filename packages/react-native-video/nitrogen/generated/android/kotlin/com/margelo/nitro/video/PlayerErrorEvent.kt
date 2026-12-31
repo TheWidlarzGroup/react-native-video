@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -25,20 +24,17 @@ data class PlayerErrorEvent(
   @Keep
   val message: String
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is PlayerErrorEvent) return false
-    return Objects.deepEquals(this.code, other.code)
-      && Objects.deepEquals(this.message, other.message)
+    return this.code == other.code
+      && this.message == other.message
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      code,
-      message
-    ).contentDeepHashCode()
+    var result = this.code.hashCode()
+    result = 31 * result + this.message.hashCode()
+    return result
   }
 
   companion object {

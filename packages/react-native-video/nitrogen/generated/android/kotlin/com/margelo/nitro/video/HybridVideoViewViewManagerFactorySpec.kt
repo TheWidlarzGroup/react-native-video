@@ -11,6 +11,7 @@ import androidx.annotation.Keep
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
+import com.margelo.nitro.video.HybridVideoViewViewManagerFactory
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -26,7 +27,7 @@ import com.margelo.nitro.core.HybridObject
 )
 abstract class HybridVideoViewViewManagerFactorySpec: HybridObject() {
   // Properties
-  
+
 
   // Methods
   @DoNotStrip
@@ -45,12 +46,39 @@ abstract class HybridVideoViewViewManagerFactorySpec: HybridObject() {
     // C++ JHybridVideoViewViewManagerFactorySpec::CxxPart::initHybrid(...)
     @FastNative
     external override fun initHybrid(): HybridData
+
+    companion object {
+      @DoNotStrip
+      @Keep
+      @JvmField
+      val implementationClass_cxx: Class<out HybridVideoViewViewManagerFactorySpec> = HybridVideoViewViewManagerFactory::class.java
+    }
   }
   override fun createCxxPart(): CxxPart {
     return CxxPart(this)
   }
 
-  companion object {
+  interface Companion {
+    // Static Properties
+
+
+    // Static Methods
+    /** Creates an instance for JavaScript's `new VideoViewViewManagerFactory(...)`. */
+    fun constructor(): HybridVideoViewViewManagerFactory
+  }
+
+  protected companion object Bridge {
     protected const val TAG = "HybridVideoViewViewManagerFactorySpec"
+
+    private val implementationCompanion: Companion
+      get() = HybridVideoViewViewManagerFactory
+
+    // Constructor
+    @JvmStatic
+    @DoNotStrip
+    @Keep
+    private fun constructor_cxx(): HybridVideoViewViewManagerFactorySpec {
+      return HybridVideoViewViewManagerFactory.constructor()
+    }
   }
 }

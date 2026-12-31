@@ -11,6 +11,7 @@ import androidx.annotation.Keep
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
+import com.margelo.nitro.video.HybridVideoPlayerSourceFactory
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -26,13 +27,13 @@ import com.margelo.nitro.core.HybridObject
 )
 abstract class HybridVideoPlayerSourceFactorySpec: HybridObject() {
   // Properties
-  
+
 
   // Methods
   @DoNotStrip
   @Keep
   abstract fun fromUri(uri: String): HybridVideoPlayerSourceSpec
-  
+
   @DoNotStrip
   @Keep
   abstract fun fromVideoConfig(config: NativeVideoConfig): HybridVideoPlayerSourceSpec
@@ -49,12 +50,39 @@ abstract class HybridVideoPlayerSourceFactorySpec: HybridObject() {
     // C++ JHybridVideoPlayerSourceFactorySpec::CxxPart::initHybrid(...)
     @FastNative
     external override fun initHybrid(): HybridData
+
+    companion object {
+      @DoNotStrip
+      @Keep
+      @JvmField
+      val implementationClass_cxx: Class<out HybridVideoPlayerSourceFactorySpec> = HybridVideoPlayerSourceFactory::class.java
+    }
   }
   override fun createCxxPart(): CxxPart {
     return CxxPart(this)
   }
 
-  companion object {
+  interface Companion {
+    // Static Properties
+
+
+    // Static Methods
+    /** Creates an instance for JavaScript's `new VideoPlayerSourceFactory(...)`. */
+    fun constructor(): HybridVideoPlayerSourceFactory
+  }
+
+  protected companion object Bridge {
     protected const val TAG = "HybridVideoPlayerSourceFactorySpec"
+
+    private val implementationCompanion: Companion
+      get() = HybridVideoPlayerSourceFactory
+
+    // Constructor
+    @JvmStatic
+    @DoNotStrip
+    @Keep
+    private fun constructor_cxx(): HybridVideoPlayerSourceFactorySpec {
+      return HybridVideoPlayerSourceFactory.constructor()
+    }
   }
 }

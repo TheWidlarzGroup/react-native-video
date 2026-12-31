@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -34,26 +33,23 @@ data class NativeCmcdConfiguration(
   @Keep
   val statusData: Array<String>?
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is NativeCmcdConfiguration) return false
-    return Objects.deepEquals(this.mode, other.mode)
-      && Objects.deepEquals(this.requestData, other.requestData)
-      && Objects.deepEquals(this.sessionData, other.sessionData)
-      && Objects.deepEquals(this.objectData, other.objectData)
-      && Objects.deepEquals(this.statusData, other.statusData)
+    return this.mode == other.mode
+      && (this.requestData == null && other.requestData == null || this.requestData != null && other.requestData != null && this.requestData.contentDeepEquals(other.requestData))
+      && (this.sessionData == null && other.sessionData == null || this.sessionData != null && other.sessionData != null && this.sessionData.contentDeepEquals(other.sessionData))
+      && (this.objectData == null && other.objectData == null || this.objectData != null && other.objectData != null && this.objectData.contentDeepEquals(other.objectData))
+      && (this.statusData == null && other.statusData == null || this.statusData != null && other.statusData != null && this.statusData.contentDeepEquals(other.statusData))
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      mode,
-      requestData,
-      sessionData,
-      objectData,
-      statusData
-    ).contentDeepHashCode()
+    var result = this.mode.hashCode()
+    result = 31 * result + (if (this.requestData != null) this.requestData.contentDeepHashCode() else 0)
+    result = 31 * result + (if (this.sessionData != null) this.sessionData.contentDeepHashCode() else 0)
+    result = 31 * result + (if (this.objectData != null) this.objectData.contentDeepHashCode() else 0)
+    result = 31 * result + (if (this.statusData != null) this.statusData.contentDeepHashCode() else 0)
+    return result
   }
 
   companion object {

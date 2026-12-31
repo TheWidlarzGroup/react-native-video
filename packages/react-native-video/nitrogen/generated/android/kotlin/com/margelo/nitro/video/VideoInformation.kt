@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -43,32 +42,29 @@ data class VideoInformation(
   @Keep
   val orientation: VideoOrientation
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is VideoInformation) return false
-    return Objects.deepEquals(this.bitrate, other.bitrate)
-      && Objects.deepEquals(this.width, other.width)
-      && Objects.deepEquals(this.height, other.height)
-      && Objects.deepEquals(this.duration, other.duration)
-      && Objects.deepEquals(this.fileSize, other.fileSize)
-      && Objects.deepEquals(this.isHDR, other.isHDR)
-      && Objects.deepEquals(this.isLive, other.isLive)
-      && Objects.deepEquals(this.orientation, other.orientation)
+    return this.bitrate.toBits() == other.bitrate.toBits()
+      && this.width.toBits() == other.width.toBits()
+      && this.height.toBits() == other.height.toBits()
+      && this.duration.toBits() == other.duration.toBits()
+      && this.fileSize == other.fileSize
+      && this.isHDR == other.isHDR
+      && this.isLive == other.isLive
+      && this.orientation == other.orientation
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      bitrate,
-      width,
-      height,
-      duration,
-      fileSize,
-      isHDR,
-      isLive,
-      orientation
-    ).contentDeepHashCode()
+    var result = this.bitrate.hashCode()
+    result = 31 * result + this.width.hashCode()
+    result = 31 * result + this.height.hashCode()
+    result = 31 * result + this.duration.hashCode()
+    result = 31 * result + this.fileSize.hashCode()
+    result = 31 * result + this.isHDR.hashCode()
+    result = 31 * result + this.isLive.hashCode()
+    result = 31 * result + this.orientation.hashCode()
+    return result
   }
 
   companion object {

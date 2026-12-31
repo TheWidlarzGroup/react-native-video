@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -55,40 +54,37 @@ data class NativeControlsStyles(
   @Keep
   val hideNotificationBarOnFullScreenMode: Boolean
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is NativeControlsStyles) return false
-    return Objects.deepEquals(this.hideSeekBar, other.hideSeekBar)
-      && Objects.deepEquals(this.hideDuration, other.hideDuration)
-      && Objects.deepEquals(this.hidePosition, other.hidePosition)
-      && Objects.deepEquals(this.hidePlayPause, other.hidePlayPause)
-      && Objects.deepEquals(this.hideForward, other.hideForward)
-      && Objects.deepEquals(this.hideRewind, other.hideRewind)
-      && Objects.deepEquals(this.hideNext, other.hideNext)
-      && Objects.deepEquals(this.hidePrevious, other.hidePrevious)
-      && Objects.deepEquals(this.hideFullscreen, other.hideFullscreen)
-      && Objects.deepEquals(this.hideSettingButton, other.hideSettingButton)
-      && Objects.deepEquals(this.hideNavigationBarOnFullScreenMode, other.hideNavigationBarOnFullScreenMode)
-      && Objects.deepEquals(this.hideNotificationBarOnFullScreenMode, other.hideNotificationBarOnFullScreenMode)
+    return this.hideSeekBar == other.hideSeekBar
+      && this.hideDuration == other.hideDuration
+      && this.hidePosition == other.hidePosition
+      && this.hidePlayPause == other.hidePlayPause
+      && this.hideForward == other.hideForward
+      && this.hideRewind == other.hideRewind
+      && this.hideNext == other.hideNext
+      && this.hidePrevious == other.hidePrevious
+      && this.hideFullscreen == other.hideFullscreen
+      && this.hideSettingButton == other.hideSettingButton
+      && this.hideNavigationBarOnFullScreenMode == other.hideNavigationBarOnFullScreenMode
+      && this.hideNotificationBarOnFullScreenMode == other.hideNotificationBarOnFullScreenMode
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      hideSeekBar,
-      hideDuration,
-      hidePosition,
-      hidePlayPause,
-      hideForward,
-      hideRewind,
-      hideNext,
-      hidePrevious,
-      hideFullscreen,
-      hideSettingButton,
-      hideNavigationBarOnFullScreenMode,
-      hideNotificationBarOnFullScreenMode
-    ).contentDeepHashCode()
+    var result = this.hideSeekBar.hashCode()
+    result = 31 * result + this.hideDuration.hashCode()
+    result = 31 * result + this.hidePosition.hashCode()
+    result = 31 * result + this.hidePlayPause.hashCode()
+    result = 31 * result + this.hideForward.hashCode()
+    result = 31 * result + this.hideRewind.hashCode()
+    result = 31 * result + this.hideNext.hashCode()
+    result = 31 * result + this.hidePrevious.hashCode()
+    result = 31 * result + this.hideFullscreen.hashCode()
+    result = 31 * result + this.hideSettingButton.hashCode()
+    result = 31 * result + this.hideNavigationBarOnFullScreenMode.hashCode()
+    result = 31 * result + this.hideNotificationBarOnFullScreenMode.hashCode()
+    return result
   }
 
   companion object {

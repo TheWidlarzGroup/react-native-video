@@ -22,5 +22,34 @@ enum class SubtitleEdgeType(@DoNotStrip @Keep val value: Int) {
   RAISED(3),
   DEPRESSED(4);
 
-  companion object
+  /**
+   * Get the String value this SubtitleEdgeType represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        NONE -> "none"
+        OUTLINE -> "outline"
+        DROPSHADOW -> "dropShadow"
+        RAISED -> "raised"
+        DEPRESSED -> "depressed"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a SubtitleEdgeType for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): SubtitleEdgeType? =
+      when (value) {
+        "none" -> NONE
+        "outline" -> OUTLINE
+        "dropShadow" -> DROPSHADOW
+        "raised" -> RAISED
+        "depressed" -> DEPRESSED
+        else -> null
+      }
+  }
 }

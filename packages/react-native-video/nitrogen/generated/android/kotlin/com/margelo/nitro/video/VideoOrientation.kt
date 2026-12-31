@@ -16,13 +16,46 @@ import com.facebook.proguard.annotations.DoNotStrip
 @DoNotStrip
 @Keep
 enum class VideoOrientation(@DoNotStrip @Keep val value: Int) {
-  PORTRAIT(0),
-  LANDSCAPE(1),
+  LANDSCAPE(0),
+  PORTRAIT(1),
   PORTRAIT_UPSIDE_DOWN(2),
   LANDSCAPE_LEFT(3),
   LANDSCAPE_RIGHT(4),
   SQUARE(5),
   UNKNOWN(6);
 
-  companion object
+  /**
+   * Get the String value this VideoOrientation represents.
+   */
+  val stringValue: String
+    get() =
+      when (this) {
+        LANDSCAPE -> "landscape"
+        PORTRAIT -> "portrait"
+        PORTRAIT_UPSIDE_DOWN -> "portrait-upside-down"
+        LANDSCAPE_LEFT -> "landscape-left"
+        LANDSCAPE_RIGHT -> "landscape-right"
+        SQUARE -> "square"
+        UNKNOWN -> "unknown"
+      }
+
+  override fun toString(): String = stringValue
+
+  companion object {
+    /**
+     * Get a VideoOrientation for the given String value, or
+     * return `null` if the given value was invalid/unknown.
+     */
+    fun fromString(value: String): VideoOrientation? =
+      when (value) {
+        "landscape" -> LANDSCAPE
+        "portrait" -> PORTRAIT
+        "portrait-upside-down" -> PORTRAIT_UPSIDE_DOWN
+        "landscape-left" -> LANDSCAPE_LEFT
+        "landscape-right" -> LANDSCAPE_RIGHT
+        "square" -> SQUARE
+        "unknown" -> UNKNOWN
+        else -> null
+      }
+  }
 }

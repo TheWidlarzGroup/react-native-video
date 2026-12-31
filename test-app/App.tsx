@@ -41,9 +41,10 @@ function useScenarioDeepLink(): {
   React.useEffect(() => {
     let cancelled = false;
     // The port is set before the scenario, so the screen mounts with the right sources.
-    const open = (url: string | null) => {
-      setFixturePort(parseFixturePort(url));
-      return parseScenario(url);
+    const open = (url: string | null | undefined) => {
+      const normalizedUrl = url ?? null;
+      setFixturePort(parseFixturePort(normalizedUrl));
+      return parseScenario(normalizedUrl);
     };
     const sub = Linking.addEventListener('url', ({ url }) =>
       setScenario(open(url))

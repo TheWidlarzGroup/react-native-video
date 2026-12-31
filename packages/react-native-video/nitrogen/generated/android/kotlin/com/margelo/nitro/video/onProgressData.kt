@@ -9,7 +9,6 @@ package com.margelo.nitro.video
 
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
-import java.util.Objects
 
 
 /**
@@ -25,20 +24,17 @@ data class onProgressData(
   @Keep
   val bufferDuration: Double
 ) {
-  /* primary constructor */
-
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is onProgressData) return false
-    return Objects.deepEquals(this.currentTime, other.currentTime)
-      && Objects.deepEquals(this.bufferDuration, other.bufferDuration)
+    return this.currentTime.toBits() == other.currentTime.toBits()
+      && this.bufferDuration.toBits() == other.bufferDuration.toBits()
   }
 
   override fun hashCode(): Int {
-    return arrayOf<Any?>(
-      currentTime,
-      bufferDuration
-    ).contentDeepHashCode()
+    var result = this.currentTime.hashCode()
+    result = 31 * result + this.bufferDuration.hashCode()
+    return result
   }
 
   companion object {

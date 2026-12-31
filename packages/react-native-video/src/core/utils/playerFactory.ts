@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
-import { NitroModules } from 'react-native-nitro-modules';
-import type {
+import {
   VideoPlayer,
   VideoPlayerFactory,
 } from '../../spec/nitro/VideoPlayer.nitro';
@@ -10,8 +9,7 @@ import { createSource } from './sourceFactory';
 import { tryParseNativeVideoError } from '../types/VideoError';
 import { isVideoPlayerSource } from './sourceUtils';
 
-const VideoPlayerFactory =
-  NitroModules.createHybridObject<VideoPlayerFactory>('VideoPlayerFactory');
+const videoPlayerFactory = new VideoPlayerFactory();
 
 /**
  * Disables the internal audio session management on iOS.
@@ -42,7 +40,7 @@ export const setAudioSessionManagementDisabled = (disabled: boolean): void => {
     return;
   }
 
-  VideoPlayerFactory.setAudioSessionManagementDisabled(disabled);
+  videoPlayerFactory.setAudioSessionManagementDisabled(disabled);
 };
 
 /**
@@ -57,10 +55,10 @@ export const createPlayer = (
 ): VideoPlayer => {
   try {
     if (isVideoPlayerSource(source)) {
-      return VideoPlayerFactory.createPlayer(source);
+      return videoPlayerFactory.createPlayer(source);
     }
 
-    return VideoPlayerFactory.createPlayer(createSource(source));
+    return videoPlayerFactory.createPlayer(createSource(source));
   } catch (error) {
     throw tryParseNativeVideoError(error);
   }

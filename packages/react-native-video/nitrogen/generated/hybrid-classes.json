@@ -1,0 +1,117 @@
+{
+  "version": 2,
+  "classes": {
+    "VideoCacheManager": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoCacheManager"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoCacheManager"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoPlayer": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoPlayer"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoPlayer"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoPlayerEventEmitter": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoPlayerEventEmitter"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoPlayerEventEmitter"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoPlayerFactory": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoPlayerFactory"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoPlayerFactory"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoPlayerSource": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoPlayerSource"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoPlayerSource"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoPlayerSourceFactory": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoPlayerSourceFactory"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoPlayerSourceFactory"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoViewViewManager": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoViewViewManager"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoViewViewManager"
+        },
+        "language": "swift"
+      }
+    },
+    "VideoViewViewManagerFactory": {
+      "android": {
+        "implementation": {
+          "className": "HybridVideoViewViewManagerFactory"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridVideoViewViewManagerFactory"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}
