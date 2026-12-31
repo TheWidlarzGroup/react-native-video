@@ -244,6 +244,27 @@ ffmpeg -y \
   -hls_segment_filename "media/hls-quality/v%v_%03d.ts" \
   "media/hls-quality/v%v.m3u8"
 
+# The same three renditions at about 150, 110 and 60 kbit/s, without audio. Media3 starts from an
+# estimate of the connection that depends on its type (3G, LTE, ...) and the country, and uses 70%
+# of it: 203 kbit/s at the lowest. The clip is too short to switch up later, so only below that is
+# 360p played on every device that has no limit (hls-low.test.mjs checks it).
+mkdir -p media/hls-quality-low
+ffmpeg -y \
+  -f lavfi -i "testsrc=duration=8:size=640x360:rate=30" \
+  -filter_complex "[0:v]split=3[a][b][c];[a]scale=640:360[v0];[b]scale=320:180[v1];[c]scale=160:90[v2]" \
+  -map "[v0]" -map "[v1]" -map "[v2]" \
+  -c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420p \
+  -b:v:0 110k -maxrate:v:0 110k -bufsize:v:0 110k \
+  -b:v:1 70k -maxrate:v:1 70k -bufsize:v:1 70k \
+  -b:v:2 35k -maxrate:v:2 35k -bufsize:v:2 35k \
+  -force_key_frames "expr:gte(t,n_forced*2)" \
+  -f hls -hls_time 2 -hls_list_size 0 -hls_playlist_type vod \
+  -hls_segment_type mpegts \
+  -var_stream_map "v:0 v:1 v:2" \
+  -master_pl_name index.m3u8 \
+  -hls_segment_filename "media/hls-quality-low/v%v_%03d.ts" \
+  "media/hls-quality-low/v%v.m3u8"
+
 # media/hls/ with a timed ID3 track (onTimedMetadata).
 node id3.mjs
 
