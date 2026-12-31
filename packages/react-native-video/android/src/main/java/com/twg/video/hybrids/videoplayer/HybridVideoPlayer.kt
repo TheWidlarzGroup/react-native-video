@@ -122,9 +122,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
   var player: ExoPlayer = runOnMainThreadSync {
     // Build Temporary player that will be replaced when source is loaded
     return@runOnMainThreadSync ExoPlayer.Builder(context).build().apply {
-      // replaceSourceAsync() before initialize() loads the source into this player, which has no
-      // playerListener. The copy itself listens: a listener that captures this object would keep
-      // a player that JS dropped without release() alive.
+      // Until the first load (initialize(), preload() or replaceSourceAsync()) this player only
+      // keeps what JS sets on it, and has no playerListener. The copy itself listens: a listener
+      // that captures this object would keep a player that JS dropped without release() alive.
       addListener(state)
     }
   }
@@ -780,10 +780,7 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
     return startLoad { promise ->
       ensureNotReleased()
       val hybridSource = newSource as? HybridVideoPlayerSource ?: throw PlayerError.InvalidSource
-      // Before initialize() the player is a placeholder: nothing is loading, and there is no
-      // listener to report the new source's load (initialize() will load it).
-      val loading = loadedWithSource
-      if (loading) beginPendingLoad(promise)
+      beginPendingLoad(promise)
       val oldSource = this.source as? HybridVideoPlayerSource
       oldSource?.sourceLoader?.cancel()
       // A seek waiting for the old source's duration does not carry over to the new one.
@@ -796,20 +793,24 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
       audioSwitchPending = false
       audioSwitchFromId = null
       progressHandler.removeCallbacks(audioSwitchAckRunnable)
-      applyVideoQualityConstraints()
-      setMediaSource(hybridSource)
-      ensureNotReleased()
 
-      // Before initialize() the player is a placeholder without listeners, and
-      // initializePlayer() reports the load start itself.
       if (loadedWithSource) {
+        applyVideoQualityConstraints()
+        setMediaSource(hybridSource)
+        ensureNotReleased()
         emitLoadStart(hybridSource)
         ensureNotReleased()
+      } else {
+        // Before initialize() the player is a placeholder without listeners. The new source is
+        // its first one and loads as initialize() would load it, with the same events, as on iOS.
+        // A play() that came first still holds, as for a replacement on a loaded player.
+        val playWhenReady = player.playWhenReady
+        initializePlayer()
+        player.playWhenReady = playWhenReady
       }
 
       player.prepare()
       ensureNotReleased()
-      if (!loading) promise.resolve(Unit)
     }
   }
 
