@@ -2531,4 +2531,22 @@ export const eventLog = {
       listeners.delete(listener);
     };
   },
+  /**
+   * Runs `start` once, when the scenario has `marker`: at once if it already does. For hooks
+   * that begin with onLoad or onReadyToDisplay. Effects run after the first commit, and on a
+   * slow device the player can be ready by then: a listener attached there misses the event
+   * and the scenario never starts. The log has it, because its own listeners are attached
+   * before the load. Returns the cleanup.
+   */
+  whenMarked(marker: MarkerId, start: () => void) {
+    let started = false;
+    const check = () => {
+      if (started || !state.markers.has(marker)) return;
+      started = true;
+      start();
+    };
+    const unsubscribe = eventLog.subscribe(check);
+    check();
+    return unsubscribe;
+  },
 };

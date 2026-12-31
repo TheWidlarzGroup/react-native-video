@@ -1638,10 +1638,7 @@ function useFullscreenLandscape(
         });
       }
     };
-    let entered = false;
-    const subscription = player.addEventListener('onLoad', () => {
-      if (entered) return;
-      entered = true;
+    const stopWaiting = eventLog.whenMarked('evt-onLoad', () => {
       timers.push(setTimeout(() => call('enterFullscreen'), 500));
       timers.push(
         setTimeout(
@@ -1651,10 +1648,10 @@ function useFullscreenLandscape(
       );
     });
     return () => {
-      subscription.remove();
+      stopWaiting();
       timers.forEach(clearTimeout);
     };
-  }, [enabled, player, view]);
+  }, [enabled, view]);
 }
 
 /**
@@ -1694,8 +1691,7 @@ function useFullscreenCycle(
         });
       }
     };
-    const sub = player.addEventListener('onLoad', () => {
-      if (timers.length > 0) return;
+    const stopWaiting = eventLog.whenMarked('evt-onLoad', () => {
       player.loop = true;
       timers = calls.map((name, index) =>
         setTimeout(() => call(name), (index + 1) * FULLSCREEN_CYCLE_STEP_MS)
@@ -1713,7 +1709,7 @@ function useFullscreenCycle(
       );
     });
     return () => {
-      sub.remove();
+      stopWaiting();
       timers.forEach(clearTimeout);
     };
   }, [enabled, player, view]);
@@ -1732,8 +1728,7 @@ function useSurfaceType(enabled: boolean, player: VideoPlayer) {
   useEffect(() => {
     if (!enabled) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const sub = player.addEventListener('onReadyToDisplay', () => {
-      if (timer) return;
+    const stopWaiting = eventLog.whenMarked('evt-onReadyToDisplay', () => {
       timer = setTimeout(() => {
         setSurfaceType('surface');
         timer = setTimeout(() => {
@@ -1743,7 +1738,7 @@ function useSurfaceType(enabled: boolean, player: VideoPlayer) {
       }, SURFACE_STEP_MS);
     });
     return () => {
-      sub.remove();
+      stopWaiting();
       if (timer) clearTimeout(timer);
     };
   }, [enabled, player]);
@@ -1774,13 +1769,13 @@ function useSurfaceTypeInFullscreen(
       eventLog.log('call exitFullscreen');
       view.current?.exitFullscreen();
     };
+    // The frame of the source that is loaded in fullscreen; the first one starts the steps below.
     const sub = player.addEventListener('onReadyToDisplay', () => {
-      if (step === 'loading') {
-        eventLog.handle({ type: 'surfaceFullscreenFrame', inFullscreen: true });
-        exit();
-        return;
-      }
-      if (step !== 'start') return;
+      if (step !== 'loading') return;
+      eventLog.handle({ type: 'surfaceFullscreenFrame', inFullscreen: true });
+      exit();
+    });
+    const stopWaiting = eventLog.whenMarked('evt-onReadyToDisplay', () => {
       step = 'fullscreen';
       timers.push(
         setTimeout(() => {
@@ -1808,6 +1803,7 @@ function useSurfaceTypeInFullscreen(
     });
     return () => {
       sub.remove();
+      stopWaiting();
       timers.forEach(clearTimeout);
     };
   }, [enabled, player, view]);

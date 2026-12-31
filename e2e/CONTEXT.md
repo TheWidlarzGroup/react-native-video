@@ -170,6 +170,9 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   `player.initialize()` explicitly. Because setup then runs synchronously during the first
   render, the event log is reset at the top of setup, not in an effect (an effect would
   run after the first events and wipe them).
+  For the same reason a hook that begins with `onLoad` or `onReadyToDisplay` must not listen
+  for it in an effect: when JS is slow the event comes first and the scenario never starts.
+  Use `eventLog.whenMarked('evt-onLoad', ...)`, which also starts when it already came.
 - **A released player reports nothing.** Both native players detach every emitter
   listener while releasing (`replaceSourceAsync(null)` releases), before they set the
   idle status, and Android already reports `idle` at the natural end of a clip. So the
