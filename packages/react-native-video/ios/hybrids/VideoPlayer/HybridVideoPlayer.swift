@@ -28,6 +28,7 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
   private var storedSource: any HybridVideoPlayerSourceSpec
   private var storedPlayerItem: AVPlayerItem?
   private var storedStatus: VideoPlayerStatus = .idle
+  private weak var storedItemStoppedOnFailure: AVPlayerItem?
 
   private struct LoadContext {
     let source: any HybridVideoPlayerSourceSpec
@@ -191,6 +192,12 @@ class HybridVideoPlayer: HybridVideoPlayerSpec, NativeVideoPlayerSpec {
         newValue?.setBufferConfig(config: bufferConfig)
       }
     }
+  }
+
+  /// The last item whose playback failed in the middle (see `hasStoppedOnFailure`).
+  var itemStoppedOnFailure: AVPlayerItem? {
+    get { sourceLoader.withState { storedItemStoppedOnFailure } }
+    set { sourceLoader.withState { storedItemStoppedOnFailure = newValue } }
   }
 
   var status: VideoPlayerStatus {

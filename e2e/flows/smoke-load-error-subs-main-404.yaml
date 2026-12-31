@@ -41,3 +41,5 @@ tags: [smoke]
 # On iOS the scenario calls play() before the load, so the player reports buffering first.
 - assertNotVisible:
     id: "evt-(played|buffering)-after-error"
+- assertNotVisible:
+    id: "evt-end-after-error"

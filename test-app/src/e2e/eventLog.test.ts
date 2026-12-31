@@ -645,6 +645,16 @@ describe('lifecycle (ported from #4743)', () => {
     expect(markers()).toEqual(['evt-ready-after-loading']);
   });
 
+  test('onEnd for a source that failed is marked, until the next load starts', () => {
+    const failed = { type: 'onStatusChange', status: 'error' } as const;
+    feed({ type: 'onLoadStart' }, { type: 'onEnd' });
+    expect(markers()).not.toContain('evt-end-after-error');
+    feed(failed, { type: 'onLoadStart' }, { type: 'onEnd' });
+    expect(markers()).not.toContain('evt-end-after-error');
+    feed(failed, { type: 'onEnd' });
+    expect(markers()).toContain('evt-end-after-error');
+  });
+
   test('the duration marker accepts the fixture length within its tolerance', () => {
     feed({
       type: 'onLoad',

@@ -51,7 +51,7 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 | `onBandwidthUpdate`        | (data: [BandwidthData](../api-reference/interfaces/BandwidthData.md)) => void                        | Android and iOS, bits per second. On Android an estimate of the available bandwidth, with the size of the video being played. On iOS the bitrate the stream declares for the rendition being played. |
 | `onBuffer`                 | (buffering: boolean) => void                         | Fired when the player starts or stops buffering data. On iOS it fires only when that state changes, so two events in a row never carry the same value.                                       |
 | `onControlsVisibleChange`  | (visible: boolean) => void                           | Android only, after `7.0.0-rc.0`. Fired when the native controls of the view that shows the player appear or are gone, inline and in fullscreen, also when that view goes away. Controls that fade out count as visible until they are gone. iOS has no public API for it, and browsers do not report it. |
-| `onEnd`                    | () => void                                           | Fired when the video playback reaches the end. With `loop`, iOS fires it at the end of every pass; Android and web do not fire it. |
+| `onEnd`                    | () => void                                           | Fired when the video playback reaches the end. With `loop`, iOS fires it at the end of every pass; Android and web do not fire it. It does not fire when playback stops because of a failure; `onError` and the status `error` report that instead. |
 | `onExternalPlaybackChange` | (externalPlaybackActive: boolean) => void            | iOS only. Fired when the external playback status changes (e.g., AirPlay). |
 | `onLoad`                   | (data: [OnLoadData](../api-reference/interfaces/OnLoadData.md)) => void                           | Fired once per source, when the video has loaded and is ready to play. A seek or a rebuffer does not fire it again; loading the source again after an error does.                                       |
 | `onLoadStart`              | (data: [OnLoadStartData](../api-reference/interfaces/OnLoadStartData.md)) => void                      | Fired when the video starts loading.                                                        |
@@ -70,7 +70,11 @@ The `VideoPlayer` class, through `VideoPlayerEvents`, supports the following eve
 `onError` is subscribed the same way, `player.addEventListener('onError', (error) => …)`:
 
 -   `onError: (error: ` [VideoRuntimeError](../api-reference/interfaces/VideoRuntimeError.md) `) => void` - Fired when an error occurs. The callback receives the `VideoRuntimeError` object; see [Errors](./errors.md) for every `code`.
-    `onError` also fires when the source fails to load asynchronously (e.g. HTTP 404) or playback fails, with code `player/playback-failed` on iOS and Android; `onStatusChange('error')` fires as well. On web these failures carry a `web/*` code instead (`web/aborted`, `web/network`, `web/decode`, `web/unsupported-source`).
+    `onError` also fires when the source fails to load asynchronously (e.g. HTTP 404) or when playback stops because of a failure, with code `player/playback-failed` on iOS and Android. `onStatusChange('error')` fires as well, and `onEnd` does not. On web these failures carry a `web/*` code instead (`web/aborted`, `web/network`, `web/decode`, `web/unsupported-source`).
+
+    A fault that the native player recovers from by itself is not an error. On iOS AVPlayer can skip a segment of an HLS stream that is missing (HTTP 404), play on and report `onEnd`. When nothing after that segment can be loaded, `onEnd` comes before the full duration. ExoPlayer on Android stops at that segment with `onError`.
+
+    Up to `7.0.0-rc.0` iOS does not report a failure in the middle of playback, such as a segment that answers HTTP 403 because its signed URL has expired: the player stops and the status goes back to `readyToPlay`.
 
 **Benefits of `useEvent`**:
 

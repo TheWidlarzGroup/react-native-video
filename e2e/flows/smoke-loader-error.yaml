@@ -33,3 +33,5 @@ tags: [smoke]
     timeout: 25000
 - assertNotVisible:
     id: "evt-onLoad"
+- assertNotVisible:
+    id: "evt-end-after-error"

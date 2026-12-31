@@ -10,6 +10,7 @@ import AVFoundation
 
 protocol VideoPlayerObserverDelegate: AnyObject {
   func onPlayedToEnd(player: AVPlayer)
+  func onFailedToPlayToEnd(playerItem: AVPlayerItem, error: Error?)
   func onPlayerItemChange(player: AVPlayer, playerItem: AVPlayerItem?)
   func onPlayerItemWillChange(hasNewPlayerItem: Bool)
   func onTextTrackDataChanged(texts: [NSAttributedString])
@@ -29,6 +30,7 @@ protocol VideoPlayerObserverDelegate: AnyObject {
 
 extension VideoPlayerObserverDelegate {
   func onPlayedToEnd(player: AVPlayer) {}
+  func onFailedToPlayToEnd(playerItem: AVPlayerItem, error: Error?) {}
   func onPlayerItemChange(player: AVPlayer, playerItem: AVPlayerItem?) {}
   func onPlayerItemWillChange(hasNewPlayerItem: Bool) {}
   func onTextTrackDataChanged(texts: [NSAttributedString]) {}
@@ -77,6 +79,7 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
 
   // Player item observers
   var playbackEndedObserver: NSObjectProtocol?
+  var playbackFailedObserver: NSObjectProtocol?
   var playbackBufferEmptyObserver: NSKeyValueObservation?
   var playbackLikelyToKeepUpObserver: NSKeyValueObservation?
   var playbackBufferFullObserver: NSKeyValueObservation?
@@ -182,7 +185,18 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     ) { [weak self] notification in
       self?.delegate?.onPlayedToEnd(player: player)
     }
-    
+
+    // A failure in the middle of playback (an HLS segment answered 403, a lost connection): the
+    // player stops, and the item's status stays `.readyToPlay`, so nothing else reports it.
+    playbackFailedObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemFailedToPlayToEndTime,
+      object: playerItem,
+      queue: nil
+    ) { [weak self] notification in
+      let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+      self?.delegate?.onFailedToPlayToEnd(playerItem: playerItem, error: error)
+    }
+
     playerItemAccessLogObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemNewAccessLogEntry,
       object: playerItem,
@@ -229,6 +243,10 @@ class VideoPlayerObserver: NSObject, AVPlayerItemMetadataOutputPushDelegate, AVP
     if let playbackEndedObserver = playbackEndedObserver {
       NotificationCenter.default.removeObserver(playbackEndedObserver)
       self.playbackEndedObserver = nil
+    }
+    if let playbackFailedObserver {
+      NotificationCenter.default.removeObserver(playbackFailedObserver)
+      self.playbackFailedObserver = nil
     }
     if let playerItemAccessLogObserver = playerItemAccessLogObserver {
       NotificationCenter.default.removeObserver(playerItemAccessLogObserver)

@@ -12,6 +12,8 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   // MARK: - VideoPlayerObserverDelegate
 
   func onPlayedToEnd(player: AVPlayer) {
+    // The failure has been reported: `onEnd` means that playback got to the end.
+    guard status != .error else { return }
     _eventEmitter?.onEnd()
 
     // Finished — don't resume it on return.
@@ -23,6 +25,17 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
         try? play()
       }
     }
+  }
+
+  func onFailedToPlayToEnd(playerItem: AVPlayerItem, error: Error?) {
+    // An item that has just been replaced says nothing about the current source.
+    guard playerItem === self.playerItem else { return }
+    itemStoppedOnFailure = playerItem
+    // Nothing to resume on return.
+    wasPlayingInBackground = false
+    reportAsyncError(error ?? playerItem.error ?? player.error)
+    isCurrentlyBuffering = false
+    updateAndEmitPlaybackState()
   }
 
   func onRateChanged(rate: Float, reason: AVPlayer.RateDidChangeReason?) {
@@ -74,6 +87,15 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
   /// `.error`, or the next failure callback would report the same failure again.
   private var hasFailed: Bool {
     player.status == .failed || playerItem?.status == .failed || hasFailedWithoutItem
+      || hasStoppedOnFailure
+  }
+
+  /// Playback failed in the middle of the current item. AVPlayer leaves the item `.readyToPlay`,
+  /// but does not play it any further: `play()` only makes it wait. The status stays `.error`
+  /// until a source is loaded again.
+  private var hasStoppedOnFailure: Bool {
+    guard let playerItem else { return false }
+    return itemStoppedOnFailure === playerItem
   }
 
   /// The load failed before its item existed. `play()` makes AVPlayer wait for an item, and
@@ -153,7 +175,7 @@ extension HybridVideoPlayer: VideoPlayerObserverDelegate {
       return
     }
 
-    if hasFailedWithoutItem {
+    if hasFailedWithoutItem || hasStoppedOnFailure {
       isCurrentlyBuffering = false
       return
     }
