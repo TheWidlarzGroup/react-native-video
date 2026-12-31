@@ -52,8 +52,8 @@ final class VideoViewDelegate: NSObject, VideoComponentViewDelegate {
   }
   
   func onReadyToDisplay() {
-    if let player = viewManager?.player as? HybridVideoPlayer {
-      player._eventEmitter?.onReadyToDisplay()
+    if let viewManager, let player = viewManager.player as? HybridVideoPlayer {
+      player.viewIsReadyToDisplay(viewManager)
     }
   }
 }

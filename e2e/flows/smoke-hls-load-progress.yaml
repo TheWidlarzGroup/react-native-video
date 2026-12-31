@@ -1,6 +1,7 @@
 # HLS VOD: manifest parses, playback starts, progress advances past 2 s. The master playlist
 # has no RESOLUTION, so on iOS the information of the source has no size; reading it must not
 # end the app. The server asks for the source's request headers (401 without them).
+# The load keeps its order: onLoad, then readyToPlay and onReadyToDisplay (evt-load-order-kept).
 appId: ${APP_ID}
 tags: [smoke]
 ---
@@ -17,6 +18,12 @@ tags: [smoke]
     visible:
       id: "evt-progress-gt-2s"
     timeout: 55000
+- assertNotVisible:
+    id: "evt-ready-before-load"
+- assertNotVisible:
+    id: "evt-display-before-load"
+- assertVisible:
+    id: "evt-load-order-kept"
 - runFlow:
     when:
       platform: iOS

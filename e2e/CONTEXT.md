@@ -195,6 +195,10 @@ How to run the suite and how to add a flow: [`README.md`](README.md). The CI mat
   `[ReactNativeVideo] status caught up` in `device.log` when it had to; such a line now
   points to a new gap. `smoke-status-order.yaml` asserts the idle → loading →
   readyToPlay order.
+- **A source reports `onLoad` first, then `readyToPlay` and `onReadyToDisplay`**, the last two in
+  either order (`evt-load-order-kept`). The players underneath do not agree: ExoPlayer draws the
+  first frame and gets ready at about the same time, and for HLS AVKit has a frame to show
+  before the item is ready, so the library holds that event back until `onLoad`.
 - **`replaceSourceAsync(null)` releases the native player** on iOS and Android, like
   `release()` (the docs said otherwise until #5154; web keeps the player loadable).
   `smoke-release-source.yaml` therefore asserts the promise, the idle status and the

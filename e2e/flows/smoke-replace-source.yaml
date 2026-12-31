@@ -52,6 +52,11 @@ tags: [smoke]
     timeout: 75000            # the HLS clip is ~8 s
 - assertNotVisible:
     id: "evt-replacement-load-start-repeated"   # one replacement, one onLoadStart
+# Neither source was readyToPlay or had a frame to show before its own onLoad.
+- assertNotVisible:
+    id: "evt-ready-before-load"
+- assertNotVisible:
+    id: "evt-display-before-load"
 - assertNotVisible:
     id: "evt-replace-rejected"
 - assertNotVisible:

@@ -1030,7 +1030,6 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
           eventEmitter.onBuffer(true)
         }
         Player.STATE_READY -> {
-          status = VideoPlayerStatus.READYTOPLAY
           eventEmitter.onBuffer(false)
 
           val generalVideoFormat = player.videoFormat
@@ -1059,6 +1058,9 @@ class HybridVideoPlayer() : HybridVideoPlayerSpec(), AutoCloseable {
               )
             )
           }
+          // After onLoad, as on iOS and the web: an app that reacts to the status has the source's
+          // duration and size by then.
+          status = VideoPlayerStatus.READYTOPLAY
           settlePendingLoad()
           // If player becomes ready and is set to play, start progress updates
           if (player.playWhenReady) {

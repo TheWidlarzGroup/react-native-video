@@ -645,6 +645,57 @@ describe('lifecycle (ported from #4743)', () => {
     expect(markers()).toEqual(['evt-ready-after-loading']);
   });
 
+  describe('the order of a load', () => {
+    const started = { type: 'onLoadStart', sourceType: 'network' } as const;
+    const loading = { type: 'onStatusChange', status: 'loading' } as const;
+    const loaded = { type: 'onLoad', duration: 8 } as const;
+    const ready = { type: 'onStatusChange', status: 'readyToPlay' } as const;
+    const displayed = { type: 'onReadyToDisplay' } as const;
+    const orderMarkers = () =>
+      markers().filter((marker) =>
+        [
+          'evt-load-order-kept',
+          'evt-ready-before-load',
+          'evt-display-before-load',
+        ].includes(marker)
+      );
+
+    test('is kept when the status and the first frame follow onLoad, in either order', () => {
+      feed(started, loading, loaded, ready);
+      expect(orderMarkers()).toEqual([]); // the first frame has not come yet
+      feed(displayed);
+      expect(orderMarkers()).toEqual(['evt-load-order-kept']);
+      eventLog.reset();
+      feed(started, loading, loaded, displayed, loading, ready);
+      expect(orderMarkers()).toEqual(['evt-load-order-kept']);
+    });
+
+    test('is broken by readyToPlay before onLoad', () => {
+      feed(started, loading, ready, loaded, displayed);
+      expect(orderMarkers()).toEqual(['evt-ready-before-load']);
+    });
+
+    test('is broken by a first frame before onLoad', () => {
+      feed(started, loading, displayed, loaded, ready);
+      expect(orderMarkers()).toEqual(['evt-display-before-load']);
+    });
+
+    test('is judged again for the next source', () => {
+      feed(started, loading, loaded, ready, displayed);
+      replaceRequested();
+      feed({ ...started }, loading, displayed, loaded, ready);
+      expect(orderMarkers()).toEqual([
+        'evt-display-before-load',
+        'evt-load-order-kept',
+      ]);
+    });
+
+    test('is not judged for a load whose start was not seen', () => {
+      feed(ready, displayed, loaded);
+      expect(orderMarkers()).toEqual([]);
+    });
+  });
+
   test('the duration marker accepts the fixture length within its tolerance', () => {
     feed({
       type: 'onLoad',

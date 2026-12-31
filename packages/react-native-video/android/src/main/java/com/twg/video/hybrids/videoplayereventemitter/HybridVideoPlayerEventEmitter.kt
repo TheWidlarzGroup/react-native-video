@@ -169,8 +169,15 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
   fun onExternalPlaybackChange(isExternalPlayback: Boolean) =
     emitEvent<(Boolean) -> Unit>("onExternalPlaybackChange") { it(isExternalPlayback) }
 
-  fun onLoad(data: onLoadData) =
+  fun onLoad(data: onLoadData) {
+    endLoadInProgress()
     emitEvent<(onLoadData) -> Unit>("onLoad") { it(data) }
+  }
+
+  // Loaded, failed or released: the load is over, later listeners are not told about it.
+  private fun endLoadInProgress() = synchronized(lock) {
+    loadInProgress = null
+  }
 
   fun onLoadStart(data: onLoadStartData) {
     val snapshot: List<ListenerPair> = synchronized(lock) {
@@ -229,10 +236,7 @@ class HybridVideoPlayerEventEmitter : HybridVideoPlayerEventEmitterSpec() {
 
   fun onStatusChange(status: VideoPlayerStatus) {
     if (status != VideoPlayerStatus.LOADING) {
-      // Loaded, failed or released: the load is over, later listeners are not told about it.
-      synchronized(lock) {
-        loadInProgress = null
-      }
+      endLoadInProgress()
     }
     emitEvent<(VideoPlayerStatus) -> Unit>("onStatusChange") { it(status) }
   }
